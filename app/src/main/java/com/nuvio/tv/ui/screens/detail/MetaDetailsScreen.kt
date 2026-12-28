@@ -42,7 +42,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -2019,12 +2018,7 @@ private fun MetaDetailsContent(
     }
 
     // Track if scrolled past hero (first item)
-    val isScrolledPastHero by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 ||
-            (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset > 200)
-        }
-    }
+    val isScrolledPastHero by remember { scrolledPastHeroState(listState) }
 
     val belowHeroAlpha = animateFloatAsState(
         targetValue = if (isTrailerPlaying) 0f else 1f,
