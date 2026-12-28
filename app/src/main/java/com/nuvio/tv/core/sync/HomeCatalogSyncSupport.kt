@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sync
 
+import com.nuvio.tv.core.curio.isCurioHomeKey
 import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.domain.model.catalogTypeKey
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
@@ -7,6 +8,7 @@ import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.enabledAddons
+import com.nuvio.tv.livetv.home.isLiveHomeRowKey
 
 internal data class LocalHomeCatalogSettingsState(
     val orderKeys: List<String> = emptyList(),
@@ -34,10 +36,18 @@ internal fun homeCollectionKey(collectionId: String): String {
     return "collection_${collectionId}"
 }
 
-internal fun List<String>.withLocalServerKeys(local: List<String>): List<String> =
+/**
+ * Home rows the shared catalog settings know nothing about (they only list add-on catalogs and collections):
+ * media server rows, Curio's, and Home's own (franchises, Live TV, Sports, On Demand, downloads, recordings).
+ * Their place, name and on/off choice stay as this TV has them whenever the shared settings come in.
+ */
+internal fun isLocalOnlyHomeKey(key: String): Boolean =
+    ServerCatalog.isServerKey(key) || isLiveHomeRowKey(key) || isCurioHomeKey(key)
+
+internal fun List<String>.withLocalOnlyKeys(local: List<String>): List<String> =
     local.withIndex()
-        .filter { ServerCatalog.isServerKey(it.value) }
-        .fold(filterNot(ServerCatalog::isServerKey).toMutableList()) { keys, (index, key) ->
+        .filter { isLocalOnlyHomeKey(it.value) }
+        .fold(filterNot(::isLocalOnlyHomeKey).toMutableList()) { keys, (index, key) ->
             keys.apply { add(index.coerceAtMost(size), key) }
         }
 

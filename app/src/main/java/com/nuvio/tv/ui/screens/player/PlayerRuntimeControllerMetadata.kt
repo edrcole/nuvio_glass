@@ -7,6 +7,7 @@ import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.data.repository.segmentCategory
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.domain.model.MetaCastMember
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.resolveContentLanguage
 import com.nuvio.tv.domain.model.normalizeLanguageCode
@@ -143,7 +144,10 @@ internal fun PlayerRuntimeController.applyMetaDetails(meta: Meta) {
     _uiState.update { state ->
         state.copy(
             description = description ?: state.description,
-            castMembers = if (meta.castMembers.isNotEmpty()) meta.castMembers else state.castMembers,
+            castMembers = meta.castMembers
+                .ifEmpty { meta.cast.filter { it.isNotBlank() }.map { MetaCastMember(name = it) } }
+                .ifEmpty { state.castMembers },
+            titleInfoFacts = meta.titleInfoFacts().orElse(state.titleInfoFacts),
             isNextEpisodeMetadataResolved = true
         )
     }
@@ -241,6 +245,14 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
         if (!tmdbEpisodeTitle.isNullOrBlank()) {
             _uiState.update { it.copy(currentEpisodeTitle = tmdbEpisodeTitle) }
         }
+    }
+
+    _uiState.update { state ->
+        state.copy(
+            titleInfoFacts = state.titleInfoFacts.orElse(enrichment.titleInfoFacts()),
+            titleInfoCrew = if (settings.useCredits) enrichment.directorMembers + enrichment.writerMembers else emptyList(),
+            titleInfoTmdbCast = if (settings.useCredits) enrichment.castMembers else emptyList()
+        )
     }
 
     // Enrich cast from TMDB if addon didn't provide any.
@@ -414,6 +426,8 @@ private var lastThroughputSampleMs = 0L
 
 /** Records how fast this source is delivering data, while the picture is playing and not waiting on the network. */
 private fun PlayerRuntimeController.sampleThroughput() {
+    // What a link that keeps running dry delivers in between must not raise its source's average again.
+    if (linkKeepsBuffering) return
     val meter = throughputMeter ?: return
     val state = _uiState.value
     if (!state.isPlaying || state.isBuffering) return
@@ -493,7 +507,13 @@ internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionM
         )
         val shouldPreloadByEnd = effectiveDuration > 0L &&
             (effectiveDuration - positionMs) <= preloadLeadMs
-        if (shouldPreloadByCard || shouldPreloadByEnd) {
+        val postCreditsSkipStartMs = PlayerNextEpisodeRules.postCreditsSkipStartMs(
+            skipIntervals = skipIntervals,
+            durationMs = effectiveDuration
+        )
+        val shouldPreloadByPostCreditsSkip = postCreditsSkipStartMs != null &&
+            positionMs + preloadLeadMs >= postCreditsSkipStartMs
+        if (shouldPreloadByCard || shouldPreloadByEnd || shouldPreloadByPostCreditsSkip) {
             preloadNextEpisodeSources()
         }
     }
@@ -554,6 +574,7 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
+    askForRatingAtCredits(positionMs)
     if (skipIntervals.isEmpty()) {
         if (_uiState.value.activeSkipInterval != null) {
             _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
@@ -619,6 +640,8 @@ private fun SkipInterval.autoSkipKey(): String =
 
 internal fun PlayerRuntimeController.tryShowParentalGuide() {
     val state = _uiState.value
+    if (!state.isPlaying || state.playbackEnded) return
+    if (isUsingMpvEngine() && (!hasRenderedFirstFrame || state.isBuffering)) return
     if (!state.parentalGuideHasShown && state.parentalWarnings.isNotEmpty() && !playbackStartedForParentalGuide) {
         playbackStartedForParentalGuide = true
         _uiState.update { it.copy(showParentalGuide = true, parentalGuideHasShown = true) }

@@ -83,7 +83,7 @@ data class FranchiseHero(val title: String, val logo: String?, val meta: String,
 
 /** Which poster of the franchise row was last highlighted, so coming back lands on it. */
 object FranchiseHomeFocus {
-    const val MANAGE = "manage"
+    const val BUILD = "build"
     val hero = MutableStateFlow<FranchiseHero?>(null)
     @Volatile var tile: String? = null
 
@@ -91,10 +91,10 @@ object FranchiseHomeFocus {
     @Volatile var returning = false
 }
 
-private const val COVER_W = 188f
-private const val COVER_H = 282f
+internal const val COVER_W = 188f
+internal const val COVER_H = 282f
 
-/** The Franchise Road Maps row on Home: a poster per franchise, and one to choose which ones show. */
+/** The Franchise Road Maps row on Home: one poster to build and manage them, then a poster per franchise. */
 @Composable
 internal fun FranchiseHomeRow(
     title: String,
@@ -112,7 +112,7 @@ internal fun FranchiseHomeRow(
     val scale = if (style.landscape) 1f else ((style.posterHeight ?: style.portraitHeight) / COVER_H.u).coerceIn(0.6f, 1.8f)
     val requesters = remember { HashMap<String, FocusRequester>() }
     // Arriving for the first time lands on the first poster, not on whichever is nearest below.
-    val entry = list?.let { l -> FranchiseHomeFocus.tile?.takeIf { t -> t == FranchiseHomeFocus.MANAGE || l.any { it.pack.id == t } } ?: l.firstOrNull()?.pack?.id ?: FranchiseHomeFocus.MANAGE }
+    val entry = list?.let { l -> FranchiseHomeFocus.tile?.takeIf { t -> t == FranchiseHomeFocus.BUILD || l.any { it.pack.id == t } } ?: FranchiseHomeFocus.BUILD }
     val fallback = if (entry == null) FocusRequester.Default else requesters.getOrPut(entry) { FocusRequester() }
     Column(modifier = modifier.focusRestorer(fallback).focusGroup().fillMaxWidth()) {
         RowTitle(title, style)
@@ -122,7 +122,7 @@ internal fun FranchiseHomeRow(
             }
             return@Column
         }
-        val ids = remember(list) { list.map { it.pack.id } + FranchiseHomeFocus.MANAGE }
+        val ids = remember(list) { listOf(FranchiseHomeFocus.BUILD) + list.map { it.pack.id } }
         var focused by remember { mutableStateOf<String?>(null) }
         val state = rememberLazyListState(ids.indexOf(FranchiseHomeFocus.tile).coerceAtLeast(0))
         val scope = rememberCoroutineScope()
@@ -147,11 +147,11 @@ internal fun FranchiseHomeRow(
                 horizontalArrangement = Arrangement.spacedBy(style.cardSpacing)
             ) {
                 itemsIndexed(ids, key = { _, id -> id }) { index, id ->
-                    val cover = list.getOrNull(index)
+                    val cover = list.getOrNull(index - 1)
                     val requester = remember(id) { requesters.getOrPut(id) { FocusRequester() } }
                     HomeTile(
                         focused = focused == id, style = style, scale = scale,
-                        label = cover?.let { it.pack.name + ", " + progressLine(it) } ?: stringResource(R.string.franchise_manage),
+                        label = cover?.let { it.pack.name + ", " + progressLine(it) } ?: stringResource(R.string.road_hub_tile),
                         modifier = Modifier.focusRequester(requester).onFocusChanged {
                             if (it.isFocused) {
                                 focused = id
@@ -162,10 +162,10 @@ internal fun FranchiseHomeRow(
                         },
                         onClick = {
                             FranchiseHomeFocus.returning = true
-                            if (cover != null) actions.openFranchise(id) else actions.manageFranchises()
+                            if (cover != null) actions.openFranchise(id) else actions.openRoadBuilder()
                         }
                     ) {
-                        if (cover != null) Cover(cover, viewModel.repository.emblem(cover.pack.emblem), viewModel.repository.logo(cover.pack.id)) else ManageTile()
+                        if (cover != null) Cover(cover, viewModel.repository.emblem(cover.pack.emblem), viewModel.repository.logo(cover.pack.id)) else ToolTile()
                     }
                 }
             }
@@ -174,7 +174,7 @@ internal fun FranchiseHomeRow(
         val at = focused?.let { f -> list.firstOrNull { it.pack.id == f } }
         val hero = when {
             at != null -> heroOf(at, viewModel.repository.logo(at.pack.id))
-            focused != null -> FranchiseHero(stringResource(R.string.franchise_manage), null, "", stringResource(R.string.franchise_manage_line), null)
+            focused != null -> FranchiseHero(stringResource(R.string.road_hub_tile), null, "", stringResource(R.string.road_hub_line), null)
             else -> null
         }
         LaunchedEffect(hero) {
@@ -244,11 +244,24 @@ private fun HomeTile(
     }
 }
 
-/** A franchise's poster: its emblem in the accent's light, its name, and its road lit as far as you've come. */
 @Composable
 private fun BoxScope.Cover(c: FranchiseCover, emblem: String, logo: String?) {
-    val accent = Color(c.pack.accent)
-    val share = c.watched.toFloat() / c.stops.size
+    RoadCover(c.pack.name, c.pack.accent, emblem, progressLine(c), logo, c.share, c.pack.by?.let { stringResource(R.string.road_by, it) }, packId = c.pack.id)
+    if (c.isNew) DisplayText(
+        stringResource(R.string.franchise_new), 17, color = RoadColors.Ink, spacing = .14f,
+        modifier = Modifier.align(Alignment.TopStart).background(Color.White, RoundedCornerShape(bottomEnd = 6.u)).padding(12.u, 5.u, 12.u, 3.u)
+    )
+}
+
+/**
+ * A road map's poster: its emblem in the accent's light, its name, and its road lit as far as you've come.
+ * [tag] is a strip across the top, [by] who made it.
+ */
+@Composable
+internal fun BoxScope.RoadCover(
+    name: String, accentColor: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = ""
+) {
+    val accent = Color(accentColor)
     Box(
         Modifier.fillMaxSize().drawWithCache {
             val glow = Brush.radialGradient(
@@ -272,14 +285,14 @@ private fun BoxScope.Cover(c: FranchiseCover, emblem: String, logo: String?) {
             }
         }
     )
-    Column(Modifier.fillMaxSize().padding(start = 4.u, end = 4.u, top = 18.u), horizontalAlignment = Alignment.CenterHorizontally) {
-        Emblem(emblem, 84f, Brush.linearGradient(listOf(Color(0xFFB9CAC6), Color(0xFF4A5F5B))))
-        val size = if (c.pack.name.length > 18) 24 else 30
+    Column(Modifier.fillMaxSize().padding(start = 4.u, end = 4.u, top = if (tag != null) 38.u else 18.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        Emblem(emblem, if (tag != null || by != null) 70f else 84f, Brush.linearGradient(listOf(Color(0xFFB9CAC6), Color(0xFF4A5F5B))))
+        val size = if (name.length > 18) 24 else 30
         var written by remember(logo) { mutableStateOf(logo == null) }
-        Box(Modifier.padding(top = 6.u).height(94.u), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(top = 6.u).height(if (tag != null || by != null) 84.u else 94.u), contentAlignment = Alignment.Center) {
             // DC's mark alone could be any of its worlds, so it is written out as well.
-            if (written) DisplayText(c.pack.name, size, Modifier.padding(horizontal = 8.u), line = 1f, align = TextAlign.Center, maxLines = 3)
-            else if (c.pack.id == "dceu") Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (written) DisplayText(name, size, Modifier.padding(horizontal = 8.u), line = 1f, align = TextAlign.Center, maxLines = 3)
+            else if (packId == "dceu") Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 RoadImage(logo, Modifier.size(62.u), scale = ContentScale.Fit, onMissing = { written = true })
                 DisplayText("Extended Universe", 23, Modifier.padding(top = 5.u))
             } else RoadImage(logo, Modifier.fillMaxSize(), scale = ContentScale.Fit, onMissing = { written = true })
@@ -287,16 +300,16 @@ private fun BoxScope.Cover(c: FranchiseCover, emblem: String, logo: String?) {
         Spacer(Modifier.height(6.u))
         Box(Modifier.size(38.u, 3.u).background(accent))
         Spacer(Modifier.height(7.u))
-        DisplayText(progressLine(c), 17, color = Color(0xFFC4C9C6), spacing = .07f, align = TextAlign.Center)
+        DisplayText(line, 17, color = Color(0xFFC4C9C6), spacing = .07f, align = TextAlign.Center)
+        if (by != null) BodyText(by, 14, Modifier.padding(horizontal = 6.u), color = Color(0xFFC4C9C6), align = TextAlign.Center)
     }
-    if (c.isNew) DisplayText(
-        stringResource(R.string.franchise_new), 17, color = RoadColors.Ink, spacing = .14f,
-        modifier = Modifier.align(Alignment.TopStart).background(Color.White, RoundedCornerShape(bottomEnd = 6.u)).padding(12.u, 5.u, 12.u, 3.u)
-    )
+    if (tag != null) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(RoadColors.Ink.copy(alpha = .85f)).padding(8.u, 6.u, 8.u, 4.u), contentAlignment = Alignment.Center) {
+        DisplayText(tag.first, 16, color = tag.second, spacing = .06f, align = TextAlign.Center)
+    }
 }
 
 @Composable
-private fun BoxScope.ManageTile() {
+private fun BoxScope.ToolTile() {
     Column(
         Modifier.fillMaxSize().background(RoadColors.Ink2).drawBehind {
             drawRoundRect(
@@ -309,12 +322,9 @@ private fun BoxScope.ManageTile() {
         Box(Modifier.size(46.u).drawBehind {
             val k = size.width / 24f
             val s = Stroke(1.8f * k, cap = StrokeCap.Round)
-            listOf(4f to 7f to 13f, 19f to 7f to 20f, 4f to 17f to 5f, 11f to 17f to 20f).forEach { (from, x2) ->
-                drawLine(RoadColors.Text, Offset(from.first * k, from.second * k), Offset(x2 * k, from.second * k), s.width, StrokeCap.Round)
-            }
-            drawCircle(RoadColors.Text, 2.6f * k, Offset(16f * k, 7f * k), style = s)
-            drawCircle(RoadColors.Text, 2.6f * k, Offset(8f * k, 17f * k), style = s)
+            drawLine(RoadColors.Text, Offset(12f * k, 4f * k), Offset(12f * k, 20f * k), s.width, StrokeCap.Round)
+            drawLine(RoadColors.Text, Offset(4f * k, 12f * k), Offset(20f * k, 12f * k), s.width, StrokeCap.Round)
         })
-        DisplayText(stringResource(R.string.franchise_manage), 24, line = 1f, spacing = .04f, align = TextAlign.Center, maxLines = 3)
+        DisplayText(stringResource(R.string.road_hub_tile), 24, line = 1f, spacing = .04f, align = TextAlign.Center, maxLines = 3)
     }
 }

@@ -62,6 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -91,7 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -120,6 +121,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.SettingsPane
+import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
+import com.nuvio.tv.ui.screens.settings.LocalSettingsHost
+import com.nuvio.tv.ui.screens.settings.settingsSideEdge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -443,7 +448,7 @@ fun AddonManagerScreen(
                 .fillMaxSize()
                 .focusRestorer(deleteRestoreFallback ?: surfaceFocusRequester),
             scrollState = addonOrderScrollState,
-            contentPadding = PaddingValues(horizontal = 36.dp, vertical = 28.dp),
+            contentPadding = PaddingValues(horizontal = settingsSideEdge(36.dp), vertical = 28.dp),
             header = {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(
@@ -1026,6 +1031,13 @@ internal fun QrCodeOverlay(
     status: String? = null,
     modifier: Modifier = Modifier
 ) {
+    // On the Settings page it takes the right side, like everything else that opens there.
+    if (LocalSettingsHost.current != null && LocalSettingsPane.current == null) {
+        SettingsPane(title = "", onDismiss = onClose, wide = true, bare = true) {
+            QrCodeOverlay(qrBitmap, serverUrl, instruction, onClose, hasPendingChange, qrSize, status)
+        }
+        return
+    }
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(hasPendingChange) {
@@ -1039,10 +1051,11 @@ internal fun QrCodeOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f)),
+            .background(if (LocalSettingsPane.current != null) NuvioTheme.colors.Background else Color.Black.copy(alpha = 0.85f)),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -1503,6 +1516,30 @@ private fun AddonCard(
     }
 }
 
+/** The addon's own picture, or the first letters of its name until there is one. */
+@Composable
+private fun AddonLogo(addon: Addon) {
+    val shape = RoundedCornerShape(NuvioTheme.radii.sm)
+    var shown by remember(addon.logo) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier.size(38.dp).clip(shape).background(if (shown) Color.Transparent else NuvioTheme.colors.BackgroundElevated),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!shown) Text(
+            text = addon.displayName.split(' ', '-', '_').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() },
+            style = MaterialTheme.typography.labelLarge,
+            color = NuvioTheme.colors.TextSecondary
+        )
+        if (!addon.logo.isNullOrBlank()) coil3.compose.AsyncImage(
+            model = addon.logo,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+            onSuccess = { shown = true }
+        )
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AddonCardContent(
@@ -1525,6 +1562,8 @@ private fun AddonCardContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            AddonLogo(addon)
+            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = addon.displayName,

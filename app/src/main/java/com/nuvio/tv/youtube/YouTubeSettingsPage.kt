@@ -86,7 +86,7 @@ private val Categories = listOf(
     SetCategory("SponsorBlock", Icons.Default.Shield, "Skips the parts people have marked as sponsors, intros and reminders."),
     SetCategory("Player controls", Icons.Default.Dashboard, "Choose which buttons the player shows."),
     SetCategory("Live chat", Icons.Default.Forum, "The chat shown over live videos. OK steps to the next choice."),
-    SetCategory("Account", Icons.Default.Person, "Who is signed in to OneTube.")
+    SetCategory("Account and help", Icons.Default.Person, "Who is signed in to OneTube, and reporting a problem.")
 )
 
 /** A short list of regions to step through; the full list stays in Nuvio's own Settings. */
@@ -101,6 +101,7 @@ private fun regionName(code: String): String =
 internal fun OtSettingsPage(
     onAccounts: () -> Unit,
     onNuvioSettings: () -> Unit,
+    onDebugReport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -115,7 +116,7 @@ internal fun OtSettingsPage(
         runCatching { railFocus[0].requestFocus() }
     }
 
-    val rows = settingsRows(category, tick, context, bump, onAccounts, onNuvioSettings)
+    val rows = settingsRows(category, tick, context, bump, onAccounts, onNuvioSettings, onDebugReport)
 
     Row(
         modifier.fillMaxSize().padding(top = 8.mpx),
@@ -297,7 +298,8 @@ private fun settingsRows(
     context: android.content.Context,
     bump: () -> Unit,
     onAccounts: () -> Unit,
-    onNuvioSettings: () -> Unit
+    onNuvioSettings: () -> Unit,
+    onDebugReport: () -> Unit
 ): List<SetRow> {
     fun toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) =
         SetRow(title, sub, RowKind.TOGGLE, on = on, run = { set(!on); bump() })
@@ -446,6 +448,12 @@ private fun settingsRows(
                 toggle("Preview pictures when you seek", "A thumbnail above the seek bar while you scrub.", YouTubeSettings.seekPreviewEnabled(context)) {
                     YouTubeSettings.setSeekPreviewEnabled(context, it)
                 },
+                choice("Seek step", "How far one press of left or right moves. Holding the button speeds up gently.", YouTubeSettings.seekStepLabel(YouTubeSettings.seekStepSeconds(context))) {
+                    YouTubeSettings.setSeekStepSeconds(context, next(YouTubeSettings.seekStepChoices, YouTubeSettings.seekStepSeconds(context)))
+                },
+                choice("Buffer length", "How far ahead videos load. Go longer if 4K keeps pausing. Uses more memory.", YouTubeSettings.bufferLabel(YouTubeSettings.bufferSeconds(context))) {
+                    YouTubeSettings.setBufferSeconds(context, next(YouTubeSettings.bufferChoices, YouTubeSettings.bufferSeconds(context)))
+                },
                 choice("Volume offset", "Makes OneTube quieter or louder than the other sections.", YouTubeSettings.volumeOffsetLabel(offset)) {
                     YouTubeSettings.setVolumeOffsetDb(context, next(YouTubeSettings.volumeOffsetChoices, offset))
                 }
@@ -506,7 +514,11 @@ private fun settingsRows(
         }
         else -> listOf(
             SetRow("Accounts", "Switch or add an account, or sign out.", RowKind.ACTION, run = onAccounts),
-            SetRow("More in Nuvio Settings", "Type hidden words, change the tab order, pick any region.", RowKind.ACTION, run = onNuvioSettings)
+            SetRow("More in Nuvio Settings", "Type hidden words, change the tab order, pick any region.", RowKind.ACTION, run = onNuvioSettings),
+            SetRow(
+                androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.onetube_send_debug_report),
+                "Send what went wrong to the developer.", RowKind.ACTION, run = onDebugReport
+            )
         )
     }
 }

@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -156,12 +156,11 @@ internal fun CustomThemeEditor(
                 }
             }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-        ) {
+        ThemeEditorHalves(
+            sample = { CustomThemeSample(colors, it) }
+        ) { half ->
             Column(
-                modifier = Modifier.weight(1.25f),
+                modifier = half,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (gradientEnabled) {
@@ -221,8 +220,6 @@ internal fun CustomThemeEditor(
                     }
                 }
             }
-
-            CustomThemeSample(colors, modifier = Modifier.weight(1f).fillMaxHeight())
         }
 
         Row(
@@ -267,6 +264,24 @@ internal fun CustomThemeEditor(
             },
             onDismiss = { showHexEditor = false }
         )
+    }
+}
+
+/** The controls with the sample beside them, or above them on the right side of Settings. */
+@Composable
+private fun ThemeEditorHalves(
+    sample: @Composable (Modifier) -> Unit,
+    controls: @Composable (Modifier) -> Unit
+) {
+    if (LocalSettingsPane.current != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        sample(Modifier.fillMaxWidth().height(116.dp))
+        controls(Modifier.fillMaxWidth())
+    } else Row(
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+    ) {
+        controls(Modifier.weight(1.25f))
+        sample(Modifier.weight(1f).fillMaxHeight())
     }
 }
 
@@ -321,8 +336,8 @@ private fun CustomThemeSample(colors: CustomThemeColors, modifier: Modifier = Mo
     Column(
         modifier = modifier
             .background(palette.background, RoundedCornerShape(16.dp))
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(if (LocalSettingsPane.current != null) 12.dp else 20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (LocalSettingsPane.current != null) 8.dp else 16.dp)
     ) {
         Text(
             stringResource(R.string.custom_theme_preview),

@@ -9,6 +9,8 @@ import com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService
 import com.nuvio.tv.core.sync.StartupSyncService
 import com.nuvio.tv.core.sync.homeCatalogKey
 import com.nuvio.tv.core.sync.homeLegacyDisabledCatalogKey
+import com.nuvio.tv.core.sync.isLocalOnlyHomeKey
+import com.nuvio.tv.core.sync.withLocalOnlyKeys
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.server.AddonConfigServer
@@ -869,8 +871,11 @@ class AddonManagerViewModel @Inject constructor(
             .distinct()
             .toList()
 
-        layoutPreferenceDataStore.setHomeCatalogOrderKeys(validCatalogOrder)
-        layoutPreferenceDataStore.setDisabledHomeCatalogKeys(validDisabledCatalogs)
+        // The page only lists add-on catalogs and collections: the other rows stay as they are.
+        layoutPreferenceDataStore.setHomeCatalogOrderKeys(validCatalogOrder.withLocalOnlyKeys(homeCatalogOrderKeys))
+        layoutPreferenceDataStore.setDisabledHomeCatalogKeys(
+            validDisabledCatalogs + disabledHomeCatalogKeys.filter(::isLocalOnlyHomeKey)
+        )
         homeCatalogSettingsSyncService.triggerPush()
     }
 

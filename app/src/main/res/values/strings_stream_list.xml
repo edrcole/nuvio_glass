@@ -6,6 +6,10 @@
     <string name="stream_list_sort_title">Sort streams</string>
     <string name="stream_list_filters">Filters</string>
     <string name="stream_list_clear_all">Clear all</string>
+    <string name="stream_list_play">Play</string>
+    <string name="stream_list_not_working_desc">Hides it from the list. Bring it back any time from Filters on the stream page.</string>
+    <string name="stream_list_restore">Show links marked as not working (%1$d)</string>
+    <string name="stream_list_restore_desc">Puts them back in this title\'s list</string>
     <string name="stream_list_remove_filter">Remove %1$s filter</string>
     <string name="stream_list_instant_only">Instant only</string>
     <string name="stream_list_instant_only_desc">Streams that start with no waiting</string>

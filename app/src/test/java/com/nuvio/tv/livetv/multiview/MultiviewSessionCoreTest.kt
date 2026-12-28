@@ -612,6 +612,34 @@ class MultiviewSessionCoreTest {
         assertTrue(h.active.isEmpty())
     }
 
+    @Test
+    fun `a OneTube video survives a change of the channel lists but not a permission change`() {
+        val h = Harness()
+        h.openFour()
+        val video = MultiviewOneTube.remember("abc123", "A video", "Someone", null)
+        h.core.assignChannel(1, video)
+        val player = h.current(1)
+        h.core.validateAllowedChannels(listOf(channel("0")))
+        assertSame(video, h.core.channelAt(1))
+        assertSame(player, h.current(1))
+        assertNull(h.core.channelAt(2))
+        h.mayPlayChannel = { false }
+        h.core.focusPane(1)
+        assertNull(h.core.channelAt(1))
+    }
+
+    @Test
+    fun `a video that ended is not started over when the VPN comes back`() {
+        val h = Harness()
+        h.openFour()
+        h.current(1).ended = true
+        h.current(2).stalled = true
+        val finished = h.current(1)
+        h.core.restartStoppedPanes()
+        assertFalse(finished.released)
+        assertEquals(5, h.players.size)
+    }
+
     private class Harness(
         grantFocus: Boolean = true,
         totalBufferBytes: Int = 48 * MIB,
@@ -678,7 +706,9 @@ class MultiviewSessionCoreTest {
         var playingValue = false
         var released = false
         var prepared: LiveChannel? = null
-        override val playback get() = MultiviewPanePlayback(isPlaying = playingValue)
+        var ended = false
+        var stalled = false
+        override val playback get() = MultiviewPanePlayback(isPlaying = playingValue && !ended && !stalled, isEnded = ended)
 
         override fun prepare(channel: LiveChannel) {
             if (id in h.failOnPrepare) throw IllegalStateException("Provider's private error details")

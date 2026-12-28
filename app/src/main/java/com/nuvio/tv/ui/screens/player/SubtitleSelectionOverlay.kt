@@ -84,6 +84,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
+import com.nuvio.tv.ui.util.dpadRepeatThrottle
 import com.nuvio.tv.ui.util.keepLtr
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontFamily
@@ -588,7 +589,7 @@ internal fun SubtitleSelectionOverlay(
     var persistedStyleFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
     val sessionPreferredLanguage = remember(visible) { subtitleStyle.preferredLanguage }
     val sessionSecondaryPreferredLanguage = remember(visible) { subtitleStyle.secondaryPreferredLanguage }
-    val sessionShowOnlyPreferredLanguages = remember(visible) { subtitleStyle.showOnlyPreferredLanguages }
+    val sessionShowOnlyPreferredLanguages = remember(visible) { subtitleStyle.filtersToPreferredLanguages }
     val sessionSelectedInternalIndex = remember(visible) { selectedInternalIndex }
     val sessionInternalTracks = remember(visible) { internalTracks.map(TrackInfo::copy) }
     val sessionAddonSubtitles = remember(visible, addonSubtitles) { addonSubtitles.map(Subtitle::copy) }
@@ -1026,6 +1027,7 @@ internal fun SubtitleSelectionOverlay(
                     SubtitleOptionsRail(
                         selectedLanguageKey = selectedLanguageKey,
                         options = subtitleOptions,
+                        hasAvailableLanguages = languageItems.size > 1,
                         isLoadingAddons = sessionIsLoadingAddons,
                         listState = optionListState,
                         itemFocusRequesters = optionItemRequesters,
@@ -1173,6 +1175,7 @@ private fun SubtitleLanguageRail(
             contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
             modifier = Modifier
                 .heightIn(max = 720.dp)
+                .dpadRepeatThrottle()
         ) {
             items(items = items, key = { item -> item.key }) { item ->
                 SubtitleLanguageCard(
@@ -1192,6 +1195,7 @@ private fun SubtitleLanguageRail(
 private fun SubtitleOptionsRail(
     selectedLanguageKey: String,
     options: List<SubtitleOptionRailItem>,
+    hasAvailableLanguages: Boolean,
     isLoadingAddons: Boolean,
     listState: LazyListState,
     itemFocusRequesters: Map<String, FocusRequester>,
@@ -1248,7 +1252,7 @@ private fun SubtitleOptionsRail(
 
     RailColumn(width = 300.dp, title = stringResource(R.string.subtitle_dialog_title)) {
         when {
-            selectedLanguageKey == SubtitleOffLanguageKey -> {
+            selectedLanguageKey == SubtitleOffLanguageKey && hasAvailableLanguages -> {
                 OverlayEmptyCard(text = stringResource(R.string.subtitle_none))
             }
 
@@ -1257,7 +1261,7 @@ private fun SubtitleOptionsRail(
             }
 
             options.isEmpty() -> {
-                OverlayEmptyCard(text = stringResource(R.string.subtitle_no_addon))
+                OverlayEmptyCard(text = stringResource(R.string.subtitle_no_subtitles_found))
             }
 
             else -> {
@@ -1267,6 +1271,9 @@ private fun SubtitleOptionsRail(
                     contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
                     modifier = Modifier
                         .heightIn(max = 720.dp)
+                        // A held key repeats faster than a slow box moves focus here over playback, which
+                        // starves frames: the list freezes, then jumps on release.
+                        .dpadRepeatThrottle()
                 ) {
                     items(items = options, key = { option -> option.id }) { option ->
                         SubtitleOptionCard(
@@ -1908,17 +1915,7 @@ private fun OverlayLoadingCard(text: String) {
             .padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xl))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextTertiary
-            )
-        }
+        LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xl))
     }
 }
 
@@ -2451,7 +2448,9 @@ private fun buildSubtitleLanguageRailItems(
     val languageEntries = if (showOnlyPreferredLanguages) {
         val preferredKeys = preferredOrder.toSet()
         counts.entries.filter { entry ->
-            entry.key in preferredKeys || entry.key == currentLanguageKey
+            entry.key in preferredKeys ||
+                entry.key == currentLanguageKey ||
+                entry.key == SubtitleUnknownLanguageKey
         }
     } else {
         counts.entries
@@ -2662,7 +2661,7 @@ private fun secondSubtitleOptions(
 }
 
 private fun normalizeOverlayLanguageKey(language: String?): String {
-    if (language.isNullOrBlank()) return SubtitleUnknownLanguageKey
+    if (language == null || PlayerSubtitleUtils.isUnknownLanguage(language)) return SubtitleUnknownLanguageKey
     val normalized = PlayerSubtitleUtils.normalizeLanguageCode(language)
     return when (normalized) {
         "pt-br", "es-419", "sr-me" -> normalized
@@ -2684,6 +2683,7 @@ private fun normalizeOverlayLanguageKeyForTrack(track: TrackInfo): String {
         name = track.name,
         trackId = track.trackId
     )
+    if (PlayerSubtitleUtils.isUnknownLanguage(variant)) return SubtitleUnknownLanguageKey
     return when (variant) {
         "pt-br", "es-419", "sr-me" -> variant
         else -> variant

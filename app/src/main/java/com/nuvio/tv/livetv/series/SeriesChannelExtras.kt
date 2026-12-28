@@ -98,6 +98,7 @@ fun rememberSeriesChannelButton(meta: Meta): SeriesChannelButton? {
             seasons = seasons,
             movie = movie,
             existingChannels = customDefs,
+            poster = meta.poster,
             onDismiss = { dialogVisible = false },
             onConfirm = { targetId, newName, shuffle, entries ->
                 dialogVisible = false

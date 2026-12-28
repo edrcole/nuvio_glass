@@ -35,30 +35,25 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -70,12 +65,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
-import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -92,6 +87,8 @@ import com.nuvio.tv.ui.components.PlayManualOverrideDialog
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.components.SynopsisOverlay
 import com.nuvio.tv.ui.components.TrailerPlayer
+import com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost
+import com.nuvio.tv.ui.components.posteroptions.PosterOptionsViewModel
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.formatHeroRuntime
@@ -115,16 +112,15 @@ fun PostPlayRecommendationOverlay(
     onOpenDetails: (PostPlayRecommendation) -> Unit,
     onPlayTrailer: () -> Unit,
     onTrailerEnded: () -> Unit,
-    onPreviousRecommendation: () -> Unit,
-    onNextRecommendation: () -> Unit,
+    onShowRecommendation: (Int) -> Unit,
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     modifier: Modifier = Modifier
 ) {
     val recommendation = state.recommendation ?: return
     val trailerFocusRequester = remember(recommendation.id) { FocusRequester() }
     val descriptionFocusRequester = remember(recommendation.id) { FocusRequester() }
-    val previousRecommendationFocusRequester = remember { FocusRequester() }
-    val nextRecommendationFocusRequester = remember { FocusRequester() }
+    val firstChoiceFocusRequester = remember { FocusRequester() }
+    val showChoices = state.choices.count { it != null } > 1
     val context = LocalContext.current
     val imageLoader = context.imageLoader
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -138,7 +134,7 @@ fun PostPlayRecommendationOverlay(
     var descriptionTruncated by remember(recommendation.id) { mutableStateOf(false) }
     var showSynopsisOverlay by remember(recommendation.id) { mutableStateOf(false) }
     var backLongPressed by remember { mutableStateOf(false) }
-    var pendingNavigationFocusDirection by remember { mutableIntStateOf(0) }
+    var choicesFocused by remember { mutableStateOf(false) }
     val logoHeight by animateDpAsState(
         targetValue = if (state.isTrailerPlaying) 60.dp else 92.dp,
         animationSpec = tween(600),
@@ -173,27 +169,10 @@ fun PostPlayRecommendationOverlay(
         state.isTrailerPlaying,
         showPlayOptionsDialog
     ) {
-        if (!state.isVisible || showPlayOptionsDialog) return@LaunchedEffect
+        // Moving along the row can stop a trailer; the row keeps the focus then.
+        if (!state.isVisible || showPlayOptionsDialog || choicesFocused) return@LaunchedEffect
         delay(POST_PLAY_RECOMMENDATION_TRANSITION_MS.toLong())
         runCatching { playFocusRequester.requestFocus() }
-    }
-
-    LaunchedEffect(state.recommendationIndex, state.isChangingRecommendation) {
-        if (state.isChangingRecommendation || pendingNavigationFocusDirection == 0) return@LaunchedEffect
-        repeat(2) { withFrameNanos { } }
-        val requester = when {
-            pendingNavigationFocusDirection < 0 && state.canNavigatePrevious -> {
-                previousRecommendationFocusRequester
-            }
-            pendingNavigationFocusDirection > 0 && state.canNavigateNext -> {
-                nextRecommendationFocusRequester
-            }
-            state.canNavigatePrevious -> previousRecommendationFocusRequester
-            state.canNavigateNext -> nextRecommendationFocusRequester
-            else -> playFocusRequester
-        }
-        runCatching { requester.requestFocus() }
-        pendingNavigationFocusDirection = 0
     }
 
     LaunchedEffect(recommendation.id, recommendation.backdrop, recommendation.logo) {
@@ -316,19 +295,13 @@ fun PostPlayRecommendationOverlay(
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val buttonSpacing = NuvioTheme.spacing.md
-                    val navigationButtonSize = NuvioTheme.spacing.xxxl
                     val showTrailerButton = shouldShowPostPlayTrailerAction(
                         recommendation = recommendation,
                         isTrailerPlaying = state.isTrailerPlaying,
-                        inAppTrailerPlaybackEnabled = AppFeaturePolicy.inAppTrailerPlaybackEnabled
+                        inAppTrailerPlaybackEnabled = AppFeaturePolicy.youTubeTrailerPlaybackEnabled
                     )
-                    val showNavigationButtons = state.recommendationCount > 1
                     val actionButtonCount = if (showTrailerButton) 2 else 1
-                    val navigationButtonCount = if (showNavigationButtons) 2 else 0
-                    val itemCount = actionButtonCount + navigationButtonCount
-                    val availableActionWidth = maxWidth -
-                        navigationButtonSize * navigationButtonCount -
-                        buttonSpacing * (itemCount - 1)
+                    val availableActionWidth = maxWidth - buttonSpacing * (actionButtonCount - 1)
                     val targetButtonWidth = minOf(
                         (maxWidth - buttonSpacing) / 2,
                         availableActionWidth / actionButtonCount
@@ -361,6 +334,7 @@ fun PostPlayRecommendationOverlay(
                             modifier = Modifier
                                 .width(buttonWidth)
                                 .focusProperties {
+                                    if (showChoices && !showTrailerButton) right = firstChoiceFocusRequester
                                     if (!state.isTrailerPlaying) {
                                         when {
                                             descriptionTruncated -> up = descriptionFocusRequester
@@ -392,6 +366,7 @@ fun PostPlayRecommendationOverlay(
                                     modifier = Modifier
                                         .width(buttonWidth)
                                         .focusProperties {
+                                            if (showChoices) right = firstChoiceFocusRequester
                                             when {
                                                 descriptionTruncated -> up = descriptionFocusRequester
                                                 !state.hasAutoPlayedTrailer -> up = playerWindowFocusRequester
@@ -401,48 +376,42 @@ fun PostPlayRecommendationOverlay(
                             }
                         }
 
-                        if (showNavigationButtons) {
-                            Spacer(modifier = Modifier.width(buttonSpacing))
-                            PostPlayRecommendationNavigationButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = stringResource(
-                                    R.string.player_post_play_previous_recommendation
-                                ),
-                                enabled = state.canNavigatePrevious,
-                                focusRequester = previousRecommendationFocusRequester,
-                                onClick = {
-                                    pendingNavigationFocusDirection = -1
-                                    onPreviousRecommendation()
-                                },
-                                modifier = Modifier.focusProperties {
-                                    when {
-                                        descriptionTruncated -> up = descriptionFocusRequester
-                                        !state.hasAutoPlayedTrailer -> up = playerWindowFocusRequester
-                                    }
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(buttonSpacing))
-                            PostPlayRecommendationNavigationButton(
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = stringResource(
-                                    R.string.player_post_play_next_recommendation
-                                ),
-                                enabled = state.canNavigateNext,
-                                focusRequester = nextRecommendationFocusRequester,
-                                onClick = {
-                                    pendingNavigationFocusDirection = 1
-                                    onNextRecommendation()
-                                },
-                                modifier = Modifier.focusProperties {
-                                    when {
-                                        descriptionTruncated -> up = descriptionFocusRequester
-                                        !state.hasAutoPlayedTrailer -> up = playerWindowFocusRequester
-                                    }
-                                }
-                            )
-                        }
                     }
                 }
+            }
+
+            if (showChoices) {
+                val posterOptions = hiltViewModel<PosterOptionsViewModel>().controller
+                val posterOptionsState by posterOptions.state.collectAsStateWithLifecycle()
+                var heldChoice by remember { mutableStateOf<PostPlayRecommendation?>(null) }
+                PosterOptionsHost(
+                    state = posterOptionsState,
+                    controller = posterOptions,
+                    onNavigateToDetail = { _, _, _ -> heldChoice?.let(onOpenDetails) }
+                )
+                PostPlayChoicesRow(
+                    choices = state.choices,
+                    selectedIndex = state.recommendationIndex,
+                    firstFocusRequester = firstChoiceFocusRequester,
+                    playFocusRequester = playFocusRequester,
+                    upFocusRequester = playerWindowFocusRequester.takeIf { state.canReturnToPlayer },
+                    onMoveTo = onShowRecommendation,
+                    onOpen = { choice ->
+                        if (resolvePostPlayContentType(choice.contentType) == ContentType.SERIES) onOpenDetails(choice)
+                        else onPlay(choice)
+                    },
+                    onHold = { choice ->
+                        heldChoice = choice
+                        posterOptions.show(choice.toMetaPreview(), choice.sourceAddonBaseUrl)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = NuvioTheme.spacing.screen.overscanHorizontal,
+                            bottom = NuvioTheme.spacing.screen.overscanVertical
+                        )
+                        .onFocusChanged { choicesFocused = it.hasFocus }
+                )
             }
         }
     }
@@ -505,7 +474,9 @@ private fun PostPlayRecommendationSummary(
         ) {
             Column {
                 Text(
-                    text = if (currentTitle.isBlank()) {
+                    text = if (!recommendation.reason.isNullOrBlank()) {
+                        recommendation.reason
+                    } else if (currentTitle.isBlank()) {
                         stringResource(R.string.player_post_play_recommended)
                     } else {
                         stringResource(R.string.player_post_play_because, currentTitle)
@@ -707,43 +678,6 @@ private fun trailerButtonLabel(state: PostPlayRecommendationUiState): String {
 }
 
 @Composable
-private fun PostPlayRecommendationNavigationButton(
-    icon: ImageVector,
-    contentDescription: String,
-    enabled: Boolean,
-    focusRequester: FocusRequester,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            .size(NuvioTheme.spacing.xxxl)
-            .focusRequester(focusRequester),
-        colors = IconButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
-        ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = CircleShape
-            )
-        ),
-        shape = IconButtonDefaults.shape(shape = CircleShape)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(NuvioTheme.spacing.xxl)
-        )
-    }
-}
-
-@Composable
 private fun PostPlayRecommendationButton(
     label: String,
     painter: Painter,
@@ -856,7 +790,7 @@ private fun rememberPostPlayRecommendationIcon(@RawRes iconRes: Int): Painter {
     return rememberAsyncImagePainter(model = request)
 }
 
-private fun isSelectKey(keyCode: Int): Boolean {
+internal fun isSelectKey(keyCode: Int): Boolean {
     return keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
         keyCode == AndroidKeyEvent.KEYCODE_ENTER ||
         keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER

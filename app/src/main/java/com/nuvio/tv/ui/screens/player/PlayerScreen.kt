@@ -345,6 +345,7 @@ fun PlayerScreen(
     )
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
     val pauseTimeline by viewModel.playbackTimeline.collectAsState()
+    val scrubDelta = rememberScrubDelta(viewModel)
     val partyState by viewModel.party.state.collectAsState()
     val partyPlayback by viewModel.party.playback.collectAsState()
     val partyAvailable by viewModel.party.available.collectAsState()
@@ -441,6 +442,7 @@ fun PlayerScreen(
         if (exitDispatched) return@exitPlayer
         exitDispatched = true
         val timeline = viewModel.playbackTimeline.value
+        viewModel.askForRatingOnExit()
         viewModel.stopAndRelease()
         val completed = postPlayRecommendationState.isVisible || uiState.playbackEnded ||
             (!timeline.isLive &&
@@ -547,6 +549,10 @@ fun PlayerScreen(
                 restoreStreamInfoFocus = true
             }
             hideControlsAfterStreamInfo = false
+        } else if (uiState.showTitleInfo) {
+            viewModel.onEvent(
+                if (uiState.titleInfoPerson != null) PlayerEvent.OnCloseTitleInfoPerson else PlayerEvent.OnDismissTitleInfo
+            )
         } else if (uiState.showPauseOverlay) {
             viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay)
         } else if (uiState.showMoreDialog) {
@@ -583,6 +589,8 @@ fun PlayerScreen(
             } else {
                 runCatching { containerFocusRequester.requestFocus() }
             }
+        } else if (uiState.lighterLinkOffer != null && !uiState.showControls) {
+            viewModel.onEvent(PlayerEvent.OnDismissLighterLink)
         } else if (skipButtonActuallyVisible && !uiState.showControls) {
             viewModel.onEvent(PlayerEvent.OnDismissSkipIntro)
         } else if (uiState.postPlayMode is PostPlayMode.StillWatching) {
@@ -604,7 +612,7 @@ fun PlayerScreen(
             !uiState.showChaptersPanel && !uiState.showAudioOverlay && !uiState.showSubtitleOverlay &&
             !uiState.showSubtitleStylePanel && !uiState.showSpeedDialog &&
             !uiState.showSubtitleDelayOverlay && !uiState.showSubtitleTimingDialog &&
-            !uiState.showMoreDialog && !uiState.showStreamInfoOverlay &&
+            !uiState.showMoreDialog && !uiState.showStreamInfoOverlay && !uiState.showTitleInfo &&
             !uiState.showQualityOverlay && !uiState.showYouTubePanel,
         defaults = { RemoteHostDefaults.movie(hasChapters = uiState.chapters.isNotEmpty(), isLive = uiState.isLive) },
         onNativeCancel = viewModel::cancelRemoteNativeGesture,
@@ -653,13 +661,15 @@ fun PlayerScreen(
         uiState.error,
         uiState.pendingExitReason,
         shouldConfirmNextEpisodeOnEnd,
-        postPlayRecommendationState.blocksNaturalCompletion
+        postPlayRecommendationState.blocksNaturalCompletion,
+        uiState.ratingCardUp
     ) {
         val explicitReason = uiState.pendingExitReason
         val shouldDispatchNatural = uiState.playbackEnded &&
             uiState.error == null &&
             uiState.postPlayMode?.blocksNaturalCompletion() != true &&
             !postPlayRecommendationState.blocksNaturalCompletion &&
+            !uiState.ratingCardUp &&
             !shouldConfirmNextEpisodeOnEnd &&
             explicitReason == null
         when {
@@ -681,6 +691,7 @@ fun PlayerScreen(
                 viewModel.consumePendingExitReason()
             }
             shouldDispatchNatural -> {
+                viewModel.askForRatingOnExit()
                 viewModel.stopAndRelease()
                 val next = uiState.nextEpisode?.takeIf {
                     it.hasAired && !(it.released.isNullOrBlank() && it.available == false)
@@ -756,6 +767,8 @@ fun PlayerScreen(
         }
     }
 
+    PlayerSeekThumbsHook(viewModel)
+
     // Close the seek-preview source and delete its OneTube storyboard cache when the player closes.
     val seekPreviewContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     DisposableEffect(Unit) {
@@ -797,9 +810,23 @@ fun PlayerScreen(
         }
     }
 
+    // "How was it?" over the credits had the focus: the player gets it back when the card closes.
+    var ratingCardWasUp by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.ratingCardUp) {
+        if (ratingCardWasUp && !uiState.ratingCardUp && !uiState.showControls && uiState.error == null &&
+            !postPlayRecommendationState.isVisible
+        ) {
+            runCatching { containerFocusRequester.requestFocus() }
+        }
+        ratingCardWasUp = uiState.ratingCardUp
+    }
+
+    var titleInfoWasOpen by remember { mutableStateOf(false) }
+
     // Request focus for key events when controls visibility or panel state changes
     LaunchedEffect(
         uiState.showControls,
+        uiState.showTitleInfo,
         uiState.showEpisodesPanel,
         uiState.showSourcesPanel,
         uiState.showChaptersPanel,
@@ -818,6 +845,15 @@ fun PlayerScreen(
         if (shouldConfirmNextEpisodeOnEnd || postPlayRecommendationState.isVisible) return@LaunchedEffect
         if (uiState.error != null) return@LaunchedEffect
         if (uiState.showPartyPanel) return@LaunchedEffect
+        // The movie and cast panel puts the focus on its own first person.
+        if (uiState.showTitleInfo) {
+            titleInfoWasOpen = true
+            return@LaunchedEffect
+        }
+        // The panel closed to make room for the dead-link card, which takes the focus itself.
+        val closedForDeadLink = titleInfoWasOpen && uiState.deadLinkCardVisible
+        titleInfoWasOpen = false
+        if (closedForDeadLink) return@LaunchedEffect
         if (uiState.showControls && !uiState.showEpisodesPanel && !uiState.showSourcesPanel && !uiState.showChaptersPanel &&
             !uiState.showAudioOverlay && !uiState.showSubtitleOverlay && !uiState.showQualityOverlay && !uiState.showYouTubePanel &&
             !uiState.showSubtitleStylePanel && !uiState.showSubtitleDelayOverlay &&
@@ -844,6 +880,14 @@ fun PlayerScreen(
                 }
             }
             // If skip or next episode card is visible, their own LaunchedEffect will request focus
+        }
+    }
+
+    // Something that needs the screen came up behind the movie and cast panel: a next-episode
+    // countdown, an error, a dead link, or another stream loading. Close the panel so it can be seen.
+    LaunchedEffect(uiState.showTitleInfo, uiState.titleInfoAvailable, postPlayRecommendationState.isVisible) {
+        if (uiState.showTitleInfo && (!uiState.titleInfoAvailable || postPlayRecommendationState.isVisible)) {
+            viewModel.onEvent(PlayerEvent.OnDismissTitleInfo)
         }
     }
 
@@ -1081,7 +1125,7 @@ fun PlayerScreen(
                 }
 
                 // When a side panel or dialog is open, let it handle all keys
-                val panelOrDialogOpen = uiState.showEpisodesPanel || uiState.showSourcesPanel || uiState.showPartyPanel ||
+                val panelOrDialogOpen = uiState.showTitleInfo || uiState.showEpisodesPanel || uiState.showSourcesPanel || uiState.showPartyPanel ||
                         uiState.showChaptersPanel ||
                         uiState.showAudioOverlay || uiState.showSubtitleOverlay || uiState.showQualityOverlay || uiState.showYouTubePanel ||
                         uiState.showSubtitleStylePanel || uiState.showSpeedDialog ||
@@ -1115,10 +1159,16 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                             KeyEvent.KEYCODE_MEDIA_PLAY -> {
                                 // Resume directly from pause overlay in one click.
-                                viewModel.onEvent(PlayerEvent.OnPlayPause)
+                                viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = false))
                             }
                             KeyEvent.KEYCODE_MEDIA_PAUSE,
                             KeyEvent.KEYCODE_MEDIA_STOP -> {
+                            }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                viewModel.onEvent(
+                                    if (uiState.titleInfoAvailable) PlayerEvent.OnShowTitleInfo
+                                    else PlayerEvent.OnDismissPauseOverlay
+                                )
                             }
                             else -> {
                                 viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay)
@@ -1143,11 +1193,8 @@ fun PlayerScreen(
                             if (!uiState.showControls && !overlayButtonsCoexist) {
                                 val isLeft =
                                     keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                                val deltaMs = PlayerScrubRates.deltaMsForKeyRepeat(
-                                    repeatCount = keyEvent.nativeKeyEvent.repeatCount,
-                                    forward = !isLeft
-                                )
-                                viewModel.onEvent(PlayerEvent.OnPreviewSeekBy(deltaMs))
+                                val deltaMs = scrubDelta(keyEvent.nativeKeyEvent, !isLeft)
+                                if (deltaMs != 0L) viewModel.onEvent(PlayerEvent.OnPreviewSeekBy(deltaMs))
                                 true
                             } else {
                                 // Let focus system handle navigation when controls are visible
@@ -1195,15 +1242,11 @@ fun PlayerScreen(
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                            if (!uiState.isPlaying) {
-                                viewModel.onEvent(PlayerEvent.OnPlayPause)
-                            }
+                            viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = false))
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            if (uiState.isPlaying) {
-                                viewModel.onEvent(PlayerEvent.OnPlayPause)
-                            }
+                            viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = true))
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_STOP -> {
@@ -1224,25 +1267,13 @@ fun PlayerScreen(
                             }
                         }
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            viewModel.onEvent(
-                                PlayerEvent.OnSeekBy(
-                                    PlayerScrubRates.deltaMsForKeyRepeat(
-                                        repeatCount = keyEvent.nativeKeyEvent.repeatCount,
-                                        forward = true
-                                    )
-                                )
-                            )
+                            val deltaMs = scrubDelta(keyEvent.nativeKeyEvent, true)
+                            if (deltaMs != 0L) viewModel.onEvent(PlayerEvent.OnSeekBy(deltaMs))
                             true
                         }
                         KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                            viewModel.onEvent(
-                                PlayerEvent.OnSeekBy(
-                                    PlayerScrubRates.deltaMsForKeyRepeat(
-                                        repeatCount = keyEvent.nativeKeyEvent.repeatCount,
-                                        forward = false
-                                    )
-                                )
-                            )
+                            val deltaMs = scrubDelta(keyEvent.nativeKeyEvent, false)
+                            if (deltaMs != 0L) viewModel.onEvent(PlayerEvent.OnSeekBy(deltaMs))
                             true
                         }
                         KeyEvent.KEYCODE_INFO -> {
@@ -1340,6 +1371,7 @@ fun PlayerScreen(
         val playerControlsVisible = uiState.showControls && uiState.error == null &&
             !uiState.showLoadingOverlay && !uiState.showPauseOverlay &&
             !uiState.showStreamInfoOverlay &&
+            !uiState.showTitleInfo &&
             !uiState.showSubtitleStylePanel &&
             !uiState.showSubtitleDelayOverlay &&
             !uiState.showEpisodesPanel &&
@@ -1678,14 +1710,14 @@ fun PlayerScreen(
                 onOpenDetails = { recommendation ->
                     if (!exitDispatched) {
                         exitDispatched = true
+                        viewModel.askForRatingOnExit()
                         viewModel.stopAndRelease()
                         currentOnOpenRecommendationDetails(recommendation)
                     }
                 },
                 onPlayTrailer = viewModel::playPostPlayTrailer,
                 onTrailerEnded = viewModel::onPostPlayTrailerEnded,
-                onPreviousRecommendation = viewModel::showPreviousPostPlayRecommendation,
-                onNextRecommendation = viewModel::showNextPostPlayRecommendation,
+                onShowRecommendation = viewModel::showPostPlayRecommendation,
                 mdbListRatingOrder = postPlayRecommendationState.mdbListRatingOrder,
                 modifier = Modifier
                     .fillMaxSize()
@@ -1705,6 +1737,7 @@ fun PlayerScreen(
                 uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
             },
             progress = uiState.loadingProgress.takeUnless { uiState.isEpisodeAutoPlaySearching },
+            heldFrame = uiState.heldFrame?.takeIf { it.videoId == viewModel.youtubeVideoId() },
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2f)
@@ -1741,10 +1774,21 @@ fun PlayerScreen(
             year = uiState.releaseYear,
             type = uiState.contentType,
             description = uiState.description,
-            cast = uiState.castMembers,
+            cast = rememberTitleInfoPeople(uiState),
             remainingMs = (pauseTimeline.duration - pauseTimeline.currentPosition).coerceAtLeast(0L),
             playbackSpeed = uiState.playbackSpeed,
             showClock = !uiState.isLive,
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(2.5f)
+                .then(playerControlsDim)
+        )
+
+        TitleInfoOverlay(
+            visible = uiState.showTitleInfo && uiState.titleInfoAvailable && !postPlayRecommendationState.isVisible,
+            uiState = uiState,
+            onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTitleInfo) },
+            onOpenPerson = { viewModel.onEvent(PlayerEvent.OnOpenTitleInfoPerson(it)) },
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2.5f)
@@ -1765,14 +1809,25 @@ fun PlayerScreen(
                 .then(playerControlsDim)
         )
 
-        if (uiState.playerStatsHudEnabled && uiState.playerStatsHudButtonAvailable && uiState.error == null) {
-            PlayerDebugStatsOverlay(
-                viewModel = viewModel,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = NuvioTheme.spacing.xl, top = NuvioTheme.spacing.xl)
-                    .zIndex(2.75f)
-                    .then(playerControlsDim)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = NuvioTheme.spacing.xl, top = NuvioTheme.spacing.xl)
+                .zIndex(2.75f)
+                .then(playerControlsDim),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (uiState.playerStatsHudEnabled && uiState.playerStatsHudButtonAvailable && uiState.error == null) {
+                PlayerDebugStatsOverlay(viewModel = viewModel)
+            }
+            AnimeShaderBadge(
+                status = uiState.animeShaders.takeIf {
+                    uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER
+                },
+                controlsVisible = playerControlsVisible && !uiState.showParentalGuide,
+                canShowNote = uiState.error == null && !uiState.showLoadingOverlay && !uiState.showPauseOverlay &&
+                    !uiState.showParentalGuide && !uiState.showTitleInfo && !uiState.showEpisodesPanel &&
+                    !uiState.showSourcesPanel && !postPlayRecommendationState.isVisible
             )
         }
 
@@ -1815,6 +1870,37 @@ fun PlayerScreen(
                 .zIndex(2.1f)
         )
 
+        // The link keeps buffering: offer a lighter one. The remote goes back to the player once it is answered.
+        val lighterOffer = uiState.lighterLinkOffer
+        val showLighterOffer = lighterOffer != null && !uiState.deadLinkCardVisible && uiState.error == null &&
+            !uiState.showControls && !uiState.showTitleInfo && !uiState.showSourcesPanel && !uiState.showEpisodesPanel &&
+            uiState.postPlayMode == null
+        // The words stay while the card fades out.
+        var lighterDetail by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(lighterOffer) { if (lighterOffer != null) lighterDetail = lighterOffer.detail }
+        var lighterOfferWasShown by remember { mutableStateOf(false) }
+        LaunchedEffect(showLighterOffer) {
+            if (showLighterOffer) {
+                lighterOfferWasShown = true
+            } else if (lighterOfferWasShown) {
+                lighterOfferWasShown = false
+                if (!uiState.showControls && !uiState.showTitleInfo && uiState.error == null) runCatching { containerFocusRequester.requestFocus() }
+            }
+        }
+        DeadLinkOverlay(
+            visible = showLighterOffer,
+            onPlayNextBest = { viewModel.onEvent(PlayerEvent.OnSwitchToLighterLink) },
+            onKeepWatching = { viewModel.onEvent(PlayerEvent.OnDismissLighterLink) },
+            title = stringResource(R.string.lighter_link_title),
+            body = lighterDetail?.let { stringResource(R.string.lighter_link_body_detail, it) }
+                ?: stringResource(R.string.lighter_link_body),
+            playLabel = stringResource(R.string.lighter_link_switch),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 26.dp, bottom = 30.dp)
+                .zIndex(2.1f)
+        )
+
         // Error state
         if (uiState.error != null) {
             ErrorOverlay(
@@ -1852,7 +1938,7 @@ fun PlayerScreen(
             subtitleOverlayVisible = uiState.showSubtitleOverlay,
         )
         SkipIntroButton(
-            interval = if (uiState.showPauseOverlay || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible) {
+            interval = if (uiState.showPauseOverlay || uiState.showTitleInfo || uiState.ratingCardUp || uiState.showLoadingOverlay || postPlayRecommendationState.isVisible) {
                 null
             } else {
                 uiState.activeSkipInterval
@@ -1948,6 +2034,7 @@ fun PlayerScreen(
 
         val showClockOverlay = uiState.showControls &&
             uiState.osdClockEnabled &&
+            !uiState.showTitleInfo &&
             uiState.error == null &&
             !uiState.showLoadingOverlay &&
             !uiState.showPauseOverlay &&
@@ -2108,6 +2195,11 @@ PlayerControlsOverlay(
                 onResetHideTimer = {
                     viewModel.scheduleHideControls()
                     viewModel.onUserInteraction()
+                },
+                onShowTitleInfo = if (uiState.titleInfoAvailable) {
+                    { viewModel.onEvent(PlayerEvent.OnShowTitleInfo) }
+                } else {
+                    null
                 },
                 onHideControls = { viewModel.hideControls() },
                 onBack = { exitPlayer() },
@@ -2539,9 +2631,11 @@ PlayerControlsOverlay(
         AudioSelectionOverlay(
             visible = uiState.showAudioOverlay,
             fullScreen = legacyTrackMenus,
+            showEqualizer = viewModel.usesEqualizer(),
             tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks },
             selectedIndex = uiState.serverAudioTracks.firstOrNull { it.isSelected }?.index ?: uiState.selectedAudioTrackIndex,
             audioDelayMs = uiState.audioDelayMs,
+            isAudioDelayAvailable = uiState.isAudioDelayAvailable,
             audioAmplificationDb = uiState.audioAmplificationDb,
             isAmplificationAvailable = uiState.isAudioAmplificationAvailable,
             persistAmplification = uiState.persistAudioAmplification,
@@ -2549,6 +2643,7 @@ PlayerControlsOverlay(
             isCenterMixAvailable = uiState.isCenterMixAvailable,
             nightMode = uiState.nightMode,
             isNightModeAvailable = uiState.isNightModeAvailable,
+            isTunnelingEnabled = uiState.tunnelingEnabled,
             onTrackSelected = { viewModel.onEvent(PlayerEvent.OnSelectAudioTrack(it)) },
             onAudioDelayChange = { viewModel.onEvent(PlayerEvent.OnSetAudioDelayMs(it)) },
             onAmplificationChange = { viewModel.onEvent(PlayerEvent.OnSetAudioAmplificationDb(it)) },
@@ -2559,6 +2654,8 @@ PlayerControlsOverlay(
                 viewModel.onEvent(PlayerEvent.OnSetCenterMixLevelDb(it))
             },
             onNightModeChange = { viewModel.onEvent(PlayerEvent.OnSetNightMode(it)) },
+            soundOutput = uiState.soundOutput,
+            onSoundOutputChange = { viewModel.onEvent(PlayerEvent.OnSetSoundOutput(it)) },
             onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
             modifier = Modifier
                 .fillMaxSize()
@@ -3396,6 +3493,8 @@ private fun PlayerControlsOverlay(
     onShowStreamInfo: () -> Unit,
     onMarkCurrentLinkNotWorking: () -> Unit = {},
     onResetHideTimer: () -> Unit,
+    /** Down from the bottom row: the movie and cast panel. Null when there is nothing to show. */
+    onShowTitleInfo: (() -> Unit)?,
     onHideControls: () -> Unit,
     onBack: () -> Unit,
     reportCodeVisible: Boolean,
@@ -3456,7 +3555,8 @@ private fun PlayerControlsOverlay(
     val onMainDown: () -> Unit = if (YouTubePageScrollUi.ENABLED && showYouTubeButton) {
         onShowYouTubeRecommendations
     } else {
-        onHideControls
+        // Movies and shows open the movie and cast panel; with nothing to show, Down hides the controls.
+        onShowTitleInfo ?: onHideControls
     }
 
     // In the custom aspect card: Back closes the card, not the player.
@@ -3910,10 +4010,11 @@ private fun PlayerControlsOverlay(
                             ControlButton(Icons.Default.SkipPrevious, contentDescription = "Previous video", onClick = previous, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer)
                         }
                     }
+                    val canPause = uiState.isPlaying || uiState.isExoBufferingWithPlayIntent
                     ControlButton(
-                        icon = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        iconPainter = if (uiState.isPlaying) customPausePainter else customPlayPainter,
-                        contentDescription = if (uiState.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
+                        icon = if (canPause) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        iconPainter = if (canPause) customPausePainter else customPlayPainter,
+                        contentDescription = if (canPause) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                         onClick = onPlayPause,
                         focusRequester = playPauseFocusRequester,
                         leftFocusRequester = if (rightmostControl != null) rightmostControlFocusRequester else null,
@@ -4337,23 +4438,76 @@ private fun PlayerControlsOverlay(
 }
 
 /** Whether the experimental seek-bar thumbnails are turned on in Playback settings. */
+private fun playerScrubDelta(event: KeyEvent, forward: Boolean): Long =
+    PlayerScrubRates.deltaMsForKeyRepeat(repeatCount = event.repeatCount, forward = forward)
+
+/** OneTube videos move in finer, slower steps than movies and shows. */
 @Composable
-private fun rememberSeekPreviewEnabled(viewModel: PlayerViewModel): Boolean =
-    remember(viewModel) {
-        viewModel.uiState.map { it.seekPreviewEnabled }.distinctUntilChanged()
-    }.collectAsState(initial = false).value
+private fun rememberScrubDelta(viewModel: PlayerViewModel): (KeyEvent, Boolean) -> Long {
+    val context = LocalContext.current
+    return remember(viewModel, context) {
+        val scrub = OneTubeScrub()
+        return@remember { event: KeyEvent, forward: Boolean ->
+            if (viewModel.isYouTubePlayback()) {
+                scrub.deltaMs(
+                    repeatCount = event.repeatCount,
+                    eventTimeMs = event.eventTime,
+                    downTimeMs = event.downTime,
+                    forward = forward,
+                    stepMs = com.nuvio.tv.youtube.YouTubeSettings.seekStepSeconds(context) * 1_000L,
+                    durationMs = viewModel.playbackTimeline.value.duration
+                )
+            } else {
+                playerScrubDelta(event, forward)
+            }
+        }
+    }
+}
+
+/**
+ * Movies and shows normally get their pictures from the file itself (SeekThumbs). Where that can't be done
+ * the hidden player makes them, unless the TV can't decode a second video beside this one.
+ */
+@Composable
+private fun rememberNeedsHiddenPlayer(): Boolean {
+    val owner = com.nuvio.tv.livetv.thumbs.SeekThumbs.Owner.MAIN
+    val settings by com.nuvio.tv.livetv.thumbs.SeekThumbSettings.values.collectAsState()
+    val messages by com.nuvio.tv.livetv.thumbs.SeekThumbs.messages.collectAsState()
+    val message = messages[owner]
+    return settings.enabled && hiddenPlayerCanHelp(message) &&
+        remember(message) { com.nuvio.tv.livetv.thumbs.SeekThumbs.canDecodeBeside(owner) }
+}
+
+/** The picture above the seek bar of a movie or show, made from the file itself. */
+@Composable
+private fun MainSeekThumb(positionMs: Long, durationMs: Long, scrubbing: Boolean) {
+    if (durationMs <= 0L) return
+    com.nuvio.tv.livetv.thumbs.SeekThumbAbove(
+        owner = com.nuvio.tv.livetv.thumbs.SeekThumbs.Owner.MAIN,
+        positionMs = positionMs,
+        fraction = positionMs.toFloat() / durationMs.toFloat(),
+        timeLabel = com.nuvio.tv.livetv.thumbs.seekThumbTime(positionMs),
+        visible = scrubbing
+    )
+}
 
 /** The preview picture controller for the stream being played, fed by the scrub position while you hold left or right. */
 @Composable
-private fun rememberScrubPreview(viewModel: PlayerViewModel, durationMs: Long, isLive: Boolean, warmPositionMs: Long? = null, enabled: Boolean = false): Pair<com.nuvio.tv.ui.screens.player.seekpreview.SeekPreviewController?, Long?> {
+private fun rememberScrubPreview(viewModel: PlayerViewModel, durationMs: Long, isLive: Boolean, warmPositionMs: Long? = null): Pair<com.nuvio.tv.ui.screens.player.seekpreview.SeekPreviewController?, Long?> {
+    // Stays set for a few seconds after the press ends, so the picture can be looked at.
     val scrubPosition by remember(viewModel) {
-        viewModel.uiState.map { it.pendingPreviewSeekPosition }.distinctUntilChanged()
-    }.collectAsState(initial = null)
+        viewModel.uiState.map { it.seekThumbPositionMs }.distinctUntilChanged()
+    }.collectAsState(initial = viewModel.uiState.value.seekThumbPositionMs)
+    val pressing by remember(viewModel) {
+        viewModel.uiState.map { it.pendingPreviewSeekPosition != null }.distinctUntilChanged()
+    }.collectAsState(initial = false)
     val isYouTube = viewModel.isYouTubePlayback()
     // OneTube has its own seek preview switch (Settings â†’ OneTube): its previews are storyboard
     // tiles, while the global one drives a second hidden player for regular streams.
     val context = androidx.compose.ui.platform.LocalContext.current
-    val effectiveEnabled = enabled || (isYouTube && com.nuvio.tv.youtube.YouTubeSettings.seekPreviewEnabled(context))
+    val needsHiddenPlayer = rememberNeedsHiddenPlayer()
+    val smallBox = remember(context) { com.nuvio.tv.livetv.thumbs.SeekThumbSettings.isLowMemoryDevice(context) }
+    val effectiveEnabled = if (isYouTube) com.nuvio.tv.youtube.YouTubeSettings.seekPreviewEnabled(context) else needsHiddenPlayer
     val streamUrl = viewModel.getCurrentStreamUrl().takeIf { effectiveEnabled && it.isNotBlank() && !isLive }
     val youtubeVideoId = if (isYouTube) viewModel.youtubeVideoId() else null
     // OneTube's storyboard is fetched a moment after playback starts (the playback client
@@ -4367,7 +4521,8 @@ private fun rememberScrubPreview(viewModel: PlayerViewModel, durationMs: Long, i
         url = streamUrl,
         headers = remember(streamUrl) { viewModel.getCurrentHeaders() },
         // A storyboard source has no decoder and can stay warm for the whole player session.
-        releaseAfterScrub = isYouTube && storyboard == null,
+        // A box with little memory only has the second player open while someone is seeking.
+        releaseAfterScrub = if (isYouTube) storyboard == null else smallBox,
         storyboard = storyboard,
         storyboardVideoId = youtubeVideoId,
         keepAlive = storyboard != null
@@ -4376,12 +4531,20 @@ private fun rememberScrubPreview(viewModel: PlayerViewModel, durationMs: Long, i
         val target = scrubPosition
         if (target != null) controller?.request(target, durationMs) else controller?.endScrub()
     }
+    LaunchedEffect(controller, scrubPosition, pressing) {
+        if (scrubPosition != null && !pressing) controller?.settle()
+    }
     // Start the hidden player (or download the first storyboard sheet) as soon as the bar is on
     // screen, so the first picture is not a long wait.
     LaunchedEffect(controller, storyboard) {
-        if (effectiveEnabled && warmPositionMs != null && controller != null && (!isYouTube || storyboard != null)) {
+        if (warmPositionMs == null) return@LaunchedEffect
+        if (effectiveEnabled && controller != null && (if (isYouTube) storyboard != null else !smallBox)) {
             kotlinx.coroutines.delay(800)
             controller.warmUp(warmPositionMs, durationMs)
+        } else if (!isYouTube && !effectiveEnabled && !isLive) {
+            // Opens the file and makes the pictures around here, so the first seek has something to show.
+            kotlinx.coroutines.delay(800)
+            com.nuvio.tv.livetv.thumbs.SeekThumbs.want(com.nuvio.tv.livetv.thumbs.SeekThumbs.Owner.MAIN, warmPositionMs)
         }
     }
     return controller to scrubPosition
@@ -4440,13 +4603,11 @@ private fun PlayerControlsProgressBarHost(
     inlineTimes: Boolean = false
 ) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val seekPreviewEnabled = rememberSeekPreviewEnabled(viewModel)
     val (previewController, scrubPosition) = rememberScrubPreview(
         viewModel,
         playbackTimeline.duration,
         playbackTimeline.isLive,
-        warmPositionMs = playbackTimeline.currentPosition,
-        enabled = seekPreviewEnabled
+        warmPositionMs = playbackTimeline.currentPosition
     )
 
     val liveBar = playbackTimeline.isLive || forceLive
@@ -4475,6 +4636,7 @@ private fun PlayerControlsProgressBarHost(
                 onSeekCommit = {
                     viewModel.onEvent(PlayerEvent.OnCommitPreviewSeek)
                 },
+                scrubDelta = rememberScrubDelta(viewModel),
                 focusRequester = focusRequester,
                 upFocusRequester = upFocusRequester,
                 downFocusRequester = downFocusRequester,
@@ -4488,9 +4650,12 @@ private fun PlayerControlsProgressBarHost(
         SeekPreviewThumbnail(
             controller = previewController,
             scrubbing = scrubPosition != null,
-            fraction = if (playbackTimeline.duration > 0L) playbackTimeline.currentPosition.toFloat() / playbackTimeline.duration.toFloat() else 0f,
+            fraction = if (playbackTimeline.duration > 0L) (scrubPosition ?: 0L).toFloat() / playbackTimeline.duration.toFloat() else 0f,
             liftDp = 36
         )
+        if (previewController == null && !liveBar) {
+            MainSeekThumb(scrubPosition ?: 0L, playbackTimeline.duration, scrubbing = scrubPosition != null)
+        }
     }
     if (inlineTimes && !liveBar) {
         Text(
@@ -4833,6 +4998,8 @@ private fun ProgressBar(
     duration: Long,
     onSeekPreview: (Long) -> Unit,
     onSeekCommit: () -> Unit,
+    /** How far a left or right key event moves; 0 leaves the position alone. */
+    scrubDelta: (KeyEvent, Boolean) -> Long = ::playerScrubDelta,
     focusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
@@ -4952,21 +5119,13 @@ private fun ProgressBar(
                             }
                         }
                         KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            onSeekPreview(
-                                PlayerScrubRates.deltaMsForKeyRepeat(
-                                    repeatCount = keyEvent.nativeKeyEvent.repeatCount,
-                                    forward = false
-                                )
-                            )
+                            val deltaMs = scrubDelta(keyEvent.nativeKeyEvent, false)
+                            if (deltaMs != 0L) onSeekPreview(deltaMs)
                             true
                         }
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            onSeekPreview(
-                                PlayerScrubRates.deltaMsForKeyRepeat(
-                                    repeatCount = keyEvent.nativeKeyEvent.repeatCount,
-                                    forward = true
-                                )
-                            )
+                            val deltaMs = scrubDelta(keyEvent.nativeKeyEvent, true)
+                            if (deltaMs != 0L) onSeekPreview(deltaMs)
                             true
                         }
                         else -> false
@@ -5067,7 +5226,7 @@ private fun SeekOverlay(
     isLive: Boolean = false,
     chapters: List<PlayerChapter> = emptyList(),
     previewController: com.nuvio.tv.ui.screens.player.seekpreview.SeekPreviewController? = null,
-    scrubbing: Boolean = false
+    thumbPosition: Long? = null
 ) {
     Column(
         modifier = Modifier
@@ -5090,10 +5249,11 @@ private fun SeekOverlay(
                 }
                 SeekPreviewThumbnail(
                     controller = previewController,
-                    scrubbing = scrubbing,
-                    fraction = if (duration > 0L) currentPosition.toFloat() / duration.toFloat() else 0f,
+                    scrubbing = thumbPosition != null,
+                    fraction = if (duration > 0L) (thumbPosition ?: 0L).toFloat() / duration.toFloat() else 0f,
                     liftDp = 36
                 )
+                if (previewController == null && !isLive) MainSeekThumb(thumbPosition ?: 0L, duration, scrubbing = thumbPosition != null)
             }
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
@@ -5121,12 +5281,10 @@ private fun SeekOverlay(
 private fun SeekOverlayHost(viewModel: PlayerViewModel, chapters: List<PlayerChapter>, forceLive: Boolean = false) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
     val live = playbackTimeline.isLive || forceLive
-    val seekPreviewEnabled = rememberSeekPreviewEnabled(viewModel)
     val (previewController, scrubPosition) = rememberScrubPreview(
         viewModel,
         playbackTimeline.duration,
-        live,
-        enabled = seekPreviewEnabled
+        live
     )
 
     SeekOverlay(
@@ -5136,7 +5294,7 @@ private fun SeekOverlayHost(viewModel: PlayerViewModel, chapters: List<PlayerCha
         isLive = live,
         chapters = chapters,
         previewController = previewController,
-        scrubbing = scrubPosition != null
+        thumbPosition = scrubPosition
     )
 }
 

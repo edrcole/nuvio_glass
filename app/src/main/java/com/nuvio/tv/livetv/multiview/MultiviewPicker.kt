@@ -153,6 +153,12 @@ internal fun MultiviewChannelPicker(
     channelsIn: suspend (String?) -> List<MultiviewChannelOption>,
     group: String?,
     onGroup: (String?) -> Unit,
+    /** The OneTube tab is showing; [oneTube] is made the first time it is picked. */
+    oneTubeMode: Boolean,
+    oneTube: com.nuvio.tv.youtube.YouTubeViewModel?,
+    /** Shows the OneTube tab; null when OneTube is taken off the menu. */
+    onOneTubeMode: (() -> Unit)?,
+    onVideo: (com.nuvio.tv.youtube.YtItem) -> Unit,
     sportsMode: Boolean,
     onSportsMode: (Boolean) -> Unit,
     rows: List<SportsWatchRow>,
@@ -200,6 +206,31 @@ internal fun MultiviewChannelPicker(
     }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+    val videoList = if (oneTubeMode && oneTube != null) rememberMultiviewOneTubeList(oneTube) else null
+    val videoState = rememberLazyListState()
+    // The cursor follows its video: the feed's rows are sorted again as more of them arrive.
+    var videoAt by remember { mutableStateOf<String?>(null) }
+    val videoIndex = videoList?.videos?.indexOfFirst { it.videoId == videoAt }?.coerceAtLeast(0) ?: 0
+    LaunchedEffect(videoIndex, videoList?.videos?.size) {
+        val videos = videoList?.videos ?: return@LaunchedEffect
+        if (videos.isEmpty()) return@LaunchedEffect
+        videoState.keepRowVisible(videoIndex)
+        if (videoIndex >= videos.size - 6) videoList.nearEnd()
+    }
+    var searchedFor by remember { mutableStateOf("") }
+    fun searchVideos() {
+        val text = query.trim()
+        if (text.length < 2 || text == searchedFor) return
+        searchedFor = text
+        videoAt = null
+        videoList?.search(text)
+    }
+    LaunchedEffect(query, searching, oneTubeMode) {
+        if (!searching || !oneTubeMode) return@LaunchedEffect
+        // Typing with a remote is slow: wait until it pauses.
+        delay(900L)
+        searchVideos()
+    }
     // Playlists folded away (remembered between visits), and the one group that's open.
     var collapsed by remember { mutableStateOf(MultiviewCollapseMemory.load(context.applicationContext)) }
     var openId by remember { mutableStateOf(group?.takeIf { it == ALL_GROUP || groups.any { g -> g.id == it } }) }
@@ -208,8 +239,8 @@ internal fun MultiviewChannelPicker(
         val id = openId
         value = if (id == null) null else id to channelsIn(id.takeIf { it != ALL_GROUP })
     }
-    val everything by produceState(emptyList<MultiviewChannelOption>(), searching, optionsSource) {
-        value = if (searching) channelsIn(null) else emptyList()
+    val everything by produceState(emptyList<MultiviewChannelOption>(), searching, optionsSource, oneTubeMode) {
+        value = if (searching && !oneTubeMode) channelsIn(null) else emptyList()
     }
     val results by produceState(emptyList<MultiviewChannelOption>(), everything, searching, query) {
         value = if (searching) searchMultiviewChannels(everything, query, 5000) else emptyList()
@@ -255,6 +286,7 @@ internal fun MultiviewChannelPicker(
     val tabFocus = remember { FocusRequester() }
     val hasChannel = selectedPane?.channelKey != null
     val failed = selectedPane?.error != null
+    val ended = selectedPane?.isEnded == true
     val showActions = searching || !sportsMode || hasChannel || failed
     // The filter chips sit under the buttons while the games list is showing.
     val filterFocus = remember { FocusRequester() }
@@ -303,8 +335,8 @@ internal fun MultiviewChannelPicker(
             }
         }
     }
-    LaunchedEffect(windowKeys, sportsMode) {
-        if (sportsMode) return@LaunchedEffect
+    LaunchedEffect(windowKeys, sportsMode, oneTubeMode) {
+        if (sportsMode || oneTubeMode) return@LaunchedEffect
         delay(150L)
         val keep = windowKeys.toSet()
         shows.keys.retainAll(keep)
@@ -375,13 +407,26 @@ internal fun MultiviewChannelPicker(
         runCatching { listFocus.requestFocus() }
     }
 
-    val filtersShown = sportsMode && !searching && optionsGame == null && streamsGame == null && filters.isNotEmpty()
+    val filtersShown = !searching && (videoList != null ||
+        sportsMode && optionsGame == null && streamsGame == null && filters.isNotEmpty())
+    // The chips over the list: OneTube's feeds, or the Sports filters.
+    val chips: List<Pair<String, String>> = videoList?.feeds?.map { it.name to androidx.compose.ui.res.stringResource(it.titleRes) }
+        ?: filters.map { it.key to "${it.icon}  ${it.label}" }
+    val chipPicked = if (videoList != null) videoList.state.tab.name else filterKey
     fun upFromList() {
         runCatching {
             (if (searching) fieldFocus else if (filtersShown) filterFocus else if (showActions) actionFocus else tabFocus).requestFocus()
         }
     }
     fun pickFilter(key: String) {
+        if (videoList != null) {
+            if (key != chipPicked) {
+                videoAt = null
+                videoList.feeds.firstOrNull { it.name == key }?.let(videoList::pickFeed)
+            }
+            runCatching { listFocus.requestFocus() }
+            return
+        }
         if (key == filterKey) {
             runCatching { listFocus.requestFocus() }
             return
@@ -403,6 +448,11 @@ internal fun MultiviewChannelPicker(
     fun closeSearch() {
         query = ""
         searching = false
+        if (searchedFor.isNotEmpty()) {
+            searchedFor = ""
+            videoAt = null
+            videoList?.closeSearch()
+        }
         scope.launch {
             delay(60L)
             runCatching { actionFocus.requestFocus() }
@@ -449,12 +499,14 @@ internal fun MultiviewChannelPicker(
 
     val title = when {
         searching -> "Search"
+        oneTubeMode -> "OneTube"
         sportsMode && optionsGame != null -> optionsGame?.event?.title ?: "Game"
         sportsMode -> streamsGame?.event?.title?.let { "Other streams" } ?: "Games"
         else -> "Channels"
     }
     val hint = when {
         searching -> "OK: play in P${paneId + 1} · Back: close search"
+        oneTubeMode -> "OK: play in P${paneId + 1} · Back: close"
         sportsMode && optionsGame != null -> "OK: choose · Back: games"
         sportsMode && streamsGame != null -> "OK: play this stream in P${paneId + 1} · Back: games"
         sportsMode -> "OK: play in P${paneId + 1} · Hold OK: more options · Back: close"
@@ -499,8 +551,8 @@ internal fun MultiviewChannelPicker(
                     ) {
                         MultiviewChip(
                             "Channels",
-                            Modifier.weight(1f).then(if (!sportsMode) Modifier.focusRequester(tabFocus) else Modifier),
-                            selected = !sportsMode, center = true
+                            Modifier.weight(1f).then(if (!sportsMode && !oneTubeMode) Modifier.focusRequester(tabFocus) else Modifier),
+                            selected = !sportsMode && !oneTubeMode, center = true
                         ) {
                             if (searching) closeSearch()
                             onSportsMode(false)
@@ -512,6 +564,14 @@ internal fun MultiviewChannelPicker(
                         ) {
                             if (searching) closeSearch()
                             onSportsMode(true)
+                        }
+                        if (onOneTubeMode != null) MultiviewChip(
+                            "OneTube",
+                            Modifier.weight(1f).then(if (oneTubeMode) Modifier.focusRequester(tabFocus) else Modifier),
+                            selected = oneTubeMode, center = true
+                        ) {
+                            if (searching) closeSearch()
+                            onOneTubeMode()
                         }
                     }
                     if (searching) {
@@ -527,9 +587,9 @@ internal fun MultiviewChannelPicker(
                         ) {
                             Box(Modifier.weight(1f)) {
                                 LiveTextField(
-                                    value = query, onValueChange = { query = it }, hint = "Search channels",
+                                    value = query, onValueChange = { query = it }, hint = if (oneTubeMode) "Search OneTube" else "Search channels",
                                     focusRequester = fieldFocus,
-                                    onDone = { if (results.isNotEmpty()) runCatching { listFocus.requestFocus() } }
+                                    onDone = { if (oneTubeMode) { searchVideos(); runCatching { listFocus.requestFocus() } } else if (results.isNotEmpty()) runCatching { listFocus.requestFocus() } }
                                 )
                             }
                             MultiviewChip("Done", onClick = ::closeSearch)
@@ -562,16 +622,16 @@ internal fun MultiviewChannelPicker(
                                     icon = Icons.Default.Close, onClick = onClear
                                 )
                             }
-                            if (failed) MultiviewChip("Retry", icon = Icons.Default.Refresh, onClick = onRetry)
+                            if (failed || ended) MultiviewChip(if (ended) "Replay" else "Retry", icon = Icons.Default.Refresh, onClick = onRetry)
                             if (onMakePrimary != null) MultiviewChip("Make primary", onClick = onMakePrimary)
                         }
                     }
                     if (filtersShown) {
                         // Up goes back to the buttons (or the tabs), Down to the games; Left/Right move along.
-                        val chipKey = filterKey?.takeIf { k -> filters.any { it.key == k } } ?: filters.first().key
+                        val chipKey = chipPicked?.takeIf { k -> chips.any { it.first == k } } ?: chips.first().first
                         val chipState = rememberLazyListState()
-                        LaunchedEffect(chipKey, filters) {
-                            val at = filters.indexOfFirst { it.key == chipKey }
+                        LaunchedEffect(chipKey, chips) {
+                            val at = chips.indexOfFirst { it.first == chipKey }
                             if (at > 0) chipState.scrollToItem((at - 1).coerceAtLeast(0))
                         }
                         LazyRow(
@@ -595,12 +655,12 @@ internal fun MultiviewChannelPicker(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             contentPadding = PaddingValues(horizontal = 2.dp)
                         ) {
-                            itemsIndexed(filters, key = { _, f -> f.key }) { _, f ->
+                            itemsIndexed(chips, key = { _, chip -> chip.first }) { _, chip ->
                                 MultiviewChip(
-                                    "${f.icon}  ${f.label}",
-                                    if (f.key == chipKey) Modifier.focusRequester(filterFocus) else Modifier,
-                                    selected = f.key == filterKey
-                                ) { pickFilter(f.key) }
+                                    chip.second,
+                                    if (chip.first == chipKey) Modifier.focusRequester(filterFocus) else Modifier,
+                                    selected = chip.first == chipPicked
+                                ) { pickFilter(chip.first) }
                             }
                         }
                     }
@@ -612,6 +672,19 @@ internal fun MultiviewChannelPicker(
                             val down = event.type == KeyEventType.KeyDown
                             val ok = isPickerOk(event.key)
                             when {
+                                oneTubeMode -> if (down) {
+                                    val videos = videoList?.videos.orEmpty()
+                                    when {
+                                        event.key == Key.DirectionDown -> videos.getOrNull(videoIndex + 1)?.let { videoAt = it.videoId }
+                                        event.key == Key.DirectionUp ->
+                                            if (videoIndex > 0) videoAt = videos.getOrNull(videoIndex - 1)?.videoId else upFromList()
+                                        event.key == Key.DirectionLeft -> if (event.nativeKeyEvent.repeatCount == 0) {
+                                            if (videoIndex > 0) videoAt = videos.firstOrNull()?.videoId else upFromList()
+                                        }
+                                        ok && event.nativeKeyEvent.repeatCount == 0 && !(searching && videoList?.state?.subTitle == null) ->
+                                            videos.getOrNull(videoIndex)?.let(onVideo)
+                                    }
+                                }
                                 sportsMode && optionsGame != null -> if (down) when {
                                     event.key == Key.DirectionDown -> { if (optionIndex < 1) optionIndex++ }
                                     event.key == Key.DirectionUp -> { if (optionIndex > 0) optionIndex-- else upFromList() }
@@ -708,6 +781,14 @@ internal fun MultiviewChannelPicker(
                         .focusable()
                 ) {
                     when {
+                        oneTubeMode -> videoList?.let { list ->
+                            MultiviewOneTubeRows(
+                                list = list, listState = videoState, cursor = videoIndex, active = hasFocus, searching = searching,
+                                paneKey = selectedPane?.channelKey,
+                                otherPane = { key -> paneOf[key]?.takeIf { it != paneId } },
+                                onClick = { video -> videoAt = video.videoId; onVideo(video) },
+                            )
+                        }
                         sportsMode && optionsGame != null -> Column(Modifier.fillMaxSize().padding(vertical = 4.dp)) {
                             PickerOptionRow("Change stream", "Pick another broadcast of this game", optionIndex == 0, hasFocus) {
                                 optionsGame?.let { g -> optionsGame = null; openStreams(g) }
@@ -840,11 +921,11 @@ private fun PickerHeadRow(name: String, count: Int, collapsed: Boolean, selected
         Icon(
             if (collapsed) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Default.KeyboardArrowDown,
             contentDescription = if (collapsed) "Folded" else "Open",
-            tint = NuvioTheme.colors.TextSecondary, modifier = Modifier.size(18.dp)
+            tint = com.nuvio.tv.livetv.ui.quietOn(selected && active), modifier = Modifier.size(18.dp)
         )
-        LiveText(name, Modifier.weight(1f), color = NuvioTheme.colors.TextSecondary, size = 12.sp,
+        LiveText(name, Modifier.weight(1f), color = com.nuvio.tv.livetv.ui.quietOn(selected && active), size = 12.sp,
             weight = FontWeight.SemiBold, marquee = selected && active)
-        LiveText(count.toString(), color = NuvioTheme.colors.TextSecondary, size = 11.sp)
+        LiveText(count.toString(), color = com.nuvio.tv.livetv.ui.quietOn(selected && active), size = 11.sp)
     }
 }
 
@@ -859,7 +940,7 @@ private fun PickerOptionRow(title: String, subtitle: String, selected: Boolean, 
         verticalArrangement = Arrangement.Center,
     ) {
         LiveText(title, color = colors.text, size = 15.sp, weight = FontWeight.SemiBold)
-        LiveText(subtitle, color = NuvioTheme.colors.TextSecondary, size = 11.sp)
+        LiveText(subtitle, color = com.nuvio.tv.livetv.ui.quietOn(selected && active), size = 11.sp)
     }
 }
 
@@ -886,7 +967,7 @@ private fun PickerStreamRow(
             LiveText(match.channel.name, color = colors.text, size = 14.sp, weight = FontWeight.SemiBold, marquee = selected && active)
             LiveText(
                 listOfNotNull(match.quality?.takeIf { it.isNotBlank() }, match.channel.sourceName.takeIf { it.isNotBlank() }).joinToString(" · "),
-                color = NuvioTheme.colors.TextSecondary, size = 11.sp
+                color = com.nuvio.tv.livetv.ui.quietOn(selected && active), size = 11.sp
             )
         }
         if (playing) com.nuvio.tv.livetv.sports.PlayingBadge(text = "PLAYING")
@@ -912,7 +993,7 @@ private fun PickerChannelRow(
     val colors = liveCellColors(focused = selected && active, idle = if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent)
     // On a solid highlight the accent-coloured bits would disappear: make them white.
     val onSolid = selected && active && LocalLiveSolidHighlight.current
-    val accent = if (onSolid) Color.White else NuvioTheme.colors.Secondary
+    val accent = if (onSolid) com.nuvio.tv.livetv.ui.solidMark() else NuvioTheme.colors.Secondary
     Row(
         Modifier.fillMaxWidth().height(62.dp).padding(start = 8.dp + indent, end = 8.dp, top = 3.dp, bottom = 3.dp)
             .clip(RowShape).background(colors.background).border(2.dp, colors.border, RowShape)
@@ -920,7 +1001,7 @@ private fun PickerChannelRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LiveText(option.number.toString(), modifier = Modifier.width(34.dp), align = TextAlign.End,
-            color = NuvioTheme.colors.TextSecondary, size = 13.sp)
+            color = com.nuvio.tv.livetv.ui.quietOn(selected && active), size = 13.sp)
         Box(Modifier.width(8.dp))
         ChannelLogo(logo, 30.dp)
         Box(Modifier.width(8.dp))
@@ -928,7 +1009,7 @@ private fun PickerChannelRow(
             LiveText(option.title, color = colors.text, size = 15.sp, marquee = selected && active)
             LiveText(
                 show?.title ?: "No program information",
-                color = if (show == null) NuvioTheme.colors.TextTertiary else accent,
+                color = if (show == null) com.nuvio.tv.livetv.ui.quietOn(selected && active, NuvioTheme.colors.TextTertiary) else accent,
                 size = 12.sp, marquee = selected && active
             )
             if (show != null) MultiviewProgress(show.progress(now), Modifier.padding(top = 3.dp))
@@ -956,7 +1037,7 @@ private fun PickerGroupRow(title: String, count: Int, isOpen: Boolean, selected:
         )
         LiveText(title, Modifier.weight(1f), color = colors.text, size = 15.sp,
             weight = if (isOpen) FontWeight.Bold else FontWeight.Normal, marquee = selected && active)
-        LiveText(count.toString(), color = NuvioTheme.colors.TextSecondary, size = 12.sp)
+        LiveText(count.toString(), color = com.nuvio.tv.livetv.ui.quietOn(selected && active), size = 12.sp)
     }
 }
 
@@ -1044,7 +1125,7 @@ internal fun MultiviewLayoutPicker(
                                 MultiviewLayoutIcon(choice.layout, Modifier.width(48.dp).height(28.dp), color = colors.text.copy(alpha = 0.85f))
                                 Column(Modifier.weight(1f)) {
                                     LiveText(choice.title, color = colors.text, size = 15.sp, weight = FontWeight.SemiBold)
-                                    LiveText(choice.subtitle, color = NuvioTheme.colors.TextSecondary, size = 11.sp)
+                                    LiveText(choice.subtitle, color = com.nuvio.tv.livetv.ui.quietOn(i == index && hasFocus), size = 11.sp)
                                 }
                                 if (choice.layout == current) SportsBadge("CURRENT", MultiviewNeutralTag, NuvioTheme.colors.TextPrimary)
                             }

@@ -6,6 +6,7 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 
@@ -251,7 +252,7 @@ fun CollectionRowSection(
                     items = collection.folders,
                     key = { index, folder -> folderFocusKey(index, folder) },
                     contentType = { _, _ -> "collection_folder" }
-                ) { index, folder ->
+                ) { index, folder -> PinWhilePresent {
                     val isEntryTarget by remember(entryFocusRequester, index) {
                         derivedStateOf {
                             val targetIndex = if (lastFocusedItemIndex >= 0) {
@@ -283,7 +284,7 @@ fun CollectionRowSection(
                             folderFocusKey(index, folder)
                         ) { FocusRequester() }
                     )
-                }
+                } }
             }
         } // CompositionLocalProvider
     }

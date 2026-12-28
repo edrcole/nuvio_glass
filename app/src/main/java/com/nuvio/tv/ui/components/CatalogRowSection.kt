@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -97,6 +98,7 @@ fun CatalogRowSection(
     focusedPosterBackdropExpandDelaySeconds: Int = 3,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
+    descriptionAutoScrollEnabled: Boolean = false,
     trailerPreviewUrls: Map<String, String> = emptyMap(),
     trailerPreviewAudioUrls: Map<String, String> = emptyMap(),
     onRequestTrailerPreview: (MetaPreview) -> Unit = {},
@@ -457,7 +459,7 @@ fun CatalogRowSection(
                     rowItemFocusKey(index, item)
                 },
                 contentType = { _, item -> item.apiType } // Group items by apiType for better recycling
-            ) { index, item ->
+            ) { index, item -> PinWhilePresent {
                 val isEntryTarget by remember(entryFocusRequester, index) {
                     derivedStateOf {
                         val targetIndex = if (lastFocusedItemIndex.intValue >= 0) {
@@ -501,6 +503,7 @@ fun CatalogRowSection(
                     focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
                     focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled,
                     focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
+                    descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
                     trailerPreviewUrl = trailerPreviewUrls[item.id],
                     trailerPreviewAudioUrl = trailerPreviewAudioUrls[item.id],
                     onRequestTrailerPreview = latestOnRequestTrailerPreview,
@@ -520,7 +523,7 @@ fun CatalogRowSection(
                         ),
                     focusRequester = cardFocusRequester
                 )
-            }
+            } }
 
             if (!showSeeAll && catalogRow.isLoading) {
                 item(key = "${catalogRow.type}_${catalogRow.catalogId}_loading") {

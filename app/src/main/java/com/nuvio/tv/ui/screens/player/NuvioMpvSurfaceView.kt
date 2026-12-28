@@ -17,6 +17,7 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 internal const val MPV_TRACK_LIST_PROPERTY = "track-list"
+internal const val MPV_CHAPTER_LIST_PROPERTY = "chapter-list"
 internal const val MPV_SID_PROPERTY = "sid"
 internal const val MPV_SUB_TEXT_PROPERTY = "sub-text"
 private const val MPV_TEXT_OUTLINE_SIZE_PER_WIDTH = 0.5
@@ -92,21 +93,32 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         }
     }
 
-    fun setMedia(url: String, headers: Map<String, String>, startPositionMs: Long = 0L) {
+    fun setMedia(
+        url: String,
+        headers: Map<String, String>,
+        startPositionMs: Long = 0L,
+        startPercent: Float? = null
+    ) {
         playbackFailure.set(null)
         ensureInitialized()
+        val percentStart = startPercent?.takeIf { startPositionMs <= 0L && it > 0f && it < 100f }
         val requestKey = buildMediaRequestKey(url = url, headers = headers) +
-            "#start=${startPositionMs.coerceAtLeast(0L)}"
+            "#start=${startPositionMs.coerceAtLeast(0L)}" +
+            (percentStart?.let { "#startPercent=$it" } ?: "")
         if (hasQueuedInitialMedia && requestKey == lastMediaRequestKey) {
             return
         }
         applyHeaders(headers)
         markMediaRequested(url)
-        val startOption = startPositionMs
-            .takeIf { it > 0L }
+        val startValue = when {
+            startPositionMs > 0L -> String.format(Locale.US, "+%.3f", startPositionMs / 1000.0)
+            percentStart != null -> String.format(Locale.US, "%.4f%%", percentStart)
+            else -> null
+        }
+        val startOption = startValue
             ?.let {
                 buildList {
-                    add(String.format(Locale.US, "start=+%.3f", it / 1000.0))
+                    add("start=$it")
                     // Avoid decoding forward from a distant keyframe before showing resumed Hi10P video.
                     if (hi10pGnextSoftwareFallbackActive) add("hr-seek=no")
                 }.joinToString(",")
@@ -353,25 +365,17 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         }
     }
 
-    /** Apply Nuvio's shared seven-band profile as a named libavfilter equalizer chain. */
-    fun applySevenBandEqualizer(profile: com.nuvio.tv.core.audio.SevenBandEqualizerProfile) {
+    /** Plays through the equalizer's filters. The volume comes down first, so a boost has room. */
+    internal fun applyEqualizer(curve: com.nuvio.tv.music.MusicEqCurve) {
         if (!initialized) return
         runCatching {
-            mpv.command("af", "remove", "@nuvio-seven-band-eq")
+            mpv.command("af", "remove", "@nuvio-equalizer")
         }
-        if (!profile.isEnabled) return
-
-        val bands = com.nuvio.tv.core.audio.SevenBandEqualizerSettings.frequenciesHz
-            .zip(profile.gainsDb)
-            .filter { (_, gain) -> gain != 0 }
-        if (bands.isEmpty()) return
-        val filters = bands.joinToString(",") { (frequency, gain) ->
-            "equalizer=f=$frequency:t=q:w=1:g=$gain"
-        }
+        if (curve.isFlat) return
         runCatching {
-            mpv.command("af", "add", "@nuvio-seven-band-eq:lavfi=[$filters]")
+            mpv.command("af", "add", "@nuvio-equalizer:lavfi=[${mpvEqualizerGraph(curve)}]")
         }.onFailure {
-            Log.w(TAG, "Failed to apply seven-band equalizer on mpv: ${it.message}")
+            Log.w(TAG, "Failed to apply the equalizer on mpv: ${it.message}")
         }
     }
 
@@ -979,9 +983,10 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     }
 
     override fun observeProperties() {
-        // Progress is polled by PlayerRuntimeController. Track-list changes are pushed so
-        // the poll can skip re-reading an unchanged track list.
+        // Progress is polled by PlayerRuntimeController. Track-list and chapter-list changes are
+        // pushed so the poll can skip re-reading unchanged lists.
         mpv.observeProperty(MPV_TRACK_LIST_PROPERTY, MPV.mpvFormat.MPV_FORMAT_NONE)
+        mpv.observeProperty(MPV_CHAPTER_LIST_PROPERTY, MPV.mpvFormat.MPV_FORMAT_NONE)
         mpv.observeProperty(MPV_SID_PROPERTY, MPV.mpvFormat.MPV_FORMAT_STRING)
         mpv.observeProperty(MPV_SUB_TEXT_PROPERTY, MPV.mpvFormat.MPV_FORMAT_STRING)
     }

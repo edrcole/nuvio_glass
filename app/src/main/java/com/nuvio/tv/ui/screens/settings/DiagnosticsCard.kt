@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +49,7 @@ import java.util.Locale
  * Goal: minimize scrolling by packing related fields tightly per section.
  * Each section groups 6-10 rows of related info and is one D-pad stop.
  */
-internal fun LazyListScope.diagnosticsCardItems(
+internal fun SettingsListScope.diagnosticsCardItems(
     diagnostics: LastPlaybackDiagnostics,
     dvCurrentlyEnabled: Boolean = true
 ) {

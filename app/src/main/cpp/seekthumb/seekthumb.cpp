@@ -239,9 +239,10 @@ Java_com_nuvio_tv_livetv_thumbs_NativeThumbs_nativeInit(JNIEnv *env, jclass) {
  */
 JNIEXPORT jlong JNICALL
 Java_com_nuvio_tv_livetv_thumbs_NativeThumbs_nativeOpen(JNIEnv *env, jclass, jstring jurl, jstring jheaders,
-                                                       jstring juserAgent, jint timeoutMs, jintArray jinfo) {
+                                                       jstring juserAgent, jstring jcaFile, jint timeoutMs,
+                                                       jintArray jinfo) {
     if (!ensure()) return 0;
-    std::string url = jstr(env, jurl), headers = jstr(env, jheaders), ua = jstr(env, juserAgent);
+    std::string url = jstr(env, jurl), headers = jstr(env, jheaders), ua = jstr(env, juserAgent), ca = jstr(env, jcaFile);
     auto *r = new Reader();
     r->fmt = ff.avformat_alloc_context();
     if (!r->fmt) { delete r; return 0; }
@@ -251,6 +252,8 @@ Java_com_nuvio_tv_livetv_thumbs_NativeThumbs_nativeOpen(JNIEnv *env, jclass, jst
     AVDictionary *opts = nullptr;
     if (!headers.empty()) ff.av_dict_set(&opts, "headers", headers.c_str(), 0);
     if (!ua.empty()) ff.av_dict_set(&opts, "user_agent", ua.c_str(), 0);
+    // FFmpeg checks https certificates and has no list of its own: without this, no https link opens.
+    if (!ca.empty()) ff.av_dict_set(&opts, "ca_file", ca.c_str(), 0);
     ff.av_dict_set(&opts, "reconnect", "1", 0);
     ff.av_dict_set(&opts, "multiple_requests", "1", 0);
     // Ask for small byte ranges, so a seek downloads about one keyframe, not the rest of the file.
@@ -262,6 +265,7 @@ Java_com_nuvio_tv_livetv_thumbs_NativeThumbs_nativeOpen(JNIEnv *env, jclass, jst
     int err = ff.avformat_open_input(&r->fmt, url.c_str(), nullptr, &opts);
     ff.av_dict_free(&opts);
     if (err < 0) {
+        LOGW("open failed: %d", err);
         r->fmt = nullptr;  // freed by avformat_open_input on failure
         close_reader(r);
         return 0;

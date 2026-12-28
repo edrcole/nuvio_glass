@@ -59,6 +59,32 @@ object PlaybackDeviceSupport {
         }.getOrDefault(true)
     }
 
+    /** Surround formats a connected TV, soundbar or receiver takes as they are. */
+    data class Surround(val dolby: Boolean, val trueHd: Boolean, val dts: Boolean)
+
+    private const val SURROUND_FRESH_MS = 30_000L
+    @Volatile private var surroundRead: Pair<Long, Surround?>? = null
+
+    /** What the sound output takes right now, or null when that can't be told. Read again after half a minute: outputs change. */
+    fun surround(): Surround? {
+        val context = appContext ?: return null
+        val now = android.os.SystemClock.elapsedRealtime()
+        surroundRead?.let { (at, value) -> if (now - at < SURROUND_FRESH_MS) return value }
+        val value = runCatching {
+            @Suppress("DEPRECATION")
+            val caps = androidx.media3.exoplayer.audio.AudioCapabilities.getCapabilities(context)
+            fun takes(encoding: Int) = caps.supportsEncoding(encoding)
+            Surround(
+                dolby = takes(androidx.media3.common.C.ENCODING_AC3) || takes(androidx.media3.common.C.ENCODING_E_AC3) ||
+                    takes(androidx.media3.common.C.ENCODING_E_AC3_JOC),
+                trueHd = takes(androidx.media3.common.C.ENCODING_DOLBY_TRUEHD),
+                dts = takes(androidx.media3.common.C.ENCODING_DTS) || takes(androidx.media3.common.C.ENCODING_DTS_HD)
+            )
+        }.getOrNull()
+        surroundRead = now to value
+        return value
+    }
+
     internal fun hasHardwareDecoder(mime: String): Boolean = runCatching {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
             !info.isEncoder &&

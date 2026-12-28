@@ -47,6 +47,36 @@
 - `unicorn`: [unicorn](https://game-icons.net/1x1/delapouite/unicorn.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - `robot-helmet`: [robot-helmet](https://game-icons.net/1x1/delapouite/robot-helmet.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - `portal`: [portal](https://game-icons.net/1x1/lorc/portal.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `wizard-staff`: [wizard-staff](https://game-icons.net/1x1/lorc/wizard-staff.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `castle`: [castle](https://game-icons.net/1x1/delapouite/castle.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `viking-helmet`: [viking-helmet](https://game-icons.net/1x1/delapouite/viking-helmet.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `samurai-helmet`: [samurai-helmet](https://game-icons.net/1x1/delapouite/samurai-helmet.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `ninja-mask`: [ninja-mask](https://game-icons.net/1x1/lorc/ninja-mask.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `spartan-helmet`: [spartan-helmet](https://game-icons.net/1x1/delapouite/spartan-helmet.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `pirate-flag`: [pirate-flag](https://game-icons.net/1x1/delapouite/pirate-flag.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `treasure-map`: [treasure-map](https://game-icons.net/1x1/lorc/treasure-map.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `wolf-howl`: [wolf-howl](https://game-icons.net/1x1/lorc/wolf-howl.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `shark-jaws`: [shark-jaws](https://game-icons.net/1x1/lorc/shark-jaws.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `spider-web`: [spider-web](https://game-icons.net/1x1/lorc/spider-web.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `werewolf`: [werewolf](https://game-icons.net/1x1/lorc/werewolf.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `pumpkin-lantern`: [pumpkin-lantern](https://game-icons.net/1x1/lorc/pumpkin-lantern.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `crystal-ball`: [crystal-ball](https://game-icons.net/1x1/lorc/crystal-ball.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `submarine`: [submarine](https://game-icons.net/1x1/delapouite/submarine.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `race-car`: [race-car](https://game-icons.net/1x1/skoll/race-car.html) by Skoll, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `handcuffs`: [handcuffs](https://game-icons.net/1x1/lorc/handcuffs.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `spy`: [spy](https://game-icons.net/1x1/delapouite/spy.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `gamepad`: [gamepad](https://game-icons.net/1x1/delapouite/gamepad.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `musical-notes`: [musical-notes](https://game-icons.net/1x1/delapouite/musical-notes.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `drama-masks`: [drama-masks](https://game-icons.net/1x1/lorc/drama-masks.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `sunglasses`: [sunglasses](https://game-icons.net/1x1/delapouite/sunglasses.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `snowflake-1`: [snowflake-1](https://game-icons.net/1x1/lorc/snowflake-1.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `palm-tree`: [palm-tree](https://game-icons.net/1x1/delapouite/palm-tree.html) by Delapouite, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `octopus`: [octopus](https://game-icons.net/1x1/lorc/octopus.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `hourglass`: [hourglass](https://game-icons.net/1x1/lorc/hourglass.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- `brain`: [brain](https://game-icons.net/1x1/lorc/brain.html) by Lorc, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+
+The rest of the game-icons.net collection is downloaded from the road maps service when it is looked at. Its icons are under the
+same license (those by Viscious Speed and Zeromancer are CC0), with their black background removed. More icons shows each one's artist.
 
 ## Franchise logos
 

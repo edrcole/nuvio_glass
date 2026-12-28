@@ -37,6 +37,8 @@ internal fun BoxScope.SettingsVerticalScrollIndicators(
     forceBackward: Boolean = false,
     forceForward: Boolean = false
 ) {
+    // They would sit on top of the boxes there.
+    if (LocalSettingsHost.current != null) return
     AnimatedVisibility(
         visible = (state.canScrollBackward || forceBackward) && !suppressBackward,
         modifier = modifier
@@ -74,6 +76,7 @@ internal fun BoxScope.SettingsHorizontalScrollIndicators(
     state: ScrollableState,
     modifier: Modifier = Modifier
 ) {
+    if (LocalSettingsHost.current != null) return
     AnimatedVisibility(
         visible = state.canScrollBackward,
         modifier = modifier

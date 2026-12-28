@@ -65,6 +65,20 @@ object RestoreFromPhoneServer {
         }
     }
 
+    /** The "save a backup" half of the page. [export] makes the file each time it is asked for. */
+    class Save(
+        val heading: String,
+        val text: String,
+        val button: String,
+        val fileName: () -> String,
+        val export: () -> String
+    )
+
+    /** Thrown by onBackup when the file can't be used; [message] is shown on the phone. */
+    class Refused(override val message: String) : Exception(message)
+
+    private const val MAX_BYTES = 32 * 1024 * 1024
+
     class Handle(val url: String, private val socket: ServerSocket) {
         fun stop() { runCatching { socket.close() } }
     }
@@ -73,14 +87,14 @@ object RestoreFromPhoneServer {
      * Null when there's no home network. [onBackup] runs on a background thread with the text the
      * phone sent and returns the line shown on the phone ("Sent. Check your TV.").
      */
-    fun start(texts: Texts, accent: String, onBackup: (String) -> String): Handle? {
+    fun start(texts: Texts, accent: String, save: Save? = null, onBackup: (String) -> String): Handle? {
         val ip = localAddress() ?: return null
         val server = bind() ?: return null
         val token = randomToken()
         Thread {
             while (!server.isClosed) {
                 val client = try { server.accept() } catch (e: Exception) { break }
-                Thread { serve(client, token, texts, accent, onBackup) }.apply { isDaemon = true; start() }
+                Thread { serve(client, token, texts, accent, save, onBackup) }.apply { isDaemon = true; start() }
             }
         }.apply { isDaemon = true; name = "restore-from-phone"; start() }
         return Handle("http://$ip:${server.localPort}/$token", server)
@@ -123,6 +137,7 @@ object RestoreFromPhoneServer {
         token: String,
         texts: Texts,
         accent: String,
+        save: Save?,
         onBackup: (String) -> String
     ) {
         runCatching {
@@ -139,9 +154,9 @@ object RestoreFromPhoneServer {
                 val method = request.substringBefore(' ')
                 val path = request.split(' ').getOrNull(1).orEmpty().substringBefore('?').trim('/')
                 val out = c.getOutputStream()
-                fun send(status: String, type: String, body: ByteArray) {
+                fun send(status: String, type: String, body: ByteArray, header: String = "") {
                     out.write(
-                        ("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" +
+                        ("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\n" + header +
                             "Cache-Control: no-store\r\nConnection: close\r\n\r\n").toByteArray()
                     )
                     out.write(body)
@@ -149,9 +164,14 @@ object RestoreFromPhoneServer {
                 }
                 when {
                     method == "GET" && path == token ->
-                        send("200 OK", "text/html; charset=utf-8", page(token, texts, accent).toByteArray(Charsets.UTF_8))
+                        send("200 OK", "text/html; charset=utf-8", page(token, texts, accent, save).toByteArray(Charsets.UTF_8))
+                    method == "GET" && save != null && path == "$token/backup" -> {
+                        val body = runCatching { save.export().toByteArray(Charsets.UTF_8) }.getOrNull()
+                        if (body == null) send("500 Internal Server Error", "text/plain; charset=utf-8", texts.unreachable.toByteArray(Charsets.UTF_8))
+                        else send("200 OK", "application/json", body, "Content-Disposition: attachment; filename=\"${save.fileName()}\"\r\n")
+                    }
                     method == "POST" && path == "$token/restore" -> {
-                        if (length !in 1..16 * 1024 * 1024) {
+                        if (length !in 1..MAX_BYTES) {
                             send("413 Payload Too Large", "application/json", json(false, texts.tooLarge))
                             return@use
                         }
@@ -166,8 +186,9 @@ object RestoreFromPhoneServer {
                         if (body.isEmpty()) {
                             send("400 Bad Request", "application/json", json(false, texts.nothing))
                         } else {
-                            val message = runCatching { onBackup(body) }.getOrElse { texts.unreachable }
-                            send("200 OK", "application/json", json(true, message))
+                            val answer = runCatching { onBackup(body) }
+                            val refused = answer.exceptionOrNull() as? Refused
+                            send("200 OK", "application/json", json(refused == null, refused?.message ?: answer.getOrDefault(texts.unreachable)))
                         }
                     }
                     else -> send("404 Not Found", "text/plain; charset=utf-8", texts.nothing.toByteArray(Charsets.UTF_8))
@@ -206,7 +227,7 @@ object RestoreFromPhoneServer {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
-    private fun page(token: String, texts: Texts, accent: String): String = """<!doctype html>
+    private fun page(token: String, texts: Texts, accent: String, save: Save?): String = """<!doctype html>
 <html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(texts.title)}</title>
 <style>
@@ -224,12 +245,20 @@ p{margin:0;font-size:14px;color:#A9A9B5;line-height:1.5}
 [hidden]{display:none!important}
 .send{height:52px;border:0;border-radius:12px;background:var(--accent);color:#0B0B10;font-size:16px;font-weight:700;font-family:inherit}
 .send:disabled{opacity:.6}
+a.send{display:flex;align-items:center;justify-content:center;text-decoration:none}
+h2{margin:0;font-size:19px}
+hr{width:100%;border:0;border-top:1px solid #26262F;margin:4px 0}
 #msg{min-height:20px;font-size:15px;text-align:center;line-height:1.4}
 #msg.ok{color:#3DDC97}#msg.bad{color:#FF8A80}
 .note{font-size:12px;color:#8E8E9B;text-align:center;line-height:1.5}
 </style></head><body><main>
 <div class="chip"><span class="dot"></span><span>${esc(texts.connectedTo)}</span></div>
-<h1>${esc(texts.heading)}</h1>
+${if (save == null) "<h1>${esc(texts.heading)}</h1>" else """<h1>${esc(texts.title)}</h1>
+<h2>${esc(save.heading)}</h2>
+<p>${esc(save.text)}</p>
+<a class="send" href="/$token/backup" download>${esc(save.button)}</a>
+<hr>
+<h2>${esc(texts.heading)}</h2>"""}
 <p>${esc(texts.instructions)}</p>
 <label class="file">${esc(texts.choose)}<input id="file" type="file" accept=".json,application/json,text/plain,application/octet-stream"></label>
 <div id="picked" class="picked" hidden></div>
@@ -246,7 +275,7 @@ picked.hidden=false;picked.textContent=labels.selected.replace('%1${'$'}s',file.
 f.onchange=showPicked;
 function read(file){if(file.text)return file.text();return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=rej;r.readAsText(file)})}
 b.onclick=function(){var file=f.files[0];if(!file){msg(labels.nothing,'bad');return}
-if(file.size>16777216){msg(labels.tooLarge,'bad');return}
+if(file.size>$MAX_BYTES){msg(labels.tooLarge,'bad');return}
 b.disabled=true;msg(labels.sending,'');
 read(file).then(function(t){return fetch(location.pathname.replace(/\/$/,'')+'/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:t})})
 .then(function(r){return r.json()}).then(function(j){msg(j.message,j.ok?'ok':'bad');if(j.ok){f.value='';picked.hidden=true;picked.textContent=''}})

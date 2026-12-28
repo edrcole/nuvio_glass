@@ -68,6 +68,9 @@
     <string name="onetube_add_to_playlist">Add to playlist</string>
     <string name="onetube_block_channel">Block this channel</string>
     <string name="onetube_not_interested">Not interested</string>
+    <string name="onetube_multiview">Multiview</string>
+    <string name="onetube_open_in_multiview">Open in Multiview</string>
+    <string name="onetube_add_to_multiview">Add to Multiview</string>
     <string name="onetube_see_all">See all</string>
     <string name="onetube_press_ok_play">press OK to play</string>
     <string name="onetube_resume">Resume</string>

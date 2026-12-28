@@ -92,7 +92,8 @@ fun LayoutSettingsContent(
             SettingsGroupCard(modifier = Modifier.fillMaxSize()) {
                 val listState = rememberLazyListState()
                 Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
+                    SettingsPageList(
+                        sections = sections.associate { it.name to SettingsPart(stringResource(it.title), stringResource(it.description)) },
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 18.dp),

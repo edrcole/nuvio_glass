@@ -51,7 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -68,6 +68,9 @@ import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
+import com.nuvio.tv.ui.screens.settings.SettingsToggleRow
+import com.nuvio.tv.ui.screens.settings.settingsSideEdge
 import kotlinx.coroutines.delay
 
 @Composable
@@ -103,7 +106,7 @@ fun CatalogOrderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+                        .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl),
                 ) {
                     CatalogOrderHeader(
                         followAddonsOrder = uiState.followAddonsOrder,
@@ -125,7 +128,7 @@ fun CatalogOrderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+                        .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl),
                 ) {
                     CatalogOrderHeader(
                         followAddonsOrder = uiState.followAddonsOrder,
@@ -158,8 +161,8 @@ fun CatalogOrderScreen(
                     modifier = Modifier.fillMaxSize(),
                     scrollState = reorderScrollState,
                     contentPadding = PaddingValues(
-                        start = NuvioTheme.spacing.xxxl,
-                        end = NuvioTheme.spacing.xxxl,
+                        start = settingsSideEdge(NuvioTheme.spacing.xxxl),
+                        end = settingsSideEdge(NuvioTheme.spacing.xxxl),
                         top = NuvioTheme.spacing.xl,
                         bottom = NuvioTheme.spacing.xxxl,
                     ),
@@ -204,7 +207,7 @@ fun CatalogOrderScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+                .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl),
         ) {
             val visibleMessage = pinnedNoticeMessage ?: return@AnimatedVisibility
             Surface(
@@ -242,6 +245,20 @@ private fun CatalogOrderHeader(
     movingKey: String?,
     onToggleFollowAddons: (Boolean) -> Unit,
 ) {
+    // On the right side of Settings: a smaller title, and the switch in a box like any other.
+    if (LocalSettingsPane.current != null) return Column(Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm)) {
+        Text(stringResource(R.string.catalog_order_title), style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary)
+        Text(
+            stringResource(R.string.catalog_order_subtitle), style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.catalog_order_follow_addons),
+            subtitle = stringResource(R.string.catalog_order_follow_addons_desc),
+            checked = followAddonsOrder,
+            onToggle = { if (movingKey == null) onToggleFollowAddons(!followAddonsOrder) }
+        )
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
     Text(
         text = stringResource(R.string.catalog_order_title),

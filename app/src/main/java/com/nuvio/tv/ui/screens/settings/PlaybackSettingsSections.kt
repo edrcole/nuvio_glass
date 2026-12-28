@@ -33,6 +33,7 @@ internal fun PlaybackSettingsSections(
     playerSettings: PlayerSettings,
     p2p: P2pSettingsUi,
     transparentLetterbox: Boolean,
+    zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
@@ -57,7 +58,8 @@ internal fun PlaybackSettingsSections(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        SettingsPageList(
+ sections = sections.associate { it.name to SettingsPart(stringResource(it.title), stringResource(it.description)) },
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.xxl),
@@ -85,6 +87,7 @@ internal fun PlaybackSettingsSections(
                         playerSettings = playerSettings,
                         p2p = p2p,
                         transparentLetterbox = transparentLetterbox,
+                        zeroDoviLevel5 = zeroDoviLevel5,
                         releaseDecoderOnBackground = releaseDecoderOnBackground,
                         onUpdate = onUpdate,
                         onOpenDialog = onOpenDialog,
@@ -105,6 +108,7 @@ private fun PlaybackSectionContent(
     playerSettings: PlayerSettings,
     p2p: P2pSettingsUi,
     transparentLetterbox: Boolean,
+    zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
@@ -127,7 +131,7 @@ private fun PlaybackSectionContent(
         PlaybackSection.SEEK_THUMBNAILS -> PlaybackSeekThumbnailSection()
         PlaybackSection.AUDIO -> PlaybackAudioSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SUBTITLES -> PlaybackSubtitlesSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, onUpdate, onOpenDialog)
+        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, zeroDoviLevel5, onUpdate, onOpenDialog)
         PlaybackSection.CAPABILITIES -> PlaybackCapabilitySection(playerSettings, onUpdate)
         PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, onMemorySettingChanged)
         PlaybackSection.P2P -> PlaybackP2pSection(p2p, onUpdate, onOpenDialog, onClearTorrentCache)

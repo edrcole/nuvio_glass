@@ -111,6 +111,11 @@ object OneTubeStreamRefresh {
         lastClient[videoId]?.let { refusedClients += it }
     }
 
+    /** Takes [clientName] back: nothing else could serve the video, so its links are better than none. */
+    internal fun allowClient(clientName: String?) {
+        if (clientName != null) refusedClients -= clientName
+    }
+
     /**
      * Counts a refresh of [videoId] and says whether it is allowed: at most [MAX_ATTEMPTS] within
      * [ATTEMPT_WINDOW_MS], so a video YouTube refuses on every client still ends on the error screen.
@@ -125,12 +130,28 @@ object OneTubeStreamRefresh {
         }
     }
 
+    /** True while [videoId] had its links refused within [ATTEMPT_WINDOW_MS]. */
+    fun wasRefused(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()): Boolean {
+        val times = attempts[videoId] ?: return false
+        return synchronized(times) { times.any { nowMs - it < ATTEMPT_WINDOW_MS } }
+    }
+
     /**
      * Marks the client that served [videoId] as refused, then asks the newest source for new links.
      * [fallbackTitle]/[fallbackPoster] are used only when no registered cache carried metadata.
      * Null when the OneTube view model is gone or the lookup found nothing playable.
      */
     suspend fun refresh(
+        videoId: String,
+        fallbackTitle: String = "",
+        fallbackPoster: String? = null
+    ): YtPlayable? {
+        // Links already fetched for this video that the running player could not switch to.
+        OneTubeLinkSwap.takeUnused(videoId)?.let { return it }
+        return lookUpAgain(videoId, fallbackTitle, fallbackPoster)
+    }
+
+    internal suspend fun lookUpAgain(
         videoId: String,
         fallbackTitle: String = "",
         fallbackPoster: String? = null

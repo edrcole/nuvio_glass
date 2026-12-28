@@ -49,7 +49,11 @@ object PlaybackLinkCheck {
             (runtime != null && runtime >= MIN_RUNTIME_MINUTES &&
                 durationMs < runtime * 60_000L * SHORT_FRACTION)
         android.util.Log.i("BadStreamLinks", "first length=${durationMs}ms runtime=${runtime}m placeholder=$placeholder")
-        if (placeholder) BadStreamLinks.markKeys(keys)
+        if (placeholder) {
+            // The address is dead for good. The file may be ready another day, so it only steps back for a while.
+            BadStreamLinks.markKeys(keys.filterNot(BadStreamLinks::isReleaseKey))
+            StreamTroubleStore.failed(keys)
+        }
         return placeholder
     }
 }

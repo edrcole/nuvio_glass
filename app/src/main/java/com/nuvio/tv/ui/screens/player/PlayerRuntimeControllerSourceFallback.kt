@@ -3,6 +3,8 @@ package com.nuvio.tv.ui.screens.player
 import android.util.Log
 import com.nuvio.tv.R
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
+import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
+import com.nuvio.tv.core.player.PlayBest
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.domain.model.Stream
@@ -13,6 +15,19 @@ import kotlinx.coroutines.launch
 
 private const val SOURCE_FALLBACK_POLL_COUNT = 30
 private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
+
+private val PlayerRuntimeController.maxFurtherSources: Int
+    get() = if (playBestQueue.isNotEmpty()) com.nuvio.tv.core.player.PlayBest.MAX_FURTHER_LINKS
+        else streamAutoPlayFallbackMaxSources
+
+/** Whether a source that fails to start may be replaced by the next one. */
+private val PlayerRuntimeController.sourceFallbackAllowed: Boolean
+    get() = if (playBestQueue.isNotEmpty()) {
+        // With the engine switch on, the same link first gets its try on the other engine.
+        !autoSwitchInternalPlayerOnErrorEnabled || startupEngineFailoverTriggered
+    } else {
+        streamAutoPlayFallbackActive && !autoSwitchInternalPlayerOnErrorEnabled
+    }
 
 /**
  * Treats a source that shows no first frame within the configured start-up time as failed, so it
@@ -26,10 +41,15 @@ internal fun PlayerRuntimeController.scheduleSourceStartupTimeout() {
     sourceStartupTimeoutJob = scope.launch {
         val timeoutSeconds = streamAutoPlayFallbackStartupTimeoutSeconds
         delay(timeoutSeconds * 1_000L)
-        if (hasRenderedFirstFrame || currentStreamUrl != url) return@launch
+        if (currentStreamUrl != url) return@launch
+        if (hasRenderedFirstFrame) {
+            com.nuvio.tv.core.player.StreamTroubleStore.addonResult(currentAddonName, played = true)
+            return@launch
+        }
         if (_uiState.value.error != null || isInBackground) return@launch
+        noteLinkDidNotStart()
         // The last source allowed keeps loading, as it would without the fallback.
-        if (sourceFallbackAttempts >= streamAutoPlayFallbackMaxSources) return@launch
+        if (sourceFallbackAttempts >= maxFurtherSources) return@launch
         val message = context.getString(R.string.player_error_source_startup_timeout, timeoutSeconds)
         if (tryFallbackToNextSourceAfterError(message)) {
             Log.w(PlayerRuntimeController.TAG, "Source showed no first frame in ${timeoutSeconds}s, falling back")
@@ -47,6 +67,7 @@ internal fun PlayerRuntimeController.restartSourceFallback(
     autoSelection: SourceFallbackHandoff.TriedSources?
 ) {
     sourceFallbackJob?.cancel()
+    playBestQueue = autoSelection?.playBest.orEmpty()
     autoSelectedSourceUrl = playbackUrl.takeIf { url ->
         autoSelection != null && url.isNotBlank() && !url.startsWith("torrent://")
     }
@@ -55,9 +76,20 @@ internal fun PlayerRuntimeController.restartSourceFallback(
     autoSelection?.let { tried -> sourceFallbackTriedKeys += tried.keys }
 }
 
+/** The link showed no picture: Play best leaves it for last for a while, also when it was picked by hand. */
+private fun PlayerRuntimeController.noteLinkDidNotStart() {
+    if (hasRenderedFirstFrame || linkNotedAsFailed == currentStreamUrl) return
+    if (currentStreamUrl.isBlank() || currentStreamUrl.startsWith("torrent://")) return
+    if (!com.nuvio.tv.core.player.LinkProbe.isOnline(context)) return
+    linkNotedAsFailed = currentStreamUrl
+    com.nuvio.tv.core.player.StreamTroubleStore.failed(com.nuvio.tv.core.player.PlaybackLinkCheck.lastArmedKeys())
+    com.nuvio.tv.core.player.StreamTroubleStore.addonResult(currentAddonName, played = false)
+}
+
 /** Shows [errorMessage] as the playback error unless the next matching source is tried instead. */
 internal fun PlayerRuntimeController.showErrorUnlessSourceFallback(errorMessage: String) {
     if (tryFallbackToNextSourceAfterError(errorMessage)) return
+    noteLinkDidNotStart()
     _uiState.update {
         it.copy(
             error = errorMessage,
@@ -77,11 +109,12 @@ internal fun PlayerRuntimeController.showErrorUnlessSourceFallback(errorMessage:
  */
 internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMessage: String): Boolean {
     if (sourceFallbackJob?.isActive == true) return true
-    if (!streamAutoPlayFallbackActive || autoSwitchInternalPlayerOnErrorEnabled) return false
-    if (hasRenderedFirstFrame) return false
+    if (!sourceFallbackAllowed) return false
+    if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
     val failedUrl = currentStreamUrl
     if (failedUrl.isBlank() || failedUrl != autoSelectedSourceUrl) return false
-    if (sourceFallbackAttempts >= streamAutoPlayFallbackMaxSources) {
+    noteLinkDidNotStart()
+    if (sourceFallbackAttempts >= maxFurtherSources) {
         // The last source tried was saved for reuse when it started playing, but it failed.
         streamCacheKey?.let { key -> scope.launch { streamLinkCacheDataStore.remove(key) } }
         return false
@@ -98,14 +131,19 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
     sourceFallbackJob = scope.launch {
         showRecoveryOverlay()
         // Joins the shared source search, so results the stream screen already found are reused.
-        loadSourceStreams(forceRefresh = false)
+        // Play best brought its next links along, so nothing has to be searched for.
+        if (playBestQueue.isEmpty()) loadSourceStreams(forceRefresh = false)
         val settings = playerSettingsDataStore.playerSettings.first()
         val installedAddonNames = streamAddonsFor(videoId).map { it.displayName }.toSet()
 
         var polls = 0
-        while (sourceFallbackAttempts < streamAutoPlayFallbackMaxSources) {
+        while (sourceFallbackAttempts < maxFurtherSources) {
             val sources = _uiState.value
-            val next = nextSourceFallbackCandidate(
+            val next = if (playBestQueue.isNotEmpty()) {
+                playBestQueue.firstOrNull {
+                    it.sourceFallbackKey() !in sourceFallbackTriedKeys && !com.nuvio.tv.data.local.BadStreamLinks.isBad(it)
+                } ?: break
+            } else nextSourceFallbackCandidate(
                 streams = sources.sourceAllStreams,
                 settings = settings,
                 installedAddonNames = installedAddonNames,
@@ -127,7 +165,16 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
             val playable = (directDebridResolver.resolveToPlayableStream(next, season, episode)
                 as? DirectDebridPlayableResult.Success)?.stream
             val url = playable?.getStreamUrl()
-            if (playable == null || url.isNullOrBlank() || url == failedUrl) {
+            if (playable == null || url.isNullOrBlank() || url == failedUrl ||
+                com.nuvio.tv.core.player.LinkProbe.isDead(
+                    url = url,
+                    headers = playable.behaviorHints?.proxyHeaders?.request,
+                    expectedBytes = playable.behaviorHints?.videoSize ?: next.behaviorHints?.videoSize,
+                    runtimeMinutes = PlayBest.runtimeFor(null, isEpisode = season != null),
+                    listedBytes = listedSize(next, settings)
+                )
+            ) {
+                com.nuvio.tv.core.player.StreamTroubleStore.failed(next)
                 Log.d(PlayerRuntimeController.TAG, "Fallback source from ${next.addonName} has no playable link, trying the next one")
                 continue
             }
@@ -185,6 +232,10 @@ internal fun nextSourceFallbackCandidate(
         lowQualityGroups = settings.streamLowQualityGroups
     )
 }
+
+/** The size this link's own text gives, for telling a tiny clip from the file it stands in for. */
+internal fun listedSize(stream: Stream, settings: PlayerSettings): Long? =
+    DirectDebridStreamFilter.factsFor(stream, settings.streamQualityRules).size
 
 /** Identifies a source across fresh, prepared and resolved copies of the same stream. */
 internal fun Stream.sourceFallbackKey(): String =

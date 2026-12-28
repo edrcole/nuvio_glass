@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.livetv.model.newLiveLayout
 import com.nuvio.tv.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -242,6 +243,21 @@ fun RecordingsScreen(
     onPlay: (url: String, title: String, poster: String?, recordingId: String, fromStart: Boolean) -> Unit,
     viewModel: RecordingsViewModel = hiltViewModel()
 ) {
+    val settings by viewModel.look.collectAsStateWithLifecycle()
+    // Its menus open outside the screen's own box, so the layout is set around all of it.
+    com.nuvio.tv.livetv.ui.LiveLookHost(settings) {
+        RecordingsScreenContent(
+            onPlay = onPlay,
+            viewModel = viewModel,
+        )
+    }
+}
+
+@Composable
+private fun RecordingsScreenContent(
+    onPlay: (url: String, title: String, poster: String?, recordingId: String, fromStart: Boolean) -> Unit,
+    viewModel: RecordingsViewModel
+) {
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
     val schedules by viewModel.schedules.collectAsStateWithLifecycle()
     val seriesRules by viewModel.series.collectAsStateWithLifecycle()
@@ -325,15 +341,13 @@ fun RecordingsScreen(
         onPlay(viewModel.playUrl(rec), rec.title, posters[rec.id], rec.id, false)
     }
     // Which item gets the highlight first: the top of the first section that has anything.
+    val stage = com.nuvio.tv.livetv.ui.LocalLiveStage.current
     val firstNowId = now.firstOrNull()?.id
     val firstScheduleId = if (now.isEmpty()) schedules.firstOrNull()?.id else null
     val firstSeriesId = if (now.isEmpty() && schedules.isEmpty()) (seriesRules.firstOrNull()?.id ?: repeatRules.firstOrNull()?.id) else null
     val firstDoneId = if (now.isEmpty() && schedules.isEmpty() && seriesRules.isEmpty() && repeatRules.isEmpty()) entries.firstOrNull()?.key else null
 
-    androidx.compose.runtime.CompositionLocalProvider(
-        com.nuvio.tv.livetv.ui.LocalLiveSolidHighlight provides look.solidHighlight,
-        com.nuvio.tv.livetv.ui.LocalGuideDarkness provides look.guideInfoBackground
-    ) {
+    com.nuvio.tv.livetv.ui.LiveLookHost(look) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -347,7 +361,7 @@ fun RecordingsScreen(
                 .fillMaxSize()
                 // While a folder is open on top, nothing underneath can take the highlight.
                 .then(if (openShow != null) Modifier.focusProperties { canFocus = false } else Modifier)
-                .padding(start = 56.dp, end = 48.dp, top = 32.dp)
+                .then(if (stage) Modifier.padding(start = 28.dp, end = 28.dp, top = 22.dp) else Modifier.padding(start = 56.dp, end = 48.dp, top = 32.dp))
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
                 LiveText(stringResource(R.string.iptv_guide_recordings), size = 30.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -410,7 +424,7 @@ fun RecordingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 Column(Modifier.weight(1f)) {
-                    SectionTitle(stringResource(R.string.iptv_rec_scheduled))
+                    SectionTitle(stringResource(R.string.iptv_rec_scheduled), count = schedules.size)
                     if (schedules.isEmpty()) EmptyNote(stringResource(R.string.iptv_rec_nothing_scheduled))
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -428,7 +442,7 @@ fun RecordingsScreen(
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    SectionTitle(stringResource(R.string.iptv_rec_series))
+                    SectionTitle(stringResource(R.string.iptv_rec_series), count = seriesRules.size + repeatRules.size)
                     if (seriesRules.isEmpty() && repeatRules.isEmpty()) EmptyNote(stringResource(R.string.iptv_rec_no_series))
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -458,7 +472,7 @@ fun RecordingsScreen(
                     }
                 }
                 Column(Modifier.weight(1.4f)) {
-                    SectionTitle(stringResource(R.string.iptv_rec_recorded))
+                    SectionTitle(stringResource(R.string.iptv_rec_recorded), count = entries.size)
                     if (done.isEmpty()) EmptyNote(stringResource(R.string.iptv_rec_nothing_recorded))
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -827,7 +841,20 @@ fun RecordingsScreen(
 }
 
 @Composable
-internal fun SectionTitle(text: String, color: Color = NuvioTheme.colors.TextSecondary) {
+internal fun SectionTitle(text: String, color: Color = NuvioTheme.colors.TextSecondary, count: Int? = null) {
+    if (com.nuvio.tv.livetv.ui.LocalLiveStage.current) {
+        // The new layout: a proper heading, with how many there are.
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LiveText(
+                text, size = 17.sp, weight = FontWeight.ExtraBold,
+                color = if (color == NuvioTheme.colors.TextSecondary) NuvioTheme.colors.TextPrimary else color
+            )
+            count?.takeIf { it > 0 }?.let {
+                LiveText(it.toString(), Modifier.padding(start = 8.dp), size = 14.sp, weight = FontWeight.SemiBold, color = NuvioTheme.colors.TextTertiary)
+            }
+        }
+        return
+    }
     LiveText(
         text.uppercase(),
         size = 13.sp,
@@ -846,6 +873,9 @@ private fun EmptyNote(text: String) {
 @Composable
 internal fun cardColors(focused: Boolean): Pair<Color, Color> {
     val colors = NuvioTheme.colors
+    // A card is a picture and several lines of text: always the outlined highlight, never a solid one.
+    if (com.nuvio.tv.livetv.ui.LocalLiveStage.current) return (if (focused) com.nuvio.tv.livetv.ui.stagePalette().focus else com.nuvio.tv.livetv.ui.guideSurface()) to
+        (if (focused) colors.FocusRing else com.nuvio.tv.livetv.ui.GuideGlassEdge)
     return (if (focused) colors.FocusBackground else com.nuvio.tv.livetv.ui.guideSurface()) to
         (if (focused) colors.FocusRing else com.nuvio.tv.livetv.ui.GuideGlassEdge)
 }

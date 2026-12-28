@@ -47,6 +47,9 @@ fun DeadLinkOverlay(
     onPlayNextBest: () -> Unit,
     onKeepWatching: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.dead_link_title),
+    body: String = stringResource(R.string.dead_link_body),
+    playLabel: String = stringResource(R.string.dead_link_play_next_best),
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -71,21 +74,21 @@ fun DeadLinkOverlay(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
-                text = stringResource(R.string.dead_link_title),
+                text = title,
                 color = Color.White,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
             Text(
-                text = stringResource(R.string.dead_link_body),
+                text = body,
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 12.sp,
             )
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeadLinkButton(
-                    label = stringResource(R.string.dead_link_play_next_best),
+                    label = playLabel,
                     primary = true,
                     onClick = onPlayNextBest,
                     focusRequester = playFocusRequester,

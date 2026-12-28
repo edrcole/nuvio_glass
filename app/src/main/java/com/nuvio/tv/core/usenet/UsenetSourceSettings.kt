@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** Profile-local credentials. Keystore ciphertext is never part of profile/cloud sync. */
+/** Profile-local credentials. Never part of profile/cloud sync; in the Google Drive sync only when switched on ([UsenetSync]). */
 @Singleton
 class UsenetSourceSettings @Inject constructor(
     @ApplicationContext context: Context,
@@ -29,6 +29,7 @@ class UsenetSourceSettings @Inject constructor(
     private val preferences = context.getSharedPreferences("usenet_sources", Context.MODE_PRIVATE)
     /** Told every provider list read or saved, so a provider's statistics follow it through edits. */
     private val stats = UsenetSourceStats.get(context)
+    private val syncState = UsenetSyncState.get(context)
     private val revision = MutableStateFlow(0)
     private val json = Json { ignoreUnknownKeys = true }
     val snapshots get() = combine(profiles.get().activeProfileId, revision) { id, _ -> id to runCatching { read(id) } }
@@ -54,9 +55,22 @@ class UsenetSourceSettings @Inject constructor(
         }
     }
 
-    @Synchronized
     fun update(value: UsenetSourceConfiguration, profileId: Int = profiles.get().activeProfileId.value) {
+        val before = save(value, profileId)
+        syncState.edited(profileId, before, value)
+    }
+
+    /** Google Drive sync of these sources, off until switched on. */
+    val sync = UsenetSync(syncState, object : UsenetSync.Store {
+        override fun read(profileId: Int) = this@UsenetSourceSettings.read(profileId)
+        override fun write(profileId: Int, value: UsenetSourceConfiguration) { save(value, profileId) }
+    })
+
+    /** Returns what was saved before, or null when that could not be read. */
+    @Synchronized
+    private fun save(value: UsenetSourceConfiguration, profileId: Int): UsenetSourceConfiguration? {
         value.validate()
+        val before = runCatching { read(profileId) }.getOrNull()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD("profile_$profileId".toByteArray())
@@ -67,12 +81,14 @@ class UsenetSourceSettings @Inject constructor(
         decrypted[profileId] = value
         stats.knowProviders(value.providers)
         revision.value += 1
+        return before
     }
 
     @Synchronized
     override fun removeProfile(profileId: Int) {
         // Dropped first: a failed write must not leave removed credentials readable.
         decrypted.remove(profileId)
+        syncState.forgetProfile(profileId)
         check(preferences.edit().remove("profile_$profileId").commit())
         revision.value += 1
     }
@@ -80,6 +96,7 @@ class UsenetSourceSettings @Inject constructor(
     @Synchronized
     override fun clearAllProfiles() {
         decrypted.clear()
+        syncState.clear()
         check(preferences.edit().clear().commit())
         revision.value += 1
     }

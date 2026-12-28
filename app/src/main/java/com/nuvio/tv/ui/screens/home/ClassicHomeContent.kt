@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -936,7 +937,7 @@ fun ClassicHomeContent(
                     is HomeRow.PlaceholderCatalog -> "catalog_row"
                 }
             }
-        ) { index, homeRow ->
+        ) { index, homeRow -> PinWhilePresent {
             when (homeRow) {
                 is HomeRow.Catalog -> {
                     val catalogRow = homeRow.row
@@ -985,6 +986,7 @@ fun ClassicHomeContent(
                         focusedPosterBackdropExpandDelaySeconds = uiState.focusedPosterBackdropExpandDelaySeconds,
                         focusedPosterBackdropTrailerEnabled = uiState.focusedPosterBackdropTrailerEnabled,
                         focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
+                        descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
                         trailerPreviewUrls = stableTrailerPreviewUrls.value,
                         trailerPreviewAudioUrls = stableTrailerPreviewAudioUrls.value,
                         onRequestTrailerPreview = onRequestTrailerPreview,
@@ -1094,7 +1096,7 @@ fun ClassicHomeContent(
 
                 is HomeRow.PlaceholderCatalog -> { }
             }
-        }
+        } }
     }
     }
     } // CompositionLocalProvider

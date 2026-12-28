@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.parseRuntimeMinutes
 import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import androidx.lifecycle.Lifecycle
@@ -109,6 +110,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.draw.clip
 import androidx.tv.material3.Border
@@ -126,6 +128,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
@@ -893,7 +896,7 @@ fun MetaDetailsScreen(
                         null,
                         genresString,
                         yearString,
-                        null,
+                        parseRuntimeMinutes(meta.runtime),
                         meta.resolveContentLanguage()
                     )
                 }
@@ -915,7 +918,7 @@ fun MetaDetailsScreen(
                         null,
                         genresString,
                         yearString,
-                        null,
+                        parseRuntimeMinutes(meta.runtime),
                         meta.resolveContentLanguage()
                     )
                 }
@@ -1078,7 +1081,7 @@ fun MetaDetailsScreen(
                             null,
                             genresString,
                             yearString,
-                            null,
+                            parseRuntimeMinutes(meta.runtime),
                             meta.resolveContentLanguage()
                         )
                     },
@@ -1465,15 +1468,22 @@ private fun MetaDetailsContent(
         )
     }
     val isPlayEnabled = playbackAvailability.canStream(meta.apiType, heroVideo?.id ?: meta.id, meta.id, heroVideo)
+    val bestSource = rememberDetailBestSource(
+        meta = meta,
+        heroVideo = heroVideo,
+        playable = isPlayEnabled,
+        year = remember(meta.releaseInfo) { formatDetailYearRange(meta.releaseInfo) }
+    )
     val canPlayEpisode = remember(playbackAvailability, meta.apiType, meta.id) {
         { video: Video -> playbackAvailability.canStream(meta.apiType, video.id, meta.id, video) }
     }
     val nestedPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
+    val detailCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
     val listState = rememberLazyListState(
+        cacheWindow = detailCacheWindow,
         initialFirstVisibleItemIndex = if (
             entryEpisodeFocus != null || detailReturnEpisodeFocusRequest?.episode != null
-        ) 1 else 0,
-        prefetchStrategy = nestedPrefetchStrategy
+        ) 1 else 0
     )
     val castRowListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
     val moreLikeThisListState = rememberLazyListState(prefetchStrategy = nestedPrefetchStrategy)
@@ -1616,7 +1626,9 @@ private fun MetaDetailsContent(
     val detailRowBringIntoViewResponder = remember(suppressDetailRowRelocation) {
         object : BringIntoViewResponder {
             override fun calculateRectForParent(localRect: Rect): Rect {
-                return if (suppressDetailRowRelocation) Rect.Zero else localRect
+                if (suppressDetailRowRelocation) return Rect.Zero
+                if (seasonTabsHeightPx <= 0 || episodesRowHeightPx <= 0) return localRect
+                return Rect(localRect.left, 0f, localRect.right, (seasonTabsHeightPx + episodesRowHeightPx).toFloat())
             }
 
             override suspend fun bringChildIntoView(localRect: () -> Rect?) { }
@@ -1630,10 +1642,15 @@ private fun MetaDetailsContent(
                 val stayVertical = pendingRestoreType == RestoreTarget.EPISODE ||
                     lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_LEFT ||
                     lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_RIGHT
-                return if (stayVertical) {
-                    Rect(localRect.left, 0f, localRect.right, 0f)
-                } else {
-                    localRect
+                return when {
+                    stayVertical -> Rect(localRect.left, 0f, localRect.right, 0f)
+                    seasonTabsHeightPx > 0 && episodesRowHeightPx > 0 -> Rect(
+                        localRect.left,
+                        -seasonTabsHeightPx.toFloat(),
+                        localRect.right,
+                        episodesRowHeightPx.toFloat()
+                    )
+                    else -> localRect
                 }
             }
 
@@ -2061,11 +2078,11 @@ private fun MetaDetailsContent(
     val isTvShow = remember(meta.type, meta.apiType) {
         meta.type == ContentType.SERIES ||
             meta.type == ContentType.TV ||
-            meta.apiType in listOf("series", "tv")
+            isSeriesLikeType(meta.apiType, includeAnime = false)
     }
     val hasCastSection = directorWriterMembers.isNotEmpty() || normalCastMembers.isNotEmpty()
     val hasMoreLikeThisSection = moreLikeThis.isNotEmpty()
-    val hasTrailerSection = remember(meta.trailers) { meta.trailers.any { !it.ytId.isNullOrBlank() } }
+    val hasTrailerSection = remember(meta.trailers) { meta.trailers.any { it.playbackKey != null } }
     val showEpisodeImdbRatings = detailImdbRatingsVisibility.showEpisodeRatings
     val visibleEpisodeImdbRatings = remember(
         episodeImdbRatings,
@@ -2737,6 +2754,7 @@ private fun MetaDetailsContent(
                         meta = meta,
                         nextEpisode = nextEpisode,
                         nextToWatch = nextToWatch,
+                        bestSource = bestSource.takeUnless { shufflePoolEmpty },
                         onPlayClick = { if (shufflePoolEmpty) showRandomEpisodeOverlay = true else heroPlayClick() },
                         isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
                         onPlayLongPress = if (!shufflePoolEmpty && isPlayEnabled && (showManualPlayOption || nextToWatch?.isResume == true)) {
@@ -2907,7 +2925,7 @@ private fun MetaDetailsContent(
                             },
                             onEpisodeFocused = { episodeId ->
                                 lastFocusedEpisodeIdBySeason[selectedSeason] = episodeId
-                                if (lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_UP) {
+                                if (lastDetailDpadKey == KeyEvent.KEYCODE_DPAD_UP && !showSeasonTabs) {
                                     val episodeListItemIndex = 1 + if (showSeasonTabs) 1 else 0
                                     val episodeItem = listState.layoutInfo.visibleItemsInfo
                                         .firstOrNull { it.index == episodeListItemIndex }
@@ -3062,6 +3080,7 @@ private fun MetaDetailsContent(
                             PeopleSectionTab.TRAILER -> {
                                 TrailerSection(
                                     trailers = meta.trailers,
+                                    fallbackThumbnail = meta.backdropUrl,
                                     listState = trailerListState,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
                                     upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
@@ -3071,7 +3090,7 @@ private fun MetaDetailsContent(
                                         else -> null
                                     },
                                     sectionFocusRequester = trailerSectionFocusRequester,
-                                    restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.ytId else null,
+                                    restoreTrailerId = if (restoreSharedTrailerFocusToken > 0) selectedSharedTrailer?.playbackKey else null,
                                     restoreFocusToken = restoreSharedTrailerFocusToken,
                                     lastFocusedTrailerId = { lastFocusedTrailerId },
                                     onLastFocusedTrailerIdChange = { lastFocusedTrailerId = it },

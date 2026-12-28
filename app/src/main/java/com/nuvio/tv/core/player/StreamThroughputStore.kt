@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 object StreamThroughputStore {
     private const val PREFS = "stream_throughput"
     private const val SMOOTHING = 0.3
+    private const val STALL_SHARE = 0.85
     private const val KEY_BASELINE = "baseline_mbps"
     private const val KEY_BASELINE_AT = "baseline_at"
     private const val KEY_PROMPT_DISMISSED = "speed_prompt_dismissed"
@@ -59,6 +60,18 @@ object StreamThroughputStore {
             .putFloat(KEY_BASELINE, mbps.toFloat())
             .putLong(KEY_BASELINE_AT, System.currentTimeMillis())
             .apply()
+    }
+
+    /**
+     * This source kept running dry on a link that needs [neededMbps]: whatever was measured while it did play,
+     * it can't be counted on for more than that.
+     */
+    fun recordStall(addonName: String?, neededMbps: Double) {
+        val name = addonName?.takeIf { it.isNotBlank() } ?: return
+        if (neededMbps <= 0.0 || neededMbps.isNaN() || neededMbps.isInfinite()) return
+        val p = prefs ?: return
+        val proven = neededMbps * STALL_SHARE
+        if (proven < (mbpsFor(name) ?: Double.MAX_VALUE)) p.edit().putFloat("mbps:$name", proven.toFloat()).apply()
     }
 
     /** Folds one sample (Mbps) into the source's running average. */

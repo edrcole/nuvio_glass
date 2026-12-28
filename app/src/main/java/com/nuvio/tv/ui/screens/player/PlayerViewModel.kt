@@ -90,6 +90,8 @@ class PlayerViewModel @Inject constructor(
     private val traktRelatedService: TraktRelatedService,
     private val traktAuthDataStore: TraktAuthDataStore,
     private val traktSettingsDataStore: TraktSettingsDataStore,
+    private val curioPicksSource: com.nuvio.tv.core.curio.contract.CurioPicksSource,
+    private val curioStore: com.nuvio.tv.core.curio.CurioStore,
     private val simklRelatedService: com.nuvio.tv.data.simkl.SimklRelatedService,
     private val simklAuthRepository: com.nuvio.tv.data.simkl.SimklAuthRepository,
     private val directDebridResolver: DirectDebridResolver,
@@ -217,6 +219,8 @@ class PlayerViewModel @Inject constructor(
         trailerService = trailerService,
         trailerSettingsDataStore = trailerSettingsDataStore,
         trailerPlayerPool = trailerPlayerPool,
+        curioPicksSource = curioPicksSource,
+        curioStore = curioStore,
         scope = viewModelScope
     )
 
@@ -253,6 +257,9 @@ class PlayerViewModel @Inject constructor(
             PlayerPlaybackNetworking.openConnection(url, headers, method, connectTimeout, readTimeout)
         }
 
+    /** The equalizer is for movies and shows; OneTube and live TV don't offer it. */
+    fun usesEqualizer(): Boolean = controller.usesEqualizer(controller.playbackTimeline.value.isLive)
+
     private fun currentVodDownloadRequest() = VodDownloads.Request(
         url = controller.getCurrentStreamUrl(),
         headers = controller.getCurrentHeaders(),
@@ -283,6 +290,9 @@ class PlayerViewModel @Inject constructor(
         return allocator.totalBytesAllocated.toLong().coerceAtLeast(0L)
     }
 
+    /** Call before [stopAndRelease] when the viewer is done with this title. */
+    fun askForRatingOnExit() = controller.askForRatingOnExit()
+
     fun stopAndRelease() {
         postPlayRecommendationController.stop()
         // Detach the view before the player is released. On some TV boxes (Xiaomi/Amlogic
@@ -304,12 +314,8 @@ class PlayerViewModel @Inject constructor(
         postPlayRecommendationController.onTrailerEnded()
     }
 
-    fun showPreviousPostPlayRecommendation() {
-        postPlayRecommendationController.showPreviousRecommendation()
-    }
-
-    fun showNextPostPlayRecommendation() {
-        postPlayRecommendationController.showNextRecommendation()
+    fun showPostPlayRecommendation(index: Int) {
+        postPlayRecommendationController.showRecommendation(index)
     }
 
     fun returnToPlayerFromPostPlay() {

@@ -20,6 +20,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import com.nuvio.tv.livetv.data.SeriesChannels
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.player.LiveStreamFormats
 import com.nuvio.tv.livetv.player.LiveTvPlaybackController
@@ -60,6 +61,8 @@ data class MultiviewPaneState(
      * of them, and for protected channels). Otherwise it is drawn with the rest of the screen.
      */
     val inVideoWindow: Boolean = false,
+    /** A OneTube video that played to its end. */
+    val isEnded: Boolean = false,
 )
 
 data class MultiviewState(
@@ -89,6 +92,9 @@ class MultiviewPlaybackSession(
      * another playlist, or another stream of the same game. [tried] holds keys already tried.
      */
     private val findBackup: (paneId: Int, failed: LiveChannel, tried: Set<String>) -> LiveChannel? = { _, _, _ -> null },
+    /** Looks up a OneTube video's link; the second value asks for new links after a failure. */
+    private val oneTubeLink: suspend (LiveChannel, Boolean) -> com.nuvio.tv.youtube.YtPlayable =
+        { _, _ -> error("OneTube isn't available here.") },
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -127,7 +133,7 @@ class MultiviewPlaybackSession(
         createPlayer = { paneId, bufferBytes, changed ->
             AndroidMultiviewPanePlayer(
                 appContext, live, bufferBytes, changed, autoReconnect, ::switchToBackup,
-                playbackDiagnostics, paneId, focusState,
+                playbackDiagnostics, paneId, focusState, oneTubeLink,
             )
         },
         reusePlayer = { id, channel ->
@@ -283,6 +289,7 @@ class MultiviewPlaybackSession(
                     isReconnecting = playback.isReconnecting,
                     isProtected = channel?.drm != null,
                     inVideoWindow = MultiviewVideoWindows.inVideoWindow(channel?.drm != null),
+                    isEnded = playback.isEnded,
                 )
             },
         )
@@ -384,6 +391,7 @@ private class AndroidMultiviewPanePlayer(
     private val diagnostics: MultiviewPlaybackDiagnostics,
     private val paneId: Int,
     private val focusState: MultiviewFocusState,
+    private val oneTubeLink: suspend (LiveChannel, Boolean) -> com.nuvio.tv.youtube.YtPlayable,
 ) : VideoPane {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -410,6 +418,17 @@ private class AndroidMultiviewPanePlayer(
     private var response: com.nuvio.tv.livetv.player.DirectTsHandoff? = null
     private var resolved: LiveChannel? = null
     private var resolvedMime: String? = null
+    /** A 24/7 channel: when the show in this pane ends, and how far the pane is from the schedule. */
+    private var showEndsMs = 0L
+    private var showLengthMs = 0L
+    private var showKeys = emptyList<String>()
+    private var noticeTries = 0
+    private val showClock = PaneShowClock()
+    private val isSeries get() = SeriesChannels.is24Ref(channel?.url)
+    private val isOneTube get() = channel?.let(MultiviewOneTube::isVideo) == true
+    /** A OneTube video (not a live one) is playing, so it has a place to keep. */
+    private var keepsPlace = false
+    private var ended = false
     @Volatile private var lastFrameAtMs: Long? = null
     @Volatile private var lastDecoderName: String? = null
     private var surfaceKind: String = "?"
@@ -449,21 +468,54 @@ private class AndroidMultiviewPanePlayer(
         override fun onPlayerError(error: PlaybackException) {
             if (released) return
             diagnosticReader?.failed(error.errorCode)
-            val message = MultiviewPlaybackErrors.describe(error)
+            val message = if (isOneTube) ONETUBE_FAILED else MultiviewPlaybackErrors.describe(error)
+            savePlace()
             // A failed pane must not retain an adaptive manifest refresh or provider connection.
             player.stop()
             player.clearMediaItems()
             if (tryOtherFormat(error)) return
+            // A show's file that won't play: the next try asks for another one (new links for a OneTube video).
+            if ((isSeries || isOneTube) && scheduleReconnect(error.errorCodeName)) return
             if (MultiviewPlaybackErrors.isRetryable(error) && scheduleReconnect(error.errorCodeName)) return
             fail(message, error.errorCodeName)
         }
 
+        /** The link is only a service's notice, not the show: the next try asks for another source. */
+        private fun leaveNoticeClip(): Boolean {
+            val fileMs = player.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET } ?: return false
+            if (!isSeries || noticeTries >= com.nuvio.tv.livetv.data.SeriesPlaybackPolicy.NOTICE_TRIES ||
+                !com.nuvio.tv.livetv.data.SeriesPlaybackPolicy.isNotice(fileMs, showLengthMs)
+            ) return false
+            noticeTries++
+            com.nuvio.tv.core.player.StreamTroubleStore.failed(showKeys)
+            player.stop()
+            player.clearMediaItems()
+            return scheduleReconnect("a ${fileMs / 1000}s notice, not the show")
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (!released && (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) && leaveNoticeClip()) return
+            if (!released && playbackState == Player.STATE_ENDED && isOneTube) {
+                // A video does end: its last picture stays, and the pane offers to replay it or pick another.
+                savePlace()
+                ended = true
+                return
+            }
             if (!released && playbackState == Player.STATE_ENDED) {
                 // A live stream never really ends: the provider closed the connection (a network
                 // blip, or its connection limit). Reconnect like the main player does.
                 player.stop()
                 player.clearMediaItems()
+                val ended = channel
+                // A show does end: the channel's next one follows.
+                if (ended != null && isSeries && playingSince > 0L) {
+                    playingSince = 0L
+                    reconnectAttempt = 0
+                    showClock.showEnded(showEndsMs, System.currentTimeMillis())
+                    connect(ended)
+                    this@AndroidMultiviewPanePlayer.player.playWhenReady = wantPlaying && error == null
+                    return
+                }
                 if (scheduleReconnect("stream ended")) return
                 fail(appContext.withAppLocale().getString(R.string.iptv_mv_lost_connection))
             }
@@ -475,11 +527,20 @@ private class AndroidMultiviewPanePlayer(
      * HLS, then DASH; an HLS playlist that can't be read moves to the provider's TS link, then is
      * read as plain TS. True when another try was started.
      */
+    private var liveAlternates: ArrayDeque<String>? = null
     private fun tryOtherFormat(error: PlaybackException): Boolean {
         val ch = channel ?: return false
-        if (ch.stalkerRef != null || com.nuvio.tv.livetv.data.AddonChannels.isRef(ch.url)) return false
+        if (ch.stalkerRef != null || com.nuvio.tv.livetv.data.AddonChannels.isRef(ch.url) || isSeries || isOneTube) return false
         val url = streamUrl ?: ch.url
-        if (LiveStreamFormats.isUnrecognizedFormat(error) && formatGuess < LiveStreamFormats.FORMAT_GUESSES.size) {
+        val left = liveAlternates ?: ArrayDeque(LiveStreamFormats.afterNotFound(ch, url, error)).also {
+            if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) liveAlternates = it
+        }
+        val alternate = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) left.removeFirstOrNull() else null
+        if (alternate != null) {
+            streamUrl = alternate
+            streamMime = null
+            LiveTvLoadReport.add("Multiview: ${ch.name}: live stream not found; trying another way of writing the link")
+        } else if (LiveStreamFormats.isUnrecognizedFormat(error) && formatGuess < LiveStreamFormats.FORMAT_GUESSES.size) {
             streamMime = LiveStreamFormats.FORMAT_GUESSES[formatGuess++]
             LiveTvLoadReport.add("Multiview: ${ch.name} failed (${error.errorCodeName}); trying it as ${streamMime?.substringAfter('/')}")
         } else if (LiveStreamFormats.isMalformedManifest(error) && ch.key !in LiveStreamFormats.tsInstead &&
@@ -703,6 +764,7 @@ private class AndroidMultiviewPanePlayer(
             isPlaying = !released && error == null && player.isPlaying,
             error = error,
             isReconnecting = !released && error == null && reconnecting,
+            isEnded = !released && ended,
         )
 
     override fun prepare(channel: LiveChannel) {
@@ -719,9 +781,11 @@ private class AndroidMultiviewPanePlayer(
         reconnectAttempt = 0
         playingSince = 0L
         reconnecting = false
+        showClock.reset()
         forgetSmoothness()
         // What the full-screen player already learned about this channel's link.
-        streamUrl = if (channel.key in LiveStreamFormats.tsInstead) LiveStreamFormats.tsLinkFor(channel.url) ?: channel.url else channel.url
+        streamUrl = LiveStreamFormats.linkFor(channel)
+        liveAlternates = null
         streamMime = if (channel.key in LiveStreamFormats.plainTs) MimeTypes.VIDEO_MP2T else null
         formatGuess = 0
         // Panes that start together (opening Multiview, a layout, the VPN coming back) open their
@@ -748,9 +812,61 @@ private class AndroidMultiviewPanePlayer(
         mediaPolicy = null
         val expected = ++generation
         error = null
+        ended = false
+        keepsPlace = false
+        val oneTube = MultiviewOneTube.isVideo(channel)
         val addon = com.nuvio.tv.livetv.data.AddonChannels.isRef(channel.url)
-        resolving = channel.stalkerRef != null || addon
-        if (addon) {
+        val series = SeriesChannels.is24Ref(channel.url)
+        resolving = channel.stalkerRef != null || addon || series || oneTube
+        if (oneTube) {
+            player.stop()
+            player.clearMediaItems()
+            onChanged()
+            val attempt = reconnectAttempt
+            resolveJob = scope.launch {
+                try {
+                    val video = oneTubeLink(channel, attempt > 0)
+                    if (released || expected != generation) return@launch
+                    resolving = false
+                    prepareOneTube(channel, video)
+                    onChanged()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (released || expected != generation) return@launch
+                    resolving = false
+                    // The reason (private, not started yet...) rarely changes, so one more try is enough.
+                    if (attempt >= 1 || !scheduleReconnect("couldn't get the video's link")) {
+                        fail((failure as? IllegalStateException)?.message?.takeIf { it.isNotBlank() } ?: ONETUBE_FAILED)
+                    }
+                }
+            }
+        } else if (series) {
+            // A 24/7 channel: the show that's on now is looked up, and joined where it is.
+            player.stop()
+            player.clearMediaItems()
+            onChanged()
+            val attempt = reconnectAttempt
+            resolveJob = scope.launch {
+                try {
+                    val show = live.paneShow(channel, showClock.at(System.currentTimeMillis()), attempt)
+                    if (released || expected != generation) return@launch
+                    resolving = false
+                    if (showEndsMs != show.endsMs) noticeTries = 0
+                    showEndsMs = show.endsMs
+                    showLengthMs = show.durationMs
+                    showKeys = show.link.keys
+                    prepareResolved(channel.copy(url = show.link.url, headers = show.link.headers), show = show)
+                    onChanged()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (released || expected != generation) return@launch
+                    resolving = false
+                    if (!scheduleReconnect("couldn't get the show's link")) fail(SeriesChannels.failureMessage(failure, channel))
+                }
+            }
+        } else if (addon) {
             // An add-on channel: its link is asked from the add-on (the next one on a reconnect).
             player.stop()
             player.clearMediaItems()
@@ -797,14 +913,19 @@ private class AndroidMultiviewPanePlayer(
                     }
                 }
             }
-        } else prepareResolved(channel.copy(url = streamUrl ?: channel.url), mimeType = streamMime)
+        } else try {
+            prepareResolved(channel.copy(url = streamUrl ?: channel.url), mimeType = streamMime)
+        } catch (failure: RuntimeException) {
+            // A link a pane can't open says so in the pane; it never closes the app.
+            fail(appContext.withAppLocale().getString(R.string.iptv_mv_stream_format_unavailable), failure.javaClass.simpleName)
+        }
     }
 
-    private fun prepareResolved(channel: LiveChannel, policy: com.nuvio.tv.livetv.stalker.StalkerMediaPolicy? = null, mimeType: String? = null) {
+    private fun prepareResolved(channel: LiveChannel, policy: com.nuvio.tv.livetv.stalker.StalkerMediaPolicy? = null, mimeType: String? = null, show: LiveTvPlaybackController.PaneShow? = null) {
         diagnosticUrl = channel.url
         resolved = channel
         resolvedMime = mimeType
-        response = live.paneHandoff(channel, mimeType)
+        response = if (show == null) live.paneHandoff(channel, mimeType) else null
         val media = LiveTvMediaSourceBuilder(
             trackProgressiveHttp = response?.let { it::wrap },
             drm = channel.drm,
@@ -814,11 +935,37 @@ private class AndroidMultiviewPanePlayer(
             requireHttpSources = true,
             forcedMime = mimeType,
             stalkerPolicy = policy,
-            continuousTs = channel.sourceId != com.nuvio.tv.livetv.sports.SportsVideos.SOURCE_ID &&
+            continuousTs = show == null && channel.sourceId != com.nuvio.tv.livetv.sports.SportsVideos.SOURCE_ID &&
                 channel.sourceId != com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID,
-        ).build(channel.url, channel.headers, isLive = true)
-        player.setMediaSource(live.withAudioSync(media, channel.key))
+        ).build(channel.url, channel.headers, isLive = show == null)
+        val synced = live.withAudioSync(media, channel.key)
+        if (show != null) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setPreferredAudioLanguage(show.language).build()
+            player.setMediaSource(synced, show.offsetMs)
+        } else player.setMediaSource(synced)
         player.prepare()
+    }
+
+    private fun prepareOneTube(channel: LiveChannel, video: com.nuvio.tv.youtube.YtPlayable) {
+        diagnosticUrl = video.url
+        response = null
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            // Every video has this format up to 1080p, and TV boxes can play the most of it side by side.
+            .setPreferredVideoMimeType(MimeTypes.VIDEO_H264).build()
+        val media = live.withAudioSync(MultiviewOneTube.mediaSource(appContext, video), channel.key)
+        if (video.isLive) player.setMediaSource(media)
+        else player.setMediaSource(media, MultiviewOneTube.startMs(appContext, channel))
+        keepsPlace = !video.isLive
+        player.prepare()
+    }
+
+    /** Keeps a OneTube video's place, for its next start here or in the OneTube player. */
+    private fun savePlace() {
+        val video = channel ?: return
+        if (!keepsPlace) return
+        val length = player.duration.takeIf { it != C.TIME_UNSET } ?: return
+        MultiviewOneTube.savePlace(appContext, video, player.currentPosition, length)
     }
 
     override fun setAudible(audible: Boolean) {
@@ -844,6 +991,10 @@ private class AndroidMultiviewPanePlayer(
 
     override fun continueSingle(live: LiveTvPlaybackController, selected: LiveChannel): Boolean {
         if (selected != channel || live !== this.live) return false
+        // A OneTube video goes on in the OneTube player instead (see MultiviewScreen).
+        if (isOneTube) return false
+        // Full screen looks the show up itself: it also gets the next episodes and the subtitles ready.
+        if (isSeries) return false
         val playing = resolved ?: return false
         if (released || resolving || reconnecting || error != null || !player.canContinue()) return false
         unlink()
@@ -867,6 +1018,7 @@ private class AndroidMultiviewPanePlayer(
 
     override fun release() {
         if (released) return
+        savePlace()
         unlink()
         mediaPolicy?.retire()
         mediaPolicy = null
@@ -962,6 +1114,23 @@ private class AndroidMultiviewAudioFocus(context: Context) : MultiviewAudioFocus
 }
 
 private const val MAX_RECONNECTS = 6
+private const val ONETUBE_FAILED = "This video couldn't play. Retry or pick another video."
+/** Where a pane is on a 24/7 channel's schedule; a show ending early or late moves it from the clock. */
+internal class PaneShowClock {
+    private var shiftMs = 0L
+
+    fun reset() { shiftMs = 0L }
+
+    fun at(nowMs: Long): Long = nowMs + shiftMs
+
+    /** The next show starts at its beginning, unless the pane had fallen far behind (a long pause). */
+    fun showEnded(endsMs: Long, nowMs: Long) {
+        shiftMs = (endsMs - nowMs).takeIf { it >= -MAX_BEHIND_MS } ?: 0L
+    }
+
+    private companion object { const val MAX_BEHIND_MS = 15 * 60_000L }
+}
+
 /** Gap between panes that start at the same time. */
 private const val START_STAGGER_MS = 350L
 /** When the next pane may open its stream (shared by every pane, main thread only). */

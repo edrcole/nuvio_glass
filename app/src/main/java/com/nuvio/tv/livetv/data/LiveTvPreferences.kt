@@ -232,6 +232,8 @@ class LiveTvPreferences @Inject constructor(
         val backupGroupOrder = stringPreferencesKey("backup_group_order")
         val channelSort = stringPreferencesKey("channel_sort")
         val solidHighlight = booleanPreferencesKey("solid_highlight")
+        val liveLayout = stringPreferencesKey("live_tv_layout")
+        val liveLook = stringPreferencesKey("live_tv_look")
         val showInSearch = booleanPreferencesKey("show_in_search")
         val guideSearchLive = booleanPreferencesKey("guide_search_live")
         val guideSearchCatalog = booleanPreferencesKey("guide_search_catalog")
@@ -258,6 +260,7 @@ class LiveTvPreferences @Inject constructor(
         val catchupShift = intPreferencesKey("catchup_shift_minutes")
         val parentalPin = stringPreferencesKey("parental_pin")
         val lockAdultContent = booleanPreferencesKey("lock_adult_content")
+        val lockLogins = booleanPreferencesKey("lock_logins")
         val showQualityBadges = booleanPreferencesKey("show_quality_badges")
         val showFrameRate = booleanPreferencesKey("show_frame_rate")
         val matchFrameRate = booleanPreferencesKey("match_frame_rate")
@@ -322,10 +325,14 @@ class LiveTvPreferences @Inject constructor(
         val showNowLine = booleanPreferencesKey("show_now_line")
         val audioPassthrough = booleanPreferencesKey("audio_passthrough")
         val showPosters = booleanPreferencesKey("show_posters")
+        val showTitleLogos = booleanPreferencesKey("show_title_logos")
         val vodMergeDuplicates = booleanPreferencesKey("vod_merge_duplicates")
         val vodDefaultSort = stringPreferencesKey("vod_default_sort")
         val recordingStorage = stringPreferencesKey("recording_storage")
         val recordingSpaceRule = stringPreferencesKey("recording_space_rule")
+        val showCommercialSkip = booleanPreferencesKey("show_commercial_skip")
+        val detectCommercials = booleanPreferencesKey("detect_recording_commercials")
+        val autoSkipCommercials = booleanPreferencesKey("auto_skip_commercials")
         val downloadPostersEnabled = booleanPreferencesKey("download_posters_enabled")
         val downloadPosterLocation = stringPreferencesKey("download_poster_location")
         val recordPre = intPreferencesKey("record_pre_minutes")
@@ -749,6 +756,10 @@ class LiveTvPreferences @Inject constructor(
         _customChannelChanges.update { it + 1 }
     }
 
+    /** The profiles the main Drive sync carries, or the one profile whose own Drive sync [profileId] is. */
+    internal fun driveProfileIds(profileId: Int?): List<Int> =
+        if (profileId != null) listOf(profileId) else syncProfileIds().filter { it <= 1 || it !in profilesWithOwnDriveSync }
+
     /** Profiles taking part in sync: known profiles, profile 1, and any with 24/7 files on disk. */
     private fun syncProfileIds(): List<Int> {
         val ids = sortedSetOf(1)
@@ -903,11 +914,13 @@ class LiveTvPreferences @Inject constructor(
         val m = p.toMutablePreferences()
         m.remove(Keys.parentalPin)
         m.remove(Keys.lockAdultContent)
+        m.remove(Keys.lockLogins)
         m.remove(Keys.lockedGroups)
         p[own(Keys.parentalPin, id)]?.let { m[Keys.parentalPin] = it }
         p[own(Keys.lockedGroups, id)]?.let { m[Keys.lockedGroups] = it }
         val adultKey = booleanPreferencesKey("${Keys.lockAdultContent.name}_p$id")
         p[adultKey]?.let { m[Keys.lockAdultContent] = it }
+        p[booleanPreferencesKey("${Keys.lockLogins.name}_p$id")]?.let { m[Keys.lockLogins] = it }
         return m
     }
 
@@ -960,6 +973,8 @@ class LiveTvPreferences @Inject constructor(
             backupGroupOrder = p[Keys.backupGroupOrder] ?: d.backupGroupOrder,
             channelSort = p[Keys.channelSort]?.let { runCatching { ChannelSort.valueOf(it) }.getOrNull() } ?: d.channelSort,
             solidHighlight = p[Keys.solidHighlight] ?: d.solidHighlight,
+            liveLayout = p[Keys.liveLayout] ?: d.liveLayout,
+            look = com.nuvio.tv.livetv.model.LiveLook.decode(p[Keys.liveLook]),
             showInSearch = p[Keys.showInSearch] ?: d.showInSearch,
             guideSearchLive = p[Keys.guideSearchLive] ?: d.guideSearchLive,
             guideSearchCatalog = p[Keys.guideSearchCatalog] ?: d.guideSearchCatalog,
@@ -987,6 +1002,7 @@ class LiveTvPreferences @Inject constructor(
             catchupShiftMinutes = p[Keys.catchupShift] ?: d.catchupShiftMinutes,
             parentalPin = p[Keys.parentalPin] ?: d.parentalPin,
             lockAdultContent = p[Keys.lockAdultContent] ?: d.lockAdultContent,
+            lockLogins = p[Keys.lockLogins] ?: d.lockLogins,
             showQualityBadges = p[Keys.showQualityBadges] ?: d.showQualityBadges,
             showFrameRate = p[Keys.showFrameRate] ?: d.showFrameRate,
             // Before the three choices it was on or off; on worked like "On start/stop".
@@ -1031,10 +1047,14 @@ class LiveTvPreferences @Inject constructor(
             showNowLine = p[Keys.showNowLine] ?: d.showNowLine,
             audioPassthrough = p[Keys.audioPassthrough] ?: d.audioPassthrough,
             showPosters = p[Keys.showPosters] ?: d.showPosters,
+            showTitleLogos = p[Keys.showTitleLogos] ?: d.showTitleLogos,
             vodMergeDuplicates = p[Keys.vodMergeDuplicates] ?: d.vodMergeDuplicates,
             vodDefaultSort = p[Keys.vodDefaultSort] ?: d.vodDefaultSort,
             recordingStorage = p[Keys.recordingStorage] ?: d.recordingStorage,
             recordingSpaceRule = p[Keys.recordingSpaceRule] ?: d.recordingSpaceRule,
+            showCommercialSkip = p[Keys.showCommercialSkip] ?: d.showCommercialSkip,
+            detectCommercials = p[Keys.detectCommercials] ?: d.detectCommercials,
+            autoSkipCommercials = p[Keys.autoSkipCommercials] ?: d.autoSkipCommercials,
             downloadPostersEnabled = p[Keys.downloadPostersEnabled] ?: d.downloadPostersEnabled,
             downloadPosterLocation = p[Keys.downloadPosterLocation] ?: d.downloadPosterLocation,
             recordPreMinutes = p[Keys.recordPre] ?: d.recordPreMinutes,
@@ -1504,6 +1524,8 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.backupGroupOrder] = s.backupGroupOrder
         p[Keys.channelSort] = s.channelSort.name
         p[Keys.solidHighlight] = s.solidHighlight
+        p[Keys.liveLayout] = s.liveLayout
+        p[Keys.liveLook] = s.look.encode()
         p[Keys.showInSearch] = s.showInSearch
         p[Keys.guideSearchLive] = s.guideSearchLive
         p[Keys.guideSearchCatalog] = s.guideSearchCatalog
@@ -1530,6 +1552,7 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.catchupShift] = s.catchupShiftMinutes
         p[own(Keys.parentalPin, profileId)] = s.parentalPin
         p[if (profileId <= 1) Keys.lockAdultContent else booleanPreferencesKey("${Keys.lockAdultContent.name}_p$profileId")] = s.lockAdultContent
+        p[if (profileId <= 1) Keys.lockLogins else booleanPreferencesKey("${Keys.lockLogins.name}_p$profileId")] = s.lockLogins
         p[Keys.showQualityBadges] = s.showQualityBadges
         p[Keys.showFrameRate] = s.showFrameRate
         p[Keys.frameRateMode] = s.frameRateMode
@@ -1579,10 +1602,14 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.showNowLine] = s.showNowLine
         p[Keys.audioPassthrough] = s.audioPassthrough
         p[Keys.showPosters] = s.showPosters
+        p[Keys.showTitleLogos] = s.showTitleLogos
         p[Keys.vodMergeDuplicates] = s.vodMergeDuplicates
         p[Keys.vodDefaultSort] = s.vodDefaultSort
         p[Keys.recordingStorage] = s.recordingStorage
         p[Keys.recordingSpaceRule] = s.recordingSpaceRule
+        p[Keys.showCommercialSkip] = s.showCommercialSkip
+        p[Keys.detectCommercials] = s.detectCommercials
+        p[Keys.autoSkipCommercials] = s.autoSkipCommercials
         p[Keys.downloadPostersEnabled] = s.downloadPostersEnabled
         p[Keys.downloadPosterLocation] = s.downloadPosterLocation
         p[Keys.recordPre] = s.recordPreMinutes
@@ -2634,6 +2661,11 @@ class LiveTvPreferences @Inject constructor(
         val manifest = SyncManifest.parse(data)
         store.edit { p ->
             val localAddons = decodeAddonChannels(p[Keys.addonChannels]).associateBy { it.id }
+            // An older version kept the Usenet sources it didn't know here, readable: they have their own store.
+            p.asMap().keys.filter { com.nuvio.tv.core.usenet.UsenetSync.isKey(it.name) }.forEach {
+                @Suppress("UNCHECKED_CAST")
+                p.remove(it as Preferences.Key<Any>)
+            }
             // Remove synced keys the other TV doesn't have — but only keys that TV's build
             // knew about (its manifest): a snapshot from an older build must not delete
             // keys it never had (e.g. favorite_stubs). No manifest = delete nothing.
@@ -3001,7 +3033,9 @@ class LiveTvPreferences @Inject constructor(
     private companion object {
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
-        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "remote_buttons_v1", "custom_channels_wake")
+        private val SYNC_EXCLUDED_BASE = setOf("detect_recording_commercials", "last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "remote_buttons_v1", "custom_channels_wake",
+            // Written by the Drive sync itself, to their own encrypted store (UsenetSync).
+            com.nuvio.tv.core.usenet.UsenetSync.SERVERS, com.nuvio.tv.core.usenet.UsenetSync.INDEXERS)
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
         /** A playlist id (they are random UUIDs). */
         private val PLAYLIST_ID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")

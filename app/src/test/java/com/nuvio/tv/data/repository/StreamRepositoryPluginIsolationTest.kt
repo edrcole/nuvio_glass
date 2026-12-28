@@ -334,7 +334,7 @@ class StreamRepositoryPluginIsolationTest {
 
     private suspend fun assertPluginProviderNames(groupByRepository: Boolean) {
         val scrapers = listOf(
-            compatibleScraper().copy(id = "first", name = "First provider"),
+            compatibleScraper().copy(id = "first", name = "First provider", logo = ADDON_LOGO),
             compatibleScraper().copy(id = "second", name = "Second provider")
         )
         val harness = newHarness(scrapers)
@@ -364,12 +364,40 @@ class StreamRepositoryPluginIsolationTest {
         )
         val streams = pluginGroups.flatMap { it.streams }
         assertEquals(scrapers.map { it.name }, streams.map { it.pluginSourceName })
+        assertEquals(listOf(ADDON_LOGO, null), streams.map { it.addonLogo })
         assertEquals(scrapers.map { pluginBingeGroup(scraperId = it.id, url = "https://stream.example/" + it.id + ".m3u8", title = "Shared title") }, streams.map { it.behaviorHints?.bingeGroup })
         assertEquals(listOf("Shared title", "Shared title"), streams.map { it.title })
         assertTrue(streams.all { stream ->
             stream.addonName == if (groupByRepository) "Repository" else stream.pluginSourceName
         })
         assertTrue(groups.single { it.addonName == "Fast Addon" }.streams.all { it.pluginSourceName == null })
+    }
+
+    @Test
+    fun `an add-on waiting for its debrid lookup does not hold up another`() = runBlocking {
+        val lookup = CompletableDeferred<Unit>()
+        val torrentAddon = compatibleAddon().copy(id = "torrents", name = "Torrents", displayName = "Torrents", baseUrl = "https://torrents.example")
+        val harness = newHarness(emptyList(), addons = listOf(torrentAddon, compatibleAddon()))
+        coEvery { harness.api.getStreams(match { it.startsWith("https://torrents.example") }) } returns Response.success(
+            StreamResponseDto(streams = listOf(StreamDto(name = "Torrent", url = "https://stream.example/torrent.mkv")))
+        )
+        fun List<AddonStreams>.withTorrents() = any { it.addonName == "Torrents" }
+        coEvery { harness.availability.markChecking(any()) } coAnswers {
+            val groups = firstArg<List<AddonStreams>>()
+            if (groups.withTorrents()) groups.map { it.copy() } else groups
+        }
+        coEvery { harness.availability.annotateCachedAvailability(any()) } coAnswers {
+            lookup.await()
+            firstArg<List<AddonStreams>>()
+        }
+        fun search() = harness.repository.getStreamsFromAllAddons(type = "movie", videoId = "tt1341338", season = null, episode = null)
+
+        val first = withTimeout(2_000) { search().first { it is NetworkResult.Success } }
+        assertEquals(listOf("Fast Addon"), (first as NetworkResult.Success).data.map { it.addonName })
+
+        lookup.complete(Unit)
+        val last = withTimeout(2_000) { search().toList() }.last() as NetworkResult.Success
+        assertEquals(setOf("Fast Addon", "Torrents"), last.data.map { it.addonName }.toSet())
     }
 
     private fun newHarness(enabledScrapers: List<ScraperInfo>,
@@ -445,7 +473,8 @@ class StreamRepositoryPluginIsolationTest {
             api = api,
             tmdbService = tmdbService,
             addonRepository = addonRepository,
-            pluginManager = pluginManager
+            pluginManager = pluginManager,
+            availability = availability
         )
     }
 
@@ -492,6 +521,7 @@ class StreamRepositoryPluginIsolationTest {
         val api: AddonApi,
         val tmdbService: TmdbService,
         val addonRepository: AddonRepository,
-        val pluginManager: PluginManager
+        val pluginManager: PluginManager,
+        val availability: LocalDebridAvailabilityService
     )
 }

@@ -20,20 +20,19 @@ import kotlin.math.roundToInt
 @UnstableApi
 internal class AnimeShaderEffect(
     private val passes: List<MpvUserShaderPass>,
-    private val sharpenPasses: List<MpvUserShaderPass>,
-    private val upscalePasses: List<MpvUserShaderPass>,
     private val displayLongSide: Int,
     private val displayShortSide: Int,
+    /** Told what really runs for this video: whether the picture is made larger, or null when the GPU refused. */
+    private val onRunning: (upscaled: Boolean?) -> Unit = {},
 ) : GlEffect {
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         AnimeShaderProgram(
             passes = passes,
-            sharpenPasses = sharpenPasses,
-            upscalePasses = upscalePasses,
             displayLongSide = displayLongSide,
             displayShortSide = displayShortSide,
             useHdr = useHdr,
+            onRunning = onRunning,
         )
 
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
@@ -89,11 +88,10 @@ internal class AnimeShaderEffect(
 @UnstableApi
 private class AnimeShaderProgram(
     private val passes: List<MpvUserShaderPass>,
-    private val sharpenPasses: List<MpvUserShaderPass>,
-    private val upscalePasses: List<MpvUserShaderPass>,
     private val displayLongSide: Int,
     private val displayShortSide: Int,
     private val useHdr: Boolean,
+    private val onRunning: (upscaled: Boolean?) -> Unit,
 ) : BaseGlShaderProgram(useHdr, OUTPUT_FRAME_CAPACITY) {
 
     private class CompiledPass(
@@ -153,6 +151,11 @@ private class AnimeShaderProgram(
                     }
                 }
                 plan = candidate
+                Log.i(
+                    TAG,
+                    "Anime4K: ${inputWidth}x$inputHeight to " +
+                        "${candidate.outputSize.width}x${candidate.outputSize.height}, ${candidate.passes.size} passes",
+                )
             } catch (error: Exception) {
                 Log.w(TAG, "Anime shader setup failed, passing frames through", error)
                 disabled = true
@@ -160,6 +163,7 @@ private class AnimeShaderProgram(
                 plan = MpvShaderPlan(emptyList(), inputSize)
             }
         }
+        onRunning(if (plan.passes.isEmpty()) null else plan.outputSize.width > inputWidth)
         if (copyPass == null) {
             copyPass = try {
                 compile(COPY_VERTEX_SHADER, RESAMPLE_FRAGMENT_SHADER, listOf(MAIN))

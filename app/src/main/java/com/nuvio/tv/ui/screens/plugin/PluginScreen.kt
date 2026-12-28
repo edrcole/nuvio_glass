@@ -88,7 +88,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.focus.focusRestorer
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -109,6 +109,8 @@ import java.util.Date
 import java.util.Locale
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
+import com.nuvio.tv.ui.screens.settings.settingsSideEdge
 
 @Composable
 fun PluginScreen(
@@ -198,14 +200,21 @@ fun PluginScreenContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl)
+                .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl)
         ) {
+            val inPane = LocalSettingsPane.current != null
+            if (inPane) androidx.tv.material3.Text(
+                text = stringResource(R.string.settings_plugins),
+                style = androidx.tv.material3.MaterialTheme.typography.titleLarge,
+                color = NuvioTheme.colors.TextPrimary
+            )
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(top = if (inPane) 44.dp else 0.dp)
                     .focusRestorer(manageFromPhoneFocusRequester)
             ) {
             if (viewModel.isReadOnly) {

@@ -11,6 +11,26 @@ internal object GuideColors {
     // Resolved drawing key only: never a saved backdrop choice.
     const val BLACK_BACKDROP = "amoled:black"
 
+    /** The new layout's plain background, with its color: also a drawing key only. */
+    private const val FLAT = "flat:"
+
+    fun flatBackdrop(color: Color): String =
+        if (color == Color.Black) BLACK_BACKDROP else FLAT + (color.toArgb().toLong() and 0xFFFFFFFFL)
+
+    /** A color picked for the guide itself, black too (it isn't the app's own black background). */
+    fun ownBackdrop(color: Color): String = FLAT + (color.toArgb().toLong() and 0xFFFFFFFFL)
+
+    fun isFlat(key: String): Boolean = key.startsWith(FLAT)
+
+    fun flatColor(key: String): Color = Color(key.removePrefix(FLAT).toLong().toInt())
+
+    /** New layout: "Match Theme" is the theme's plain background; a picked backdrop still shows. */
+    fun stageBackdrop(style: String, colors: NuvioColorScheme): String {
+        if (isFlat(style)) return style
+        val resolved = backdrop(style, colors)
+        return if (resolved.startsWith("auto:")) flatBackdrop(colors.Background) else resolved
+    }
+
     fun backdrop(style: String, colors: NuvioColorScheme): String {
         val key = GuideBackdrops.normalize(style)
         if (key == BLACK_BACKDROP) return key

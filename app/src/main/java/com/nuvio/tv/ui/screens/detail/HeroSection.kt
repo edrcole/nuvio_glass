@@ -73,6 +73,7 @@ import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.MDBListRatings
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.NextToWatch
+import com.nuvio.tv.domain.model.isSeriesWithWatchableEpisodes
 import com.nuvio.tv.domain.model.isWatchedAsOneItem
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
@@ -107,6 +108,8 @@ fun HeroContentSection(
     meta: Meta,
     nextEpisode: Video?,
     nextToWatch: NextToWatch?,
+    /** The source Play starts, named under the buttons; null shows no line. */
+    bestSource: DetailBestSource? = null,
     onPlayClick: () -> Unit,
     isPlayEnabled: Boolean = true,
     onPlayLongPress: (() -> Unit)? = null,
@@ -148,7 +151,10 @@ fun HeroContentSection(
     val isSeriesApi = remember(meta.apiType) {
         meta.apiType.equals("series", ignoreCase = true) || meta.apiType.equals("tv", ignoreCase = true)
     }
-    val logoModel = remember(context, meta.logo) {
+    val canToggleWatched = remember(meta) {
+        meta.isWatchedAsOneItem() || meta.isSeriesWithWatchableEpisodes()
+    }
+    val logoModel =remember(context, meta.logo) {
         meta.logo?.let { logo ->
             ImageRequest.Builder(context)
                 .data(logo)
@@ -328,7 +334,7 @@ fun HeroContentSection(
                             )
                         }
 
-                        if (meta.isWatchedAsOneItem()) {
+                        if (canToggleWatched) {
                             ActionIconButton(
                                 icon = if (isMovieWatched) {
                                     Icons.Default.Visibility
@@ -383,6 +389,11 @@ fun HeroContentSection(
                                 onFocused = onHeroActionFocused
                             )
                         }
+                    }
+
+                    if (bestSource != null) {
+                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+                        DetailBestSourceLine(bestSource)
                     }
 
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
@@ -514,20 +525,20 @@ internal fun PlayButton(
                     Modifier
                 }
             ),
-        // Frosted glass, the same as the Curio buttons: a faint white fill, brighter when focused.
+        // Solid, with the theme color when focused, like the rate card and the Rate button beside it.
         colors = ButtonDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.32f),
-            contentColor = androidx.compose.ui.graphics.Color.White,
-            focusedContentColor = androidx.compose.ui.graphics.Color.White
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         shape = ButtonDefaults.shape(
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(NuvioTheme.radii.md)
         ),
         border = ButtonDefaults.border(
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
         ),
         contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
@@ -579,21 +590,21 @@ private fun ActionIconButtonPainter(
                 if (state.isFocused) onFocused()
             }
             .focusProperties { up = FocusRequester.Cancel },
-        // Frosted glass, the same as the Curio buttons.
+        // The same as Play.
         colors = IconButtonDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.32f),
-            contentColor = androidx.compose.ui.graphics.Color.White,
-            focusedContentColor = androidx.compose.ui.graphics.Color.White
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         border = IconButtonDefaults.border(
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
         ),
         shape = IconButtonDefaults.shape(
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(NuvioTheme.radii.md)
         )
     ) {
         Icon(
@@ -679,21 +690,21 @@ private fun ActionIconButton(
                     toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                 }
             },
-        // Frosted glass, the same as the Curio buttons. A selected button keeps its own colour.
+        // The same as Play. A selected button keeps its own color.
         colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.32f),
-            contentColor = if (selected) selectedContentColor else androidx.compose.ui.graphics.Color.White,
-            focusedContentColor = androidx.compose.ui.graphics.Color.White
+            containerColor = if (selected) selectedContainerColor else NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         border = IconButtonDefaults.border(
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
         ),
         shape = IconButtonDefaults.shape(
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(NuvioTheme.radii.md)
         )
     ) {
         when {

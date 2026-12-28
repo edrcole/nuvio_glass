@@ -15,9 +15,15 @@ object StreamAutoPlaySelector {
     fun orderAddonStreams(
         streams: List<AddonStreams>,
         installedOrder: List<String>,
-        preferredNames: Set<String> = emptySet()
+        preferredNames: Set<String> = emptySet(),
+        firstAddonName: String? = null
     ): List<AddonStreams> {
         if (streams.isEmpty()) return streams
+        // The addon being watched goes ahead of every other source, servers and debrid included.
+        if (!firstAddonName.isNullOrBlank()) {
+            val (first, rest) = streams.partition { isFromAddon(it, firstAddonName) }
+            if (first.isNotEmpty()) return first + orderAddonStreams(rest, installedOrder, preferredNames)
+        }
         // Live TV fork: the On Demand tab goes where it's set in Live TV settings (first, after
         // the first addon, or last), not wherever sorting by installed addons would put it.
         val onDemand = streams.firstOrNull { it.addonName == com.nuvio.tv.livetv.ondemand.OnDemandStreams.GROUP_NAME }
@@ -46,6 +52,9 @@ object StreamAutoPlaySelector {
         return directDebridEntries + orderedAddons + pluginEntries
     }
 
+    fun isFromAddon(group: AddonStreams, name: String): Boolean =
+        group.addonName == name || group.streams.any { it.addonName == name }
+
     private fun isPlayable(stream: Stream): Boolean {
         // External URL streams (e.g. error pages, web links) are not playable.
         if (stream.isExternal()) return false
@@ -64,7 +73,7 @@ object StreamAutoPlaySelector {
             stream.isUsenet() ||
             // A YouTube id is resolved to a playable URL on the device when the stream is played.
             // Builds without in-app YouTube playback open the watch page instead, an external link.
-            (AppFeaturePolicy.inAppTrailerPlaybackEnabled && stream.youTubeIdToResolve() != null)
+            (AppFeaturePolicy.youTubeTrailerPlaybackEnabled && stream.youTubeIdToResolve() != null)
     }
 
     /**

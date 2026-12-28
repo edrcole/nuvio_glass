@@ -345,7 +345,8 @@ class YouTubeViewModel @Inject constructor(
 
     // ---- feeds ----
 
-    fun selectTab(tab: YtTab) {
+    /** Multiview's picker passes [remember] = false: the OneTube page keeps the tab you left it on. */
+    fun selectTab(tab: YtTab, remember: Boolean = true) {
         _error.value = null
         YouTubeContentRegion.apply(context)
         pendingTabRefresh?.cancel()
@@ -365,7 +366,7 @@ class YouTubeViewModel @Inject constructor(
         backStack.clear()
         filtersOn = tab != YtTab.HISTORY && tab != YtTab.SHORTS
         channelBlockOn = true
-        YouTubeSettings.setLastTab(context, tab)
+        if (remember) YouTubeSettings.setLastTab(context, tab)
         val cached = tabCache[tab]?.takeIf {
             android.os.SystemClock.elapsedRealtime() - it.loadedAt < FEED_MAX_AGE_MS
         }
@@ -1599,6 +1600,48 @@ class YouTubeViewModel @Inject constructor(
     suspend fun refreshPlayable(videoId: String, title: String): YtPlayable? {
         streamRefreshSource.forget(videoId)
         return lookupById(videoId, title, null).await().getOrNull()
+    }
+
+    // ---- Multiview ----
+
+    /** Starts the engine for Multiview's picker, on the feed you were last on when it is one of [feeds]. */
+    fun startForPane(feeds: List<YtTab>) {
+        if (started) return
+        started = true
+        prepareEngine()
+        selectTab(YouTubeSettings.lastTab(context).takeIf { it in feeds } ?: feeds.firstOrNull() ?: YtTab.HOME, remember = false)
+    }
+
+    /** A search from Multiview's picker takes the place of the one before it. */
+    fun searchForPane(query: String) {
+        if (query.isBlank()) return
+        while (back()) Unit
+        search(query)
+    }
+
+    fun closeSearchForPane() {
+        while (back()) Unit
+        // The feed was still loading when the search began, so there is no page to go back to.
+        if (_state.value.subTitle != null) selectTab(_state.value.tab, remember = false)
+    }
+
+    private val paneLookups = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The link for a video in a Multiview pane; throws with the reason when there is none. One at a time: a lookup
+     * may switch the engine's client, which another one running beside it would trip over.
+     */
+    suspend fun linkForPane(videoId: String, title: String, thumbnail: String?, again: Boolean): YtPlayable {
+        paneLookups.lock()
+        try {
+            if (again) {
+                OneTubeLinkSwap.takeUnused(videoId)?.let { return it }
+                streamRefreshSource.forget(videoId)
+            }
+            return lookupById(videoId, title, thumbnail).await().getOrThrow()
+        } finally {
+            paneLookups.unlock()
+        }
     }
 
     suspend fun previewVideo(item: YtItem): YtPlayable? = lookup(item).await().getOrNull()

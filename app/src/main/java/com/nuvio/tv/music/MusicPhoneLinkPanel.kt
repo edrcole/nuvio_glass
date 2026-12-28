@@ -280,7 +280,7 @@ private fun PhoneLinkCloseButton(modifier: Modifier = Modifier, onClick: () -> U
 }
 
 @Composable
-private fun rememberPhoneQr(content: String?): Bitmap? = remember(content) {
+internal fun rememberPhoneQr(content: String?): Bitmap? = remember(content) {
     content?.let { value ->
         runCatching {
             val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)

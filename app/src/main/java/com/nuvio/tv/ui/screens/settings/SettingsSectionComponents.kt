@@ -30,7 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -55,6 +55,16 @@ internal fun SettingsCollapsibleSection(
     onFocused: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (LocalSettingsHost.current != null) {
+        // Nothing folds on the Settings page: the list on the left is there to jump with.
+        SettingsHostGroup(
+            title, description,
+            modifier.onFocusChanged { if (it.hasFocus) onFocused() }
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+            content
+        )
+        return
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
@@ -84,30 +94,9 @@ internal fun SettingsSectionLabel(
     modifier: Modifier = Modifier,
     description: String? = null
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                start = SettingsRowContentInset,
-                end = SettingsRowContentInset,
-                top = NuvioTheme.spacing.md,
-                bottom = NuvioTheme.spacing.xxs
-            ),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
-    ) {
-        Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            letterSpacing = 1.2.sp,
-            color = NuvioTheme.colors.TextTertiary
-        )
-        if (!description.isNullOrBlank()) {
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextTertiary
-            )
-        }
+    Column(modifier.fillMaxWidth()) {
+        SettingsHostHeading(text)
+        if (!description.isNullOrBlank() && middleSettingsHost() == null) SettingsNote(description)
     }
 }
 
@@ -128,8 +117,8 @@ internal fun SettingsNote(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = SettingsRowContentInset,
-                end = SettingsRowContentInset,
+                start = 6.dp,
+                end = 6.dp,
                 top = NuvioTheme.spacing.xxs,
                 bottom = NuvioTheme.spacing.xs
             )
@@ -165,41 +154,8 @@ internal fun SettingsResetButton(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {}
 ) {
-    val flat = isFlatSettingsStyle()
-    val shape = if (flat) settingsRowShape() else RoundedCornerShape(SettingsPillRadius)
-    Button(
-        onClick = onClick,
-        modifier = modifier.onFocusChanged { if (it.isFocused) onFocused() },
-        shape = ButtonDefaults.shape(shape = shape),
-        colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = if (flat) settingsFocusFillColor() else NuvioTheme.colors.Background
-        ),
-        border = if (flat) {
-            ButtonDefaults.border(border = Border.None, focusedBorder = Border.None)
-        } else {
-            ButtonDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = shape
-                )
-            )
-        },
-        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.RestartAlt,
-                contentDescription = null,
-                tint = NuvioTheme.colors.TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.sm))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = NuvioTheme.colors.TextPrimary
-            )
-        }
-    }
+    SettingsActionRow(
+        title = text, subtitle = null, onClick = onClick, modifier = modifier, onFocused = onFocused,
+        leadingIcon = Icons.Default.RestartAlt
+    )
 }

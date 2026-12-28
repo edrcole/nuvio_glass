@@ -1955,7 +1955,6 @@
     <string name="subtitle_dialog_title">Ondertiteling</string>
     <string name="subtitle_no_builtin">Geen ingebouwde ondertitels beschikbaar</string>
     <string name="subtitle_loading_addon">Ondertitels laden van add-ons\u2026</string>
-    <string name="subtitle_no_addon">Geen ondertitels van add-ons beschikbaar</string>
     <string name="subtitle_text_color">Tekstkleur</string>
     <string name="subtitle_outline_color">Randkleur</string>
     <string name="subtitle_reset_defaults">Standaardwaarden herstellen</string>
@@ -3431,8 +3430,6 @@
     <string name="advanced_global_stats_overlay_subtitle">"Toon app-geheugen, vrij systeemgeheugen en de huidige afspeelbuffer op elk scherm"</string>
     <string name="playback_section_capabilities">"Apparaatmogelijkheden"</string>
     <string name="playback_section_capabilities_desc">"Wat dit apparaat kan decoderen, weergeven en doorgeven, met voorgestelde instellingen."</string>
-    <string name="playback_seek_preview">"Zoekbalkvoorbeeld (experimenteel)"</string>
-    <string name="playback_seek_preview_sub">"Toon een miniatuur boven de zoekbalk tijdens het scrubben. Apparaten uit het lagere segment kunnen vastlopen of haperen terwijl dit is ingeschakeld."</string>
     <string name="playback_info">"Afspeelinformatie"</string>
     <string name="playback_info_sub">"Toon resolutie, codec en snelheid boven de titel terwijl de bedieningselementen zichtbaar zijn."</string>
     <string name="playback_visible_buttons">"Zichtbare knoppen"</string>

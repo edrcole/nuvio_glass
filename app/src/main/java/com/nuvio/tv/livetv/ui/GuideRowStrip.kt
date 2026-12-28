@@ -55,7 +55,10 @@ internal class StripItem(
     val catchup: Boolean = false,
     val recording: Boolean = false,
     /** "No information" in a gap: dim and italic. */
-    val italic: Boolean = false
+    val italic: Boolean = false,
+    /** The show's category color (a thin line at its start, or [tint] over all of it). */
+    val category: Color? = null,
+    val tint: Float = 0f
 )
 
 /**
@@ -70,7 +73,16 @@ internal fun GuideRowStrip(
     titleSize: TextUnit,
     smallSize: TextUnit,
     dotSize: Dp,
-    iconSize: Dp
+    iconSize: Dp,
+    /** The new layout: bolder titles, and a progress bar inside the tile. */
+    stage: Boolean = false,
+    /** One continuous grid: no boxes, just a thin line ([line]) before each show. */
+    flat: Boolean = false,
+    line: Color = Color.Transparent,
+    /** The progress bar; null: the accent color. */
+    bar: Color? = null,
+    /** Under 1: quieter text (Soften the guide). */
+    ink: Float = 1f
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 256)
     val density = LocalDensity.current
@@ -80,16 +92,16 @@ internal fun GuideRowStrip(
     val replay = rememberVectorPainter(Icons.Default.History)
     val secondary = NuvioTheme.colors.Secondary
     val onSecondary = NuvioTheme.colors.OnSecondary
-    val styles = remember(base, titleSize, smallSize) {
+    val styles = remember(base, titleSize, smallSize, stage) {
         StripStyles(
-            title = base.copy(fontSize = titleSize, fontWeight = FontWeight.Normal),
+            title = base.copy(fontSize = titleSize, fontWeight = if (stage) FontWeight.SemiBold else FontWeight.Normal),
             italic = base.copy(fontSize = titleSize, fontStyle = FontStyle.Italic),
             small = base.copy(fontSize = smallSize),
             tag = base.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
         )
     }
     Canvas(Modifier.fillMaxSize()) {
-        val outer = 3.dp.toPx()
+        val outer = if (flat) 0f else 3.dp.toPx()
         val pad = 10.dp.toPx()
         val gap = 6.dp.toPx()
         val stroke = 2.dp.toPx()
@@ -99,13 +111,17 @@ internal fun GuideRowStrip(
             val left = item.x.toPx() + outer
             val w = item.width.toPx() - outer * 2
             if (w <= 0f || left > size.width || left + w < 0f) continue
-            drawTile(item, left, w, h, r, stroke)
+            if (flat) {
+                if (item.fill.alpha > 0f) drawRect(item.fill, Offset(left, 0f), Size(w, h))
+                drawRect(line, Offset(left, 0f), Size(1.dp.toPx(), h))
+            } else drawTile(item, left, w, h, r, stroke)
+            item.category?.let { drawCategory(it, item.tint, left, w, h, if (flat) 0f else r) }
             val inner = (w - pad * 2).toInt()
             if (inner > 8) drawContent(
                 item, left + pad, inner, h, measurer, styles, gap,
-                dotSize.toPx(), iconSize.toPx(), bell, replay, secondary, onSecondary
+                dotSize.toPx(), iconSize.toPx(), bell, replay, secondary, onSecondary, if (stage) 0.68f else 0.42f, ink
             )
-            item.progress?.let { f -> drawProgress(left, w, h, r, stroke, f, secondary) }
+            item.progress?.let { f -> if (stage) drawInsetProgress(left, w, h, f, (bar ?: secondary).copy(alpha = ink)) else drawProgress(left, w, h, r, stroke, f, secondary) }
         }
     }
 }
@@ -125,6 +141,17 @@ private fun DrawScope.drawTile(item: StripItem, left: Float, w: Float, h: Float,
     )
 }
 
+private fun DrawScope.drawCategory(color: Color, tint: Float, left: Float, w: Float, h: Float, r: Float) {
+    if (tint > 0f) {
+        drawRoundRect(color.copy(alpha = tint), Offset(left, 0f), Size(w, h), CornerRadius(r, r))
+        return
+    }
+    val bar = 3.dp.toPx()
+    val top = 4.dp.toPx()
+    if (w < bar * 3) return
+    drawRoundRect(color, Offset(left + 1.5.dp.toPx(), top), Size(bar, h - top * 2), CornerRadius(bar / 2f, bar / 2f))
+}
+
 private fun DrawScope.drawProgress(left: Float, w: Float, h: Float, r: Float, stroke: Float, f: Float, color: Color) {
     val barH = 3.dp.toPx()
     val inset = stroke
@@ -136,6 +163,17 @@ private fun DrawScope.drawProgress(left: Float, w: Float, h: Float, r: Float, st
             size = Size(((w - inset * 2) * f.coerceIn(0f, 1f)).coerceAtLeast(0f), barH)
         )
     }
+}
+
+private fun DrawScope.drawInsetProgress(left: Float, w: Float, h: Float, f: Float, color: Color) {
+    val side = 7.dp.toPx()
+    val barH = 2.5.dp.toPx()
+    val full = w - side * 2
+    if (full <= barH) return
+    val at = Offset(left + side, h - 3.dp.toPx() - barH)
+    val round = CornerRadius(barH / 2f, barH / 2f)
+    drawRoundRect(Color.White.copy(alpha = 0.16f), topLeft = at, size = Size(full, barH), cornerRadius = round)
+    drawRoundRect(color, topLeft = at, size = Size((full * f.coerceIn(0f, 1f)).coerceAtLeast(barH), barH), cornerRadius = round)
 }
 
 private fun DrawScope.drawContent(
@@ -151,8 +189,11 @@ private fun DrawScope.drawContent(
     bell: androidx.compose.ui.graphics.vector.VectorPainter,
     replay: androidx.compose.ui.graphics.vector.VectorPainter,
     secondary: Color,
-    onSecondary: Color
+    onSecondary: Color,
+    subAlpha: Float,
+    ink: Float
 ) {
+    val main = item.text.copy(alpha = item.text.alpha * ink)
     val widthDp = item.width // the show's width, as ProgramBlock checks it
     fun measure(text: String, style: TextStyle, maxW: Int): TextLayoutResult =
         measurer.measure(
@@ -164,7 +205,7 @@ private fun DrawScope.drawContent(
     val showDot = item.recording && widthDp > 40.dp
     val live = if (item.liveTag && widthDp > 90.dp) measure("LIVE", styles.tag.copy(color = Color.White), innerW) else null
     val wide = widthDp > 150.dp
-    val episode = if (wide) item.episode?.let { e -> measure(e, styles.small.copy(color = item.text.copy(alpha = 0.6f)), innerW) } else null
+    val episode = if (wide) item.episode?.let { e -> measure(e, styles.small.copy(color = item.text.copy(alpha = 0.6f * ink)), innerW) } else null
     val new = if (wide && item.newTag) measure("NEW", styles.tag.copy(color = onSecondary), innerW) else null
     val showBell = item.reminder && widthDp > 60.dp
     val showReplay = item.catchup && widthDp > 60.dp
@@ -179,9 +220,9 @@ private fun DrawScope.drawContent(
     new?.let { fixed += gap + tagW(it) }
     if (showBell) fixed += gap + icon
     if (showReplay) fixed += gap + icon
-    val titleStyle = (if (item.italic) styles.italic else styles.title).copy(color = item.text)
+    val titleStyle = (if (item.italic) styles.italic else styles.title).copy(color = main)
     val title = measure(item.title, titleStyle, (innerW - fixed).toInt())
-    val sub = item.subtitle?.let { s -> measure(s, styles.small.copy(color = item.text.copy(alpha = 0.42f)), innerW) }
+    val sub = item.subtitle?.let { s -> measure(s, styles.small.copy(color = item.text.copy(alpha = subAlpha * ink)), innerW) }
 
     val lineH = maxOf(title.size.height.toFloat(), live?.size?.height?.plus(tagPadY * 2) ?: 0f, icon)
     val totalH = lineH + (sub?.size?.height ?: 0)
@@ -211,12 +252,12 @@ private fun DrawScope.drawContent(
     }
     if (showBell) {
         x += gap
-        translate(x, mid - icon / 2f) { with(bell) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(item.text)) } }
+        translate(x, mid - icon / 2f) { with(bell) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(main)) } }
         x += icon
     }
     if (showReplay) {
         x += gap
-        translate(x, mid - icon / 2f) { with(replay) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(item.text.copy(alpha = 0.8f))) } }
+        translate(x, mid - icon / 2f) { with(replay) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(item.text.copy(alpha = 0.8f * ink))) } }
         x += icon
     }
     sub?.let { t -> drawText(t, topLeft = Offset(startX, top + lineH)) }

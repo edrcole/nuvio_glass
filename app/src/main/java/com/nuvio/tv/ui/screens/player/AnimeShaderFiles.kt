@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.WindowManager
 import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
+import com.nuvio.tv.data.local.AnimeSharpenLevel
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
@@ -29,14 +30,21 @@ internal object AnimeShaderFiles {
     internal const val MINIMUM_LONG_SIDE = 2560
     internal const val MINIMUM_SHORT_SIDE = 1440
 
+    /**
+     * The shaders to run, in order. Every sharpen level ends with the one-pass line sharpen; Balanced adds the
+     * restore network before it, and Quality also darkens and thins the lines.
+     */
+    internal fun fileNames(config: AnimeShaderConfig): List<String> = buildList {
+        val level = config.sharpen
+        if (level == AnimeSharpenLevel.BALANCED || level == AnimeSharpenLevel.QUALITY) add(RESTORE_SHADER)
+        if (level == AnimeSharpenLevel.QUALITY) addAll(listOf(DARKEN_SHADER, THIN_SHADER))
+        if (config.upscale) add(UPSCALE_SHADER)
+        if (level != null) add(FINAL_SHARPEN_SHADER)
+    }
+
     /** The mpv `glsl-shaders` value for the chosen options, or empty when neither is on. */
-    fun mpvShaderValue(context: Context, upscale: Boolean, lineSharpen: Boolean): String {
-        val names = buildList {
-            if (lineSharpen) addAll(listOf(RESTORE_SHADER, DARKEN_SHADER, THIN_SHADER))
-            if (upscale) add(UPSCALE_SHADER)
-            if (lineSharpen) add(FINAL_SHARPEN_SHADER)
-        }
-        return names.mapNotNull { name -> runCatching { copyOut(context, name) }.getOrNull() }
+    fun mpvShaderValue(context: Context, config: AnimeShaderConfig): String {
+        return fileNames(config).mapNotNull { name -> runCatching { copyOut(context, name) }.getOrNull() }
             .joinToString(":")
     }
 
@@ -56,7 +64,9 @@ internal object AnimeShaderFiles {
         val condition = "$UPSCALE_CONDITION " +
             "$MINIMUM_LONG_SIDE MAIN.w / 1.200 > $MINIMUM_SHORT_SIDE MAIN.h / 1.200 > * + " +
             "$MINIMUM_SHORT_SIDE MAIN.w / 1.200 > $MINIMUM_LONG_SIDE MAIN.h / 1.200 > * + 0 >"
-        return source.replace(UPSCALE_CONDITION + "\n", condition + "\n")
+        // A Windows checkout gives the shader file "\r\n" line ends.
+        val text = source.replace("\r\n", "\n")
+        return text.replace(UPSCALE_CONDITION + "\n", condition + "\n")
     }
 
     /**
@@ -64,45 +74,26 @@ internal object AnimeShaderFiles {
      * Empty when neither option is on. On a device that can't run the shaders, AnimeShaderEffect passes frames through.
      */
     @UnstableApi
-    fun exoVideoEffects(context: Context, upscale: Boolean, lineSharpen: Boolean): List<Effect> {
-        if (!upscale && !lineSharpen) return emptyList()
+    fun exoVideoEffects(
+        context: Context,
+        config: AnimeShaderConfig,
+        onRunning: (upscaled: Boolean?) -> Unit = {},
+    ): List<Effect> {
+        if (config.isOff) return emptyList()
         return runCatching {
             val (longSide, shortSide) = displaySize(context)
-            val passes = orderedPasses(context, upscale, lineSharpen)
             listOf<Effect>(
                 AnimeShaderEffect(
-                    passes = passes.ordered,
-                    sharpenPasses = passes.sharpen,
-                    upscalePasses = passes.upscale,
+                    passes = fileNames(config).flatMap { parsedShader(context, it) },
                     displayLongSide = longSide,
                     displayShortSide = shortSide,
+                    onRunning = onRunning,
                 ),
             )
         }.getOrElse { error ->
             Log.w("AnimeShaderFiles", "Unable to prepare anime shaders for ExoPlayer", error)
             emptyList()
         }
-    }
-
-    private class OrderedPasses(
-        val ordered: List<MpvUserShaderPass>,
-        val sharpen: List<MpvUserShaderPass>,
-        val upscale: List<MpvUserShaderPass>,
-    )
-
-    private fun orderedPasses(context: Context, upscale: Boolean, lineSharpen: Boolean): OrderedPasses {
-        val restore = if (lineSharpen) {
-            parsedShader(context, RESTORE_SHADER) + parsedShader(context, DARKEN_SHADER) + parsedShader(context, THIN_SHADER)
-        } else {
-            emptyList()
-        }
-        val upscalePasses = if (upscale) parsedShader(context, UPSCALE_SHADER) else emptyList()
-        val finalSharpen = if (lineSharpen) parsedShader(context, FINAL_SHARPEN_SHADER) else emptyList()
-        return OrderedPasses(
-            ordered = restore + upscalePasses + finalSharpen,
-            sharpen = restore + finalSharpen,
-            upscale = upscalePasses,
-        )
     }
 
     private val parsedShaders = mutableMapOf<String, List<MpvUserShaderPass>>()

@@ -168,6 +168,7 @@ internal fun MusicVideoPlayerScreen(
     }
 
     val picture = session?.player?.takeIf { !session.failed }
+    com.nuvio.tv.livetv.data.HoldWorkForVideo(playing = picture != null && isPlaying && inView)
     val failed = session?.failed == true
     val pictureShown = picture != null && session?.hasFrame == true
     val pictureAlpha by animateFloatAsState(if (pictureShown) 1f else 0f, tween(600), label = "musicVideoFade")

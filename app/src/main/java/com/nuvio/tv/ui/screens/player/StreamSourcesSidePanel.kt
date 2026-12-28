@@ -149,6 +149,36 @@ internal fun StreamSourcesSidePanel(
     var chipsHasFocus by remember { mutableStateOf(false) }
     var focusFirstOnFilterChange by remember { mutableStateOf(false) }
 
+    // Hold OK on a source: ask first, nothing is hidden until "not working" is chosen.
+    var menuFor by remember { mutableStateOf<Stream?>(null) }
+    // Where the hidden one was, and how long the list was: the one that takes its place gets the focus,
+    // so the remote never loses its place.
+    var hiddenAt by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(hiddenAt, streamKeys) {
+        val (index, before) = hiddenAt ?: return@LaunchedEffect
+        if (streamKeys.size >= before) return@LaunchedEffect
+        if (streamKeys.isNotEmpty()) {
+            val target = index.coerceAtMost(streamKeys.lastIndex)
+            val requester = if (target == 0) streamsFocusRequester else streamFocusRequesters.getValue(streamKeys[target])
+            repeat(2) { withFrameNanos { } }
+            runCatching { requester.requestFocus() }
+        }
+        hiddenAt = null
+    }
+    menuFor?.let { stream ->
+        com.nuvio.tv.ui.screens.stream.StreamLinkMenu(
+            name = stream.getDisplayNameOrNull() ?: stringResource(R.string.stream_unknown),
+            onPlay = { onStreamSelected(stream) },
+            onNotWorking = {
+                val index = uiState.sourceFilteredStreams.indexOf(stream)
+                if (index >= 0) hiddenAt = index to streamKeys.size
+                userMovedFromFirstResult = true
+                onMarkNotWorking(stream)
+            },
+            onDismiss = { menuFor = null }
+        )
+    }
+
     LaunchedEffect(streamKeys, focusedStreamKey, userMovedFromFirstResult) {
         if (!userMovedFromFirstResult) return@LaunchedEffect
         val key = focusedStreamKey ?: return@LaunchedEffect
@@ -511,7 +541,7 @@ internal fun StreamSourcesSidePanel(
                                 showAddonLogo = uiState.showAddonLogo,
                                 badgePlacement = uiState.streamBadgePlacement,
                                 onClick = { onStreamSelected(stream) },
-                                onLongPress = { onMarkNotWorking(stream) },
+                                onLongPress = { menuFor = stream },
                                 onFocusChanged = { focused ->
                                     if (focused) {
                                         focusedStreamKey = streamKeys[index]

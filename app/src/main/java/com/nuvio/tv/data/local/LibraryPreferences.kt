@@ -120,6 +120,25 @@ class LibraryPreferences @Inject constructor(
         }
     }
 
+    /** Adds the ones not saved here yet, in one write (a restored backup). */
+    suspend fun addMissingItems(items: List<SavedLibraryItem>, profileId: Int) {
+        store(profileId).edit { preferences ->
+            val state = preferences.toLibrarySyncState()
+            val here = state.items.mapTo(HashSet()) { it.id to it.type.lowercase() }
+            val missing = items.filter { it.id.isNotBlank() && it.type.isNotBlank() && here.add(it.id to it.type.lowercase()) }
+            if (missing.isEmpty()) return@edit
+            val now = System.currentTimeMillis()
+            val keys = missing.map { LibrarySyncKey(contentId = it.id, contentType = it.type) }
+            preferences.writeLibrarySyncState(
+                state.copy(
+                    items = state.items + missing.map { if (it.addedAt == 0L) it.copy(addedAt = now) else it },
+                    pendingUpsertKeys = state.pendingUpsertKeys + keys,
+                    mutationRevision = state.mutationRevision + 1L
+                )
+            )
+        }
+    }
+
     suspend fun removeItem(
         itemId: String,
         itemType: String,

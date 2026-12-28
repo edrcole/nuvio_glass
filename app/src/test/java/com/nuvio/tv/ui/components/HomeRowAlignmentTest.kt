@@ -395,6 +395,22 @@ class HomeRowAlignmentTest {
     }
 
     @Test
+    fun rowNobodyMovedInIsUntouched() {
+        // Issue #91: a row far down the page that was never drawn, then three new shows in front.
+        assertTrue(homeRowSavedUntouched(savedScrollIndex = 0, savedAnchorKey = null, savedFocusedItemKey = "old-first"))
+        assertTrue(homeRowSavedUntouched(savedScrollIndex = 0, savedAnchorKey = "old-first", savedFocusedItemKey = "old-first"))
+        assertFalse(homeRowSavedUntouched(savedScrollIndex = 4, savedAnchorKey = null, savedFocusedItemKey = "fifth"))
+        assertFalse(homeRowSavedUntouched(savedScrollIndex = 0, savedAnchorKey = "first", savedFocusedItemKey = "second"))
+        assertEquals(
+            HomeRowScrollIntent.Start,
+            initialHomeRowScrollIntent(
+                savedScrollIndex = 0, savedScrollOffset = 0, restoredFirstVisibleIndex = 0, restoredFirstVisibleOffset = 0,
+                hasSavedScrollState = true, currentFirstKey = "new-first"
+            )
+        )
+    }
+
+    @Test
     fun prependedRowSavedAtStartReturnsToStartEvenWhenOldFirstKeyMoved() {
         assertEquals(
             HomeRowScrollIntent.Start,

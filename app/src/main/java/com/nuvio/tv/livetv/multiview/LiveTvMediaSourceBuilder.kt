@@ -22,6 +22,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.nuvio.tv.core.player.DolbyVisionConversionConfig
 import com.nuvio.tv.core.player.DolbyVisionExtractorsFactory
+import com.nuvio.tv.domain.model.toStreamClearKeys
 import com.nuvio.tv.livetv.data.LiveTvRepository
 import com.nuvio.tv.livetv.model.DrmInfo
 import com.nuvio.tv.livetv.player.LiveCaptions
@@ -230,6 +231,12 @@ internal class LiveTvMediaSourceBuilder(
         val itemBuilder = buildMediaItem(url, isLive, subtitles).buildUpon()
         if (drm.manifestType == "mpd" || url.lowercase().contains(".mpd")) itemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
         if (drm.manifestType == "hls") itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (drm.manifestType == null && forcedMime == null && isLive && '.' !in url.substringBefore('?').substringAfterLast('/') &&
+            !com.nuvio.tv.livetv.player.LiveStreamFormats.isHls(url)
+        ) {
+            // Nothing says what it is: protected channels are nearly always MPEG-DASH.
+            itemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+        }
         // Single-channel defaults remain unchanged; strict multiview accepts supported aliases only.
         val scheme = if (strictDrm) drm.scheme.trim().lowercase() else drm.scheme
         val uuid = when (scheme) {
@@ -240,7 +247,13 @@ internal class LiveTvMediaSourceBuilder(
         val factory = DefaultMediaSourceFactory(http)
         val license = drm.license.trim()
         if (scheme == "clearkey" && !license.startsWith("http", ignoreCase = true)) {
-            // Keys in the playlist: answer license requests locally with them.
+            // Keys in the playlist: answer license requests locally with them, whatever the stream
+            // itself says about its protection (many only name Widevine, or no key id at all).
+            val pairs = clearKeyPairs(license)
+            if (pairs != null) {
+                factory.setDrmSessionManagerProvider { com.nuvio.tv.ui.screens.player.ClearKeyDrmSessionManager(pairs) }
+                return@runCatching factory.createMediaSource(itemBuilder.build())
+            }
             val keySet = clearKeyJson(license) ?: return@runCatching null
             factory.setDrmSessionManagerProvider {
                 androidx.media3.exoplayer.drm.DefaultDrmSessionManager.Builder()
@@ -289,6 +302,15 @@ internal class LiveTvMediaSourceBuilder(
         }
         factory.createMediaSource(itemBuilder.build())
     }.getOrNull()
+
+    /** The playlist's keys as "kid:key" pairs in hex, or null when they aren't written in a known way. */
+    internal fun clearKeyPairs(license: String): String? {
+        if (!license.startsWith("{")) return license.toStreamClearKeys()
+        val keys = runCatching { org.json.JSONObject(license).optJSONArray("keys") }.getOrNull() ?: return null
+        return (0 until keys.length()).mapNotNull { i ->
+            keys.optJSONObject(i)?.let { mapOf("kid" to it.optString("kid"), "k" to it.optString("k")) }
+        }.toStreamClearKeys()
+    }
 
     /**
      * A ClearKey key set (JSON) from what playlists give: "kid:key" pairs (hex or base64,

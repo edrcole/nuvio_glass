@@ -1,6 +1,12 @@
 package com.nuvio.tv.ui.screens.player
 
+import android.util.Log
 import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.curio.CurioKind
+import com.nuvio.tv.core.curio.CurioPromptGate
+import com.nuvio.tv.core.curio.CurioStore
+import com.nuvio.tv.core.curio.contract.CurioPick
+import com.nuvio.tv.core.curio.contract.CurioPicksSource
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.TrailerPlayerPool
 import com.nuvio.tv.core.tmdb.TmdbMetadataService
@@ -20,10 +26,12 @@ import com.nuvio.tv.data.repository.TraktRelatedService
 import com.nuvio.tv.data.simkl.SimklAuthRepository
 import com.nuvio.tv.data.simkl.SimklRelatedService
 import com.nuvio.tv.data.trailer.TrailerService
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
+import com.nuvio.tv.ui.screens.curio.toMetaPreview
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +44,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,6 +71,8 @@ internal class PostPlayRecommendationController(
     private val trailerService: TrailerService,
     private val trailerSettingsDataStore: TrailerSettingsDataStore,
     private val trailerPlayerPool: TrailerPlayerPool,
+    private val curioPicksSource: CurioPicksSource,
+    private val curioStore: CurioStore,
     private val scope: CoroutineScope
 ) {
     private data class PlaybackIdentity(
@@ -80,6 +92,7 @@ internal class PostPlayRecommendationController(
         val nextEpisodeHasAired: Boolean?,
         val nextEpisodeAvailable: Boolean?,
         val nextEpisodeReleased: String?,
+    val nextEpisodeSeason: Int?,
         val hasError: Boolean,
         val hasBlockingInteraction: Boolean,
         val playbackEnded: Boolean,
@@ -105,14 +118,18 @@ internal class PostPlayRecommendationController(
     private var recommendationSelectionJob: Job? = null
     private var recommendationPrefetchJob: Job? = null
     private var postEndCountdownJob: Job? = null
+    private var afterRatingJob: Job? = null
     private var returnToPlayerAnimationJob: Job? = null
     private var recommendationCandidates = emptyList<MetaPreview>()
+    private var candidateReasons = emptyList<String?>()
     private var ratingPreferences: RatingPreferences? = null
     private val candidateResolutionJobs = mutableMapOf<Int, Deferred<ResolvedCandidate?>>()
     private val recommendationDetailJobs = mutableMapOf<Int, Job>()
     private val recommendationCache = mutableMapOf<Int, PostPlayRecommendation>()
     private var recommendationLoadAttempted = false
-    private val postPlayTrailerPlaybackEnabled = AppFeaturePolicy.inAppTrailerPlaybackEnabled
+    private var recommendationLoadTries = 0
+    private var recommendationRetryJob: Job? = null
+    private val postPlayTrailerPlaybackEnabled = AppFeaturePolicy.youTubeTrailerPlaybackEnabled
     private var autoPlayTrailerEnabled = postPlayTrailerPlaybackEnabled
     private var lastSnapshot: PlaybackSnapshot? = null
     private var lastPlaybackIdentity: PlaybackIdentity? = null
@@ -139,6 +156,7 @@ internal class PostPlayRecommendationController(
                     nextEpisodeHasAired = playerState.nextEpisode?.hasAired,
                     nextEpisodeAvailable = playerState.nextEpisode?.available,
                     nextEpisodeReleased = playerState.nextEpisode?.released,
+                    nextEpisodeSeason = playerState.nextEpisode?.season,
                     hasError = !playerState.error.isNullOrBlank(),
                     hasBlockingInteraction = playerState.blocksPostPlayRecommendation(),
                     playbackEnded = playerState.playbackEnded,
@@ -158,6 +176,30 @@ internal class PostPlayRecommendationController(
                     evaluate(snapshot)
                 }
         }
+        // The suggestions are ready before the rating is given, so "Not for me" chooses them again.
+        scope.launch {
+            curioStore.reactions
+                .map { playingReactionKey() in it.hidden }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { disliked ->
+                    if (disliked && recommendationLoadAttempted && !_uiState.value.hasReturnedToPlayer) {
+                        clearRecommendationState()
+                        lastSnapshot?.let(::evaluate)
+                    }
+                }
+        }
+    }
+
+    /** The key Curio keeps a rating of what is playing under. */
+    private fun playingReactionKey(): String? {
+        val id = playbackController.contentId?.takeIf { it.isNotBlank() } ?: return null
+        val kind = when (resolvePostPlayContentType(playbackController.contentType)) {
+            ContentType.MOVIE -> CurioKind.Movie
+            ContentType.SERIES -> CurioKind.Series
+            else -> return null
+        }
+        return CurioPromptGate.reactionKey(kind, id)
     }
 
     fun playTrailer() {
@@ -175,13 +217,8 @@ internal class PostPlayRecommendationController(
         }
     }
 
-    fun showPreviousRecommendation() {
-        selectRecommendation(-1)
-    }
-
-    fun showNextRecommendation() {
-        selectRecommendation(1)
-    }
+    /** Shows the title at [index] large, with its own details and trailer. */
+    fun showRecommendation(index: Int) = selectRecommendation(index)
 
     fun returnToPlayer() {
         val state = _uiState.value
@@ -216,6 +253,7 @@ internal class PostPlayRecommendationController(
         returnToPlayerAnimationJob?.cancel()
         returnToPlayerAnimationJob = null
         recommendationLoadAttempted = false
+        recommendationLoadTries = 0
         autoPlayTrailerEnabled = postPlayTrailerPlaybackEnabled
         if (_uiState.value.isTrailerPlaying) {
             trailerPlayerPool.stop()
@@ -224,6 +262,8 @@ internal class PostPlayRecommendationController(
     }
 
     private fun clearRecommendationPipeline() {
+        recommendationRetryJob?.cancel()
+        recommendationRetryJob = null
         recommendationSelectionJob?.cancel()
         recommendationSelectionJob = null
         recommendationPrefetchJob?.cancel()
@@ -233,6 +273,7 @@ internal class PostPlayRecommendationController(
         recommendationDetailJobs.values.forEach { it.cancel() }
         recommendationDetailJobs.clear()
         recommendationCandidates = emptyList()
+        candidateReasons = emptyList()
         recommendationCache.clear()
         ratingPreferences = null
     }
@@ -257,7 +298,9 @@ internal class PostPlayRecommendationController(
             nextEpisodeHasAired = snapshot.nextEpisodeHasAired,
             nextEpisodeAvailable = snapshot.nextEpisodeAvailable,
             nextEpisodeReleased = snapshot.nextEpisodeReleased,
-            enabled = snapshot.postPlayRecommendationsEnabled
+            enabled = snapshot.postPlayRecommendationsEnabled,
+            currentSeason = snapshot.identity.season,
+            nextEpisodeSeason = snapshot.nextEpisodeSeason
         )
         if (!shouldUseRecommendation || snapshot.hasError) {
             if (_uiState.value.recommendation != null ||
@@ -288,7 +331,8 @@ internal class PostPlayRecommendationController(
                     skipIntervals = playbackController.skipIntervals,
                     episodeThresholdMode = playbackController.nextEpisodeThresholdModeSetting,
                     episodeThresholdPercent = playbackController.nextEpisodeThresholdPercentSetting,
-                    episodeThresholdMinutesBeforeEnd = playbackController.nextEpisodeThresholdMinutesBeforeEndSetting
+                    episodeThresholdMinutesBeforeEnd = playbackController.nextEpisodeThresholdMinutesBeforeEndSetting,
+                    listedCreditsStartMs = playbackController.listedCreditsStartMs()
                 )
             )
         ) {
@@ -305,11 +349,22 @@ internal class PostPlayRecommendationController(
             movieThresholdPercent = snapshot.postPlayMovieThresholdPercent,
             episodeThresholdMode = playbackController.nextEpisodeThresholdModeSetting,
             episodeThresholdPercent = playbackController.nextEpisodeThresholdPercentSetting,
-            episodeThresholdMinutesBeforeEnd = playbackController.nextEpisodeThresholdMinutesBeforeEndSetting
+            episodeThresholdMinutesBeforeEnd = playbackController.nextEpisodeThresholdMinutesBeforeEndSetting,
+            listedCreditsStartMs = playbackController.listedCreditsStartMs()
         ) || snapshot.playbackEnded
 
         if (!shouldShow) return
         if (!state.isVisible && snapshot.hasBlockingInteraction) return
+        // The rating comes first, even when it has to wait for the controls to hide; these fade in once it is
+        // answered or closes.
+        if (!state.isVisible && playbackController.askForRatingAtCredits(snapshot.positionMs, beforeSuggestions = true)) {
+            // Nothing moves any more once the video has ended, so look again when the card is gone.
+            if (snapshot.playbackEnded && afterRatingJob?.isActive != true) afterRatingJob = scope.launch {
+                playbackController.uiState.first { !it.ratingCardUp }
+                lastSnapshot?.let(::evaluate)
+            }
+            return
+        }
 
         if (!state.isVisible) {
             val needsPostEndCountdown = snapshot.playbackEnded &&
@@ -357,22 +412,27 @@ internal class PostPlayRecommendationController(
 
     private fun loadRecommendation() {
         recommendationLoadAttempted = true
+        recommendationLoadTries++
         recommendationJob = scope.launch {
             _uiState.update { it.copy(isLoadingRecommendation = true) }
-            val candidates = try {
+            val choices = try {
                 loadCurrentMeta()?.let { loadCandidates(it) }.orEmpty()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 emptyList()
             }
+            Log.i(TAG, "suggestions found: ${choices.size} (try $recommendationLoadTries)")
+            val candidates = choices.map { it.title }
             if (candidates.isEmpty()) {
                 _uiState.update { it.copy(isLoadingRecommendation = false) }
                 recommendationJob = null
+                retryLoadLater()
                 return@launch
             }
 
             recommendationCandidates = candidates
+            candidateReasons = choices.map { it.reason }
             val preferences = loadRatingPreferences()
             ratingPreferences = preferences
             // Propagate rating order to UI state.
@@ -387,6 +447,7 @@ internal class PostPlayRecommendationController(
                 clearRecommendationPipeline()
                 _uiState.update { it.copy(isLoadingRecommendation = false) }
                 recommendationJob = null
+                retryLoadLater()
                 return@launch
             }
             val recommendation = cacheRecommendation(0, resolvedCandidate, preferences)
@@ -402,6 +463,17 @@ internal class PostPlayRecommendationController(
             lastSnapshot?.let(::evaluate)
             prefetchRecommendationDetails(preferences)
             recommendationJob = null
+        }
+    }
+
+    /** A slow or failed lookup gets another chance while the title is still on. */
+    private fun retryLoadLater() {
+        if (recommendationLoadTries >= LOAD_TRIES) return
+        recommendationRetryJob?.cancel()
+        recommendationRetryJob = scope.launch {
+            delay(LOAD_RETRY_PAUSE_MS)
+            recommendationLoadAttempted = false
+            lastSnapshot?.let(::evaluate)
         }
     }
 
@@ -444,16 +516,27 @@ internal class PostPlayRecommendationController(
     ): PostPlayRecommendation {
         return recommendationCache.getOrPut(index) {
             resolvedCandidate.recommendation.copy(
-                showStandardRatings = preferences.showStandardRatings
+                showStandardRatings = preferences.showStandardRatings,
+                reason = candidateReasons.getOrNull(index)
             )
-        }
+        }.also { publishChoices() }
     }
 
-    private fun selectRecommendation(offset: Int) {
+    private fun publishChoices() {
+        val choices = recommendationCandidates.indices.map { recommendationCache[it] }
+        _uiState.update { it.copy(choices = choices) }
+    }
+
+    private fun selectRecommendation(targetIndex: Int) {
         val state = _uiState.value
-        if (!state.isVisible || state.isChangingRecommendation) return
-        val targetIndex = state.recommendationIndex + offset
-        if (targetIndex !in recommendationCandidates.indices) return
+        if (!state.isVisible || targetIndex !in recommendationCandidates.indices) return
+        // Moving along the row quickly: only the last title moved to counts.
+        recommendationSelectionJob?.cancel()
+        recommendationSelectionJob = null
+        if (targetIndex == state.recommendationIndex) {
+            _uiState.update { it.copy(isChangingRecommendation = false) }
+            return
+        }
 
         postEndCountdownJob?.cancel()
         postEndCountdownJob = null
@@ -468,29 +551,24 @@ internal class PostPlayRecommendationController(
                 isTrailerPlaying = false
             )
         }
-        recommendationSelectionJob?.cancel()
         recommendationSelectionJob = scope.launch {
-            try {
-                val resolvedCandidate = awaitCandidateResolution(targetIndex)
-                val preferences = ratingPreferences
-                if (resolvedCandidate == null || preferences == null) {
-                    _uiState.update { it.copy(isChangingRecommendation = false) }
-                    return@launch
-                }
-                val recommendation = cacheRecommendation(targetIndex, resolvedCandidate, preferences)
-                _uiState.update {
-                    it.copy(
-                        recommendation = recommendation,
-                        recommendationIndex = targetIndex,
-                        isChangingRecommendation = false,
-                        isLoadingTrailer = postPlayTrailerPlaybackEnabled &&
-                            recommendationDetailJobs[targetIndex]?.isCompleted != true
-                    )
-                }
-                loadRecommendationDetails(targetIndex, resolvedCandidate, preferences)
-            } finally {
-                recommendationSelectionJob = null
+            val resolvedCandidate = awaitCandidateResolution(targetIndex)
+            val preferences = ratingPreferences
+            if (resolvedCandidate == null || preferences == null) {
+                _uiState.update { it.copy(isChangingRecommendation = false) }
+                return@launch
             }
+            val recommendation = cacheRecommendation(targetIndex, resolvedCandidate, preferences)
+            _uiState.update {
+                it.copy(
+                    recommendation = recommendation,
+                    recommendationIndex = targetIndex,
+                    isChangingRecommendation = false,
+                    isLoadingTrailer = postPlayTrailerPlaybackEnabled &&
+                        recommendationDetailJobs[targetIndex]?.isCompleted != true
+                )
+            }
+            loadRecommendationDetails(targetIndex, resolvedCandidate, preferences)
         }
     }
 
@@ -566,6 +644,7 @@ internal class PostPlayRecommendationController(
     ) {
         val recommendation = recommendationCache[index]?.let(transform) ?: return
         recommendationCache[index] = recommendation
+        publishChoices()
         _uiState.update { state ->
             if (state.recommendationIndex == index) {
                 state.copy(recommendation = recommendation)
@@ -621,7 +700,7 @@ internal class PostPlayRecommendationController(
         }
     }
 
-    private suspend fun loadCandidates(meta: Meta): List<MetaPreview> {
+    private suspend fun loadCandidates(meta: Meta): List<PostPlayChoice> {
         val tmdbContentType = resolvePostPlayContentType(
             apiType = playbackController.contentType,
             fallback = meta.type
@@ -667,6 +746,9 @@ internal class PostPlayRecommendationController(
             watchProgressRepository.observeWatchedMovieIds(),
             watchedSeriesStateHolder.fullyWatchedSeriesIds
         ) { movieIds, seriesIds -> movieIds to seriesIds }.first()
+        // Anything marked Not for me stays away.
+        val curioKind = if (tmdbContentType == ContentType.MOVIE) CurioKind.Movie else CurioKind.Series
+        val hidden = curioStore.reactions.value.hidden
         val currentIds = setOfNotNull(meta.id.normalizedId(), playbackController.contentId?.normalizedId())
         val filtered = candidates
             .asSequence()
@@ -678,19 +760,34 @@ internal class PostPlayRecommendationController(
                     watchedSeriesIds = watchedIds.second
                 )
             }
+            .filterNot { CurioPromptGate.reactionKey(curioKind, it.id) in hidden }
             .filterNot { hideUnreleased && it.isUnreleased(LocalDate.now()) }
             .distinctBy { it.apiType.normalizedId() to it.id.normalizedId() }
             .toList()
-        val first = filtered.firstOrNull { !it.backdropUrl.isNullOrBlank() }
-            ?: filtered.firstOrNull()
-            ?: return emptyList()
-        return buildList {
-            add(first)
-            filtered.asSequence()
-                .filterNot { it === first }
-                .take(MAX_POST_PLAY_RECOMMENDATIONS - 1)
-                .forEach(::add)
+        // Titles without a wide picture go last: the first one fills the screen.
+        val similar = filtered.sortedBy { it.backdropUrl.isNullOrBlank() }
+        val picks = curioPicks(tmdbContentType).filterNot { pick ->
+            val title = pick.toMetaPreview()
+            title.id.normalizedId() in currentIds ||
+                (title.name.equals(meta.name, ignoreCase = true) && title.releaseInfo == meta.releaseInfo?.take(4)) ||
+                isPostPlayCandidateWatched(title, watchedIds.first, watchedIds.second)
         }
+        // Not for me: offer Curio's own picks and not more of the same.
+        val disliked = CurioPromptGate.reactionKey(curioKind, meta.id) in hidden || playingReactionKey() in hidden
+        return choosePostPlayTitles(
+            similar = if (disliked && picks.isNotEmpty()) emptyList() else similar,
+            curio = picks,
+            genres = if (disliked) emptyList() else meta.genres
+        )
+    }
+
+    /** What Curio has saved for this profile; reading it is quick and never starts a build. */
+    private suspend fun curioPicks(type: ContentType): List<CurioPick> = try {
+        withTimeoutOrNull(1_000L) { curioPicksSource.picks.first { it != null } }?.ofKind(type).orEmpty()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
     }
 
     private suspend fun resolveCandidate(candidate: MetaPreview): ResolvedCandidate {
@@ -810,6 +907,8 @@ internal class PostPlayRecommendationController(
     }
 }
 
-private const val MAX_POST_PLAY_RECOMMENDATIONS = 4
+private const val TAG = "WatchNext"
+private const val LOAD_TRIES = 3
+private const val LOAD_RETRY_PAUSE_MS = 5_000L
 
 private fun String.normalizedId(): String = trim().lowercase()

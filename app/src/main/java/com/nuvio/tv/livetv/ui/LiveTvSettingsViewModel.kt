@@ -276,7 +276,7 @@ class LiveTvSettingsViewModel @Inject constructor(
     private suspend fun applyBackupText(text: String?): Int {
         val clean = text?.trim()?.removePrefix("\uFEFF")
         val root = runCatching { JSONObject(clean.orEmpty()) }.getOrNull()
-        val data = root?.optJSONObject("data") ?: root
+        val data = root?.let(com.nuvio.tv.core.backup.SetupBackupFormat::liveTvOf)
         return when {
             clean.isNullOrEmpty() -> R.string.iptv_settings_restore_file_failed
             root == null || data == null -> R.string.iptv_settings_restore_file_invalid
@@ -388,7 +388,11 @@ class LiveTvSettingsViewModel @Inject constructor(
     fun removeEpg(id: String) = viewModelScope.launch { repository.removeEpg(id) }
     fun setEpgEnabled(id: String, enabled: Boolean) = viewModelScope.launch { repository.setEpgEnabled(id, enabled) }
 
-    fun refreshAll() = repository.refreshAll(force = true)
+    /** "Update everything now": channels, listings, and the playlists' movies and series. */
+    fun refreshAll() {
+        repository.refreshAll(force = true)
+        onDemand.refreshNow()
+    }
 
     fun unhideChannel(key: String) = viewModelScope.launch { prefs.setChannelHidden(key, false) }
     fun unhideAllChannels() = viewModelScope.launch { prefs.clearHiddenChannels() }

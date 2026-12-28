@@ -20,7 +20,9 @@ import com.nuvio.tv.R
 internal fun SmbShareDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit = {},
-    onRemoved: () -> Unit = {}
+    onRemoved: () -> Unit = {},
+    /** Shows the password as dots (playlist logins are locked with the PIN). */
+    hidePassword: Boolean = false
 ) {
     val context = LocalContext.current
     val existing = remember { com.nuvio.tv.livetv.record.RecordingStorage.smbConfig(context) }
@@ -67,7 +69,7 @@ internal fun SmbShareDialog(
             FormField(context.getString(R.string.iptv_rec_smb_share), "Recordings", phoneFields.value[1]),
             FormField(context.getString(R.string.iptv_rec_smb_folder), "Nuvio", phoneFields.value[2]),
             FormField(context.getString(R.string.iptv_settings_username), "", phoneFields.value[3]),
-            FormField(context.getString(R.string.iptv_settings_password), "", phoneFields.value[4]),
+            FormField(context.getString(R.string.iptv_settings_password), "", phoneFields.value[4], secret = hidePassword),
             FormField(context.getString(R.string.iptv_rec_smb_port), "445", phoneFields.value[5]),
             FormField(context.getString(R.string.iptv_rec_smb_domain), "", phoneFields.value[6])
         ),

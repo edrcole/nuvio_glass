@@ -40,6 +40,8 @@ object YouTubeSettings {
     private const val KEY_REMEMBER_TAB = "remember_last_tab"
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_VOLUME_OFFSET_DB = "volume_offset_db"
+    private const val KEY_BUFFER_SECONDS = "buffer_seconds"
+    private const val KEY_SEEK_STEP = "seek_step_seconds"
     private const val KEY_SPONSOR_NOTICE = "sponsorblock_notice"
     private const val KEY_SPONSOR_ASK = "sponsorblock_ask"
     private const val KEY_DEARROW_TITLES = "dearrow_titles"
@@ -269,6 +271,28 @@ object YouTubeSettings {
         db > 0 -> "+$db dB"
         else -> "$db dB"
     }
+
+    /** How far ahead a video loads, in seconds; 0 lets the app decide. */
+    val bufferChoices = listOf(0, 30, 45, 60, 90, 120)
+
+    fun bufferSeconds(context: Context): Int =
+        prefs(context).getInt(KEY_BUFFER_SECONDS, 0).takeIf { it in bufferChoices } ?: 0
+
+    fun setBufferSeconds(context: Context, seconds: Int) =
+        prefs(context).edit().putInt(KEY_BUFFER_SECONDS, seconds).apply()
+
+    fun bufferLabel(seconds: Int): String = if (seconds <= 0) "Automatic" else "$seconds seconds"
+
+    /** How far one press of left or right moves in a video. */
+    val seekStepChoices = listOf(5, 10, 15, 30)
+
+    fun seekStepSeconds(context: Context): Int =
+        prefs(context).getInt(KEY_SEEK_STEP, 5).takeIf { it in seekStepChoices } ?: 5
+
+    fun setSeekStepSeconds(context: Context, seconds: Int) =
+        prefs(context).edit().putInt(KEY_SEEK_STEP, seconds).apply()
+
+    fun seekStepLabel(seconds: Int): String = "$seconds seconds"
 
     fun setLastTab(context: Context, tab: YtTab) = prefs(context).edit().putString(KEY_LAST_TAB, tab.name).apply()
 

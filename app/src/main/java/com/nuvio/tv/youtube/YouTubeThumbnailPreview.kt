@@ -65,6 +65,7 @@ internal fun YouTubeThumbnailPreview(item: YtItem, viewModel: YouTubeViewModel) 
     val player = remember(video.url) {
         val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(video.headers)
         ExoPlayer.Builder(context)
+            .setLoadControl(com.nuvio.tv.core.player.sideVideoLoadControl())
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
             .build().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)

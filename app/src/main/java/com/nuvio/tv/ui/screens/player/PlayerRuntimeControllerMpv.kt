@@ -28,13 +28,10 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         view.applyHi10pGnextSoftwareFallback(shouldUseMpvHi10pGnextSoftwareFallback())
         view.applyHardwareDecodeMode(mpvHardwareDecodeModeSetting)
         view.applyAnimeShaders(mpvAnimeUpscalerEnabledSetting, mpvAnimeLineSharpenEnabledSetting)
-        view.applySevenBandEqualizer(
-            com.nuvio.tv.core.audio.SevenBandEqualizerSettings.current(
-                com.nuvio.tv.core.audio.EqualizerOwner.PLAYBACK
-            )
-        )
+        view.applyEqualizer(equalizerOutput().curve)
         registerMpvEventRelay(view)
         view.applyClearKeys(currentClearKeys)
+        mpvLastRequestedStartPercent = null
         view.setMedia(currentStreamUrl, currentHeaders)
         view.setRepeatFile(repeatOneRequested)
         view.setPlaybackSpeed(_uiState.value.playbackSpeed)
@@ -49,7 +46,7 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         view.applyBluetoothAudioRoute(currentAudioOutputRoute?.isBluetooth == true)
         view.setAudioDelayMs(_uiState.value.audioDelayMs)
         view.applyAspectMode(_uiState.value.effectiveAspectMode, _uiState.value.customAspectCrop)
-        view.setPaused(streamFallbackResumePosition != null && userPausedManually)
+        view.setPaused(isInBackground || userPausedManually)
         applyPendingMpvSeekIfNeeded(view)
         installMpvMediaSession()
         hasRenderedFirstFrame = false
@@ -146,7 +143,11 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
             ?: (_uiState.value.pendingSeekPosition?.coerceAtLeast(0L) ?: 0L)
         playbackAnalyticsDiagnostics.setStartupStartPosition(initialResumePosition)
         view.applyClearKeys(currentClearKeys)
-        view.setMedia(url, headers, initialResumePosition)
+        val initialResumePercent = pendingResumeProgress
+            ?.takeIf { initialResumePosition <= 0L && it.isPercentOnlyResume() }
+            ?.progressPercent
+        mpvLastRequestedStartPercent = initialResumePercent
+        view.setMedia(url, headers, initialResumePosition, initialResumePercent)
         view.setRepeatFile(repeatOneRequested)
         playbackAnalyticsDiagnostics.recordRawEventLine(
             "PLAYER_INIT: engine=MPV host=${url.safeMpvTraceHost()} " +
@@ -169,7 +170,7 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
         view.applyBluetoothAudioRoute(currentAudioOutputRoute?.isBluetooth == true)
         view.setAudioDelayMs(_uiState.value.audioDelayMs)
         view.applyAspectMode(_uiState.value.effectiveAspectMode, _uiState.value.customAspectCrop)
-        view.setPaused(streamFallbackResumePosition != null && userPausedManually)
+        view.setPaused(isInBackground || userPausedManually)
         applyPendingMpvSeekIfNeeded(view)
         installMpvMediaSession()
 
@@ -359,6 +360,11 @@ internal fun PlayerRuntimeController.markMpvTracksStale() {
     mpvTrackRefreshGate.markStale()
 }
 
+/** Makes the next progress tick re-read mpv chapters. Safe to call from any thread. */
+internal fun PlayerRuntimeController.markMpvChaptersStale() {
+    mpvChapterRefreshGate.markStale()
+}
+
 /**
  * Progress-tick entry point. Reading the track list costs about a dozen synchronous mpv property
  * reads per track on the main thread, so the tick only re-reads it after mpv reports a
@@ -381,6 +387,13 @@ internal fun PlayerRuntimeController.updateMpvTracksOnTick() {
         subtitleTracks = state.subtitleTracks
     )
     tryAutoSelectPreferredSubtitleFromAvailableTracks()
+}
+
+internal fun PlayerRuntimeController.updateMpvChaptersOnTick() {
+    if (!isUsingMpvEngine()) return
+    val view = mpvView ?: return
+    if (!mpvChapterRefreshGate.isStale) return
+    refreshMpvChapters(view)
 }
 
 /** mpv only reports the video transfer once it has decoded video params, so this is re-read each tick. */
@@ -566,13 +579,19 @@ internal fun PlayerRuntimeController.applyPendingMpvSeekIfNeeded(
         return
     }
 
+    if (savedResume != null && mpvLastRequestedStartPercent != null &&
+        savedResume.isPercentOnlyResume() && !hasRenderedFirstFrame
+    ) {
+        return
+    }
+
     val target = when {
         savedResume != null && durationMs > 0L -> {
             savedResume.resolveResumePosition(durationMs).coerceAtLeast(0L)
         }
         savedResume != null -> {
             val requiresDurationForPercentResume = savedResume.progressPercent != null &&
-                savedResume.duration <= 0L
+                (savedResume.duration <= 0L || savedResume.isPercentOnlyResume())
             if (requiresDurationForPercentResume) {
                 return
             }

@@ -618,7 +618,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }
         }
 
-        setContent {
+        setContent { com.nuvio.tv.core.performance.LauncherQuiet {
+            val performance by com.nuvio.tv.core.performance.DevicePerformance.state.collectAsState()
             var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
             var startupSession by remember { mutableIntStateOf(0) }
             // One-shot Four Corners timing survives recomposition/configuration changes without replay.
@@ -1015,7 +1016,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     LocalBringIntoViewSpec provides bringIntoViewSpec,
                     LocalFastHorizontalNavigationEnabled provides mainUiPrefs.fastHorizontalNavigationEnabled,
                     LocalRecompositionHighlighterEnabled provides highlighterEnabled,
-                    LocalCardDepthStyle provides mainUiPrefs.cardDepthStyle,
+                    com.nuvio.tv.core.performance.LocalLighterLooks provides performance.lighter,
+                    LocalCardDepthStyle provides mainUiPrefs.cardDepthStyle.let { if (performance.lighter) it.copy(enabled = false) else it },
                     LocalLandscapePosterMode provides mainUiPrefs.landscapePosterMode,
                     LocalAlwaysBackdropWithLogo provides mainUiPrefs.alwaysBackdropWithLogo,
                     LocalMemberAccess provides mainUiPrefs.memberAccess,
@@ -1201,7 +1203,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
                     val modernSidebarBlurEnabled =
-                        mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                        mainUiPrefs.modernSidebarBlurPref && !performance.lighter && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
                     // Live TV fork: the modern sidebar is hidden until opened now, and there is no
                     // floating pill, so keep the built-in page headers (they were hidden for the pill).
                     val hideBuiltInHeadersForFloatingPill = false
@@ -1406,6 +1408,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             holder.state?.putState("Screen", currentRoute)
                         }
                     }
+
+                    com.nuvio.tv.core.performance.PerformanceOffer(onHome = currentRoute == Screen.Home.route)
 
                     LaunchedEffect(discoverLocation, currentRoute) {
                         if (discoverLocation == null) return@LaunchedEffect
@@ -1859,7 +1863,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                 }
                 }
             }
-        }
+        } }
 
         jankStats = JankStats.createAndTrack(window) { frameData ->
             // Counted per screen for the start-up report (Live TV says guide or full screen).
@@ -1869,6 +1873,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             val screen = states.firstOrNull { it.key == "LiveTv" }?.value
                 ?: states.firstOrNull { it.key == "Screen" }?.value
             com.nuvio.tv.livetv.model.LiveSmoothness.frame(screen, frameData.isJank)
+            com.nuvio.tv.core.performance.DevicePerformance.frame(screen, frameData.isJank)
             if (frameData.isJank && BuildConfig.IS_DEBUG_BUILD) {
                 Log.w(
                     "JankStats",

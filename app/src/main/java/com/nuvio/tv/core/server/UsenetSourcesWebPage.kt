@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import com.nuvio.tv.R
 import com.nuvio.tv.core.usenet.DEFAULT_API_PATH
+import com.nuvio.tv.core.usenet.UsenetSourceConfiguration
 import java.util.Locale
 
 object UsenetSourcesWebPage {
@@ -27,9 +28,17 @@ object UsenetSourcesWebPage {
             }
             """<option value="$p">${label.html()}</option>"""
         }
+        val fetchLimits = (listOf(-1, 0) + UsenetSourceConfiguration.INDEXER_RESULT_CHOICES).joinToString("") { limit ->
+            val label = when (limit) {
+                -1 -> s(R.string.usenet_fetch_default)
+                0 -> s(R.string.usenet_fetch_unlimited)
+                else -> limit.toString()
+            }
+            """<option value="$limit">$label</option>"""
+        }
         return """
 <!DOCTYPE html>
-<html>
+<html ${WebPageDirection.htmlAttributes(context)}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -47,7 +56,7 @@ object UsenetSourcesWebPage {
   .tab { border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; background: transparent; color: rgba(255,255,255,0.58);
     font: inherit; font-size: 0.875rem; font-weight: 600; padding: 0.8rem 1rem; }
   .tab.active { background: #fff; border-color: #fff; color: #000; }
-  .item { display: block; width: 100%; text-align: left; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+  .item { display: block; width: 100%; text-align: start; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
     border-radius: 16px; padding: 0.9rem 1rem; margin-bottom: 0.6rem; color: #fff; font: inherit; }
   .item b { display: block; font-weight: 600; }
   .item span { color: rgba(255,255,255,0.45); font-size: 0.8rem; word-break: break-all; }
@@ -133,6 +142,9 @@ ${UsenetRankingWebPage.style}
       <input id="iPath" autocapitalize="none" spellcheck="false" placeholder="/api">
       <label for="iKey">${s(R.string.usenet_indexer_key)}</label>
       <input id="iKey" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+      <label for="iFetchLimit">${s(R.string.usenet_fetch_limit)}</label>
+      <select id="iFetchLimit">$fetchLimits</select>
+      <div class="hint">${s(R.string.usenet_fetch_limit_description)}</div>
       <label for="iPriority">${s(R.string.usenet_priority)}</label>
       <select id="iPriority">$priorities</select>
       <div class="hint">${s(R.string.usenet_indexer_priority_hint)}</div>
@@ -225,6 +237,7 @@ function openIndexer(x) {
   $('iPath').value = x ? (x.apiPath || '') : '${DEFAULT_API_PATH}';
   secretHint($('iKey'), x && x.hasKey);
   $('iPriority').value = x ? x.priority : 1;
+  $('iFetchLimit').value = x ? (x.fetchResultsLimit ?? -1) : -1;
   $('indexerForm').classList.add('open');
   setStatus('');
   $('iName').focus();
@@ -236,7 +249,7 @@ function providerValue() {
 }
 function indexerValue() {
   return { id: editing.indexer, name: $('iName').value, apiUrl: $('iUrl').value, apiPath: $('iPath').value, apiKey: $('iKey').value,
-    priority: parseInt($('iPriority').value, 10) };
+    priority: parseInt($('iPriority').value, 10), fetchResultsLimit: parseInt($('iFetchLimit').value, 10) };
 }
 async function run(button, pending, action) {
   button.disabled = true;
@@ -288,6 +301,7 @@ document.querySelectorAll('.tab').forEach(tab => tab.onclick = () => {
 ${UsenetRankingWebPage.script(context)}
 load().catch(e => setStatus(e.message, true));
 </script>
+${WebPageDirection.AUTO_DIRECTION_SCRIPT}
 </body>
 </html>
 """.trimIndent()

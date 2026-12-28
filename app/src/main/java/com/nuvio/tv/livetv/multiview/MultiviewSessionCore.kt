@@ -29,6 +29,8 @@ internal data class MultiviewPanePlayback(
     val error: String? = null,
     /** The stream dropped and is being reconnected; the last picture stays up meanwhile. */
     val isReconnecting: Boolean = false,
+    /** A video (not a channel) that played to its end; its last picture stays up. */
+    val isEnded: Boolean = false,
 )
 
 /** Ports let lifecycle and sound arbitration be tested without codecs or an Android device. */
@@ -214,6 +216,8 @@ internal class MultiviewSessionCore(
         var changed = false
         for (id in 0 until layout.paneCount) {
             val selected = channels[id] ?: continue
+            // A OneTube video isn't in any channel list; mayPlayChannel still decides about it.
+            if (MultiviewOneTube.isVideo(selected)) continue
             val refreshed = byKey[selected.key]
             if (refreshed != selected) {
                 if (!changed) muteAll()
@@ -268,7 +272,7 @@ internal class MultiviewSessionCore(
     fun restartStoppedPanes() {
         if (released || !isForeground) return
         val stopped = (0 until layout.paneCount).filter { id ->
-            channels[id] != null && playbackAt(id).let { it.error != null || it.isReconnecting || (hasAudioFocus && !it.isPlaying) }
+            channels[id] != null && playbackAt(id).let { !it.isEnded && (it.error != null || it.isReconnecting || (hasAudioFocus && !it.isPlaying)) }
         }
         if (stopped.isEmpty()) return
         muteAll()

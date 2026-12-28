@@ -37,6 +37,7 @@ internal fun LibrarySettingsContent(
     val firstRow = remember { FocusRequester() }
     val context = LocalContext.current
     var showShareDialog by remember { mutableStateOf(false) }
+    var askPin by remember { mutableStateOf(false) }
     // Bumped after the share is saved or removed, so the row's label is read again.
     var shareVersion by remember { mutableIntStateOf(0) }
 
@@ -44,15 +45,19 @@ internal fun LibrarySettingsContent(
         initialFocusRequester?.let { runCatching { it.requestFocus() } }
     }
 
+    if (askPin) {
+        LoginPinDialog(settings, onDismiss = { askPin = false }, onUnlocked = { askPin = false; showShareDialog = true })
+    }
     if (showShareDialog) {
         SmbShareDialog(
+            hidePassword = com.nuvio.tv.livetv.parental.ParentalControls.hideLogins(settings),
             onDismiss = { showShareDialog = false },
             onSaved = { shareVersion++ },
             onRemoved = { shareVersion++; viewModel.onShareRemoved() }
         )
     }
 
-    Column(
+    SettingsPageColumn(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
@@ -65,7 +70,7 @@ internal fun LibrarySettingsContent(
                 subtitle = stringResource(R.string.iptv_rec_smb_desc),
                 value = shareLabel ?: stringResource(R.string.iptv_rec_smb_not_set_up),
                 modifier = Modifier.focusRequester(firstRow),
-                onClick = { showShareDialog = true }
+                onClick = { if (com.nuvio.tv.livetv.parental.ParentalControls.loginsLocked(settings)) askPin = true else showShareDialog = true }
             )
         }
         SettingsGroupCard(title = "Posters") {

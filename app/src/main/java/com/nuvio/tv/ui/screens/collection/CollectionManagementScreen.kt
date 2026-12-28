@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -79,6 +80,7 @@ import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.settingsSideEdge
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
@@ -216,10 +218,12 @@ fun CollectionManagementScreen(
     }
 
     val collectionsHeader: @Composable () -> Unit = {
-        Row(
+        // On the right side of Settings the buttons go under the title.
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.collections_header),
@@ -310,7 +314,7 @@ fun CollectionManagementScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = NuvioTheme.spacing.xxxl, start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl)
+                    .padding(top = settingsSideEdge(NuvioTheme.spacing.xxxl), start = settingsSideEdge(NuvioTheme.spacing.xxxl), end = settingsSideEdge(NuvioTheme.spacing.xxxl))
             ) {
                 collectionsHeader()
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
@@ -343,9 +347,9 @@ fun CollectionManagementScreen(
                 ensureComposedKey = ensureComposedCollectionId,
                 rowHeightCache = collectionRowHeightCache,
                 contentPadding = PaddingValues(
-                    top = NuvioTheme.spacing.xxxl,
-                    start = NuvioTheme.spacing.xxxl,
-                    end = NuvioTheme.spacing.xxxl,
+                    top = settingsSideEdge(NuvioTheme.spacing.xxxl),
+                    start = settingsSideEdge(NuvioTheme.spacing.xxxl),
+                    end = settingsSideEdge(NuvioTheme.spacing.xxxl),
                     bottom = NuvioTheme.spacing.xxxl
                 ),
                 header = {
@@ -464,9 +468,9 @@ internal fun ImportContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = NuvioTheme.spacing.xxxl,
-            start = NuvioTheme.spacing.xxxl,
-            end = NuvioTheme.spacing.xxxl,
+            top = settingsSideEdge(NuvioTheme.spacing.xxxl),
+            start = settingsSideEdge(NuvioTheme.spacing.xxxl),
+            end = settingsSideEdge(NuvioTheme.spacing.xxxl),
             bottom = NuvioTheme.spacing.xxxl
         ),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.none)

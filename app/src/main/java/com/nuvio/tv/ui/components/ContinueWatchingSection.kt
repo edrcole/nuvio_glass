@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -122,6 +123,11 @@ private const val POSTER_TITLE_SCALE = 0.85f
 
 // Line height multiplier for the poster title, kept near 1 so the row below the artwork stays compact.
 private const val POSTER_TITLE_LINE_HEIGHT = 1.1f
+
+internal fun TextStyle.posterTitleStyle(): TextStyle {
+    val scaled = fontSize * POSTER_TITLE_SCALE
+    return copy(fontSize = scaled, lineHeight = scaled * POSTER_TITLE_LINE_HEIGHT)
+}
 
 // Fixed height of the poster title row, sized for the two lines the mobile card allows.
 private val POSTER_TITLE_BLOCK_HEIGHT = 30.dp
@@ -369,7 +375,7 @@ fun ContinueWatchingSection(
             itemsIndexed(
                 items = items,
                 key = { _, progress -> continueWatchingItemKey(progress) }
-            ) { index, progress ->
+            ) { index, progress -> PinWhilePresent {
                 val requester = focusRequesters.getOrPut(index) { FocusRequester() }
                 val focusModifier = Modifier.focusRequester(requester)
                 val stableOnClick = remember(progress) { { onItemClick(progress) } }
@@ -409,7 +415,7 @@ fun ContinueWatchingSection(
                         )
                         .then(focusModifier)
                 )
-            }
+            } }
         }
         } // CompositionLocalProvider
     }
@@ -544,6 +550,11 @@ internal fun continueWatchingShouldBlur(
         is ContinueWatchingItem.InProgress -> item.episodeThumbnail
         is ContinueWatchingItem.NextUp -> item.info.thumbnail
     }?.trim()?.takeIf { it.isNotBlank() } ?: return false
+    val seriesArtwork = when (item) {
+        is ContinueWatchingItem.InProgress -> listOf(item.progress.backdrop, item.progress.poster)
+        is ContinueWatchingItem.NextUp -> listOf(item.info.backdrop, item.info.poster)
+    }
+    if (seriesArtwork.any { it?.trim() == thumbnail }) return false
     val resolved = continueWatchingImageModel(item, useEpisodeThumbnails, preferPosterArtwork)
     return resolved?.trim() == thumbnail
 }
@@ -715,8 +726,7 @@ fun ContinueWatchingCard(
             posterTitleOverride
         } else if (isPosterStyle) {
             // Tight line height keeps the title row short so the poster can stay catalog sized.
-            val scaled = baseTitleStyle.fontSize * POSTER_TITLE_SCALE
-            baseTitleStyle.copy(fontSize = scaled, lineHeight = scaled * POSTER_TITLE_LINE_HEIGHT)
+            baseTitleStyle.posterTitleStyle()
         } else {
             baseTitleStyle
         }

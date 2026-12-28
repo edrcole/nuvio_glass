@@ -265,6 +265,69 @@ class M3uParserTest {
     }
 
     @Test
+    fun `new Kodi drm JSON with a Widevine server is protected`() {
+        val entry = parse(
+            """
+            #EXTM3U
+            #KODIPROP:inputstream.adaptive.drm={"com.widevine.alpha":{"license":{"server_url":"https://license.test/wv","req_headers":"X-Token=a%20b&Referer=https%3A%2F%2Fsite.test"}}}
+            #KODIPROP:mimetype=application/dash+xml
+            #EXTINF:-1,Channel
+            https://stream.test/live
+            """
+        ).entries.single()
+
+        assertEquals("widevine", entry.drm?.scheme)
+        assertEquals("https://license.test/wv", entry.drm?.license)
+        assertEquals(mapOf("X-Token" to "a b", "Referer" to "https://site.test"), entry.drm?.licenseHeaders)
+        assertEquals("mpd", entry.drm?.manifestType)
+    }
+
+    @Test
+    fun `drm JSON skips a system without a license`() {
+        val entry = parse(
+            """
+            #EXTM3U
+            #KODIPROP:inputstream.adaptive.drm={"org.w3.clearkey":{},"com.microsoft.playready":{"license":{"server_url":"https://license.test/pr"}}}
+            #EXTINF:-1,Channel
+            https://stream.test/a.mpd
+            """
+        ).entries.single()
+
+        assertEquals("playready", entry.drm?.scheme)
+    }
+
+    @Test
+    fun `plain kid to key JSON becomes pairs`() {
+        val entry = parse(
+            """
+            #EXTM3U
+            #KODIPROP:inputstream.adaptive.license_type=clearkey
+            #KODIPROP:inputstream.adaptive.license_key={"e4cce7421f2843fe94915343372ba185":"a55effc1eb5ccf1af1c4f09abbb1cd39"}
+            #EXTINF:-1,Channel
+            https://stream.test/a.mpd
+            """
+        ).entries.single()
+
+        assertEquals("e4cce7421f2843fe94915343372ba185:a55effc1eb5ccf1af1c4f09abbb1cd39", entry.drm?.license)
+    }
+
+    @Test
+    fun `drm written after the link is read and not sent as headers`() {
+        val entry = parse(
+            """
+            #EXTM3U
+            #EXTINF:-1,Channel
+            https://stream.test/a.mpd|drmScheme=clearkey&drmLicense=e4cce7421f2843fe94915343372ba185:a55effc1eb5ccf1af1c4f09abbb1cd39&User-Agent=Box
+            """
+        ).entries.single()
+
+        assertEquals("https://stream.test/a.mpd", entry.url)
+        assertEquals("clearkey", entry.drm?.scheme)
+        assertEquals("e4cce7421f2843fe94915343372ba185:a55effc1eb5ccf1af1c4f09abbb1cd39", entry.drm?.license)
+        assertEquals(mapOf("User-Agent" to "Box"), entry.headers)
+    }
+
+    @Test
     fun `streaming reader emits same entries and guide urls as list parser`() {
         val text = """
             #EXTM3U url-tvg="https://guide.example/a.xml,https://guide.example/b.xml"

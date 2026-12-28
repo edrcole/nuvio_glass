@@ -27,6 +27,12 @@ internal fun resolveHomeRowRestoredIndex(
     return (savedAnchorIndex ?: savedScrollIndex).coerceAtLeast(0)
 }
 
+/** True when a row was saved at its first card and nobody had gone further along it. A row that was
+ *  never drawn has no anchor, so nobody can have. Its remembered card is then only the one that
+ *  happened to be first, and must not pull the row along when a refresh puts new cards in front. */
+internal fun homeRowSavedUntouched(savedScrollIndex: Int, savedAnchorKey: String?, savedFocusedItemKey: String?): Boolean =
+    savedScrollIndex <= 0 && (savedAnchorKey.isNullOrBlank() || savedAnchorKey == savedFocusedItemKey)
+
 /** What the user expects a Home row to show after its data changes. */
 enum class HomeRowScrollIntent {
     /** The row shows its first item at the leading edge and should stay there. */

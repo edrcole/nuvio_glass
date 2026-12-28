@@ -34,14 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
@@ -58,9 +60,6 @@ import kotlinx.coroutines.launch
 /** How long the drawer waits after focus leaves it before closing, so moving between its choices never shuts it. */
 private const val DRAWER_CLOSE_PAUSE_MS = 150L
 
-/** The rounded shape of the long drawer, and of the options inside it. */
-private val DrawerShape = RoundedCornerShape(8.dp)
-
 /** The font for the Curio buttons: Sora, the one koianime.lol uses for its buttons. */
 internal val CurioButtonFont = FontFamily(
     Font(R.font.sora_regular, FontWeight.Normal),
@@ -70,7 +69,7 @@ internal val CurioButtonFont = FontFamily(
 )
 
 /**
- * The Rate control. Clicking Rate opens one long glass drawer to its right, holding the three ratings. The drawer
+ * The Rate control. Clicking Rate opens one long drawer to its right, holding the three ratings. The drawer
  * is laid over the row, so it never pushes the other buttons. Choosing a rating closes the drawer, and Rate
  * pulses once to show what was chosen, like Netflix's rating buttons. [vertical] stacks the ratings below Rate,
  * for the poster menu.
@@ -114,8 +113,12 @@ private fun RateDrawer(
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    var rateFocused by remember { mutableStateOf(false) }
     var rateWidthPx by remember { mutableIntStateOf(0) }
     val gapPx = with(density) { 8.dp.roundToPx() }
+    val celebration = remember { RateCelebration() }
+    var rateCenter by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    RateCelebrationHost(celebration)
 
     // The chosen rating: Rate pulses once, then the drawer stays closed.
     fun choose(reaction: CurioReaction) {
@@ -126,18 +129,23 @@ private fun RateDrawer(
             scale.animateTo(1.15f, tween(durationMillis = 140))
             scale.animateTo(1f, tween(durationMillis = 260))
         }
+        celebration.play(reaction, from = rateCenter)
         onRate(reaction)
     }
 
     Box(Modifier) {
-        Box(Modifier.onSizeChanged { rateWidthPx = it.width }) {
+        Box(
+            Modifier
+                .onSizeChanged { rateWidthPx = it.width }
+                .onGloballyPositioned { rateCenter = it.boundsInWindow().center },
+        ) {
             // Once rated, the button shows that rating, so the choice is confirmed on screen.
             val loveIcon: (@Composable () -> Unit)? = if (currentRating == CurioReaction.Loved) {
-                { DoubleThumbUpIcon() }
+                { DoubleThumbUpIcon(tint = rateContentColor(rateFocused)) }
             } else {
                 null
             }
-            GlassChip(
+            RateChip(
                 label = stringResource(
                     when (currentRating) {
                         CurioReaction.Hidden -> R.string.curio_rate_not_for_me
@@ -146,7 +154,7 @@ private fun RateDrawer(
                         else -> R.string.curio_action_rate
                     },
                 ),
-                selected = open,
+                focused = rateFocused,
                 // A rated title is cleared by pressing its rating again, and Rate comes back.
                 onSelect = {
                     if (currentRating != null) choose(CurioReaction.Cleared) else open = !open
@@ -162,7 +170,7 @@ private fun RateDrawer(
                 focusRequester = rateFocus,
                 focusDown = focusDown,
                 focusRight = if (open) firstChoice else null,
-                onFocusChange = { gained -> setFocus("rate", gained) },
+                onFocusChange = { gained -> rateFocused = gained; setFocus("rate", gained) },
                 modifier = Modifier.graphicsLayer {
                     scaleX = scale.value
                     scaleY = scale.value
@@ -180,15 +188,14 @@ private fun RateDrawer(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .height(34.dp)
-                        .clip(DrawerShape)
-                        .background(Color.White.copy(alpha = 0.14f), DrawerShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.5f), DrawerShape)
-                        .padding(horizontal = 4.dp),
+                        .height(NuvioTheme.spacing.xxxl)
+                        .clip(RoundedCornerShape(NuvioTheme.radii.md))
+                        .background(NuvioTheme.colors.BackgroundCard)
+                        .padding(horizontal = NuvioTheme.spacing.xs),
                 ) {
                     DrawerOption(
                         label = stringResource(R.string.curio_rate_not_for_me),
-                        icon = { Icon(Icons.Filled.ThumbDown, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
+                        icon = { Icon(Icons.Filled.ThumbDown, null, tint = it, modifier = Modifier.size(18.dp)) },
                         focusRequester = firstChoice,
                         focusLeft = rateFocus,
                         onFocusChange = { setFocus("hidden", it) },
@@ -196,13 +203,13 @@ private fun RateDrawer(
                     )
                     DrawerOption(
                         label = stringResource(R.string.curio_rate_like),
-                        icon = { Icon(Icons.Filled.ThumbUp, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
+                        icon = { Icon(Icons.Filled.ThumbUp, null, tint = it, modifier = Modifier.size(18.dp)) },
                         onFocusChange = { setFocus("liked", it) },
                         onClick = { choose(CurioReaction.Liked) },
                     )
                     DrawerOption(
                         label = stringResource(R.string.curio_rate_love),
-                        icon = { DoubleThumbUpIcon() },
+                        icon = { DoubleThumbUpIcon(tint = it) },
                         onFocusChange = { setFocus("loved", it) },
                         onClick = { choose(CurioReaction.Loved) },
                     )
@@ -212,11 +219,57 @@ private fun RateDrawer(
     }
 }
 
-/** A rating inside the drawer: its icon and label, with a soft highlight when focused. */
+/** The text and icons of the details page's Rate button and its ratings. */
+@Composable
+private fun rateContentColor(focused: Boolean): Color =
+    if (focused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
+
+/** Rate on the details page: solid, with the theme color when focused, like the buttons beside it. */
+@Composable
+private fun RateChip(
+    label: String,
+    focused: Boolean,
+    onSelect: () -> Unit,
+    icon: ImageVector?,
+    iconSlot: (@Composable () -> Unit)?,
+    focusRequester: FocusRequester,
+    focusDown: FocusRequester?,
+    focusRight: FocusRequester?,
+    onFocusChange: (Boolean) -> Unit,
+    modifier: Modifier,
+) {
+    val shape = RoundedCornerShape(NuvioTheme.radii.md)
+    val content = rateContentColor(focused)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+        modifier = modifier
+            .focusRequester(focusRequester)
+            .focusProperties {
+                focusDown?.let { down = it }
+                focusRight?.let { right = it }
+            }
+            .onFocusChanged { onFocusChange(it.isFocused) }
+            .height(NuvioTheme.spacing.xxxl)
+            .clip(shape)
+            .background(if (focused) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard)
+            .then(
+                if (focused) Modifier.border(NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape) else Modifier,
+            )
+            .clickable(onClick = onSelect)
+            .padding(horizontal = NuvioTheme.spacing.lg),
+    ) {
+        if (iconSlot != null) iconSlot()
+        else if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+        Text(text = label, color = content, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/** A rating inside the drawer: its icon and label, filled with the theme color when focused. */
 @Composable
 private fun DrawerOption(
     label: String,
-    icon: @Composable () -> Unit,
+    icon: @Composable (Color) -> Unit,
     onClick: () -> Unit,
     onFocusChange: (Boolean) -> Unit,
     focusRequester: FocusRequester? = null,
@@ -232,24 +285,18 @@ private fun DrawerOption(
                 focused = it.isFocused
                 onFocusChange(it.isFocused)
             }
-            .drawBehind { if (focused) drawFocusHalo() }
-            .clip(RoundedCornerShape(6.dp))
-            .background(
-                if (focused) Color.White.copy(alpha = 0.32f) else Color.Transparent,
-                RoundedCornerShape(6.dp),
-            )
+            .clip(RoundedCornerShape(NuvioTheme.radii.sm))
+            .background(if (focused) NuvioTheme.colors.Secondary else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = NuvioTheme.spacing.md, vertical = 10.dp),
     ) {
-        icon()
+        icon(rateContentColor(focused))
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = CurioButtonFont,
-                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
-            ),
+            color = rateContentColor(focused),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
         )
     }
 }
@@ -306,7 +353,7 @@ private fun RateStacked(onRate: (CurioReaction) -> Unit, focusDown: FocusRequest
 /** Two thumbs up side by side, for Love it. */
 @Composable
 internal fun DoubleThumbUpIcon(tint: Color = Color.White, size: androidx.compose.ui.unit.Dp = 16.dp) {
-    Box(Modifier.size(width = size + 6.dp, height = size + 2.dp)) {
+    Box(Modifier.size(width = size + maxOf(6.dp, size * 0.375f), height = size + 2.dp)) {
         Icon(
             imageVector = Icons.Filled.ThumbUp,
             contentDescription = null,

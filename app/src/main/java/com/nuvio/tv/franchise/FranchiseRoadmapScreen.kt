@@ -145,6 +145,22 @@ fun FranchiseRoadmapScreen(
     }
 }
 
+/** A road map that needn't be on this TV's list: a draft, or one from the community. The page around it handles Back. */
+@Composable
+internal fun FranchisePreview(pack: FranchisePack, repo: FranchiseRepository, onOpenTitle: (FranchiseStop) -> Unit, onContinue: (FranchiseStop) -> Unit) {
+    val state by repo.state.collectAsStateWithLifecycle()
+    var focusCode by rememberSaveable(pack.id) { mutableStateOf<String?>(null) }
+    RoadStage {
+        val s = state ?: return@RoadStage
+        val route = pack.routes.first()
+        val stops = remember(s, pack) { s.stops(pack, route) }
+        Roadmap(
+            state = s, repo = repo, pack = pack, route = route, stops = stops, tabs = remember(pack) { listOf(pack) },
+            focusCode = focusCode, onFocus = { focusCode = it }, onPack = { }, onOpenTitle = onOpenTitle, onContinue = onContinue
+        )
+    }
+}
+
 @Composable
 private fun Roadmap(
     state: FranchiseState, repo: FranchiseRepository, pack: FranchisePack, route: FranchiseRoute,

@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,6 +57,8 @@ class ProfileDriveSync internal constructor(
     private val tokens: ProtectedProfilePreferences,
     private val onConnectionChanged: () -> Unit
 ) : DriveSyncController {
+    private val usenet: com.nuvio.tv.core.usenet.UsenetSync? = merger.usenet
+
     private fun text(@StringRes id: Int, vararg args: Any): String = context.withAppLocale().getString(id, *args)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -112,7 +116,7 @@ class ProfileDriveSync internal constructor(
         if (!observing) {
             observing = true
             scope.launch {
-                prefs.changes.drop(1).collect {
+                setupChanges().collect {
                     val now = System.currentTimeMillis()
                     if (isActive() && !applying && now - appliedAtMs > 20_000) {
                         store.edit().putLong(KEY_LOCAL_CHANGED_AT, now).apply()
@@ -120,7 +124,7 @@ class ProfileDriveSync internal constructor(
                 }
             }
             scope.launch {
-                prefs.changes.drop(1).debounce(8_000).collect {
+                setupChanges().debounce(8_000).collect {
                     val s = _state.value
                     if (isActive() && s.connected && s.autoSync && !applying) push(force = false)
                 }
@@ -220,7 +224,7 @@ class ProfileDriveSync internal constructor(
         accessTokenExpiresAt = System.currentTimeMillis() + token.optLong("expires_in", 3600) * 1000
         val email = emailFromIdToken(token.optString("id_token"))
         // A different Google account than before has its own file: forget the old one's bookkeeping.
-        store.edit().remove(KEY_FILE_ID).remove(KEY_LAST_HASH).putString(KEY_EMAIL, email).apply()
+        store.edit().remove(KEY_FILE_ID).remove(KEY_LAST_HASH).remove(KEY_SENT_HASH).putString(KEY_EMAIL, email).apply()
         runCatching { baseFile().delete() }
         tokens.write(profileId, refresh)
         ensureObserving()
@@ -240,7 +244,7 @@ class ProfileDriveSync internal constructor(
         val refresh = refreshToken()
         val autoSync = _state.value.autoSync
         tokens.write(profileId, null)
-        store.edit().putBoolean(KEY_AUTO, autoSync).remove(KEY_EMAIL).remove(KEY_FILE_ID).remove(KEY_LAST_HASH).remove(KEY_MODE).apply()
+        store.edit().putBoolean(KEY_AUTO, autoSync).remove(KEY_EMAIL).remove(KEY_FILE_ID).remove(KEY_LAST_HASH).remove(KEY_SENT_HASH).remove(KEY_MODE).apply()
         runCatching { baseFile().delete() }
         accessToken = null
         _state.value = _state.value.copy(connected = false, email = null, autoSync = autoSync, signIn = null, busy = false, message = text(R.string.iptv_status_drive_disconnected))
@@ -277,6 +281,23 @@ class ProfileDriveSync internal constructor(
         scope.launch { pull(force = true) }
     }
 
+    private fun setupChanges() = usenet?.let { merge(prefs.changes.drop(1), it.changes.drop(1).map { }) } ?: prefs.changes.drop(1)
+
+    // The Usenet servers and indexers are added here and nowhere else (UsenetSync).
+    private fun usenetProfiles(): List<Int> = prefs.driveProfileIds(profileId)
+
+    private suspend fun exportSetup(): JSONObject = prefs.exportForSync(profileId).also { usenet?.export(it, usenetProfiles()) }
+
+    private fun hasSources(data: JSONObject): Boolean = prefs.syncHasSources(data) || usenet?.hasAny(data) == true
+
+    override val usenetSync: StateFlow<Boolean> get() = usenet?.isOn ?: MutableStateFlow(false)
+
+    override fun setUsenetSync(enabled: Boolean) {
+        // Forgotten first: turning it on has to look at the saved copy even when nothing changed here.
+        store.edit().remove(KEY_LAST_HASH).remove(KEY_SENT_HASH).apply()
+        usenet?.setOn(enabled)
+    }
+
     // ------------------------------------------------------------------ backup / restore
 
     private suspend fun push(force: Boolean) = mutex.withLock {
@@ -286,25 +307,32 @@ class ProfileDriveSync internal constructor(
         _state.value = _state.value.copy(busy = true, message = if (force) text(R.string.iptv_status_backing_up) else null)
         val result = runCatching {
             if (prefs.accountEpoch != epoch) return@runCatching false
-            var data = prefs.exportForSync(profileId)
-            val removedHere = prefs.removedSourceIds(profileId)
+            var data = exportSetup()
+            val exported = data
+            val usenetRemoved = usenet?.removed(usenetProfiles()).orEmpty()
+            val removedHere = prefs.removedSourceIds(profileId) + usenetRemoved
             val hash0 = sha(data.toString())
-            if (!force && hash0 == store.getString(KEY_LAST_HASH, null)) return@runCatching false
+            if (!force && (hash0 == store.getString(KEY_LAST_HASH, null) || hash0 == store.getString(KEY_SENT_HASH, null))) return@runCatching false
+            var combined = false
             remoteCopyStrict(token)?.let { remote ->
                 val remoteData = remote.optJSONObject("data")
                 val base = readBase()
-                if (remoteData != null && remoteData.toString() != base?.toString()) {
+                if (remoteData != null && (remoteData.toString() != base?.toString() ||
+                    usenet?.needsFirstRead(remoteData, usenetProfiles()) == true)) {
                     val report = com.nuvio.tv.livetv.data.AddonMergeReport()
                     val merged = merger.merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere, report = report, syncProfileId = profileId)
                     if (prefs.accountEpoch != epoch) return@runCatching false
                     merger.noteDuplicatesRemoved(report)
-                    if (merged.toString() != data.toString()) applyLocallyAtEpoch(merged, epoch)
+                    if (merged.toString() != data.toString()) applyLocallyAtEpoch(merged, epoch, exported)
                     if (prefs.accountEpoch != epoch) return@runCatching false
                     data = merged
+                    combined = true
                 }
+                // Sources this device doesn't sync or know stay in the saved copy.
+                if (remoteData != null) usenet?.let { data = it.carry(data, remoteData, usenetRemoved) }
             }
             if (prefs.accountEpoch != epoch) return@runCatching false
-            if (!prefs.syncHasSources(data)) {
+            if (!hasSources(data)) {
                 if (force) emptyRefused = true
                 return@runCatching false
             }
@@ -345,8 +373,11 @@ class ProfileDriveSync internal constructor(
             }
             if (prefs.accountEpoch != epoch) return@runCatching false
             store.edit().putString(KEY_LAST_HASH, hash).putLong(KEY_LAST_SYNC, now).apply()
+            // What this device sent, which is not all that is saved: the same again needs no upload.
+            store.edit().apply { if (combined) remove(KEY_SENT_HASH) else putString(KEY_SENT_HASH, hash0) }.apply()
             writeBase(data)
             prefs.forgetRemovedSources(removedHere)
+            usenet?.forgetRemoved(usenetRemoved)
             true
         }
         _state.value = _state.value.copy(
@@ -379,26 +410,30 @@ class ProfileDriveSync internal constructor(
             val fromThisTv = json.optString("deviceId") == deviceId
             val remoteData = json.optJSONObject("data") ?: return@runCatching false
             val base = readBase()
-            if (!force && (fromThisTv || remoteData.toString() == base?.toString())) return@runCatching false
-            if (!prefs.syncHasSources(remoteData)) return@runCatching null
+            if (!force && (fromThisTv || remoteData.toString() == base?.toString()) &&
+                usenet?.needsFirstRead(remoteData, usenetProfiles()) != true
+            ) return@runCatching false
+            if (!hasSources(remoteData)) return@runCatching null
             val report = com.nuvio.tv.livetv.data.AddonMergeReport()
-            val data = if (force) remoteData
+            val exported = if (force) null else exportSetup()
+            val data = if (exported == null) remoteData
             else merger.merge(
                 base,
-                local = prefs.exportForSync(profileId),
+                local = exported,
                 remote = remoteData,
                 localWinsWithoutBase = false,
-                removedHere = prefs.removedSourceIds(profileId),
+                removedHere = prefs.removedSourceIds(profileId) + usenet?.removed(usenetProfiles()).orEmpty(),
                 report = report,
                 syncProfileId = profileId
             )
             if (prefs.accountEpoch != epoch) return@runCatching false
             merger.noteDuplicatesRemoved(report)
-            applyLocallyAtEpoch(data, epoch)
+            applyLocallyAtEpoch(data, epoch, exported)
             if (prefs.accountEpoch != epoch) return@runCatching false
             store.edit()
                 .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
                 .putString(KEY_LAST_HASH, sha(remoteData.toString()))
+                .remove(KEY_SENT_HASH)
                 .apply()
             writeBase(remoteData)
             if (data.toString() != remoteData.toString()) scope.launch { delay(2_000); push(force = false) }
@@ -421,8 +456,11 @@ class ProfileDriveSync internal constructor(
 
     override suspend fun applyLocally(data: JSONObject) = applyLocallyAtEpoch(data, prefs.accountEpoch)
 
-    /** Applies [data] only if sign-out hasn't cleared the setup since [epoch] was captured. */
-    internal suspend fun applyLocallyAtEpoch(data: JSONObject, epoch: Long) {
+    /**
+     * Applies [data] only if sign-out hasn't cleared the setup since [epoch] was captured. [exported] is this
+     * device's setup as it was when [data] was made from it (null: a restore).
+     */
+    internal suspend fun applyLocallyAtEpoch(data: JSONObject, epoch: Long, exported: JSONObject? = null) {
         applying = true
         appliedAtMs = System.currentTimeMillis()
         try {
@@ -430,6 +468,7 @@ class ProfileDriveSync internal constructor(
             val before = prefs.exportForSync(profileId)
             val changed = prefs.importFromSync(data, profileId, expectedEpoch = epoch)
             if (prefs.accountEpoch != epoch) return
+            usenet?.import(data, usenetProfiles(), exported)
             val after = prefs.exportForSync(profileId)
             val keys = (before.keys().asSequence() + after.keys().asSequence()).toSet()
                 .filter { k -> before.opt(k)?.toString() != after.opt(k)?.toString() }
@@ -607,6 +646,7 @@ class ProfileDriveSync internal constructor(
         const val KEY_AUTO = "auto_sync"
         const val KEY_FILE_ID = "file_id"
         const val KEY_LAST_HASH = "last_hash"
+        const val KEY_SENT_HASH = "sent_hash"
         const val KEY_LAST_SYNC = "last_sync"
         const val KEY_LOCAL_CHANGED_AT = "local_changed_at"
         const val KEY_DEVICE_ID = "device_id"

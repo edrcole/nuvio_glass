@@ -598,6 +598,10 @@ val livetvSyncUrl = (findProperty("livetvSyncUrl") as String?)
     ?: "https://nuvioone-sync.nuviotv-sync.workers.dev"
 android.defaultConfig.buildConfigField("String", "LIVETV_SYNC_URL", "\"$livetvSyncUrl\"")
 
+// Road maps people share with each other (road-maps-server).
+val roadMapsUrl = (findProperty("roadMapsUrl") as String?)?.takeIf { it.isNotBlank() } ?: "https://nuvioone-roads.zoga2o3.workers.dev"
+android.defaultConfig.buildConfigField("String", "ROAD_MAPS_URL", "\"$roadMapsUrl\"")
+
 val livetvBuildNumber = (findProperty("livetvBuildNumber") as String?)?.toIntOrNull() ?: 0
 android.defaultConfig.versionCode = (android.defaultConfig.versionCode ?: 1) * 100 + livetvBuildNumber
 (findProperty("livetvVersionName") as String?)?.takeIf { it.isNotBlank() }?.let {
@@ -843,6 +847,8 @@ dependencies {
     // Bounded-time matching for native stream profile rules.
     implementation(libs.re2j)
     implementation(libs.okhttp.logging)
+    // Seek thumbnails: Seekr's pictures where this TV has none of its own (lookup only).
+    implementation("tv.seekr:seekr-android:0.6.0")
     // Live TV: recording to a network folder (NAS / shared folder on a computer)
     implementation(libs.smbj)
     constraints {

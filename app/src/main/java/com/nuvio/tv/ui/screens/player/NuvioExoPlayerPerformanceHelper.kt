@@ -271,12 +271,13 @@ object NuvioExoPlayerPerformanceHelper {
      * Builds a [DefaultLoadControl] tuned for Nuvio performance when enabled,
      * or a standard ExoPlayer [DefaultLoadControl] when disabled.
      */
-    fun buildLoadControl(
+    internal fun buildLoadControl(
         context: Context? = null,
         chunkOverheadMb: Int = 0,
         bufferForPlaybackMsOverride: Int? = null,
-        maxTargetBufferMb: Int? = null,
+        oneTubeLimits: com.nuvio.tv.youtube.OneTubeBufferLimits? = null,
     ): DefaultLoadControl {
+        val maxTargetBufferMb = oneTubeLimits?.targetMb
         return if (enabled) {
             val effectiveTargetBufferMb = (targetBufferSizeMb - chunkOverheadMb)
                 .coerceAtLeast(MemoryBudget.MIN_BUFFER_MB)
@@ -300,15 +301,13 @@ object NuvioExoPlayerPerformanceHelper {
             // wins on durations too, not just bytes — maxBufferMs clamps to the cap and
             // minBufferMs lowers to fit, instead of Media3 rejecting max < min.
             val resolvedBuffers = com.nuvio.tv.core.player.LoadControlPolicy.resolve(
-                minBufferMs = minBufferMs,
-                maxBufferMs = maxBufferMs,
+                minBufferMs = oneTubeLimits?.minMs(minBufferMs) ?: minBufferMs,
+                maxBufferMs = oneTubeLimits?.maxMs(maxBufferMs) ?: maxBufferMs,
                 bufferForPlaybackMs = bufferForPlaybackMsOverride ?: bufferForPlaybackMs,
                 bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
                 targetBufferBytes = targetBufferBytes.toLong(),
-                capMaxMs = if (maxTargetBufferMb != null) {
-                    com.nuvio.tv.youtube.OneTubeStartupBufferPolicy.MAX_BUFFER_MS
-                } else null,
-                capTargetBytes = maxTargetBufferMb?.let { it.toLong() * 1024L * 1024L },
+                capMaxMs = oneTubeLimits?.maxBufferMs,
+                capTargetBytes = oneTubeLimits?.targetBytes,
             )
             android.util.Log.i(
                 "ExoPerformance",
@@ -322,18 +321,18 @@ object NuvioExoPlayerPerformanceHelper {
                 prioritizeTimeOverSizeThresholds = false,
                 allocator = allocator,
             )
-        } else if (maxTargetBufferMb != null) {
+        } else if (oneTubeLimits != null) {
             // Caller asked for capped buffering (OneTube VOD); keep requests near the playhead.
             // Through the sanitizer with the cap winning: the stock 50s minimum lowers to
             // fit under the cap instead of making Media3 reject max < min.
             val resolvedBuffers = com.nuvio.tv.core.player.LoadControlPolicy.resolve(
-                minBufferMs = DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                maxBufferMs = DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                minBufferMs = oneTubeLimits.minMs(DefaultLoadControl.DEFAULT_MIN_BUFFER_MS),
+                maxBufferMs = oneTubeLimits.maxMs(DefaultLoadControl.DEFAULT_MAX_BUFFER_MS),
                 bufferForPlaybackMs = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
                 bufferForPlaybackAfterRebufferMs = 5_000,
-                targetBufferBytes = maxTargetBufferMb.toLong() * 1024L * 1024L,
-                capMaxMs = com.nuvio.tv.youtube.OneTubeStartupBufferPolicy.MAX_BUFFER_MS,
-                capTargetBytes = maxTargetBufferMb.toLong() * 1024L * 1024L,
+                targetBufferBytes = oneTubeLimits.targetBytes,
+                capMaxMs = oneTubeLimits.maxBufferMs,
+                capTargetBytes = oneTubeLimits.targetBytes,
             )
             com.nuvio.tv.core.player.LoadControlPolicy.buildDefaultControl(
                 resolvedBuffers, backBufferMs = 0

@@ -1742,7 +1742,6 @@
 <string name="subtitle_dialog_title">Sottotitoli</string>
 <string name="subtitle_no_builtin">Nessun sottotitolo integrato disponibile</string>
 <string name="subtitle_loading_addon">Caricamento sottotitoli dagli addon\u2026</string>
-<string name="subtitle_no_addon">Nessun sottotitolo da addon disponibile</string>
 <string name="subtitle_text_color">Colore del testo</string>
 <string name="subtitle_outline_color">Colore del contorno</string>
 <string name="subtitle_reset_defaults">Ripristina predefiniti</string>
@@ -3384,8 +3383,6 @@
     <string name="advanced_global_stats_overlay_subtitle">"Mostra la memoria dell'app, la memoria di sistema libera e il buffer di riproduzione corrente su ogni schermata"</string>
     <string name="playback_section_capabilities">"Funzionalità del dispositivo"</string>
     <string name="playback_section_capabilities_desc">"Ciò che questo dispositivo può decodificare, visualizzare e trasmettere, con le impostazioni suggerite."</string>
-    <string name="playback_seek_preview">"Anteprima della barra di ricerca (sperimentale)"</string>
-    <string name="playback_seek_preview_sub">"Mostra una miniatura sopra la barra di ricerca durante lo scorrimento. I dispositivi di fascia bassa potrebbero bloccarsi o balbettare mentre è attivo."</string>
     <string name="playback_info">"Informazioni sulla riproduzione"</string>
     <string name="playback_info_sub">"Mostra risoluzione, codec e velocità sopra il titolo mentre i controlli sono visibili."</string>
     <string name="playback_visible_buttons">"Pulsanti visibili"</string>

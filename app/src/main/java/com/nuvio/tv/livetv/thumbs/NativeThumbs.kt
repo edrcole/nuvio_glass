@@ -1,7 +1,9 @@
 package com.nuvio.tv.livetv.thumbs
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import java.io.File
 import java.nio.ByteBuffer
 
 /**
@@ -29,6 +31,24 @@ internal object NativeThumbs {
         }
         if (why != null) Log.w(TAG, "not available: $why")
         why
+    }
+
+    @Volatile private var certificates = ""
+
+    /** Unpacks the certificate list MPV ships in the APK, so https links can be opened. Not on the main thread. */
+    @Synchronized
+    fun prepare(context: Context) {
+        if (certificates.isNotEmpty()) return
+        runCatching {
+            val file = File(context.noBackupFilesDir, "thumbs_cacert.pem")
+            val packed = context.assets.open("cacert.pem").use { it.readBytes() }
+            if (file.length() != packed.size.toLong()) {
+                val tmp = File(file.path + ".tmp")
+                tmp.writeBytes(packed)
+                check(tmp.renameTo(file))
+            }
+            certificates = file.path
+        }.onFailure { Log.w(TAG, "no certificate list: ${it.javaClass.simpleName}") }
     }
 
     val available: Boolean get() = problem == null
@@ -77,7 +97,7 @@ internal object NativeThumbs {
                 val lines = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
                     .entries.joinToString("") { "${it.key}: ${it.value}\r\n" }
                 val info = IntArray(3)
-                val h = runCatching { nativeOpen(url, lines, ua, OPEN_TIMEOUT_MS, info) }.getOrDefault(0L)
+                val h = runCatching { nativeOpen(url, lines, ua, certificates, OPEN_TIMEOUT_MS, info) }.getOrDefault(0L)
                 if (h == 0L) return null
                 return Reader(h, info[0], info[1], info[2].toLong())
             }
@@ -85,7 +105,7 @@ internal object NativeThumbs {
     }
 
     @JvmStatic private external fun nativeInit(): String?
-    @JvmStatic private external fun nativeOpen(url: String, headers: String, userAgent: String, timeoutMs: Int, info: IntArray): Long
+    @JvmStatic private external fun nativeOpen(url: String, headers: String, userAgent: String, caFile: String, timeoutMs: Int, info: IntArray): Long
     @JvmStatic private external fun nativeFrame(handle: Long, ms: Long, maxW: Int, maxH: Int, dst: ByteBuffer, timeoutMs: Int, size: IntArray, precise: Boolean): Int
     @JvmStatic private external fun nativeAbort(handle: Long)
     @JvmStatic private external fun nativeClose(handle: Long)

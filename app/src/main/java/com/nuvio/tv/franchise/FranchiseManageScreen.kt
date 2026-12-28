@@ -63,8 +63,8 @@ internal class ManageLayout(packs: List<FranchisePack>) {
         val s = ArrayList<Shelf>()
         val r = ArrayList<List<String>>()
         val ys = ArrayList<Float>()
-        FranchisePackParser.categories.forEach { c ->
-            val list = packs.filter { it.category == c }
+        (listOf(YOURS) + FranchisePackParser.categories).forEach { c ->
+            val list = packs.filter { if (it.origin != RoadOrigin.APP) c == YOURS else it.category == c }
             if (list.isEmpty()) return@forEach
             s += Shelf(c, y, list)
             y += SHELF_HEAD
@@ -93,6 +93,7 @@ internal class ManageLayout(packs: List<FranchisePack>) {
     }
 
     companion object {
+        const val YOURS = "yours"
         const val COLUMNS = 4
         const val CARD_W = 317.5f
         const val CARD_H = 200f
@@ -194,6 +195,7 @@ fun FranchiseManageScreen(onDone: () -> Unit, viewModel: FranchiseViewModel = hi
 }
 
 private fun categoryName(id: String): Int = when (id) {
+    ManageLayout.YOURS -> R.string.road_yours
     "superheroes" -> R.string.franchise_cat_superheroes
     "sci-fi" -> R.string.franchise_cat_scifi
     "fantasy" -> R.string.franchise_cat_fantasy

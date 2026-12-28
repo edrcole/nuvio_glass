@@ -7,6 +7,17 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal data class SeriesShowing(val channelKey: String, val startMs: Long, val episode: SeriesEpisode)
 
 internal object SeriesPlaybackPolicy {
+    private const val NOTICE_MAX_MS = 3 * 60_000L
+    /** How many of these are passed over for one show before whatever comes is played. */
+    const val NOTICE_TRIES = 5
+
+    /**
+     * Whether this file is a notice and not the show: services answer with a short clip ("check your debrid
+     * subscription", "not cached yet") that plays like any video. Short shows are safe: it must also be under
+     * a quarter of what the show should run.
+     */
+    fun isNotice(fileMs: Long, showMs: Long): Boolean = fileMs in 1 until NOTICE_MAX_MS && fileMs < showMs / 4
+
     // Credits/manual Next can put playback ahead of wall time. Never rewind to a finished slot.
     fun target(now: Long, requested: Long): Long = maxOf(now, requested)
 

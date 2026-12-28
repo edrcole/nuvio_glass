@@ -13,6 +13,7 @@ import java.security.MessageDigest
  */
 object BadStreamLinks {
     private const val KEY_SET = "keys"
+    private const val RELEASE_PREFIX = "r:"
     @Volatile private var prefs: SharedPreferences? = null
 
     /** Call once at app start, before any stream is listed. */
@@ -23,6 +24,7 @@ object BadStreamLinks {
     /** A link is bad when any identity it has is marked: its address, and its torrent hash when it has one. */
     fun isBad(stream: Stream): Boolean {
         val set = marked()
+        if (set.isEmpty()) return false
         return identityKeys(stream).any { it in set }
     }
 
@@ -31,6 +33,16 @@ object BadStreamLinks {
         private set
 
     fun mark(stream: Stream) = markKeys(identityKeys(stream))
+
+    /** Takes the mark off again, under every identity the link has. */
+    fun unmark(streams: Collection<Stream>) {
+        val p = prefs ?: return
+        val keys = streams.flatMapTo(HashSet()) { identityKeys(it) }
+        val left = marked() - keys
+        if (left.size == marked().size) return
+        p.edit().putStringSet(KEY_SET, left).apply()
+        version++
+    }
 
     fun markKey(key: String) = markKeys(listOf(key))
 
@@ -48,7 +60,19 @@ object BadStreamLinks {
         stream.url?.takeIf { it.isNotBlank() }?.let { add(keyForUrl(stream.addonName, it)) }
         stream.infoHash?.takeIf { it.isNotBlank() }?.let { add(keyForUrl(stream.addonName, "$it#${stream.fileIdx ?: -1}")) }
         if (isEmpty()) add(keyOf(stream))
+        releaseKey(stream)?.let(::add)
     }
+
+    /**
+     * The file itself, for add-ons that hand out a new address on every search: a mark on the address alone
+     * would be forgotten the next time. Null when the add-on doesn't name the file.
+     */
+    private fun releaseKey(stream: Stream): String? {
+        val file = stream.behaviorHints?.filename?.takeIf { it.isNotBlank() } ?: return null
+        return RELEASE_PREFIX + keyForUrl(stream.addonName, "${stream.name}|$file|${stream.behaviorHints.videoSize ?: 0L}")
+    }
+
+    internal fun isReleaseKey(key: String): Boolean = key.startsWith(RELEASE_PREFIX)
 
     private fun marked(): Set<String> = prefs?.getStringSet(KEY_SET, emptySet()).orEmpty()
 

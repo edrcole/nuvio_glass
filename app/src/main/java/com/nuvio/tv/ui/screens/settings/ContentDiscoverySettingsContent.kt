@@ -50,7 +50,7 @@ internal fun ContentDiscoverySettingsContent(
     val serverRequester = remember { FocusRequester() }
     var returningToHub by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = serverPage != null) {
+    BackHandler(enabled = serverPage != null && LocalSettingsHost.current == null) {
         serverPage = if (serverPage == SERVERS_PAGE) null else SERVERS_PAGE
         if (serverPage == null) returningToHub = true
     }
@@ -65,7 +65,21 @@ internal fun ContentDiscoverySettingsContent(
         runCatching { requester.requestFocus() }
     }
 
-    when (val page = serverPage) {
+    val onRight = LocalSettingsHost.current != null
+    if (onRight) serverPage?.let { page ->
+        SettingsPane(
+            title = stringResource(R.string.settings_media_servers),
+            onDismiss = { serverPage = if (page == SERVERS_PAGE) null else SERVERS_PAGE },
+            wide = true
+        ) {
+            if (page == SERVERS_PAGE) MediaServersSettingsContent(initialFocusRequester = serversRequester, onOpenServer = { serverPage = it })
+            else MediaServerSettingsContent(
+                connectionId = page, initialFocusRequester = serverRequester,
+                onOpenServer = { serverPage = it }, onBack = { serverPage = SERVERS_PAGE }
+            )
+        }
+    }
+    when (val page = serverPage.takeIf { !onRight }) {
         null -> ContentDiscoveryHub(
             onNavigateToAddons = {
                 returnFocusRow = ADDONS_ROW
@@ -145,7 +159,7 @@ private fun ContentDiscoveryHub(
         ) {
             val hubListState = rememberLazyListState()
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
+                SettingsPageList(
                     state = hubListState,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {

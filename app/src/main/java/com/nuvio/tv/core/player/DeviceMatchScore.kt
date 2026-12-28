@@ -6,6 +6,7 @@ import com.nuvio.tv.domain.model.DebridStreamEncode
 import com.nuvio.tv.domain.model.DebridStreamQuality
 import com.nuvio.tv.domain.model.DebridStreamVisualTag
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.domain.model.StreamDebridCacheState
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import kotlin.math.log2
 import kotlin.math.min
@@ -17,20 +18,32 @@ import kotlin.math.min
  * Higher is better; the caller breaks ties by the incoming order.
  */
 internal object DeviceMatchScore {
-    /** Links don't say whether they're a film or an episode, so the bitrate check uses a film's length. */
-    private const val RUNTIME_SECONDS = 120 * 60
+    /** The length used for the bitrate check when the title's own isn't known. */
+    private const val DEFAULT_RUNTIME_MINUTES = 120
+    /** No disc or web release is near this: such a size belongs to a whole season, not to this episode. */
+    private const val IMPOSSIBLE_MBPS = 160.0
     private const val HEAVY_4K_MBPS = 40.0
 
     /** The most lines this box plays comfortably: 4K only when its decoders take a 4K picture. */
     fun maxComfortableLines(): Int = if (PlaybackDeviceSupport.decodes4k) 2160 else 1080
 
-    fun score(stream: Stream, facts: StreamFacts): Double {
+    /** The speed this link needs, from its size and the title's length; null when the size is unknown or isn't this title's own. */
+    fun neededMbps(sizeBytes: Long?, runtimeMinutes: Int?): Double? {
+        val seconds = (runtimeMinutes?.takeIf { it > 0 } ?: DEFAULT_RUNTIME_MINUTES) * 60
+        return sizeBytes?.takeIf { it > 0L }?.let { it * 8.0 / seconds / 1_000_000.0 }?.takeIf { it < IMPOSSIBLE_MBPS }
+    }
+
+    fun score(stream: Stream, facts: StreamFacts, runtimeMinutes: Int? = null): Double {
         val maxLines = maxComfortableLines()
         val lines = facts.resolution.value.takeIf { it > 0 }
         var score = 0.0
 
         // Instant: cached on a debrid service, or a direct link that plays straight away.
-        val cached = stream.clientResolve?.isCached
+        val cached = stream.clientResolve?.isCached ?: when (stream.debridCacheStatus?.state) {
+            StreamDebridCacheState.CACHED -> true
+            StreamDebridCacheState.NOT_CACHED -> false
+            else -> null
+        }
         score += when {
             cached == true -> 40.0
             cached == false -> 0.0
@@ -47,7 +60,7 @@ internal object DeviceMatchScore {
         if (lines != null && lines > maxLines) score -= 60.0
 
         // Bitrate: inside the sweet spot for this picture size is best; far above it costs points.
-        val mbps = facts.size?.let { it * 8.0 / RUNTIME_SECONDS / 1_000_000.0 }
+        val mbps = neededMbps(facts.size, runtimeMinutes)
         val (low, high) = sweetSpotMbps(maxLines)
         score += when {
             mbps == null -> 4.0
@@ -112,12 +125,11 @@ internal object DeviceMatchScore {
             DebridStreamQuality.CAM, DebridStreamQuality.TS, DebridStreamQuality.TC, DebridStreamQuality.SCR -> -100.0
         }
 
-        val audio = facts.audioTags.filter { it != DebridStreamAudioTag.UNKNOWN }
-        score += when {
-            audio.any { it == DebridStreamAudioTag.ATMOS || it == DebridStreamAudioTag.DD_PLUS || it == DebridStreamAudioTag.DD } -> 3.0
-            audio.isNotEmpty() -> 1.0
-            else -> 0.0
-        }
+        score += audioScore(facts.audioTags, PlaybackDeviceSupport.surround())
+
+        // Didn't start, or kept buffering, on this TV lately.
+        score -= StreamTroubleStore.penalty(stream)
+        score -= StreamTroubleStore.addonPenalty(stream.addonName)
 
         // Your first preferred language is best; any other you listed comes next.
         score += when (facts.languageRank) {
@@ -127,6 +139,34 @@ internal object DeviceMatchScore {
         }
 
         return score
+    }
+
+    /**
+     * Sound this setup plays as it is counts most. Always a small part of the score: it picks between links
+     * with the same picture. [output] is null when what the TV or soundbar takes can't be told.
+     */
+    internal fun audioScore(tags: Collection<DebridStreamAudioTag>, output: PlaybackDeviceSupport.Surround?): Double {
+        val audio = tags.filter { it != DebridStreamAudioTag.UNKNOWN }
+        if (audio.isEmpty()) return 0.0
+        val dolby = audio.any { it == DebridStreamAudioTag.ATMOS || it == DebridStreamAudioTag.DD_PLUS || it == DebridStreamAudioTag.DD }
+        if (output == null) return if (dolby) 3.0 else 1.0
+        val atmos = DebridStreamAudioTag.ATMOS in audio
+        val trueHd = DebridStreamAudioTag.TRUEHD in audio
+        val dts = audio.any {
+            it == DebridStreamAudioTag.DTS || it == DebridStreamAudioTag.DTS_HD || it == DebridStreamAudioTag.DTS_HD_MA ||
+                it == DebridStreamAudioTag.DTS_ES || it == DebridStreamAudioTag.DTS_X
+        }
+        return when {
+            trueHd && output.trueHd -> if (atmos) 7.0 else 6.0
+            dolby && output.dolby -> when {
+                // Atmos inside a TrueHD track this output doesn't take: no Atmos is heard.
+                atmos && !trueHd -> 6.0
+                atmos -> 3.0
+                else -> 4.0
+            }
+            dts && output.dts -> 4.0
+            else -> 1.0
+        }
     }
 
     /** Bitrate (Mbps) that looks right for this many lines, as Enhanced's target table. */

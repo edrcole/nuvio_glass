@@ -164,6 +164,7 @@ fun MusicScreen(
     val tabsHidden by MusicSettings.tabsHidden.collectAsState()
     val combinePages by MusicSettings.combineDiscoverExplore.collectAsState()
     val integrationsInSettings by MusicSettings.integrationsInSettings.collectAsState()
+    val partyButton by MusicSettings.partyButton.collectAsState()
     val backActionIndex by MusicSettings.backActionIndex.collectAsState()
     val visibleTabs = remember(connectedServers.isEmpty(), tabOrder, tabsHidden, combinePages) {
         tabOrder.filter {
@@ -196,17 +197,21 @@ fun MusicScreen(
     val savedDownloads by MusicDownloads.state.collectAsState()
     val downloadedIds = remember(savedDownloads.completed) { savedDownloads.completed.mapTo(HashSet()) { it.song.videoId } }
     val shownVersions = if (preferSongs) songVersions else emptyMap()
-    val likedSongs = remember(liked, dislikedKeys, shownVersions, downloadedIds) {
-        MusicLikedVersions.shown(liked.map { it.toSong() }, shownVersions, downloadedIds).withoutDislikedSongs(dislikedKeys)
-    }
     val accountLikedSongs = remember(state.accountLibrary.liked, dislikedKeys, shownVersions, downloadedIds) {
         MusicLikedVersions.shown(state.accountLibrary.liked, shownVersions, downloadedIds).withoutDislikedSongs(dislikedKeys)
     }
     // One Liked list: this library's (the one that syncs), then what only the YouTube account has.
-    val allLikedSongs = remember(likedSongs, accountLikedSongs) {
-        val ids = likedSongs.mapTo(HashSet()) { it.videoId }
-        val keys = likedSongs.mapTo(HashSet()) { MusicMatchKeys.song(it.title, it.artist) }
-        likedSongs + accountLikedSongs.filter { it.videoId !in ids && MusicMatchKeys.song(it.title, it.artist) !in keys }
+    // Every title is compared, so a long list is put together off the main thread.
+    var allLikedSongs by remember { mutableStateOf(emptyList<Song>()) }
+    LaunchedEffect(liked, accountLikedSongs, dislikedKeys, shownVersions, downloadedIds) {
+        allLikedSongs = withContext(Dispatchers.Default) {
+            val here = MusicLikedVersions.shown(liked.map { it.toSong() }, shownVersions, downloadedIds)
+                .withoutDislikedSongs(dislikedKeys)
+            if (accountLikedSongs.isEmpty()) return@withContext here
+            val ids = here.mapTo(HashSet()) { it.videoId }
+            val keys = here.mapTo(HashSet()) { MusicMatchKeys.song(it.title, it.artist) }
+            here + accountLikedSongs.filter { it.videoId !in ids && MusicMatchKeys.song(it.title, it.artist) !in keys }
+        }
     }
     val recentSongs = remember(recents, dislikedKeys) {
         recents.map { it.toSong() }.withoutDislikedSongs(dislikedKeys)
@@ -280,6 +285,7 @@ fun MusicScreen(
     }
 
     LaunchedEffect(Unit) {
+        MusicStartup.prepare(context)
         MusicPlayer.init(context)
         MusicLibrary.init(context)
         MusicPins.init(context)
@@ -466,7 +472,9 @@ fun MusicScreen(
         if (!musicOverlayOpen && !musicVideoMinimized) {
             kotlinx.coroutines.delay(250)
             if (!dockOnClose) {
-                runCatching { (lastTopTarget?.let { topTargetFocus[it] } ?: topNavFocus).requestFocus() }
+                // A hidden Party button goes away when its party ends, so there is nothing to return to.
+                val target = lastTopTarget.takeIf { it != StageTopTarget.PARTY || partyButton || party.running }
+                runCatching { (target?.let { topTargetFocus[it] } ?: topNavFocus).requestFocus() }
             }
         }
     }
@@ -585,6 +593,7 @@ fun MusicScreen(
                 tabs = visibleTabs,
                 selectedTab = if (combinePages && state.tab == MusicTab.EXPLORE) MusicTab.DISCOVER else state.tab,
                 showIntegrations = !integrationsInSettings,
+                showParty = partyButton || party.running,
                 modifier = Modifier.onFocusChanged { topBarFocused = it.hasFocus },
                 onTabSelected = ::selectTab,
                 partyRunning = party.running,

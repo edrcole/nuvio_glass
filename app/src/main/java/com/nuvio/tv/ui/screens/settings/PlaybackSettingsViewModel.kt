@@ -96,6 +96,7 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     val playerSettings: Flow<PlayerSettings> = playerSettingsDataStore.playerSettings
     val transparentLetterbox: Flow<Boolean> = deviceLocalPlayerPreferences.transparentLetterbox
+    val zeroDoviLevel5: Flow<Boolean> = deviceLocalPlayerPreferences.zeroDoviLevel5
     val releaseDecoderOnBackground: Flow<Boolean> = deviceLocalPlayerPreferences.releaseDecoderOnBackground
     val trailerSettings: Flow<TrailerSettings> = trailerSettingsDataStore.settings
     val torrentSettingsFlow: Flow<TorrentSettingsData> = torrentSettings.settings
@@ -197,8 +198,14 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setTunnelingEnabled(enabled)
     }
 
-    suspend fun setForceOpticalPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setForceOpticalPassthrough(enabled)
+    suspend fun setSoundOutput(output: com.nuvio.tv.data.local.SoundOutput) {
+        playerSettingsDataStore.setSoundOutput(output)
+        com.nuvio.tv.ui.screens.player.AudioRejectionReverifier.ledger.invalidate()
+        com.nuvio.tv.ui.screens.player.AudioChainProbe.invalidate()
+    }
+
+    suspend fun setUseSystemPassthrough(enabled: Boolean) {
+        playerSettingsDataStore.setUseSystemPassthrough(enabled)
     }
 
     suspend fun setSkipSilence(enabled: Boolean) {
@@ -223,10 +230,6 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setLoadingOverlayEnabled(enabled: Boolean) {
         playerSettingsDataStore.setLoadingOverlayEnabled(enabled)
-    }
-
-    suspend fun setSeekPreviewEnabled(enabled: Boolean) {
-        playerSettingsDataStore.setSeekPreviewEnabled(enabled)
     }
 
     suspend fun setShowPlayerLoadingStatus(enabled: Boolean) {
@@ -290,12 +293,24 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setMpvHardwareDecodeMode(mode)
     }
 
+    suspend fun setPlayBestOnDetails(enabled: Boolean) {
+        playerSettingsDataStore.setPlayBestOnDetails(enabled)
+    }
+
+    suspend fun setPlayBestStrictAddonOrder(enabled: Boolean) {
+        playerSettingsDataStore.setPlayBestStrictAddonOrder(enabled)
+    }
+
     suspend fun setPlayBestEnabled(enabled: Boolean) {
         playerSettingsDataStore.setPlayBestEnabled(enabled)
     }
 
     suspend fun setMpvAnimeLineSharpenEnabled(enabled: Boolean) {
         playerSettingsDataStore.setMpvAnimeLineSharpenEnabled(enabled)
+    }
+
+    suspend fun setMpvAnimeSharpenLevel(level: com.nuvio.tv.data.local.AnimeSharpenLevel) {
+        playerSettingsDataStore.setMpvAnimeSharpenLevel(level)
     }
 
     suspend fun setMpvAnimeUpscalerEnabled(enabled: Boolean) {
@@ -331,6 +346,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setStripHdr10PlusSei(enabled: Boolean) {
         playerSettingsDataStore.setStripHdr10PlusSei(enabled)
+    }
+
+    suspend fun setZeroDoviLevel5(enabled: Boolean) {
+        deviceLocalPlayerPreferences.setZeroDoviLevel5(enabled)
     }
 
     suspend fun setExoChaptersEnabled(enabled: Boolean) {

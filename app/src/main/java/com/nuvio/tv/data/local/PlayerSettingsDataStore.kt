@@ -3,20 +3,24 @@ package com.nuvio.tv.data.local
 import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.player.LastPlaybackDiagnostics
+import com.nuvio.tv.core.player.SubtitleFontStore
 import com.nuvio.tv.core.player.SubtitleFonts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -30,6 +34,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelper
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
+import java.io.IOException
 
 /**
  * Available subtitle languages
@@ -135,6 +140,11 @@ val AVAILABLE_TMDB_LANGUAGES = AVAILABLE_SUBTITLE_LANGUAGES + listOf(
     SubtitleLanguage("en-GB", "English (United Kingdom)"),
 )
 
+private fun isSubtitleLanguageChoice(language: String?): Boolean {
+    val normalized = language?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+    return normalized != "none" && normalized != SUBTITLE_LANGUAGE_FORCED
+}
+
 /**
  * Data class representing subtitle style settings
  */
@@ -166,6 +176,12 @@ data class SubtitleStyleSettings(
     /** Use the text colour above for every subtitle, even where the subtitle file sets its own colour. */
     val overrideFileColors: Boolean = false
 ) {
+    val hasPreferredSubtitleLanguage: Boolean
+        get() = isSubtitleLanguageChoice(preferredLanguage) || isSubtitleLanguageChoice(secondaryPreferredLanguage)
+
+    val filtersToPreferredLanguages: Boolean
+        get() = showOnlyPreferredLanguages && hasPreferredSubtitleLanguage
+
     /**
      * The style to render with: on HDR/Dolby Vision video with the override enabled, the HDR text
      * color replaces the text color and every subtitle color is dimmed by the HDR brightness.
@@ -282,6 +298,49 @@ enum class AudioOutputChannels(
     }
 }
 
+/** The one choice people make about surround sound; the settings below it follow from it. */
+enum class SoundOutput {
+    /** Dolby and DTS go out untouched when the soundbar or receiver takes them, and are decoded here when it doesn't. */
+    AUTO,
+    /** Everything with more than two channels goes out as Dolby Digital 5.1. */
+    DOLBY_51,
+    /** Everything is decoded here and mixed to two channels. */
+    STEREO
+}
+
+enum class SurroundFormatMode {
+    AUTO,
+    MANUAL;
+
+    companion object {
+        fun fromStoredString(value: String?): SurroundFormatMode =
+            entries.firstOrNull { it.name == value } ?: AUTO
+    }
+}
+
+enum class SurroundChannelTarget {
+    AUTO,
+    CH_2_0,
+    CH_5_1,
+    CH_7_1;
+
+    companion object {
+        fun fromStoredString(value: String?): SurroundChannelTarget =
+            entries.firstOrNull { it.name == value } ?: AUTO
+    }
+}
+
+enum class DeniedCodecHandling {
+    DECODE_PCM,
+    TRANSCODE_AC3,
+    TRANSCODE_EAC3;
+
+    companion object {
+        fun fromStoredString(value: String?): DeniedCodecHandling =
+            entries.firstOrNull { it.name == value } ?: DECODE_PCM
+    }
+}
+
 /** LFE share mixed into the other channels when the downmix layout has no LFE channel. */
 enum class DownmixLfeLevel(val settingValue: String, val level: Float) {
     OFF("off", 0f),
@@ -330,7 +389,25 @@ data class PlayerSettings(
     val maintainOriginalAudioOnDownmix: Boolean = true,
     val downmixLfeLevel: DownmixLfeLevel = DownmixLfeLevel.OFF,
     val tunnelingEnabled: Boolean = false,
+    val tunnelLosslessAudio: Boolean = false,
     val forceOpticalPassthrough: Boolean = false,
+    val forceAudioPassthrough: Boolean = false,
+    val useSystemPassthrough: Boolean = false,
+    val surroundFormatMode: SurroundFormatMode = SurroundFormatMode.AUTO,
+    val surroundChannelTarget: SurroundChannelTarget = SurroundChannelTarget.AUTO,
+    val allowAc3Passthrough: Boolean = true,
+    val allowEac3Passthrough: Boolean = true,
+    val allowTruehdPassthrough: Boolean = true,
+    val allowDtsPassthrough: Boolean = true,
+    val allowDtshdPassthrough: Boolean = true,
+    val allowAacMultichannel: Boolean = true,
+    val allowFlacMultichannel: Boolean = true,
+    val allowOpusMultichannel: Boolean = true,
+    val deniedCodecHandling: DeniedCodecHandling = DeniedCodecHandling.DECODE_PCM,
+    val audioRejectionsSeen: Set<String> = emptySet(),
+    val audioRejectionsConfirmed: Set<String> = emptySet(),
+    val tunnelDeadAudioClasses: Set<String> = emptySet(),
+    val tunnelDeadAudioSignature: String? = null,
     val skipSilence: Boolean = false,
     val nightMode: NightMode = NightMode.OFF,
     val audioAmplificationDb: Int = 0,
@@ -348,6 +425,7 @@ data class PlayerSettings(
     /** Order of the movable control-row buttons. Defaults to the built-in order. */
     val playerControlOrder: List<PlayerControlButton> = PlayerControlButton.defaultOrder,
     /** Experimental: a second player grabs a frame above the seek bar. Off by default. */
+    /** The old "Seek Bar Preview" switch, only read to carry it over to SeekThumbSettings. */
     val seekPreviewEnabled: Boolean = DEFAULT_SEEK_PREVIEW_ENABLED,
     val playbackIssueReportsEnabled: Boolean = false,
     val pauseOverlayEnabled: Boolean = true,
@@ -375,9 +453,10 @@ data class PlayerSettings(
     val chapterTitleEnabled: Boolean = true,
     val mpvHi10pGnextSoftwareFallbackEnabled: Boolean = false,
     val mpvHardwareDecodeMode: MpvHardwareDecodeMode = MpvHardwareDecodeMode.AUTO_SAFE,
-    /** Anime4K upscaling shader, only applied by the mpv engine. Other engines ignore it. */
+    /** Anime4K shaders for anime, only applied by ExoPlayer. The names date from the mpv version. */
     val mpvAnimeUpscalerEnabled: Boolean = false,
     val mpvAnimeLineSharpenEnabled: Boolean = false,
+    val mpvAnimeSharpenLevel: AnimeSharpenLevel = AnimeSharpenLevel.PERFORMANCE,
     // Display settings
     val frameRateMatchingMode: FrameRateMatchingMode = FrameRateMatchingMode.OFF,
     val resolutionMatchingEnabled: Boolean = false,
@@ -396,6 +475,10 @@ data class PlayerSettings(
     val streamRememberListChoices: Boolean = true,
     // With the add-on filter on All, keep the list in add-on order (no quality/size sort). Play best is unaffected.
     val playBestEnabled: Boolean = true,
+    /** The details page looks for sources ahead, names the best one under Play, and Play starts it. */
+    val playBestOnDetails: Boolean = false,
+    /** Play best keeps to the add-on order even when a lower add-on has a clearly better link. */
+    val playBestStrictAddonOrder: Boolean = false,
     val streamQualityRules: com.nuvio.tv.domain.model.DebridStreamPreferences = com.nuvio.tv.core.player.QualityRules.DEFAULT,
     val streamLowQualityGroups: com.nuvio.tv.core.player.LowQualityGroups = com.nuvio.tv.core.player.LowQualityGroups.PUSH_DOWN,
     val postPlayRecommendationsEnabled: Boolean = true,
@@ -443,6 +526,10 @@ data class PlayerSettings(
     val isPreferAppDecoder: Boolean
         get() = decoderPriority == 2
 
+    /** Whether pressing Play goes straight to Play best's pick instead of the source list. */
+    val playBestStartsDirectly: Boolean
+        get() = playBestEnabled && playBestOnDetails
+
     /**
      * Falling back to the next matching source applies only while auto source selection picks the
      * stream and the internal player plays it.
@@ -465,6 +552,18 @@ data class PlayerSettings(
 
     val effectiveTunnelingEnabled: Boolean
         get() = tunnelingEnabled && isTunnelingCompatible
+
+    val soundOutput: SoundOutput
+        get() = when {
+            forceOpticalPassthrough && decoderPriority != 0 -> SoundOutput.DOLBY_51
+            surroundFormatMode == SurroundFormatMode.MANUAL && surroundChannelTarget == SurroundChannelTarget.CH_2_0 ->
+                SoundOutput.STEREO
+            else -> SoundOutput.AUTO
+        }
+
+    /** Tunneled playback bypasses ExoPlayer audio processors. */
+    val effectiveNightMode: NightMode
+        get() = if (effectiveTunnelingEnabled) NightMode.OFF else nightMode
 
     /** Tunneled playback bypasses the video effects pipeline, so overlay is the only option. */
     val effectiveLibassRenderMode: LibassRenderMode
@@ -605,6 +704,11 @@ enum class SubtitleOrganizationMode {
 }
 
 
+/** How much work the Anime4K line sharpen does, lightest first. */
+enum class AnimeSharpenLevel {
+    PERFORMANCE, BALANCED, QUALITY
+}
+
 enum class MpvHardwareDecodeMode {
     LEGACY_DIRECT_COPY, AUTO_SAFE, HARDWARE_COPY, HARDWARE_DIRECT, DISABLED
 }
@@ -725,10 +829,10 @@ enum class Dv7HandlingMode {
     }
 }
 /**
- * Master switch for the Anime 4K upscaler and line sharpen (ExoPlayer and libmpv). Off: the
- * settings rows are hidden and the stored toggles are read as off. Set to true to bring it back.
+ * Master switch for the Anime 4K upscaler and line sharpen. When false, the settings rows are
+ * hidden and the stored toggles are read as off.
  */
-const val ANIME_4K_UPSCALER_ENABLED = false
+const val ANIME_4K_UPSCALER_ENABLED = true
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
@@ -739,6 +843,7 @@ class PlayerSettingsDataStore @Inject constructor(
 ) {
     companion object {
         private const val FEATURE = "player_settings"
+        internal const val DIAGNOSTICS_FEATURE = "playback_diagnostics"
         private const val AUDIO_AMPLIFICATION_DB_MIN = 0
         private const val AUDIO_AMPLIFICATION_DB_MAX = 10
         private const val CENTER_MIX_LEVEL_DB_MIN = -10
@@ -747,6 +852,9 @@ class PlayerSettingsDataStore @Inject constructor(
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
         factory.get(profileId, FEATURE)
+
+    private fun diagnosticsStore(profileId: Int = profileManager.activeProfileId.value) =
+        factory.get(profileId, DIAGNOSTICS_FEATURE)
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -767,7 +875,25 @@ class PlayerSettingsDataStore @Inject constructor(
     private val downmixNormalizationEnabledLegacyKey =
         booleanPreferencesKey("downmix_normalization_enabled")
     private val tunnelingEnabledKey = booleanPreferencesKey("tunneling_enabled")
+    private val tunnelLosslessAudioKey = booleanPreferencesKey("tunnel_lossless_audio")
     private val forceOpticalPassthroughKey = booleanPreferencesKey("force_optical_passthrough")
+    private val forceAudioPassthroughKey = booleanPreferencesKey("force_audio_passthrough")
+    private val useSystemPassthroughKey = booleanPreferencesKey("use_system_passthrough")
+    private val surroundFormatModeKey = stringPreferencesKey("surround_format_mode")
+    private val surroundChannelTargetKey = stringPreferencesKey("surround_channel_target")
+    private val allowAc3PassthroughKey = booleanPreferencesKey("allow_ac3_passthrough")
+    private val allowEac3PassthroughKey = booleanPreferencesKey("allow_eac3_passthrough")
+    private val allowTruehdPassthroughKey = booleanPreferencesKey("allow_truehd_passthrough")
+    private val allowDtsPassthroughKey = booleanPreferencesKey("allow_dts_passthrough")
+    private val allowDtshdPassthroughKey = booleanPreferencesKey("allow_dtshd_passthrough")
+    private val allowAacMultichannelKey = booleanPreferencesKey("allow_aac_multichannel")
+    private val allowFlacMultichannelKey = booleanPreferencesKey("allow_flac_multichannel")
+    private val allowOpusMultichannelKey = booleanPreferencesKey("allow_opus_multichannel")
+    private val deniedCodecHandlingKey = stringPreferencesKey("denied_codec_handling")
+    private val audioRejectionsSeenKey = stringSetPreferencesKey("audio_rejections_seen")
+    private val audioRejectionsConfirmedKey = stringSetPreferencesKey("audio_rejections_confirmed")
+    private val tunnelDeadAudioClassesKey = stringSetPreferencesKey("tunnel_dead_audio_classes")
+    private val tunnelDeadAudioSignatureKey = stringPreferencesKey("tunnel_dead_audio_signature")
     private val skipSilenceKey = booleanPreferencesKey("skip_silence")
     private val nightModeKey = stringPreferencesKey("night_mode")
     private val audioAmplificationDbKey = intPreferencesKey("audio_amplification_db")
@@ -807,6 +933,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val mpvHardwareDecodeModeKey = stringPreferencesKey("mpv_hardware_decode_mode")
     private val mpvAnimeUpscalerEnabledKey = booleanPreferencesKey("mpv_anime_upscaler_enabled")
     private val mpvAnimeLineSharpenEnabledKey = booleanPreferencesKey("mpv_anime_line_sharpen_enabled")
+    private val mpvAnimeSharpenLevelKey = stringPreferencesKey("mpv_anime_sharpen_level")
     private val frameRateMatchingKey = booleanPreferencesKey("frame_rate_matching")
     private val frameRateMatchingModeKey = stringPreferencesKey("frame_rate_matching_mode")
     private val resolutionMatchingEnabledKey = booleanPreferencesKey("resolution_matching_enabled")
@@ -820,6 +947,8 @@ class PlayerSettingsDataStore @Inject constructor(
     private val streamListFiltersKey = stringPreferencesKey("stream_list_filters")
     private val streamRememberListChoicesKey = booleanPreferencesKey("stream_remember_list_choices")
     private val playBestEnabledKey = booleanPreferencesKey("play_best_enabled")
+    private val playBestOnDetailsKey = booleanPreferencesKey("play_best_on_details")
+    private val playBestStrictAddonOrderKey = booleanPreferencesKey("play_best_strict_addon_order")
     private val streamQualityRulesKey = stringPreferencesKey("stream_quality_rules")
     private val streamLowQualityGroupsKey = stringPreferencesKey("stream_low_quality_groups")
     private val postPlayRecommendationsEnabledKey = booleanPreferencesKey("post_play_recommendations_enabled")
@@ -1178,7 +1307,25 @@ class PlayerSettingsDataStore @Inject constructor(
                         ?: !(prefs[downmixNormalizationEnabledLegacyKey] ?: false),
                 downmixLfeLevel = DownmixLfeLevel.fromSettingValue(prefs[downmixLfeLevelKey]),
                 tunnelingEnabled = prefs[tunnelingEnabledKey] ?: false,
+                tunnelLosslessAudio = prefs[tunnelLosslessAudioKey] ?: false,
                 forceOpticalPassthrough = prefs[forceOpticalPassthroughKey] ?: false,
+                forceAudioPassthrough = prefs[forceAudioPassthroughKey] ?: false,
+                useSystemPassthrough = prefs[useSystemPassthroughKey] ?: false,
+                surroundFormatMode = SurroundFormatMode.fromStoredString(prefs[surroundFormatModeKey]),
+                surroundChannelTarget = SurroundChannelTarget.fromStoredString(prefs[surroundChannelTargetKey]),
+                allowAc3Passthrough = prefs[allowAc3PassthroughKey] ?: true,
+                allowEac3Passthrough = prefs[allowEac3PassthroughKey] ?: true,
+                allowTruehdPassthrough = prefs[allowTruehdPassthroughKey] ?: true,
+                allowDtsPassthrough = prefs[allowDtsPassthroughKey] ?: true,
+                allowDtshdPassthrough = prefs[allowDtshdPassthroughKey] ?: true,
+                allowAacMultichannel = prefs[allowAacMultichannelKey] ?: true,
+                allowFlacMultichannel = prefs[allowFlacMultichannelKey] ?: true,
+                allowOpusMultichannel = prefs[allowOpusMultichannelKey] ?: true,
+                deniedCodecHandling = DeniedCodecHandling.fromStoredString(prefs[deniedCodecHandlingKey]),
+                audioRejectionsSeen = prefs[audioRejectionsSeenKey] ?: emptySet(),
+                audioRejectionsConfirmed = prefs[audioRejectionsConfirmedKey] ?: emptySet(),
+                tunnelDeadAudioClasses = prefs[tunnelDeadAudioClassesKey] ?: emptySet(),
+                tunnelDeadAudioSignature = prefs[tunnelDeadAudioSignatureKey],
                 skipSilence = prefs[skipSilenceKey] ?: false,
                 nightMode = NightMode.fromSettingValue(prefs[nightModeKey]),
                 audioAmplificationDb = (prefs[audioAmplificationDbKey] ?: 0).coerceIn(
@@ -1236,6 +1383,8 @@ class PlayerSettingsDataStore @Inject constructor(
                 mpvHardwareDecodeMode = parseMpvHardwareDecodeMode(prefs[mpvHardwareDecodeModeKey]),
                 mpvAnimeUpscalerEnabled = ANIME_4K_UPSCALER_ENABLED && (prefs[mpvAnimeUpscalerEnabledKey] ?: false),
                 mpvAnimeLineSharpenEnabled = ANIME_4K_UPSCALER_ENABLED && (prefs[mpvAnimeLineSharpenEnabledKey] ?: false),
+                mpvAnimeSharpenLevel = AnimeSharpenLevel.entries
+                    .firstOrNull { it.name == prefs[mpvAnimeSharpenLevelKey] } ?: AnimeSharpenLevel.PERFORMANCE,
                 frameRateMatchingMode = prefs[frameRateMatchingModeKey]?.let {
                     runCatching { FrameRateMatchingMode.valueOf(it) }.getOrNull()
                 } ?: if (prefs[frameRateMatchingKey] == true) FrameRateMatchingMode.START_STOP else FrameRateMatchingMode.OFF,
@@ -1256,6 +1405,8 @@ class PlayerSettingsDataStore @Inject constructor(
                 streamListFilters = com.nuvio.tv.core.player.StreamListFilters.decode(prefs[streamListFiltersKey]),
                 streamRememberListChoices = prefs[streamRememberListChoicesKey] ?: true,
                 playBestEnabled = prefs[playBestEnabledKey] ?: true,
+                playBestOnDetails = prefs[playBestOnDetailsKey] ?: false,
+                playBestStrictAddonOrder = prefs[playBestStrictAddonOrderKey] ?: false,
                 streamQualityRules = com.nuvio.tv.core.player.QualityRulesJson.decode(prefs[streamQualityRulesKey]),
                 streamLowQualityGroups = prefs[streamLowQualityGroupsKey]?.let {
                     runCatching { com.nuvio.tv.core.player.LowQualityGroups.valueOf(it) }.getOrNull()
@@ -1377,7 +1528,7 @@ class PlayerSettingsDataStore @Inject constructor(
                         hdrTextColor = prefs[subtitleHdrTextColorKey] ?: Color.White.toArgb(),
                         hdrBrightness = prefs[subtitleHdrBrightnessKey] ?: SubtitleStyleSettings.HDR_BRIGHTNESS_DEFAULT,
                         hdrDimPlayerControls = prefs[subtitleHdrDimPlayerControlsKey] ?: false,
-                        fontId = prefs[subtitleFontIdKey] ?: SubtitleFonts.DEFAULT,
+                        fontId = SubtitleFontStore.get(context).currentId(prefs[subtitleFontIdKey] ?: SubtitleFonts.DEFAULT),
                         backgroundRadius = (prefs[subtitleBackgroundRadiusKey] ?: 0)
                             .coerceIn(0, SubtitleStyleSettings.BACKGROUND_RADIUS_MAX),
                         shadowEnabled = prefs[subtitleShadowEnabledKey] ?: false,
@@ -1419,11 +1570,25 @@ class PlayerSettingsDataStore @Inject constructor(
         } ?: LibassRenderType.OVERLAY_OPEN_GL
     }
     val lastPlaybackDiagnostics: Flow<LastPlaybackDiagnostics> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { prefs ->
-            val json = prefs[lastPlaybackDiagnosticsKey]
-            if (json.isNullOrBlank()) LastPlaybackDiagnostics.EMPTY
-            else LastPlaybackDiagnostics.fromJson(json)
-        }
+        factory.get(pid, DIAGNOSTICS_FEATURE).data
+            .catch { e ->
+                if (e is IOException) {
+                    Log.w("PlayerSettingsDataStore", "Failed to read playback diagnostics, using EMPTY", e)
+                    emit(emptyPreferences())
+                } else {
+                    throw e
+                }
+            }
+            .map { prefs ->
+                val json = try {
+                    prefs[lastPlaybackDiagnosticsKey]
+                } catch (e: ClassCastException) {
+                    Log.w("PlayerSettingsDataStore", "Corrupt playback diagnostics preference value, using EMPTY", e)
+                    null
+                }
+                if (json.isNullOrBlank()) LastPlaybackDiagnostics.EMPTY
+                else LastPlaybackDiagnostics.fromJson(json)
+            }
     }
 
     // Player preference setter
@@ -1482,13 +1647,160 @@ class PlayerSettingsDataStore @Inject constructor(
 
     suspend fun setTunnelingEnabled(enabled: Boolean) {
         store().edit { prefs ->
+            if ((prefs[tunnelingEnabledKey] ?: false) != enabled) {
+                prefs.remove(tunnelDeadAudioClassesKey)
+                prefs.remove(tunnelDeadAudioSignatureKey)
+            }
             prefs[tunnelingEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setTunnelLosslessAudio(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[tunnelLosslessAudioKey] = enabled
+        }
+    }
+
+    suspend fun recordTunnelDeadAudioClass(audioClass: String, signature: String) {
+        store().edit { prefs ->
+            val sameChain = prefs[tunnelDeadAudioSignatureKey] == signature
+            val current = if (sameChain) prefs[tunnelDeadAudioClassesKey] ?: emptySet() else emptySet()
+            prefs[tunnelDeadAudioClassesKey] = current + audioClass
+            prefs[tunnelDeadAudioSignatureKey] = signature
+        }
+    }
+
+    suspend fun clearTunnelDeadAudioClasses() {
+        store().edit { prefs ->
+            prefs.remove(tunnelDeadAudioClassesKey)
+            prefs.remove(tunnelDeadAudioSignatureKey)
         }
     }
 
     suspend fun setForceOpticalPassthrough(enabled: Boolean) {
         store().edit { prefs ->
             prefs[forceOpticalPassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setSoundOutput(output: SoundOutput) {
+        store().edit { prefs ->
+            prefs[forceOpticalPassthroughKey] = output == SoundOutput.DOLBY_51
+            val stereo = output == SoundOutput.STEREO
+            prefs[surroundFormatModeKey] = (if (stereo) SurroundFormatMode.MANUAL else SurroundFormatMode.AUTO).name
+            prefs[surroundChannelTargetKey] =
+                (if (stereo) SurroundChannelTarget.CH_2_0 else SurroundChannelTarget.AUTO).name
+            prefs[deniedCodecHandlingKey] = DeniedCodecHandling.DECODE_PCM.name
+            listOf(
+                allowAc3PassthroughKey, allowEac3PassthroughKey, allowTruehdPassthroughKey,
+                allowDtsPassthroughKey, allowDtshdPassthroughKey
+            ).forEach { prefs[it] = !stereo }
+            // Both need the app's own decoders, which "device decoders only" turns off.
+            if (output != SoundOutput.AUTO && prefs[decoderPriorityKey] == 0) prefs[decoderPriorityKey] = 1
+            // Picking it again gives the formats this sound system refused another try.
+            prefs.remove(audioRejectionsSeenKey)
+            prefs.remove(audioRejectionsConfirmedKey)
+        }
+    }
+
+    suspend fun setForceAudioPassthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[forceAudioPassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setUseSystemPassthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[useSystemPassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setSurroundFormatMode(mode: SurroundFormatMode) {
+        store().edit { prefs ->
+            prefs[surroundFormatModeKey] = mode.name
+        }
+    }
+
+    suspend fun setSurroundChannelTarget(target: SurroundChannelTarget) {
+        store().edit { prefs ->
+            prefs[surroundChannelTargetKey] = target.name
+        }
+    }
+
+    suspend fun setAllowAc3Passthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowAc3PassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setAllowEac3Passthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowEac3PassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setAllowTruehdPassthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowTruehdPassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setAllowDtsPassthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowDtsPassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setAllowDtshdPassthrough(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowDtshdPassthroughKey] = enabled
+        }
+    }
+
+    suspend fun setAllowAacMultichannel(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowAacMultichannelKey] = enabled
+        }
+    }
+
+    suspend fun setAllowFlacMultichannel(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowFlacMultichannelKey] = enabled
+        }
+    }
+
+    suspend fun setAllowOpusMultichannel(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[allowOpusMultichannelKey] = enabled
+        }
+    }
+
+    suspend fun setDeniedCodecHandling(handling: DeniedCodecHandling) {
+        store().edit { prefs ->
+            prefs[deniedCodecHandlingKey] = handling.name
+        }
+    }
+
+    suspend fun recordAudioRejection(routeKey: String, formatGroup: String) {
+        val entry = "$routeKey::$formatGroup"
+        store().edit { prefs ->
+            val confirmed = prefs[audioRejectionsConfirmedKey] ?: emptySet()
+            prefs[audioRejectionsConfirmedKey] = confirmed + entry
+            prefs.remove(audioRejectionsSeenKey)
+        }
+    }
+
+    suspend fun clearAudioRejection(entry: String) {
+        store().edit { prefs ->
+            val confirmed = prefs[audioRejectionsConfirmedKey] ?: emptySet()
+            if (entry in confirmed) prefs[audioRejectionsConfirmedKey] = confirmed - entry
+        }
+    }
+
+    suspend fun clearAudioRejections() {
+        store().edit { prefs ->
+            prefs.remove(audioRejectionsSeenKey)
+            prefs.remove(audioRejectionsConfirmedKey)
         }
     }
 
@@ -1603,12 +1915,6 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
-    suspend fun setSeekPreviewEnabled(enabled: Boolean) {
-        store().edit { prefs ->
-            prefs[seekPreviewEnabledKey] = enabled
-        }
-    }
-
     suspend fun setShowPlayerLoadingStatus(enabled: Boolean) {
         store().edit { prefs ->
             prefs[showPlayerLoadingStatusKey] = enabled
@@ -1676,6 +1982,14 @@ class PlayerSettingsDataStore @Inject constructor(
 
     suspend fun setPlayBestEnabled(enabled: Boolean) {
         store().edit { prefs -> prefs[playBestEnabledKey] = enabled }
+    }
+
+    suspend fun setPlayBestOnDetails(enabled: Boolean) {
+        store().edit { prefs -> prefs[playBestOnDetailsKey] = enabled }
+    }
+
+    suspend fun setPlayBestStrictAddonOrder(enabled: Boolean) {
+        store().edit { prefs -> prefs[playBestStrictAddonOrderKey] = enabled }
     }
 
     suspend fun setStreamInstantOnly(enabled: Boolean) {
@@ -1993,6 +2307,12 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
+    suspend fun setMpvAnimeSharpenLevel(level: AnimeSharpenLevel) {
+        store().edit { prefs ->
+            prefs[mpvAnimeSharpenLevelKey] = level.name
+        }
+    }
+
     suspend fun setMpvHi10pGnextSoftwareFallbackEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[mpvHi10pGnextSoftwareFallbackEnabledKey] = enabled
@@ -2045,12 +2365,26 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setChapterTitleEnabled(enabled: Boolean) { store().edit { it[chapterTitleEnabledKey] = enabled } }
 
     // Subtitle styles
-    suspend fun setSubtitlePreferredLanguage(language: String) { store().edit { it[subtitlePreferredLanguageKey] = normalizeSelectableLanguageCode(language.ifBlank { SubtitleLanguageOption.DEVICE }) } }
+    suspend fun setSubtitlePreferredLanguage(language: String) {
+        store().edit { prefs ->
+            prefs[subtitlePreferredLanguageKey] = normalizeSelectableLanguageCode(language.ifBlank { SubtitleLanguageOption.DEVICE })
+            clearShowOnlyPreferredWithoutLanguage(prefs)
+        }
+    }
     suspend fun setSubtitleSecondaryLanguage(language: String?) {
         store().edit { prefs ->
             val normalizedLanguage = language?.takeIf { it.isNotBlank() }?.let(::normalizeSelectableLanguageCode)
             if (normalizedLanguage != null) prefs[subtitleSecondaryLanguageKey] = normalizedLanguage
             else prefs.remove(subtitleSecondaryLanguageKey)
+            clearShowOnlyPreferredWithoutLanguage(prefs)
+        }
+    }
+
+    private fun clearShowOnlyPreferredWithoutLanguage(prefs: MutablePreferences) {
+        if (!isSubtitleLanguageChoice(prefs[subtitlePreferredLanguageKey] ?: SubtitleLanguageOption.DEVICE) &&
+            !isSubtitleLanguageChoice(prefs[subtitleSecondaryLanguageKey])
+        ) {
+            prefs[subtitleShowOnlyPreferredLanguagesKey] = false
         }
     }
     suspend fun setSubtitleSize(size: Int) { store().edit { it[subtitleSizeKey] = size.coerceIn(50, 200) } }
@@ -2128,7 +2462,9 @@ class PlayerSettingsDataStore @Inject constructor(
 
     suspend fun setSubtitleShowOnlyPreferredLanguages(enabled: Boolean) {
         store().edit { prefs ->
-            prefs[subtitleShowOnlyPreferredLanguagesKey] = enabled
+            prefs[subtitleShowOnlyPreferredLanguagesKey] = enabled &&
+                (isSubtitleLanguageChoice(prefs[subtitlePreferredLanguageKey] ?: SubtitleLanguageOption.DEVICE) ||
+                    isSubtitleLanguageChoice(prefs[subtitleSecondaryLanguageKey]))
         }
     }
 
@@ -2262,7 +2598,7 @@ class PlayerSettingsDataStore @Inject constructor(
         store().edit { it[bufferBudgetManagedKey] = enabled }
     }
     suspend fun setLastPlaybackDiagnostics(diagnostics: LastPlaybackDiagnostics) {
-        store().edit { it[lastPlaybackDiagnosticsKey] = diagnostics.toJson() }
+        diagnosticsStore().edit { it[lastPlaybackDiagnosticsKey] = diagnostics.toJson() }
     }
     suspend fun setParallelConnectionCount(count: Int) {
         store().edit { prefs ->

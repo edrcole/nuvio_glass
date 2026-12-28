@@ -3,6 +3,7 @@
 package com.nuvio.tv.ui.screens.home
 
 import androidx.compose.foundation.layout.Row
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -120,9 +121,11 @@ import com.nuvio.tv.ui.components.ContinueWatchingCard
 import com.nuvio.tv.ui.components.HomeRowAlignmentEffect
 import com.nuvio.tv.ui.components.HomeRowAlignmentState
 import com.nuvio.tv.ui.components.recordHomeRowUserFocus
+import com.nuvio.tv.ui.components.homeRowSavedUntouched
 import com.nuvio.tv.ui.components.resolveHomeRowRestoredIndex
 import com.nuvio.tv.ui.components.continueWatchingArtworkWidth
 import com.nuvio.tv.ui.components.continueWatchingImageCacheKey
+import com.nuvio.tv.ui.components.posterTitleStyle
 import com.nuvio.tv.ui.components.continueWatchingImageModel
 import com.nuvio.tv.ui.components.continueWatchingShouldBlur
 import com.nuvio.tv.ui.components.continueWatchingUsesEpisodeThumbnails
@@ -505,6 +508,9 @@ internal fun ModernRowSection(
     onNavigateToDetail: (String, String, String) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    /** Set when long rows should end with See all; null keeps them loading on. */
+    onSeeAllCatalog: ((String, String, String) -> Unit)?,
+    onSeeAllFocused: () -> Unit,
     onBackdropInteraction: () -> Unit,
     onExpandedCatalogFocusKeyChange: (String?) -> Unit,
     sharedPlaceholderShimmerOffsetState: State<Float>?,
@@ -515,6 +521,10 @@ internal fun ModernRowSection(
     @Suppress("NAME_SHADOWING") val rowListStates = rowListStates.value
     @Suppress("NAME_SHADOWING") val loadMoreRequestedTotals = loadMoreRequestedTotals.value
     @Suppress("NAME_SHADOWING") val itemFocusRequesters = itemFocusRequesters.value
+    val endsWithSeeAll = onSeeAllCatalog != null && homeRowEndsWithSeeAll(row)
+    val shownItems = remember(row.items, endsWithSeeAll) {
+        if (endsWithSeeAll) row.items.list.take(HOME_ROW_SEE_ALL_AFTER) else row.items.list
+    }
     val rowKey = row.key
     val newUpcomingRow by com.nuvio.tv.livetv.calendar.CalendarHomeFeed.newUpcomingRowFlow.collectAsState()
     val upcomingRowWidthScale = com.nuvio.tv.ui.components.rememberUpcomingHomeRowScale()
@@ -603,7 +613,12 @@ internal fun ModernRowSection(
         // unchanged, while user-scrolled/focused rows keep their explicit intent. The state
         // lives beside the persisted list states so a refresh while the row is off screen is
         // remembered too, and an empty list doesn't erase it.
-        val restoredSavedFocusIndex = focusStateFocusedItemKey
+        // Not the card the row was only waiting at: that one says nothing about where anybody went.
+        val savedFocusKey = focusStateFocusedItemKey.takeUnless {
+            pendingRowFocusKey.value != row.key && !isActiveRow() &&
+                homeRowSavedUntouched(focusStateCatalogRowScrollIndex, focusStateCatalogRowScrollAnchor, it)
+        }
+        val restoredSavedFocusIndex = savedFocusKey
             ?.let { key -> row.items.list.indexOfFirst { it.key == key } }
             ?.takeIf { it >= 0 }
             ?: -1
@@ -620,7 +635,7 @@ internal fun ModernRowSection(
             alignments = rowAlignments,
             hasSavedScrollState = focusStateHasSavedScroll,
             savedAnchorKey = focusStateCatalogRowScrollAnchor,
-            savedFocusedItemKey = focusStateFocusedItemKey,
+            savedFocusedItemKey = savedFocusKey,
             savedFocusedItemIndex = { restoredSavedFocusIndex },
             pendingFocusRestoreIndex = {
                 if (pendingRowFocusKey.value == row.key) {
@@ -661,7 +676,7 @@ internal fun ModernRowSection(
         val loadMoreCatalogId = row.catalogId
         val loadMoreAddonId = row.addonId
         val loadMoreApiType = row.apiType
-        val canObserveLoadMore = row.supportsSkip &&
+        val canObserveLoadMore = !endsWithSeeAll && row.supportsSkip &&
             row.hasMore &&
             !loadMoreCatalogId.isNullOrBlank() &&
             !loadMoreAddonId.isNullOrBlank() &&
@@ -670,7 +685,7 @@ internal fun ModernRowSection(
         LaunchedEffect(row.key, pendingRowFocusNonce.value) {
             if (pendingRowFocusKey.value != row.key) return@LaunchedEffect
             val targetIndex = (pendingRowFocusIndex.value ?: 0)
-                .coerceIn(0, (row.items.list.size - 1).coerceAtLeast(0))
+                .coerceIn(0, (shownItems.size - 1).coerceAtLeast(0))
             if (!rowListState.isScrollInProgress) {
                 runCatching { rowListState.scrollToItem(targetIndex) }
             }
@@ -718,7 +733,7 @@ internal fun ModernRowSection(
         val context = LocalContext.current
         val imageLoader = context.imageLoader
 
-        val rowItemCount = row.items.list.size
+        val rowItemCount = shownItems.size
         LaunchedEffect(
             row.key,
             rowListState,
@@ -804,7 +819,9 @@ internal fun ModernRowSection(
                     // Visible cards load independently. Skip lookahead for intermediate positions.
                     delay(if (com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier) 150L else 75L)
                     com.nuvio.tv.livetv.startup.startupWork.awaitReveal(2_000L)
-                    val currentItems = currentRowState.value.items.list
+                    val currentItems = currentRowState.value.items.list.let {
+                        if (endsWithSeeAll) it.take(HOME_ROW_SEE_ALL_AFTER) else it
+                    }
                     withContext(Dispatchers.IO) {
                         for (i in (lastVisibleIndex + 1)..(lastVisibleIndex + POSTER_PREFETCH_DISTANCE)) {
                             val item = currentItems.getOrNull(i) ?: continue
@@ -948,7 +965,7 @@ internal fun ModernRowSection(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
             ) {
                 itemsIndexed(
-                    items = row.items.list,
+                    items = shownItems,
                     key = { index, item ->
                         val pinned = pinnedItemKey.value
                         when {
@@ -965,7 +982,7 @@ internal fun ModernRowSection(
                             is ModernPayload.CollectionFolder -> "modern_collection_folder_card"
                         }
                     }
-                ) { index, item ->
+                ) { index, item -> PinWhilePresent {
                     val requester = itemFocusRequesters.getOrPut(index) { FocusRequester() }
                     val isContinueWatchingRow = row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY || row.key == MODERN_ON_DEMAND_ROW_KEY || row.key == MODERN_YOUTUBE_ROW_KEY
                     // Every Continue Watching row (On Demand, YouTube, Upcoming, main) opens its
@@ -1019,7 +1036,7 @@ internal fun ModernRowSection(
 
                         is ModernPayload.Catalog,
                         is ModernPayload.CollectionFolder -> {
-                            val nextCatalogItem = row.items.list.getOrNull(index + 1)?.metaPreview
+                            val nextCatalogItem = shownItems.getOrNull(index + 1)?.metaPreview
                             val prevCatalogItem = row.items.list.getOrNull(index - 1)?.metaPreview
                             val metaPreview = item.metaPreview
                             val isPlaceholder = payload is ModernPayload.Catalog &&
@@ -1093,6 +1110,29 @@ internal fun ModernRowSection(
                             )
                             } // Box
                         }
+                    }
+                } }
+                if (endsWithSeeAll) {
+                    item(key = "${row.key}__see_all", contentType = "see_all") {
+                        // The same size as the poster beside it.
+                        val metrics = shownItems.last().catalogCardMetrics(
+                            useLandscapePosters = useLandscapePosters,
+                            portraitCardWidth = portraitCatalogCardWidth,
+                            portraitCardHeight = portraitCatalogCardHeight,
+                            landscapeCardWidth = landscapeCatalogCardWidth,
+                            landscapeCardHeight = landscapeCatalogCardHeight
+                        )
+                        ModernSeeAllCard(
+                            width = metrics.width,
+                            height = metrics.height,
+                            cornerRadius = posterCardCornerRadius,
+                            onFocused = onSeeAllFocused,
+                            onClick = {
+                                onSeeAllCatalog?.invoke(
+                                    row.catalogId.orEmpty(), row.addonId.orEmpty(), row.apiType.orEmpty()
+                                )
+                            }
+                        )
                     }
                 }
             }
@@ -1348,6 +1388,8 @@ private fun ModernCarouselCard(
     val titleStyle = remember(titleMedium) {
         titleMedium.copy(fontWeight = FontWeight.Medium)
     }
+    val titleSmall = MaterialTheme.typography.titleSmall
+    val labelTitleStyle = remember(titleSmall) { titleSmall.posterTitleStyle() }
 
     Column(
         modifier = modifier
@@ -1566,7 +1608,7 @@ private fun ModernCarouselCard(
             }
         }
 
-        if (showLabels && !isBackdropExpanded && item.title.isNotBlank()) {
+        if (showLabels && item.title.isNotBlank()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1574,7 +1616,7 @@ private fun ModernCarouselCard(
             ) {
                 Text(
                     text = item.title,
-                    style = titleStyle.copy(
+                    style = labelTitleStyle.copy(
                         textDirection = item.title.contentTextDirection()
                     ),
                     color = NuvioTheme.colors.TextPrimary,
@@ -1585,7 +1627,7 @@ private fun ModernCarouselCard(
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             textDirection = subtitle.contentTextDirection()
                         ),
                         color = NuvioTheme.colors.TextSecondary,

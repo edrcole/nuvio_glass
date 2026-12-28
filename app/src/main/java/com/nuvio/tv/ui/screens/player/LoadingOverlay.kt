@@ -60,6 +60,8 @@ fun LoadingOverlay(
     title: String? = null,
     message: String? = null,
     progress: Float? = null,
+    /** Shown instead of the backdrop and title when the same video starts again partway through. */
+    heldFrame: HeldVideoFrame? = null,
     modifier: Modifier = Modifier
 ) {
     var logoLoadFailed by remember(logoUrl) { mutableStateOf(false) }
@@ -67,10 +69,23 @@ fun LoadingOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(250)),
+        // The held picture is already what is on screen, so it must not fade in from black.
+        enter = fadeIn(animationSpec = tween(if (heldFrame != null) 0 else 250)),
         exit = fadeOut(animationSpec = tween(200)),
         modifier = modifier
     ) {
+        if (heldFrame != null) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(
+                    bitmap = heldFrame.picture,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = if (heldFrame.fillsScreen) ContentScale.Crop else ContentScale.Fit
+                )
+                LoadingIndicator()
+            }
+            return@AnimatedVisibility
+        }
         val context = LocalContext.current
         val logoAlpha by animateFloatAsState(
             targetValue = 1f,

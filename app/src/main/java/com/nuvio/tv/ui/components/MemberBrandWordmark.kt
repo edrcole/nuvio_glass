@@ -147,6 +147,9 @@ internal fun rememberMemberBadgeGradientBrush(
     style: MemberBadgeStyle,
     size: IntSize
 ): Brush {
+    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) {
+        return remember(style, size) { memberBadgeGradientBrush(style = style, size = size, progress = 0.5f) }
+    }
     val gradientTransition = rememberInfiniteTransition(label = "memberBadgeGradient")
     val gradientProgress by gradientTransition.animateFloat(
         initialValue = 0f,

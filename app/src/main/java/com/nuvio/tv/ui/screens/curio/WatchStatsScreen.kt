@@ -69,6 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
 import com.nuvio.tv.core.curio.CURIO_LEVEL_TITLE_STARTS
 import com.nuvio.tv.core.curio.CurioGenreShare
 import com.nuvio.tv.core.curio.CurioTrait
@@ -160,9 +161,11 @@ fun WatchStatsScreen(
         runCatching { backFocus.requestFocus() }
     }
 
+    // On the right side of Settings there is half the room, so the panels go under each other.
+    val aside = LocalSettingsPane.current != null
     Box(Modifier.fillMaxSize()) {
         CurioBackdrop()
-        Column(Modifier.fillMaxSize().padding(horizontal = StudioMargin).padding(top = 27.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = if (aside) 20.dp else StudioMargin).padding(top = 27.dp)) {
             // The header: back, the title, the span switch in the middle and the profile at the right.
             Box(Modifier.fillMaxWidth().height(34.dp)) {
                 Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
@@ -184,10 +187,10 @@ fun WatchStatsScreen(
                         fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.015).em,
                     )
                 }
-                if (stats != null && !state.loading) {
+                if (stats != null && !state.loading && !aside) {
                     RangeSwitch(state.range, viewModel::setRange, Modifier.align(Alignment.Center))
                 }
-                state.profile?.let { profile ->
+                if (!aside) state.profile?.let { profile ->
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                         ProfileAvatar(profile.name, profile.avatarColorHex, profile.avatarImageUrl, size = 26.dp)
                         Spacer(Modifier.width(8.dp))
@@ -195,6 +198,7 @@ fun WatchStatsScreen(
                     }
                 }
             }
+            if (aside && stats != null && !state.loading) RangeSwitch(state.range, viewModel::setRange, Modifier.padding(top = 10.dp))
             Spacer(Modifier.height(14.dp))
 
             if (stats == null || state.loading) {
@@ -208,15 +212,23 @@ fun WatchStatsScreen(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth().height(FIRST_SCREEN_HEIGHT), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MePanel(stats, shown, state.profile, ratings, state.range, tileFocus, { rated = it }, Modifier.width(300.dp).fillMaxHeight(), showRatings = !standalone, standalone = standalone)
+                    val me: @Composable (Modifier) -> Unit = { MePanel(stats, shown, state.profile, ratings, state.range, tileFocus, { rated = it }, it, showRatings = !standalone, standalone = standalone) }
+                    val dna: @Composable (Modifier) -> Unit = {
+                        DnaPanel(
+                            shown,
+                            onRollLike = if (standalone) null else ({ genre -> CurioDicePreset.set(genre); onClose() }),
+                            modifier = it
+                        )
+                    }
+                    if (aside) {
+                        me(Modifier.fillMaxWidth())
+                        LadderPanel(stats, Modifier.fillMaxWidth().height(107.dp), standalone = standalone)
+                        dna(Modifier.fillMaxWidth().height(FIRST_SCREEN_HEIGHT - 119.dp))
+                    } else Row(Modifier.fillMaxWidth().height(FIRST_SCREEN_HEIGHT), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        me(Modifier.width(300.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             LadderPanel(stats, Modifier.fillMaxWidth().height(107.dp), standalone = standalone)
-                            DnaPanel(
-                                shown,
-                                onRollLike = if (standalone) null else ({ genre -> CurioDicePreset.set(genre); onClose() }),
-                                modifier = Modifier.fillMaxWidth().weight(1f)
-                            )
+                            dna(Modifier.fillMaxWidth().weight(1f))
                         }
                     }
                     if (!standalone) {
@@ -555,7 +567,7 @@ private fun DnaPanel(stats: CurioWatchStats, onRollLike: ((String) -> Unit)?, mo
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
-            Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
+            Column(Modifier.width(if (LocalSettingsPane.current != null) 180.dp else 260.dp), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
                 val top = genres.first().share
                 genres.forEachIndexed { index, genre ->
                     GenreRow(

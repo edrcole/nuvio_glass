@@ -63,7 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -88,6 +88,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.nuvio.tv.core.util.firstGraphemeOrNull
 
 private val SUPPORT_URL: String
     get() = BuildConfig.SUPPORT_URL
@@ -174,25 +175,21 @@ fun SupportersContributorsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 36.dp, vertical = 28.dp)
+            .padding(horizontal = settingsSideEdge(36.dp), vertical = 28.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
-        ) {
-            SupporterMembershipPanel(
+        SupportersPanels(
+            membership = { panelModifier -> SupporterMembershipPanel(
                 state = uiState.membership,
                 supportUrl = SUPPORT_URL,
-                modifier = Modifier.weight(0.35f),
+                modifier = panelModifier,
                 actionFocusRequester = membershipActionFocusRequester,
                 backFocusRequester = membershipBackFocusRequester,
                 showQr = showMembershipQr,
                 onShowQr = { showMembershipQr = true },
                 onHideQr = { showMembershipQr = false },
                 onRefresh = viewModel::refreshMembership
-            )
-
-            SupportersContentPanel(
+            ) },
+            people = { panelModifier -> SupportersContentPanel(
                 uiState = uiState,
                 leftFocusRequester = if (showMembershipQr) {
                     membershipBackFocusRequester
@@ -210,9 +207,9 @@ fun SupportersContributorsScreen(
                 onSupporterClick = viewModel::onSupporterSelected,
                 onSponsorClick = viewModel::onSponsorSelected,
                 onContributorClick = viewModel::onContributorSelected,
-                modifier = Modifier.weight(0.65f)
-            )
-        }
+                modifier = panelModifier
+            ) }
+        )
     }
 
     uiState.selectedSupporter?.let { supporter ->
@@ -243,6 +240,23 @@ fun SupportersContributorsScreen(
                 viewModel.dismissContributorDetails()
             }
         )
+    }
+}
+
+/** Side by side, or one above the other on the right side of Settings. */
+@Composable
+private fun SupportersPanels(membership: @Composable (Modifier) -> Unit, people: @Composable (Modifier) -> Unit) {
+    if (LocalSettingsPane.current != null) Column(
+        Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+    ) {
+        membership(Modifier.weight(0.5f))
+        people(Modifier.weight(0.5f))
+    } else Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
+    ) {
+        membership(Modifier.weight(0.35f))
+        people(Modifier.weight(0.65f))
     }
 }
 
@@ -878,7 +892,7 @@ private fun NameAvatar(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val initial = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    val initial = label.firstGraphemeOrNull()?.uppercase() ?: "?"
 
     Box(
         modifier = modifier
@@ -919,7 +933,7 @@ private fun PersonAvatar(
     ) {
         if (avatarUrl.isNullOrBlank() || painter.state.collectAsState().value is AsyncImagePainter.State.Error) {
             Text(
-                text = label.take(1).uppercase(),
+                text = label.firstGraphemeOrNull()?.uppercase().orEmpty(),
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
                 fontWeight = FontWeight.SemiBold
@@ -990,8 +1004,8 @@ private fun RowScope.SupportersTabButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .padding(horizontal = 18.dp),
+                .heightIn(min = if (LocalSettingsPane.current != null) 42.dp else 54.dp)
+                .padding(horizontal = if (LocalSettingsPane.current != null) 6.dp else 18.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

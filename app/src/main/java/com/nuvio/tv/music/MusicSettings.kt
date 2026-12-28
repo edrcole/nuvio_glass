@@ -3,7 +3,6 @@ package com.nuvio.tv.music
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.tv.core.audio.EqualizerOwner
-import com.nuvio.tv.core.audio.SevenBandEqualizerProfile
 import com.nuvio.tv.core.audio.SevenBandEqualizerSettings
 import com.nuvio.tv.core.audio.SevenBandPreset
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +54,7 @@ object MusicSettings {
     private const val KEY_NPVIDEOKEEPONBACK = "np_video_keep_on_back"
     private const val KEY_COMBINEDISCOVEREXPLORE = "nav_combine_discover_explore"
     private const val KEY_INTEGRATIONSINSETTINGS = "nav_integrations_in_settings"
+    private const val KEY_PARTY_BUTTON = "nav_party_button"
     private const val KEY_NPLYRICSSIZE = "np_lyrics_size"
     private const val KEY_NPLYRICSALIGN = "np_lyrics_align"
     private const val KEY_NPLYRICSWIDTH = "np_lyrics_width"
@@ -93,9 +93,6 @@ object MusicSettings {
     /** 0 = gapless, otherwise the fade-in/fade-out length in seconds. */
     private val _fadeSeconds = MutableStateFlow(0)
     val fadeSeconds: StateFlow<Int> = _fadeSeconds.asStateFlow()
-
-    val equalizerProfile: StateFlow<SevenBandEqualizerProfile>
-        get() = SevenBandEqualizerSettings.profile(EqualizerOwner.MUSIC)
 
     private val _downloadQuality = MutableStateFlow(MusicAudioQuality.HIGH)
     val downloadQuality: StateFlow<MusicAudioQuality> = _downloadQuality.asStateFlow()
@@ -212,6 +209,10 @@ object MusicSettings {
     private val _integrationsInSettings = MutableStateFlow(false)
     val integrationsInSettings: StateFlow<Boolean> = _integrationsInSettings.asStateFlow()
 
+    /** Whether the top bar has the Party button. A party that is running shows it either way. */
+    private val _partyButton = MutableStateFlow(true)
+    val partyButton: StateFlow<Boolean> = _partyButton.asStateFlow()
+
     private val _npLyricsSize = MutableStateFlow(1)
     val npLyricsSize: StateFlow<Int> = _npLyricsSize.asStateFlow()
 
@@ -276,6 +277,8 @@ object MusicSettings {
             }.getOrNull()
             if (legacyPreset != null) SevenBandEqualizerSettings.selectPreset(EqualizerOwner.MUSIC, legacyPreset)
         }
+        // The ten-band equalizer starts from that profile the first time.
+        MusicEqualizerSettings.init(context)
         _downloadQuality.value = runCatching {
             MusicAudioQuality.valueOf(store.getString(KEY_DOWNLOAD_QUALITY, null).orEmpty())
         }.getOrDefault(MusicAudioQuality.HIGH)
@@ -301,6 +304,7 @@ object MusicSettings {
         _npVideoKeepOnBack.value = store.getBoolean(KEY_NPVIDEOKEEPONBACK, false)
         _combineDiscoverExplore.value = store.getBoolean(KEY_COMBINEDISCOVEREXPLORE, false)
         _integrationsInSettings.value = store.getBoolean(KEY_INTEGRATIONSINSETTINGS, false)
+        _partyButton.value = store.getBoolean(KEY_PARTY_BUTTON, true)
         _npLyricsSize.value = store.getInt(KEY_NPLYRICSSIZE, 1).coerceIn(0, 2)
         _npLyricsAlign.value = store.getInt(KEY_NPLYRICSALIGN, 0).coerceIn(0, 1)
         _npLyricsWidth.value = store.getInt(KEY_NPLYRICSWIDTH, 2).coerceIn(0, 2)
@@ -379,17 +383,6 @@ object MusicSettings {
         edit { putInt(KEY_FADE, safe) }
     }
 
-    fun setEqualizerPreset(value: SevenBandPreset) {
-        SevenBandEqualizerSettings.selectPreset(EqualizerOwner.MUSIC, value)
-        MusicEqualizer.apply(SevenBandEqualizerSettings.current(EqualizerOwner.MUSIC))
-        edit { putString(KEY_EQUALIZER, value.name) }
-    }
-
-    fun setEqualizerBand(index: Int, gainDb: Int) {
-        SevenBandEqualizerSettings.setBand(EqualizerOwner.MUSIC, index, gainDb)
-        MusicEqualizer.apply(SevenBandEqualizerSettings.current(EqualizerOwner.MUSIC))
-    }
-
     fun setDownloadQuality(value: MusicAudioQuality) {
         _downloadQuality.value = value
         edit { putString(KEY_DOWNLOAD_QUALITY, value.name) }
@@ -458,6 +451,11 @@ object MusicSettings {
     fun setIntegrationsInSettings(value: Boolean) {
         _integrationsInSettings.value = value
         edit { putBoolean(KEY_INTEGRATIONSINSETTINGS, value) }
+    }
+
+    fun setPartyButton(value: Boolean) {
+        _partyButton.value = value
+        edit { putBoolean(KEY_PARTY_BUTTON, value) }
     }
 
     fun setNpLyricsSize(value: Int) {

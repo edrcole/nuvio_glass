@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.screens.party.PartySettingsContent
 import com.nuvio.tv.ui.screens.party.PartyViewModel
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -115,7 +116,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
-private enum class IntegrationSettingsSection {
+internal enum class IntegrationSettingsSection {
     Hub,
     Debrid,
     Usenet,
@@ -166,7 +167,7 @@ private sealed interface ExperienceModeLoadState {
 }
 
 @Composable
-private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
+internal fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
     SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
     SettingsCategory.WATCH_PARTY -> SettingsSectionSpec(category, stringResource(R.string.party_title), Icons.Rounded.Groups, destination = SettingsSectionDestination.Inline)
@@ -252,7 +253,7 @@ fun SettingsScreen(
     }
     val visibleSections = visibleCategories.map { category -> settingsSectionSpec(category) }
 
-    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val isHorizonStyle = NuvioTheme.settingsUiStyle == SettingsUiStyle.HORIZON
     var selectedCategory by rememberSaveable {
         mutableStateOf(
@@ -488,7 +489,14 @@ fun SettingsScreen(
             if (!requested) withFrameNanos { }
         }
         if (!requested) {
-            focusManager.moveFocus(if (isHorizonStyle) FocusDirection.Down else FocusDirection.Right)
+            // The detail pane sits at the END of the rail: to its right in LTR, to its left in RTL.
+            focusManager.moveFocus(
+                when {
+                    isHorizonStyle -> FocusDirection.Down
+                    isRtl -> FocusDirection.Left
+                    else -> FocusDirection.Right
+                }
+            )
         }
         pendingContentFocusCategory = null
     }
@@ -1205,7 +1213,7 @@ private fun SettingsDetailPane(
 }
 
 @Composable
-private fun EssentialAdvancedSettingsContent(
+internal fun EssentialAdvancedSettingsContent(
     experienceModeViewModel: ExperienceModeSettingsViewModel,
     initialFocusRequester: FocusRequester?
 ) {

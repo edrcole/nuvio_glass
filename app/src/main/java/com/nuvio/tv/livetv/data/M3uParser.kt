@@ -32,6 +32,11 @@ data class M3uPlaylist(
  */
 object M3uParser {
 
+    private val DRM_SYSTEMS = listOf("clearkey" to "clearkey", "widevine" to "widevine", "playready" to "playready")
+    private val LINK_DRM_NAMES = mapOf(
+        "drmscheme" to "license_type", "license_type" to "license_type",
+        "drmlicense" to "license_key", "license_key" to "license_key"
+    )
     private val KODI_HEADER_PROPS = listOf("stream_headers", "manifest_headers", "common_headers")
 
     /**
@@ -155,6 +160,10 @@ object M3uParser {
         val type = listOfNotNull(props["license_type"], drmValue, legacyType, legacyValue)
             .firstOrNull { it.isNotBlank() }?.lowercase()?.trim() ?: return null
         val scheme = when {
+            // One "drm" JSON can list several systems: the first one this app can use.
+            type.startsWith("{") -> drmJson?.let(::drmFromJson)?.let { found ->
+                return found.copy(manifestType = manifestType(props))
+            } ?: return null
             "clearkey" in type || "org.w3" in type -> "clearkey"
             "widevine" in type -> "widevine"
             "playready" in type -> "playready"
@@ -193,8 +202,55 @@ object M3uParser {
                 clearKeyLicense(if (raw.trimStart().startsWith("{")) raw.trim() else license)
             } else license,
             licenseHeaders = headers,
-            manifestType = props["manifest_type"]?.lowercase()
+            manifestType = manifestType(props)
         )
+    }
+
+    /** "mpd" or "hls", from manifest_type or the older mimetype line. */
+    private fun manifestType(props: Map<String, String>): String? =
+        props["manifest_type"]?.takeIf { it.isNotBlank() }?.lowercase()
+            ?: (props["mimetype"] ?: props["mime_type"])?.lowercase()?.let { mime ->
+                when {
+                    "dash" in mime -> "mpd"
+                    "mpegurl" in mime -> "hls"
+                    else -> null
+                }
+            }
+
+    /**
+     * Kodi's newest way: {"com.widevine.alpha":{"license":{"server_url":"…","req_headers":"A=b&C=d"}}},
+     * or "keyids" (the keys themselves) for ClearKey.
+     */
+    private fun drmFromJson(raw: String): com.nuvio.tv.livetv.model.DrmInfo? {
+        val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
+        val systems = root.keys().asSequence().toList()
+        DRM_SYSTEMS.forEach { (name, scheme) ->
+            val license = systems.firstOrNull { name in it.lowercase() }?.let(root::optJSONObject)?.optJSONObject("license")
+                ?: return@forEach
+            if (scheme == "clearkey" && (license.optJSONObject("keyids")?.length() ?: 0) > 0) {
+                return com.nuvio.tv.livetv.model.DrmInfo(scheme, clearKeyLicense(license.toString()))
+            }
+            val server = license.optString("server_url").trim()
+            if (server.isEmpty()) return@forEach
+            val headers = LinkedHashMap<String, String>()
+            license.optString("req_headers").split('&').forEach { h ->
+                val k = h.substringBefore('=').trim()
+                if (k.isNotEmpty()) headers[normalizeHeader(k)] = decodeHeaderValue(h.substringAfter('=', ""))
+            }
+            return com.nuvio.tv.livetv.model.DrmInfo(scheme, server, headers)
+        }
+        return null
+    }
+
+    /** DRM written after the link itself: "url|drmScheme=clearkey&drmLicense=kid:key". */
+    private fun drmFromLink(options: String): com.nuvio.tv.livetv.model.DrmInfo? {
+        val props = HashMap<String, String>()
+        options.split('&', '|').forEach { part ->
+            LINK_DRM_NAMES[part.substringBefore('=').trim().lowercase()]?.let { name ->
+                props[name] = decodeHeaderValue(part.substringAfter('=', "")).trim()
+            }
+        }
+        return if (props.isEmpty()) null else drmFrom(props)
     }
 
     /**
@@ -209,12 +265,13 @@ object M3uParser {
         val keyids = root.optJSONObject("org.w3.clearkey")?.optJSONObject("license")?.optJSONObject("keyids")
             ?: root.optJSONObject("license")?.optJSONObject("keyids")
             ?: root.optJSONObject("keyids")
-            ?: return raw
+            // Just {"kid":"key"}.
+            ?: root
         val pairs = mutableListOf<String>()
         val names = keyids.keys()
         while (names.hasNext()) {
             val kid = names.next()
-            val key = keyids.optString(kid)
+            val key = keyids.opt(kid) as? String ?: continue
             if (kid.isNotBlank() && key.isNotBlank()) pairs += "$kid:$key"
         }
         return pairs.joinToString(",").ifBlank { raw }
@@ -238,11 +295,15 @@ object M3uParser {
         val ownHeaders = pipe > 0 || "user-agent" in attrs || "http-user-agent" in attrs || "http-referrer" in attrs
         val headers = if (ownHeaders) LinkedHashMap(vlcHeaders) else null
         var url = urlLine
+        var linkDrm: com.nuvio.tv.livetv.model.DrmInfo? = null
         if (headers != null) {
             if (pipe > 0) {
                 url = urlLine.substring(0, pipe)
-                urlLine.substring(pipe + 1).split('&').forEach { part ->
+                val options = urlLine.substring(pipe + 1)
+                if (drm == null) linkDrm = drmFromLink(options)
+                options.split('&').forEach { part ->
                     val k = part.substringBefore('=').trim()
+                    if (k.lowercase() in LINK_DRM_NAMES) return@forEach
                     val v = decodeHeaderValue(part.substringAfter('=', ""))
                     if (k.isNotEmpty()) headers[normalizeHeader(k)] = v
                 }
@@ -274,7 +335,7 @@ object M3uParser {
             url = url.trim(),
             headers = headers ?: vlcHeaders,
             catchup = catchup,
-            drm = drm,
+            drm = drm ?: linkDrm,
             // Hours ("+2", "-1.5"); set on the #EXTM3U line, it's every channel's unless a channel has its own.
             tvgShiftMinutes = attrs["tvg-shift"]?.trim()?.removePrefix("+")?.replace(',', '.')?.toDoubleOrNull()
                 ?.takeIf { it.isFinite() && kotlin.math.abs(it) <= 24 }?.let { Math.round(it * 60).toInt() } ?: 0,

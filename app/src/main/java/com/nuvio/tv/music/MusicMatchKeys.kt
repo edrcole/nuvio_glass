@@ -23,6 +23,7 @@ internal object MusicMatchKeys {
             "nightcore|orchestral|piano|cover|extended|radio)\\b.*)$"
     )
     private val FEATURING = Regex("\\b(feat\\.?|ft\\.?|featuring)\\b.*$")
+    private val MARKS = Regex("\\p{M}+")
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val VERSION_WORDS = setOf(
         "live", "remix", "acoustic", "instrumental", "demo", "edit", "version",
@@ -34,7 +35,7 @@ internal object MusicMatchKeys {
 
     /** Accent-insensitive folding ("Beyoncé" == "Beyonce"), as in upstream BitChord matching. */
     internal fun foldAccents(value: String): String =
-        Normalizer.normalize(value, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        Normalizer.normalize(value, Normalizer.Form.NFD).replace(MARKS, "")
 
     fun titleKey(value: String): String {
         var text = foldAccents(value).lowercase(Locale.ROOT).trim()

@@ -16,6 +16,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.core.player.AnimeShaderSupport
 import com.nuvio.tv.core.player.DeviceCapabilities
 import com.nuvio.tv.core.player.LastPlaybackDiagnostics
+import com.nuvio.tv.ui.screens.player.AnimeShaderSpeed
 import com.nuvio.tv.ui.screens.player.AudioOutputRouteDetector
 import com.nuvio.tv.data.local.AudioOutputChannels
 import com.nuvio.tv.data.local.FrameRateMatchingMode
@@ -46,7 +47,7 @@ internal fun PlaybackCapabilitySection(
         report = withContext(Dispatchers.IO) {
             runCatching { DeviceCapabilities.detect(context, activity) }.getOrNull()
         }
-        animeShader = withContext(Dispatchers.IO) { AnimeShaderSupport.probe() }
+        animeShader = withContext(Dispatchers.IO) { AnimeShaderSupport.probe().also { AnimeShaderSpeed.load(context) } }
         checking = false
         report?.logSummary()
     }
@@ -110,10 +111,12 @@ internal fun PlaybackCapabilitySection(
             onClick = { generation++ }
         )
         val anime = animeShader
+        val measured by AnimeShaderSpeed.state.collectAsState()
+        val speed = measured.results
         SettingsActionRow(
             title = "Anime 4K shaders",
             subtitle = animeShaderDetail(anime),
-            value = when (anime?.level) {
+            value = if (speed != null && anime?.level != AnimeShaderSupport.Level.UNSUPPORTED) animeBestLabel(speed) else when (anime?.level) {
                 AnimeShaderSupport.Level.SUPPORTED -> "Supported"
                 AnimeShaderSupport.Level.MAY_BE_SLOW -> "May be slow"
                 AnimeShaderSupport.Level.UNSUPPORTED -> "Not supported"
@@ -210,7 +213,7 @@ private fun animeShaderDetail(report: AnimeShaderSupport.Report?): String {
         report.glVersion?.let { Regex("OpenGL ES [\\d.]+").find(it)?.value },
     ).joinToString(" · ")
     val verdict = when (report.level) {
-        AnimeShaderSupport.Level.SUPPORTED -> "The GPU can run the Anime 4K shaders."
+        AnimeShaderSupport.Level.SUPPORTED -> "The GPU can run the Anime 4K shaders. The speed test under Video says which ones it runs well."
         AnimeShaderSupport.Level.MAY_BE_SLOW ->
             "The GPU can run the Anime 4K shaders, but they may be slow. Turn them on only if playback stays smooth."
         AnimeShaderSupport.Level.UNSUPPORTED -> "This GPU can't run the Anime 4K shaders, so they stay off."

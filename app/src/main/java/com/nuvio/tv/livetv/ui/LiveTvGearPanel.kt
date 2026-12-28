@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.type
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,6 +49,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import com.nuvio.tv.R
 import com.nuvio.tv.livetv.model.LiveSubtitleAppearance
+import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.livetv.model.PanelRowList
 import com.nuvio.tv.livetv.model.PanelRowLists
 import kotlinx.coroutines.delay
@@ -77,6 +81,8 @@ import kotlin.math.roundToInt
 internal fun GearPanel(
     /** Page to open on: "" (main), "audio", "subs", "sleep", "size" or "info". */
     startPage: String = "",
+    /** Where the bar (null) and its buttons are: Record, Audio, Subtitles and Sleep open as a small box above theirs. */
+    barSpots: Map<PanelControl?, androidx.compose.ui.geometry.Rect> = emptyMap(),
     audioOptions: List<com.nuvio.tv.livetv.player.LiveTrackOption>,
     subtitleOptions: List<com.nuvio.tv.livetv.player.LiveTrackOption>,
     moreSubtitleOptions: List<com.nuvio.tv.livetv.player.LiveTrackOption>,
@@ -141,26 +147,70 @@ internal fun GearPanel(
     var customizing by remember { mutableStateOf(false) }
     var sizing by remember { mutableStateOf(startPage == "size") }
     // "audio", "subs", "sleep" or "info" while one of those pages is open.
-    var page by remember { mutableStateOf(startPage.takeIf { it in setOf("audio", "subs", "sleep", "info") } ?: "") }
+    var page by remember { mutableStateOf(startPage.takeIf { it in setOf("audio", "subs", "sleep", "info", "record") } ?: "") }
+    val stage = LocalLiveStage.current
     val first = remember { FocusRequester() }
+    /** Back to the options, or closed when the bar's own Record button opened this. */
+    fun startRecording(stopAt: Long?) {
+        page = ""
+        onStartRecording(stopAt)
+        if (stage && startPage == "record") onDismiss()
+    }
     BackHandler {
         when {
             // Quick Channels' pages sit under Play bar layout: Back goes up one page at a time.
             page == "quickAdd" -> page = "quick"
             page == "recordTime" -> page = "record"
+            page == "subsMore" || page == "subsSync" || page == "subsLook" -> page = "subs"
+            // Opened straight on one page (from the bar): Back closes it.
+            stage && startPage != "" && (if (sizing) "size" else page) == startPage -> onDismiss()
+            // The new layout keeps the bar's own settings, and what's rarely needed for a channel, one step in.
+            stage && (page == "quick" || page == "backups") -> page = "player"
+            stage && customizing -> { customizing = false; page = "player" }
+            stage && page == "info" && startPage != "info" -> page = "channel"
             page == "quick" -> page = ""
             page == "backups" -> page = ""
             customizing || sizing || page != "" -> { customizing = false; sizing = false; page = "" }
             else -> onDismiss()
         }
     }
-    LaunchedEffect(customizing, sizing, page) { delay(60); runCatching { first.requestFocus() } }
+    // The page last opened from Subtitles: Back lands on its line again.
+    var subsFrom by remember { mutableStateOf("") }
+    var inside by remember { mutableStateOf(false) }
+    LaunchedEffect(customizing, sizing, page) {
+        delay(60)
+        runCatching { first.requestFocus() }
+        // The line that had the highlight went away with its page, and the bar underneath can
+        // pick the highlight up a moment later: take it back.
+        repeat(10) { delay(50); if (!inside) runCatching { first.requestFocus() } }
+    }
 
     // Opened by holding OK: that press is still down. Its repeats and its release must not
     // click whatever the panel highlights first (Record), which started a recording by itself.
     val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    val miniButton = if (!stage) null else when (page) {
+        "record", "recordTime" -> PanelControl.RECORD
+        "audio" -> PanelControl.AUDIO
+        "subs", "subsMore", "subsSync", "subsLook" -> PanelControl.CC
+        "sleep" -> PanelControl.SLEEP
+        else -> null
+    }
+    val miniWidth = if (page == "subsSync" || page == "subsLook" || page == "audio") 270.dp else 230.dp
+    var screen by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // Right edge in line with the button's, just above the bar; in the corner when the bar isn't up.
+    val miniEnd: Dp = with(density) {
+        val all = screen
+        val at = miniButton?.let { barSpots[it] }
+        if (all == null || at == null) 24.dp else (all.right - at.right).toDp().coerceIn(24.dp, (all.width.toDp() - miniWidth - 24.dp).coerceAtLeast(24.dp))
+    }
+    val miniBottom: Dp = with(density) {
+        val all = screen
+        val bar = barSpots[null]
+        if (all == null || bar == null) 24.dp else ((all.bottom - bar.top).toDp() + 8.dp).coerceIn(24.dp, (all.height.toDp() - 330.dp).coerceAtLeast(24.dp))
+    }
     Box(
-        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        Modifier.fillMaxSize().onGloballyPositioned { screen = it.boundsInWindow() }.onPreviewKeyEvent { e ->
             val k = e.nativeKeyEvent.keyCode
             val okKey = k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER ||
                 k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || k == android.view.KeyEvent.KEYCODE_BUTTON_A
@@ -173,10 +223,16 @@ internal fun GearPanel(
         Column(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 36.dp, bottom = bottom)
-                .width(470.dp)
-                .glass(glassColor(background), RoundedCornerShape(20.dp))
-                .padding(12.dp)
+                .onFocusChanged { inside = it.hasFocus }
+                .then(
+                    if (miniButton != null) Modifier.padding(end = miniEnd, bottom = miniBottom).width(miniWidth)
+                        .glass(glassColor(background), RoundedCornerShape(14.dp)).padding(8.dp)
+                    else if (stage) Modifier.stageSheet(360.dp).verticalScroll(rememberScrollState())
+                    else Modifier.padding(end = 36.dp, bottom = bottom)
+                        .width(470.dp)
+                        .glass(glassColor(background), RoundedCornerShape(20.dp))
+                        .padding(12.dp)
+                )
         ) {
             if (page == "quick" || page == "quickAdd") {
                 QuickChannelsPages(
@@ -189,28 +245,52 @@ internal fun GearPanel(
                 )
             } else if (page == "backups") {
                 BackupOrderPage(quickSettings, backupPlaylists, backupAddons, first, onQuickUpdate)
-            } else if (page != "") {
+            } else if (page == "channel" || page == "player") {
+                val rows: List<Triple<String, String?, () -> Unit>> = if (page == "channel") listOf(
+                    Triple("Reload stream", null, onReload),
+                    Triple("Stream info", null, { page = "info" }),
+                    Triple("Hide channel", null, onHide)
+                ) else listOf(
+                    Triple("Play bar layout", null, { page = ""; customizing = true }),
+                    Triple("Quick channels", quickChannelsLabel(quickSettings), { page = "quick" }),
+                    Triple(stringResource(R.string.iptv_backup_order_title), com.nuvio.tv.ui.screens.settings.backupGroupByLabel(quickSettings), { page = "backups" }),
+                    Triple("Live TV settings", null, onSettings)
+                )
+                LiveText(
+                    stringResource(if (page == "channel") R.string.iptv_gg_this_channel else R.string.iptv_gg_player_settings),
+                    size = 17.sp, weight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+                )
+                rows.forEachIndexed { i, (label, value, action) ->
+                    GearRow(Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier), onClick = action) { focused ->
+                        LiveText(label, size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
+                        value?.let { LiveText(it, size = 12.sp, color = gearText(focused, dim = true)) }
+                    }
+                }
+            } else if (page != "") androidx.compose.runtime.key(page) { Column {
+                // Each page is drawn from scratch: sharing lines between them lost the highlight and the title's place.
                 // ---- Audio, Subtitles, Sleep timer, Stream info: one page each, like the others
                 val title = when (page) {
                     "audio" -> "Audio"; "subs" -> "Subtitles"; "sleep" -> "Sleep timer"
+                    "subsMore" -> "More caption tracks"; "subsSync" -> "Subtitle sync"; "subsLook" -> stringResource(R.string.iptv_subs_look)
                     "record" -> "Record"; "recordTime" -> "Record until"; else -> "Stream info"
                 }
                 val hint = when (page) {
                     "sleep" -> "Stops playback after"; "audio" -> "Applies to this channel"
-                    "subs" -> stringResource(R.string.settings_card_depth_fine_tune_hint_tv)
+                    "subs" -> if (stage) null else stringResource(R.string.settings_card_depth_fine_tune_hint_tv)
                     "record" -> "Hold Record to skip this"; "recordTime" -> "◀ ▶ change the time"; else -> null
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    LiveText("‹  $title", size = 14.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    hint?.let { LiveText(it, size = 11.sp, color = Color.White.copy(alpha = 0.55f)) }
+                    LiveText(if (miniButton != null) title else "‹  $title", size = 14.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (miniButton == null) hint?.let { LiveText(it, size = 11.sp, color = Color.White.copy(alpha = 0.55f)) }
                 }
+                if (miniButton != null) hint?.let { LiveText(it, size = 11.sp, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 6.dp)) }
                 Spacer(Modifier.height(6.dp))
                 Column(
                     Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    var firstSet = false
-                    fun f(on: Boolean): Modifier = if (on && !firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
+                    // Asked again whenever a line redraws, so it can't depend on which line asked first.
+                    fun f(on: Boolean): Modifier = if (on) Modifier.focusRequester(first) else Modifier
                     @Composable
                     fun choice(label: String, on: Boolean, focusHere: Boolean, indent: Boolean = false, onClick: () -> Unit) {
                         GearRow(Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp).then(f(focusHere)), onClick = onClick) { focused ->
@@ -240,19 +320,38 @@ internal fun GearPanel(
                                 if (audioSyncMs != 0) choice(stringResource(R.string.iptv_audio_sync_reset), false, false) { onAudioSync(0) }
                             }
                         }
-                        "subs" -> {
-                            subtitleNote?.let { LiveText(it, size = 12.sp, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
+                        "subs", "subsMore", "subsSync", "subsLook" -> {
+                            // The original layout has it all on one page; the small box gives each part its own.
+                            val listHere = page == "subs"
+                            val lookHere = !stage || page == "subsLook"
+                            val syncHere = !stage || page == "subsSync"
+                            @Composable
+                            fun opens(label: String, to: String) = GearRow(Modifier.fillMaxWidth().then(f(subsFrom == to)), onClick = { subsFrom = to; page = to }) { focused ->
+                                LiveText(label, size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
+                                LiveText("›", size = 15.sp, color = gearText(focused, dim = true))
+                            }
+                            if (listHere) subtitleNote?.let { LiveText(it, size = 12.sp, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
                             val anyOn = subtitleOptions.any { it.selected } || moreSubtitleOptions.any { it.selected }
                             var showMore by remember { mutableStateOf(moreSubtitleOptions.any { it.selected }) }
-                            choice("Off", !anyOn, !anyOn || subtitleOptions.none { it.selected }) { onPickSubtitle(null) }
-                            subtitleOptions.forEach { o -> choice(o.label, o.selected, o.selected) { onPickSubtitle(o) } }
+                            if (page == "subsMore") moreSubtitleOptions.forEachIndexed { i, o ->
+                                choice(o.label, o.selected, o.selected || (i == 0 && moreSubtitleOptions.none { it.selected })) { onPickSubtitle(o) }
+                            }
+                            if (listHere) choice("Off", !anyOn, subsFrom == "" && (!anyOn || subtitleOptions.none { it.selected })) { onPickSubtitle(null) }
+                            if (listHere) subtitleOptions.forEach { o -> choice(o.label, o.selected, subsFrom == "" && o.selected) { onPickSubtitle(o) } }
+                            if (stage && listHere) {
+                                if (moreSubtitleOptions.isNotEmpty()) opens("More caption tracks", "subsMore")
+                                if (onSubtitleSync != null) opens("Subtitle sync", "subsSync")
+                                opens(stringResource(R.string.iptv_subs_look), "subsLook")
+                            }
+                            if (lookHere) {
                             val appearance = quickSettings.subtitleAppearance
                             SubtitleAdjustmentRow(
                                 label = stringResource(R.string.live_tv_subtitle_size),
                                 valueLabel = stringResource(R.string.live_tv_subtitle_size_percent, appearance.sizePercent),
                                 value = appearance.sizePercent,
                                 range = LiveSubtitleAppearance.SIZE_RANGE,
-                                step = LiveSubtitleAppearance.SIZE_STEP
+                                step = LiveSubtitleAppearance.SIZE_STEP,
+                                modifier = f(stage)
                             ) { size ->
                                 onQuickUpdate { settings ->
                                     settings.copy(subtitleAppearance = settings.subtitleAppearance.copy(sizePercent = size))
@@ -296,7 +395,7 @@ internal fun GearPanel(
                                     settings.copy(subtitleAppearance = settings.subtitleAppearance.copy(textColor = next.second))
                                 }
                             }) { focused ->
-                                LiveText("Text colour", size = 13.sp, weight = FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
+                                LiveText("Text color", size = 13.sp, weight = FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                                 LiveText(textColors.firstOrNull { it.second == appearance.textColor }?.first ?: "White", size = 12.sp, color = gearText(focused, dim = true))
                             }
                             val backgroundColors = listOf(
@@ -312,9 +411,11 @@ internal fun GearPanel(
                                 LiveText("Background", size = 13.sp, weight = FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                                 LiveText(backgroundColors.firstOrNull { it.second == appearance.backgroundColor }?.first ?: "Transparent", size = 12.sp, color = gearText(focused, dim = true))
                             }
-                            if (onSubtitleSync != null) {
+                            }
+                            if (onSubtitleSync != null && syncHere) {
                                 SubtitleAdjustmentRow(
-                                    label = "Subtitle sync",
+                                    label = if (stage) "Delay" else "Subtitle sync",
+                                    modifier = f(stage),
                                     valueLabel = when {
                                         subtitleSyncMs > 0 -> "Subtitles ${subtitleSyncMs} ms later"
                                         subtitleSyncMs < 0 -> "Subtitles ${-subtitleSyncMs} ms earlier"
@@ -329,7 +430,7 @@ internal fun GearPanel(
                                     choice("Reset subtitle sync", false, false) { onSubtitleSync(0) }
                                 }
                             }
-                            if (moreSubtitleOptions.isNotEmpty()) {
+                            if (!stage && moreSubtitleOptions.isNotEmpty()) {
                                 GearRow(Modifier.fillMaxWidth(), onClick = { showMore = !showMore }) { focused ->
                                     LiveText((if (showMore) "▾  " else "▸  ") + "More caption tracks", size = 13.sp, weight = FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                                 }
@@ -343,9 +444,9 @@ internal fun GearPanel(
                             }
                         }
                         "record" -> {
-                            choice("Until I stop it", false, true) { page = ""; onStartRecording(null) }
+                            choice("Until I stop it", false, true) { startRecording(null) }
                             showEndStopMs?.let { end ->
-                                GearRow(Modifier.fillMaxWidth(), onClick = { page = ""; onStartRecording(end) }) { focused ->
+                                GearRow(Modifier.fillMaxWidth(), onClick = { startRecording(end) }) { focused ->
                                     LiveText("Until the show ends", size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                                     LiveText(formatClock(end, quickSettings.use24HourClock), size = 12.sp, color = gearText(focused, dim = true))
                                 }
@@ -370,7 +471,7 @@ internal fun GearPanel(
                                         else -> false
                                     }
                                 },
-                                onClick = { page = ""; onStartRecording(stopAt) }
+                                onClick = { startRecording(stopAt) }
                             ) { focused ->
                                 LiveText("Stop at", size = 13.sp, weight = FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                                 LiveText(
@@ -378,7 +479,7 @@ internal fun GearPanel(
                                     size = 13.sp, weight = FontWeight.Bold, color = gearText(focused)
                                 )
                             }
-                            GearRow(Modifier.fillMaxWidth(), onClick = { page = ""; onStartRecording(stopAt) }) { focused ->
+                            GearRow(Modifier.fillMaxWidth(), onClick = { startRecording(stopAt) }) { focused ->
                                 LiveText("Start recording", size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                             }
                         }
@@ -396,7 +497,7 @@ internal fun GearPanel(
                         }
                     }
                 }
-            } else if (sizing) {
+            } } else if (sizing) {
                 // ---- Screen size: the same choices as the movie player; the picture changes as you pick
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
                     LiveText("‹  Screen size", size = 14.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -407,7 +508,7 @@ internal fun GearPanel(
                 fun f(on: Boolean): Modifier = if (on && !firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
                 // The one that's on takes focus; the first one if none is.
                 val focusIndex = sizeOptions.indexOfFirst { it.second }.coerceAtLeast(0)
-                sizeOptions.withIndex().toList().chunked(2).forEach { pair ->
+                sizeOptions.withIndex().toList().chunked(if (stage) 1 else 2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         pair.forEach { (i, opt) ->
                             GearRow(Modifier.weight(1f).then(f(i == focusIndex)), onClick = { onPickSize(i) }) { focused ->
@@ -415,7 +516,7 @@ internal fun GearPanel(
                                 if (opt.second) LiveText("✓", size = 13.sp, color = gearText(focused, dim = true))
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        if (pair.size == 1 && !stage) Spacer(Modifier.weight(1f))
                     }
                 }
             } else if (!customizing) {
@@ -423,6 +524,7 @@ internal fun GearPanel(
                 // Down from Record goes straight to the first button below (the panel puts the
                 // cursor on Record by itself, and from there the default Down search did nothing).
                 val belowRecord = remember { FocusRequester() }
+                if (stage) LiveText(stringResource(R.string.iptv_gg_player_options), size = 18.sp, weight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     var firstSet = false
                     fun f(): Modifier = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
@@ -441,12 +543,23 @@ internal fun GearPanel(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                // ---- the rest, two to a line
+                // ---- the rest, two to a line (one in the new layout)
+                val channelPage = stringResource(R.string.iptv_gg_this_channel)
+                val playerPage = stringResource(R.string.iptv_gg_player_settings)
                 val items = buildList<Triple<String, String?, () -> Unit>> {
                     // Watch from the beginning / Go live: first, where it's easiest to reach.
                     timeAction?.let { add(Triple(it, null, onTimeAction)) }
                     bell?.let { (label, value, action) -> add(Triple(label, value, action)) }
                     onMultiview?.let { add(Triple("Add to Multiview", null, it)) }
+                    if (stage) {
+                        add(Triple("Previous channel", null, onPrevious))
+                        onSearch?.let { add(Triple("Search", null, it)) }
+                        add(Triple("Sleep timer", sleepLabel, { page = "sleep" }))
+                        add(Triple("Screen size", sizeLabel, { sizing = true }))
+                        add(Triple(channelPage, "›", { page = "channel" }))
+                        add(Triple(playerPage, "›", { page = "player" }))
+                        return@buildList
+                    }
                     add(Triple("Screen size", sizeLabel, { sizing = true }))
                     add(Triple("Sleep timer", sleepLabel, { page = "sleep" }))
                     add(Triple("Previous channel", null, onPrevious))
@@ -455,7 +568,7 @@ internal fun GearPanel(
                     add(Triple("Reload stream", null, onReload))
                     add(Triple("Hide channel", null, onHide))
                 }
-                items.chunked(2).withIndex().forEach { (rowIndex, pair) ->
+                items.chunked(if (stage) 1 else 2).withIndex().forEach { (rowIndex, pair) ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         pair.withIndex().forEach { (colIndex, entry) ->
                             val (label, value, action) = entry
@@ -465,11 +578,11 @@ internal fun GearPanel(
                                 value?.let { LiveText(it, size = 12.sp, color = gearText(focused, dim = true)) }
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        if (pair.size == 1 && !stage) Spacer(Modifier.weight(1f))
                     }
                 }
-                Box(Modifier.padding(vertical = 6.dp, horizontal = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!stage) Box(Modifier.padding(vertical = 6.dp, horizontal = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+                if (!stage) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     GearRow(Modifier.weight(1f), onClick = { customizing = true }) { focused ->
                         LiveText("Play bar layout", size = 13.sp, weight = FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
                         LiveText("›", size = 15.sp, color = gearText(focused, dim = true))
@@ -486,10 +599,10 @@ internal fun GearPanel(
                     LiveText("The bar changes as you go", size = 11.sp, color = Color.White.copy(alpha = 0.55f))
                 }
                 Spacer(Modifier.height(6.dp))
-                val parts = BarPart.ALL
+                val parts = if (stage) BarPart.STAGE else BarPart.ALL
                 var firstSet = false
                 fun f(): Modifier = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
-                (parts.map { it as Any } + "reset").chunked(2).forEach { pair ->
+                (parts.map { it as Any } + "reset").chunked(if (stage) 1 else 2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         pair.forEach { entry ->
                             if (entry is Triple<*, *, *>) {
@@ -508,8 +621,22 @@ internal fun GearPanel(
                                 }
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        if (pair.size == 1 && !stage) Spacer(Modifier.weight(1f))
                     }
+                }
+                if (stage) {
+                    // The shade behind this very menu and the bar (OK cycles it).
+                    val shade = quickSettings.look.shade
+                    GearRow(Modifier.fillMaxWidth(), onClick = { onQuickUpdate { it.copy(look = it.look.copy(shade = LiveShades.next(it.look.shade))) } }) { focused ->
+                        LiveText(stringResource(R.string.iptv_look_shade), size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
+                        LiveText(stringResource(LiveShades.label(shade)), size = 12.sp, color = gearText(focused, dim = true))
+                    }
+                    val hints = quickSettings.look.hints
+                    GearRow(Modifier.fillMaxWidth(), onClick = { onQuickUpdate { it.copy(look = it.look.copy(hints = !it.look.hints)) } }) { focused ->
+                        LiveText(stringResource(R.string.iptv_look_hints), size = 13.sp, weight = if (focused) FontWeight.Bold else FontWeight.Medium, color = gearText(focused), modifier = Modifier.weight(1f))
+                        Switch(hints, focused)
+                    }
+                    return@Column
                 }
                 // How dark the bar is (OK cycles it).
                 GearRow(Modifier.fillMaxWidth(), onClick = onBackground) { focused ->
@@ -553,17 +680,35 @@ internal fun GearPanel(
 
 @Composable
 internal fun gearText(focused: Boolean, dim: Boolean = false): Color =
-    if (focused) Color(0xFF111111).copy(alpha = if (dim) 0.65f else 1f) else Color.White.copy(alpha = if (dim) 0.6f else 0.95f)
+    if (LocalLiveStage.current) (if (dim) focusedSecondaryTextColor(focused) else focusedTextColor(focused))
+    else if (focused) Color(0xFF111111).copy(alpha = if (dim) 0.65f else 1f) else Color.White.copy(alpha = if (dim) 0.6f else 0.95f)
+
+/** A line's or tile's shape and fill: white when highlighted, or the guide's own highlight in the new layout. */
+@Composable
+private fun gearFill(focused: Boolean, idle: Color, corner: Dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    if (!LocalLiveStage.current) return Modifier.clip(shape).background(if (focused) Color.White else idle)
+    val cell = liveCellColors(focused, if (idle == Color.Transparent || idle == BOX_FILL) idle else stagePalette().onNow)
+    return Modifier.clip(shape).background(cell.background).border(2.dp, cell.border, shape)
+}
+
+private val BOX_FILL = Color.White.copy(alpha = 0.07f)
+private val BOX_EDGE = Color.White.copy(alpha = 0.10f)
+
+/** A [GearRow] in a box of its own, with room around it: settings, one by one. */
+@Composable
+internal fun BoxedRow(modifier: Modifier, onClick: (() -> Unit)?, content: @Composable RowScope.(Boolean) -> Unit) =
+    GearRow(modifier.padding(vertical = 3.dp), onClick, boxed = true, content = content)
 
 /** One line in the gear panel: white when highlighted. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GearRow(modifier: Modifier, onClick: (() -> Unit)?, content: @Composable RowScope.(Boolean) -> Unit) {
+internal fun GearRow(modifier: Modifier, onClick: (() -> Unit)?, boxed: Boolean = false, content: @Composable RowScope.(Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Color.White else Color.Transparent)
+            .then(gearFill(focused, if (boxed) BOX_FILL else Color.Transparent, 10.dp))
+            .then(if (boxed && !focused) Modifier.border(1.dp, BOX_EDGE, RoundedCornerShape(10.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .then(
                 if (onClick == null) Modifier.focusable()
@@ -582,6 +727,7 @@ private fun SubtitleAdjustmentRow(
     value: Int,
     range: IntRange,
     step: Int,
+    modifier: Modifier = Modifier,
     onChange: (Int) -> Unit
 ) {
     fun change(next: Int): Boolean {
@@ -591,7 +737,7 @@ private fun SubtitleAdjustmentRow(
         return true
     }
     GearRow(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .onPreviewKeyEvent { event ->
                 if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.nativeKeyEvent.keyCode) {
@@ -637,8 +783,7 @@ private fun GearTile(
     var focused by remember { mutableStateOf(false) }
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.08f))
+            .then(gearFill(focused, Color.White.copy(alpha = 0.08f), 14.dp))
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onLongClick = onLongClick, onClick = onClick)
             .padding(vertical = 9.dp, horizontal = 4.dp),
@@ -654,7 +799,10 @@ private fun GearTile(
 /** An on / off switch: green when on. */
 @Composable
 internal fun Switch(on: Boolean, focused: Boolean) {
+    val stage = LocalLiveStage.current
     val track = when {
+        // On a solid highlight the accent would vanish into the row.
+        on && stage -> if (focused && LocalLiveSolidHighlight.current) onHighlight.copy(alpha = 0.55f) else NuvioTheme.colors.Secondary
         on -> Color(0xFF22C55E)
         focused -> Color(0xFF9CA3AF)
         else -> Color.White.copy(alpha = 0.22f)
@@ -662,7 +810,7 @@ internal fun Switch(on: Boolean, focused: Boolean) {
     Box(Modifier.width(34.dp).height(20.dp).clip(RoundedCornerShape(10.dp)).background(track)) {
         Box(
             Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(2.dp)
-                .size(16.dp).clip(CircleShape).background(Color.White)
+                .size(16.dp).clip(CircleShape).background(if (stage && on && !(focused && LocalLiveSolidHighlight.current)) NuvioTheme.colors.OnSecondary else Color.White)
         )
     }
 }
@@ -831,8 +979,7 @@ private fun GearArrow(icon: ImageVector, desc: String, enabled: Boolean, onClick
     Box(
         Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Color.White else Color.Transparent)
+            .then(gearFill(focused, Color.Transparent, 10.dp))
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { if (enabled) onClick() }),
         contentAlignment = Alignment.Center

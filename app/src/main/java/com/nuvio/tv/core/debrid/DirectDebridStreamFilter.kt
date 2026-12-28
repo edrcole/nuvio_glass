@@ -388,9 +388,23 @@ object DirectDebridStreamFilter {
             channelRank = rankAny(audioChannels, preferences.preferredAudioChannels),
             encodeRank = rank(encode, preferences.preferredEncodes),
             languageRank = if (languages.isEmpty()) Int.MAX_VALUE else languages.minOf { rank(it, preferences.preferredLanguages) },
-            groupRank = releaseGroupRank(releaseGroup, preferences.preferredReleaseGroups)
+            groupRank = releaseGroupRank(releaseGroup, preferences.preferredReleaseGroups),
+            notReady = saysNotReady(stream)
         )
     }
+
+    /**
+     * Whether the add-on's own text says the debrid service still has to download this file ("[RD download]",
+     * "[TB⏳]", "Not Ready"). Such a link plays a short clip in place of the title.
+     */
+    private fun saysNotReady(stream: Stream): Boolean {
+        if (stream.url.isNullOrBlank() || stream.debridResolved || stream.clientResolve?.isCached == true) return false
+        return stream.name?.let { notReadyMark.containsMatchIn(it) || notReadyWords.containsMatchIn(it) } == true ||
+            listOfNotNull(stream.title, stream.description).any(notReadyWords::containsMatchIn)
+    }
+
+    private val notReadyMark = Regex("⏳|\\[[^\\]\\n]*(⬇|\\bdownload\\b)[^\\]\\n]*\\]", RegexOption.IGNORE_CASE)
+    private val notReadyWords = Regex("\\b(uncached|not[ -](ready|cached))\\b", RegexOption.IGNORE_CASE)
 
     private fun streamResolution(vararg values: String?): DebridStreamResolution {
         return values.firstNotNullOfOrNull { resolutionValue(it) } ?: DebridStreamResolution.UNKNOWN
@@ -656,6 +670,7 @@ object DirectDebridStreamFilter {
         val channelRank: Int,
         val encodeRank: Int,
         val languageRank: Int,
-        val groupRank: Int = Int.MAX_VALUE
+        val groupRank: Int = Int.MAX_VALUE,
+        val notReady: Boolean = false
     )
 }

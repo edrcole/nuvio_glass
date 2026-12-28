@@ -66,7 +66,7 @@ internal fun RatingActionButton(
     val twirl = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(rating) }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(NuvioTheme.radii.md)
     val label = rating?.let { stringResource(R.string.rating_value, formatRating(it)) }
         ?: stringResource(R.string.rating_rate)
     val description = "${stringResource(R.string.rating_your_rating)}, $label"

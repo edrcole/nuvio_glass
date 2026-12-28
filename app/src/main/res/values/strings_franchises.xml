@@ -3,8 +3,6 @@
     <string name="franchise_row_title">Franchise Road Maps</string>
     <string name="franchise_row_type">Road maps</string>
     <string name="franchise_row_desc">Movies and shows of each franchise, in watch order</string>
-    <string name="franchise_manage">Manage franchises</string>
-    <string name="franchise_manage_line">Choose which franchises show on this row.</string>
     <string name="franchise_new">New</string>
     <string name="franchise_caught_up">You’re caught up</string>
     <string name="franchise_line_continue">Continue: %1$s</string>

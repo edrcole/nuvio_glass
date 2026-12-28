@@ -104,7 +104,7 @@ fun NuvioTheme(
         LocalNuvioTextStyles provides textStyles,
         LocalAppTheme provides appTheme,
         LocalThemePalette provides palette,
-        LocalSettingsUiStyle provides settingsUiStyle,
+        LocalSettingsUiStyle provides SettingsUiStyle.ZEN,
         LocalNuvioFocusRingStyle provides focusRingStyle
     ) {
         MaterialTheme(

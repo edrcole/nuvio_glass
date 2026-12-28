@@ -50,11 +50,8 @@ import com.nuvio.tv.livetv.sports.SportsAutoplay
 import com.nuvio.tv.livetv.sports.SportsAutoplayMode
 import com.nuvio.tv.livetv.sports.SportsSettings
 import com.nuvio.tv.livetv.sports.SportsViewModel
-import com.nuvio.tv.livetv.ui.LiveDialog
-import com.nuvio.tv.livetv.ui.LiveFocusRow
 import com.nuvio.tv.livetv.ui.LiveText
-import com.nuvio.tv.livetv.ui.MenuItem
-import com.nuvio.tv.livetv.ui.focusedTextColor
+import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
@@ -91,7 +88,7 @@ fun SportsSettingsContent(
                 title = "Sports",
                 subtitle = "Scores and schedules, and which of your channels show each game"
             )
-            LazyColumn(
+            SettingsPageList(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -147,7 +144,13 @@ private fun SportsSettingsContentActive(
             title = "Sports",
             subtitle = "Scores and schedules, and which of your channels show each game"
         )
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "teams" to SettingsPart("Your Teams"),
+                "watching" to SettingsPart("Watching"),
+                "reminders" to SettingsPart("Reminders"),
+                "channels" to SettingsPart("Channels")
+            ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -434,15 +437,17 @@ private fun SportsSettingsContentActive(
         "links" -> LinksDialog(s, viewModel, onForgetAll = { dialog = "clear" }, onDismiss = close)
         "clear" -> {
             val first = remember { FocusRequester() }
-            LiveDialog(onDismiss = close, width = 480.dp) {
-                LiveText("Forget your channel fixes?", size = 20.sp, weight = FontWeight.Bold)
-                LiveText(
-                    "Sports goes back to finding channels by itself. Your teams and settings stay.",
-                    color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 3
-                )
-                Spacer(Modifier.height(12.dp))
-                MenuItem("Forget Them") { viewModel.repo.clearFixes(); close() }
-                MenuItem("Cancel", Modifier.focusRequester(first)) { close() }
+            NuvioDialog(
+                onDismiss = close,
+                title = "Forget your channel fixes?",
+                subtitle = "Sports goes back to finding channels by itself. Your teams and settings stay.",
+                width = 480.dp,
+                compact = true
+            ) {
+                SettingsDialogActionRow {
+                    SettingsDialogActionButton(text = "Cancel", onClick = close, modifier = Modifier.focusRequester(first))
+                    SettingsDialogActionButton(text = "Forget Them", onClick = { viewModel.repo.clearFixes(); close() })
+                }
             }
             LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
         }
@@ -453,27 +458,21 @@ private fun SportsSettingsContentActive(
 private fun LeaguesDialog(s: SportsSettings, onToggle: (League) -> Unit, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     val leagues = remember(s.region) { SportsCatalog.ordered(s) }
-    LiveDialog(onDismiss = onDismiss, width = 620.dp) {
-        LiveText("Leagues on the Sports page", size = 20.sp, weight = FontWeight.Bold)
-        LiveText(
-            "OK turns one on or off. Leagues you follow a team in always show.",
-            color = NuvioTheme.colors.TextSecondary, size = 13.sp
-        )
-        Spacer(Modifier.height(10.dp))
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Leagues on the Sports page",
+        subtitle = "OK turns one on or off. Leagues you follow a team in always show.",
+        width = 620.dp
+    ) {
+        LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(leagues, key = { it.id }) { l ->
-                val on = SportsCatalog.shown(l, s)
-                LiveFocusRow(
-                    modifier = (if (l == leagues.first()) Modifier.focusRequester(first) else Modifier).fillMaxWidth(),
-                    onClick = { onToggle(l) }
-                ) { focused ->
-                    LiveText(if (on) "✓" else " ", color = focusedTextColor(focused), size = 16.sp, weight = FontWeight.Bold)
-                    LiveText("${l.sport.icon}  ${l.name}", color = focusedTextColor(focused), size = 15.sp, modifier = Modifier.weight(1f))
-                    LiveText(
-                        if (l.guideOnly) "From your guide" else l.sport.label,
-                        color = if (focused) focusedTextColor(true) else NuvioTheme.colors.TextSecondary, size = 12.sp
-                    )
-                }
+                SettingsToggleRow(
+                    title = "${l.sport.icon}  ${l.name}",
+                    subtitle = if (l.guideOnly) "From your guide" else l.sport.label,
+                    checked = SportsCatalog.shown(l, s),
+                    onToggle = { onToggle(l) },
+                    modifier = if (l == leagues.first()) Modifier.focusRequester(first) else Modifier
+                )
             }
         }
     }
@@ -495,25 +494,22 @@ private fun GroupsDialog(viewModel: SportsViewModel, chosen: Set<String>, onTogg
             )
             .map { it.key to it.value }
     }
-    LiveDialog(onDismiss = onDismiss, width = 620.dp) {
-        LiveText("Preferred channel groups", size = 20.sp, weight = FontWeight.Bold)
-        LiveText(
-            "OK ticks a group. Its channels go to the top of each game's list, above channels from elsewhere. Channels you picked with Fix Channel still come first.",
-            color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 3
-        )
-        Spacer(Modifier.height(10.dp))
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Preferred channel groups",
+        subtitle = "OK ticks a group. Its channels go to the top of each game's list, above channels from elsewhere. Channels you picked with Fix Channel still come first.",
+        width = 620.dp
+    ) {
         if (groups.isEmpty()) LiveText("No channel groups yet. Add a playlist in Live TV first.", color = NuvioTheme.colors.TextSecondary, size = 13.sp)
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(groups, key = { it.first }) { (g, n) ->
-                val on = g.lowercase().trim() in chosen
-                LiveFocusRow(
-                    modifier = (if (g == groups.first().first) Modifier.focusRequester(first) else Modifier).fillMaxWidth(),
-                    onClick = { onToggle(g) }
-                ) { focused ->
-                    LiveText(if (on) "✓" else " ", color = focusedTextColor(focused), size = 16.sp, weight = FontWeight.Bold)
-                    LiveText(g, color = focusedTextColor(focused), size = 15.sp, modifier = Modifier.weight(1f))
-                    LiveText("$n", color = if (focused) focusedTextColor(true) else NuvioTheme.colors.TextSecondary, size = 12.sp)
-                }
+                SettingsToggleRow(
+                    title = g,
+                    subtitle = if (n == 1) "1 channel" else "$n channels",
+                    checked = g.lowercase().trim() in chosen,
+                    onToggle = { onToggle(g) },
+                    modifier = if (g == groups.first().first) Modifier.focusRequester(first) else Modifier
+                )
             }
         }
     }
@@ -528,45 +524,37 @@ private fun LinksDialog(s: SportsSettings, viewModel: SportsViewModel, onForgetA
     val forgetAll = remember { FocusRequester() }
     // Where focus goes after a removal (the row that took its place), or -1 on opening.
     var focusAt by remember { mutableStateOf(-1) }
-    LiveDialog(onDismiss = onDismiss, width = 620.dp) {
-        LiveText("Your channel links", size = 20.sp, weight = FontWeight.Bold)
-        LiveText(
-            "OK removes a link. Its games go back to finding their channel by themselves.",
-            color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 2
-        )
-        Spacer(Modifier.height(10.dp))
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = "Your channel links",
+        subtitle = "OK removes a link. Its games go back to finding their channel by themselves.",
+        width = 620.dp
+    ) {
         if (links.isEmpty()) LiveText(
             "No links yet. On a game, hold OK → Fix Channel, pick the right channel, then choose a network or a team to keep using it.",
             color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 3
         )
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             links.forEachIndexed { i, l ->
-                if (i == 0 || links[i - 1].kind != l.kind) item(key = "h:" + l.kind.name) {
-                    LiveText(
-                        l.kind.heading.uppercase(), color = NuvioTheme.colors.TextSecondary, size = 11.sp, weight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = if (i == 0) 0.dp else 10.dp, bottom = 4.dp)
-                    )
-                }
+                if (i == 0 || links[i - 1].kind != l.kind) item(key = "h:" + l.kind.name) { SettingsHostHeading(l.kind.heading) }
                 item(key = l.kind.name + ":" + l.key) {
-                    LiveFocusRow(
-                        modifier = Modifier.focusRequester(requesters[i]).fillMaxWidth(),
+                    SettingsActionRow(
+                        title = l.label,
+                        subtitle = l.channelName ?: "Channel no longer in your playlists",
                         onClick = {
                             viewModel.repo.removeLink(l)
                             LiveTvNotice.show("Removed: ${l.label}")
                             focusAt = i
-                        }
-                    ) { focused ->
-                        LiveText(l.label, color = focusedTextColor(focused), size = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                        LiveText(
-                            l.channelName ?: "Channel no longer in your playlists",
-                            color = if (focused) focusedTextColor(true) else NuvioTheme.colors.TextSecondary, size = 12.sp, maxLines = 1
-                        )
-                    }
+                        },
+                        modifier = Modifier.focusRequester(requesters[i])
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        MenuItem("Forget All Channel Fixes", Modifier.focusRequester(forgetAll)) { onForgetAll() }
+        SettingsActionRow(
+            title = "Forget All Channel Fixes", subtitle = null, onClick = onForgetAll,
+            modifier = Modifier.focusRequester(forgetAll)
+        )
     }
     LaunchedEffect(links) {
         delay(80)

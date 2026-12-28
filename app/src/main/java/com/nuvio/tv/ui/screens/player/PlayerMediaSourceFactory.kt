@@ -200,7 +200,21 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                     useLongReadTimeout = isLoopbackUrl(url),
                 ),
             )
-            if (isHls) HlsParameterSetInitDataSource.Factory(adaptiveFactory) else adaptiveFactory
+            if (isHls) {
+                HlsParameterSetInitDataSource.Factory(adaptiveFactory)
+            } else {
+                // One segment of a 4K OneTube video can pass 10 MB, and YouTube slows a request that long down.
+                // Only YouTube's own media addresses are read in pieces; everything else passes straight through.
+                val oneTubeVideoId = com.nuvio.tv.youtube.OneTubeLinkSwap.videoIdOf(url)
+                val linkFactory = if (oneTubeVideoId == null) adaptiveFactory else {
+                    com.nuvio.tv.youtube.OneTubeLinkDataSource.Factory(oneTubeVideoId, adaptiveFactory) { linkHeaders ->
+                        PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizeHeaders(linkHeaders))
+                    }
+                }
+                DataSource.Factory {
+                    com.nuvio.tv.music.MusicChunkedDataSource(linkFactory.createDataSource(), YOUTUBE_PIECE_BYTES)
+                }
+            }
         } else {
             PlayerPlaybackNetworking.createDataSourceFactory(context, sanitizedHeaders)
         }
@@ -268,6 +282,12 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             )
         } else if (directLoopback && stalkerMediaPolicy == null) {
             PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders, useLongReadTimeout = true)
+        } else if (!isHls && !isDash && RedirectPinningDataSource.isHttpUrl(url)) {
+            RedirectPinningDataSource.Factory(
+                upstream = httpDataSourceFactory,
+                requestedUrl = url,
+                requestHeaders = sanitizedHeaders
+            )
         } else {
             httpDataSourceFactory
         }
@@ -475,6 +495,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         // by a seek longer than the back buffer already covers, so keeping it just evicts other titles.
         private const val VOD_CACHE_RETAIN_BEHIND_BYTES = 1024L * 1024L * 1024L
         private const val VOD_CACHE_TRIM_STEP_BYTES = 64L * 1024L * 1024L
+        private const val YOUTUBE_PIECE_BYTES = 8L * 1024 * 1024
         private const val LOG_TAG = "PlayerMediaSource"
         private const val AUTO_VOD_CACHE_FLOOR_BYTES = 2L * 1024L * 1024L * 1024L
         internal const val DEFAULT_USER_AGENT =
@@ -1011,6 +1032,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 return@withContext null
             }
             val sanitizedHeaders = sanitizeHeaders(headers)
+            val probeClient = PlayerPlaybackNetworking.createHttpClient(defaultHeaders = sanitizedHeaders)
             val methods = listOf("HEAD", "GET")
             for (method in methods) {
                 runCatching {
@@ -1027,7 +1049,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                         requestBuilder.header("User-Agent", DEFAULT_USER_AGENT)
                     }
 
-                    com.nuvio.vpn.android.VpnHttpClient.wrap(PlayerPlaybackNetworking.playbackHttpClient).newCall(requestBuilder.build()).execute().use { response ->
+                    com.nuvio.vpn.android.VpnHttpClient.wrap(probeClient).newCall(requestBuilder.build()).execute().use { response ->
                         if (!response.isSuccessful && response.code !in 200..308) {
                             return@use null
                         }

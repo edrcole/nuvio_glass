@@ -388,7 +388,8 @@ fun TrackingSettingsContent(
                 }
             ),
             width = 520.dp,
-            suppressFirstKeyUp = false
+            suppressFirstKeyUp = false,
+            compact = true
         ) {
             SettingsDialogActionRow {
                 SettingsDialogActionButton(
@@ -631,7 +632,15 @@ internal fun TrackingSettingsOverview(
             subtitle = stringResource(R.string.settings_tracking_description)
         )
         Box(modifier = Modifier.weight(1f)) {
-            LazyColumn(
+            SettingsPageList(
+                sections = settingsParts(
+                    "tracking_accounts" to SettingsPart(stringResource(R.string.tracking_accounts_title), stringResource(R.string.tracking_accounts_subtitle)),
+                    "tracking_sources" to SettingsPart(stringResource(R.string.tracking_sources_title), stringResource(R.string.tracking_sources_subtitle)),
+                    "tracking_rating_prompt" to SettingsPart("Ratings"),
+                    "tracking_trakt_features" to SettingsPart(stringResource(R.string.tracking_trakt_features_title), stringResource(R.string.tracking_trakt_features_subtitle)),
+                    "tracking_simkl_features" to SettingsPart(stringResource(R.string.tracking_simkl_features_title), stringResource(R.string.tracking_simkl_features_subtitle)),
+                    "tracking_mdblist_features" to SettingsPart(stringResource(R.string.tracking_mdblist_features_title))
+                ),
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()

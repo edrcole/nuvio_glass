@@ -130,6 +130,7 @@ class LiveTvViewModel @Inject constructor(
     private val channelStore: com.nuvio.tv.livetv.data.LiveTvChannelStore,
     private val posterResolver: com.nuvio.tv.livetv.data.LiveTvPosterResolver,
     private val matcher247: com.nuvio.tv.livetv.data.LiveTv247Matcher,
+    private val titleLogos: com.nuvio.tv.livetv.data.LiveTitleLogos,
     layoutPrefs: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
     driveSync: com.nuvio.tv.livetv.sync.LiveTvDriveSync,
     val recorder: com.nuvio.tv.livetv.record.LiveTvRecorder,
@@ -151,11 +152,12 @@ class LiveTvViewModel @Inject constructor(
     /** Nuvio's side-menu appearance (Layout settings), so Live TV panels can match it. */
     val menuStyle: StateFlow<LiveMenuStyle> = combine(
         layoutPrefs.modernSidebarEnabled,
-        layoutPrefs.modernSidebarBlurEnabled
-    ) { modern, blur ->
+        layoutPrefs.modernSidebarBlurEnabled,
+        com.nuvio.tv.core.performance.DevicePerformance.state
+    ) { modern, blur, performance ->
         when {
             !modern -> LiveMenuStyle.CLASSIC
-            blur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> LiveMenuStyle.MODERN_BLUR
+            blur && !performance.lighter && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> LiveMenuStyle.MODERN_BLUR
             else -> LiveMenuStyle.MODERN
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, LiveMenuStyle.CLASSIC)
@@ -373,6 +375,12 @@ class LiveTvViewModel @Inject constructor(
         val visibility: LiveTvChannelVisibility
     )
     private var lastGuideVisibility: GuideVisibilitySnapshot? = null
+    // The lists as last made: only another group's channels are looked up when nothing else changed.
+    private class GuideListsSnapshot(
+        val visibility: LiveTvChannelVisibility, val rows: List<LiveChannel>, val user: LiveUserState, val settings: LiveTvSettings,
+        val hasSources: Boolean, val stations: GuideStations?, val ranks: Any, val state: LiveTvUiState
+    )
+    private var lastGuideLists: GuideListsSnapshot? = null
 
     private fun visibilityForGuide(rows: List<LiveChannel>, user: LiveUserState, s: LiveTvSettings): LiveTvChannelVisibility {
         val locks = com.nuvio.tv.livetv.parental.ParentalControls
@@ -384,8 +392,7 @@ class LiveTvViewModel @Inject constructor(
             previous.settings === s && previous.unlocked == unlocked &&
             previous.adultOpen == adultOpen && previous.profile == profile) return previous.visibility
         val result = liveTvChannelVisibility(rows, user, s)
-        lastGuideVisibility = if (rows.size >= 50_000 && !locks.enabled(s))
-            GuideVisibilitySnapshot(rows, user, s, unlocked, adultOpen, profile, result) else null
+        lastGuideVisibility = GuideVisibilitySnapshot(rows, user, s, unlocked, adultOpen, profile, result)
         return result
     }
 
@@ -405,12 +412,21 @@ class LiveTvViewModel @Inject constructor(
         // Search is wide: every imported playlist's channels (add-on lists included), whatever
         // the guide's language/listings filters currently hide from the guide itself.
         val lineup = if (query.isBlank()) channels else displayChannels.value
+        val visibility = visibilityForGuide(lineup, user, s)
+        val copies = stations.takeIf { s.groupDuplicateChannels }
+        val ranks = com.nuvio.tv.livetv.model.PlaylistGroupOrder.ranks
+        val same = lastGuideLists?.takeIf { p ->
+            query.isBlank() && p.visibility === visibility && p.rows === lineup && p.user === user && p.settings === s &&
+                p.hasSources == hasSrc && p.stations === copies && p.ranks === ranks && p.state.groups.any { it.id == groupIdRaw }
+        }
         val built = buildUi(
             lineup, user, s, groupIdRaw, query, hasSrc,
-            rowVisibility = visibilityForGuide(lineup, user, s),
-            stations = stations.takeIf { s.groupDuplicateChannels },
-            groupPage = guidePages::members
+            rowVisibility = visibility,
+            stations = copies,
+            groupPage = guidePages::members,
+            reuse = same?.state
         )
+        if (same == null) lastGuideLists = if (query.isBlank()) GuideListsSnapshot(visibility, lineup, user, s, hasSrc, copies, ranks, built) else null
         if (query.isBlank() || addonFound.isEmpty()) built else {
             // Add-on catalog matches that were never pulled into Live TV (or whose list download
             // missed them): appended to the results with the same visibility rules as imported
@@ -1211,6 +1227,9 @@ class LiveTvViewModel @Inject constructor(
         return CatchupUrlBuilder.isAvailable(channel, p, System.currentTimeMillis())
     }
 
+    /** The show on now can be gone back into (catch-up): the live seek bar can be moved. */
+    fun canSeekBackIntoShow(channel: LiveChannel): Boolean = catchupStartPossible(channel)
+
     /** True if the show on now can be watched from its beginning: catch-up, or a recording running on the channel. */
     fun canWatchFromStart(channel: LiveChannel): Boolean =
         catchupStartPossible(channel) || recorder.activeFor(channel.key) != null
@@ -1655,6 +1674,64 @@ class LiveTvViewModel @Inject constructor(
             ),
             urgent = urgent
         ) ?: channel?.let { channelPoster(it, urgent = urgent) } // 24/7 channel, episode not found: the show's poster
+    }
+
+    private val shownLogos = com.nuvio.tv.livetv.data.boundedCache<String, String>(300)
+
+    private fun logoKey(program: EpgProgram?, channel: LiveChannel): String =
+        channel.key + "|" + (program?.let { it.title + "|" + it.startMs }).orEmpty()
+
+    /** The logo already found for this show this session: no waiting when you come back to it. */
+    fun titleLogoNow(program: EpgProgram?, channel: LiveChannel): String? =
+        if (!settings.value.showTitleLogos || program?.let { fixFor(it.title) } != null) null
+        else shownLogos[logoKey(program, channel)]
+
+    /**
+     * The show's or movie's official logo, to show in place of its name. Null when there's none,
+     * the match isn't sure, or it's a game.
+     */
+    suspend fun titleLogoFor(program: EpgProgram?, channel: LiveChannel): String? {
+        if (!settings.value.showTitleLogos || program?.channelNameSchedule != null) return null
+        if (com.nuvio.tv.livetv.data.LiveTvPosterResolver.isSports(channel, program)) return null
+        program?.let { fixFor(it.title) }?.let { return titleLogos.of(it) }
+        val logo = if (com.nuvio.tv.livetv.data.LiveTvPosterResolver.isChannelFiller(channel, program)) channelLogo247(channel, program)
+        else if (program == null || LiveTvRepository.isPlaceholderTitle(program.title)) null
+        else {
+            val full = details(channel.key, program)
+            titleLogos.find(
+                program.title,
+                com.nuvio.tv.livetv.data.LiveTvPosterResolver.typeHint(full, channel),
+                com.nuvio.tv.livetv.data.LiveTvPosterResolver.Clues(year = full.year, people = full.people, description = full.description)
+            )
+        }
+        if (logo != null) shownLogos[logoKey(program, channel)] = logo
+        return logo
+    }
+
+    /** A 24/7 channel's show or movie (an actor's or a film series' channel keeps its name). */
+    private suspend fun channelLogo247(channel: LiveChannel, program: EpgProgram?): String? {
+        val names = showNames247(channel, program?.title)
+        val match = matcher247.match(channel, names)
+        val kind = when (match?.kind) {
+            "movie" -> com.nuvio.tv.livetv.data.LiveTvPosterResolver.Kind.MOVIE
+            "series" -> com.nuvio.tv.livetv.data.LiveTvPosterResolver.Kind.SERIES
+            null -> null
+            else -> return null
+        }
+        if (match != null && kind != null) return titleLogos.find(
+            match.title,
+            com.nuvio.tv.livetv.data.LiveTvPosterResolver.TypeHint(kind, strong = true),
+            com.nuvio.tv.livetv.data.LiveTvPosterResolver.Clues(year = match.year?.take(4)?.toIntOrNull())
+        )
+        val name = names.firstOrNull() ?: return null
+        return titleLogos.find(
+            name,
+            com.nuvio.tv.livetv.data.LiveTvPosterResolver.TypeHint(
+                com.nuvio.tv.livetv.data.LiveTvPosterResolver.Kind.SERIES, strong = false,
+                weight = com.nuvio.tv.livetv.data.LiveTvPosterResolver.SHOW_247_WEIGHT
+            ),
+            com.nuvio.tv.livetv.data.LiveTvPosterResolver.Clues()
+        )
     }
 
     /**
@@ -2174,6 +2251,10 @@ class LiveTvViewModel @Inject constructor(
     }
 
     /** The channel with this number, looking in the current group first (numbers can repeat). */
+    /** Your own 24/7 channels, for the guide's Channel Builder button. */
+    suspend fun customChannels(): List<com.nuvio.tv.livetv.data.CustomChannelDef> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository.customChannels() }
+
     fun channelByNumber(number: Int): LiveChannel? =
         uiState.value.channels.firstOrNull { it.number == number }
             ?: uiState.value.allVisibleChannels.firstOrNull { it.number == number }
@@ -2262,7 +2343,8 @@ class LiveTvViewModel @Inject constructor(
         val s = prefs.currentSettings()
         if (!s.resumeLastInPreview || !s.showPreview) return null
         val key = prefs.userState.first().lastChannelKey ?: return null
-        val channels = withTimeoutOrNull(15_000) {
+        // Very large playlists take well over 15 seconds to be ready on a slow device.
+        val channels = withTimeoutOrNull(90_000) {
             displayChannels.first { list -> list.any { it.key == key } }
         } ?: return null
         if (skipCrashed(key)) return null
@@ -2416,8 +2498,11 @@ internal fun buildUi(
     stations: GuideStations? = null,
     rowVisibility: LiveTvChannelVisibility? = null,
     rowOnly: Boolean = false,
-    groupPage: ((String, List<LiveChannel>) -> List<LiveChannel>?)? = null
+    groupPage: ((String, List<LiveChannel>) -> List<LiveChannel>?)? = null,
+    /** Made from the same channels and choices, for another group ([groupIdRaw] is one of its groups): everything but that group's channels is taken from it. */
+    reuse: LiveTvUiState? = null
 ): LiveTvUiState {
+    val oneGroup = rowOnly || reuse != null
     val visibility = rowVisibility ?: liveTvChannelVisibility(channels, user, s)
     val notHidden = visibility.notHidden
     val shown = visibility.shown
@@ -2425,9 +2510,9 @@ internal fun buildUi(
     val visible = visibility.visible
     // Only favorites, recents and copies need random access. Keep last-duplicate semantics.
     val requested = HashSet<String>().apply {
-        if (!rowOnly || groupIdRaw == ChannelGroup.FAVORITES) addAll(user.favorites)
-        if (!rowOnly || groupIdRaw == ChannelGroup.RECENT) addAll(user.recent)
-        if (rowOnly) addAll(user.channelCopies[groupIdRaw.orEmpty()].orEmpty())
+        if (!oneGroup || groupIdRaw == ChannelGroup.FAVORITES) addAll(user.favorites)
+        if (!oneGroup || groupIdRaw == ChannelGroup.RECENT) addAll(user.recent)
+        if (oneGroup) addAll(user.channelCopies[groupIdRaw.orEmpty()].orEmpty())
         else user.channelCopies.values.forEach { addAll(it) }
     }
     val byKey = HashMap<String, LiveChannel>()
@@ -2465,7 +2550,7 @@ internal fun buildUi(
         }
         s
     }
-    val favorites = if (rowOnly && groupIdRaw != ChannelGroup.FAVORITES) emptyList() else user.favorites.mapNotNull { key ->
+    val favorites = if (oneGroup && groupIdRaw != ChannelGroup.FAVORITES) emptyList() else user.favorites.mapNotNull { key ->
         byKey[key] ?: user.favoriteStubs[key]?.let { stub ->
             if (key in user.hiddenChannels) return@let null
             val identity = com.nuvio.tv.livetv.data.AddonChannels.refIdentity(stub.url)
@@ -2476,12 +2561,12 @@ internal fun buildUi(
             }
         }
     }.distinctBy { it.key }
-    val recent = if (rowOnly && groupIdRaw != ChannelGroup.RECENT) emptyList() else user.recent.mapNotNull { byKey[it] }
+    val recent = if (oneGroup && groupIdRaw != ChannelGroup.RECENT) emptyList() else user.recent.mapNotNull { byKey[it] }
 
     fun sorted(list: List<LiveChannel>): List<LiveChannel> = sortLiveTvChannels(list, s.channelSort)
     // Needed for search/zapping in every result. All channels can share it; favorites/custom
     // lists keep their own stable tie ordering. PLAYLIST still returns visible directly.
-    val sortedVisible by lazy(LazyThreadSafetyMode.NONE) { sorted(visible) }
+    val sortedVisible by lazy(LazyThreadSafetyMode.NONE) { reuse?.allVisibleChannels ?: sorted(visible) }
 
     /**
      * With Playlist order, your order from "Reorder channels" wins. A channel you haven't placed
@@ -2559,6 +2644,32 @@ internal fun buildUi(
             if (sequential && id != ChannelGroup.SEARCH) numberedChannels(members) else members)
     }
 
+    /** The channels to show for a group, with their copies folded and numbered as chosen. */
+    fun shownIn(groupId: String, all: GuideStationRows?): LiveTvUiState {
+        val rawList = select(groupId)
+        val selectedRows = stations?.rows(rawList)
+        // Search shows every copy (stations would collapse duplicates to one representative).
+        val guideList = if (groupId == ChannelGroup.SEARCH) rawList else selectedRows?.channels ?: rawList
+        // TiviMate's number override: 1, 2, 3… in the order the group shows them. Favorites always
+        // number this way: the playlist number is meaningless once a favorite is moved up or down.
+        val sequential = s.sequentialNumbers || groupId == ChannelGroup.FAVORITES
+        val list = if (sequential && groupId != ChannelGroup.SEARCH) {
+            numberedChannels(guideList)
+        } else guideList
+        return LiveTvUiState(
+            selectedGroupId = groupId, channels = list, stations = stations, selectedRows = selectedRows,
+            allRows = all ?: if (rawList === sortedVisible) selectedRows else stations?.rows(sortedVisible),
+            ungroupedChannels = if (stations == null) list else rawList
+        )
+    }
+    if (reuse != null) {
+        val now = shownIn(groupIdRaw.orEmpty(), reuse.allRows)
+        return reuse.copy(
+            selectedGroupId = now.selectedGroupId, channels = now.channels, selectedRows = now.selectedRows,
+            ungroupedChannels = now.ungroupedChannels
+        )
+    }
+
     val groups = mutableListOf<ChannelGroup>()
     groups += ChannelGroup(ChannelGroup.SEARCH, "Search", 0, special = true)
     if (s.showFavoritesGroup) groups += ChannelGroup(ChannelGroup.FAVORITES, "Favorites", countRows(favorites), special = true)
@@ -2634,23 +2745,8 @@ internal fun buildUi(
         else -> ChannelGroup.ALL
     }
     val groupId = if (exactGroup) groupIdRaw ?: "" else groupIdRaw?.takeIf { id -> groups.any { it.id == id } } ?: defaultGroupId
-    val rawList = select(groupId)
-    val selectedRows = stations?.rows(rawList)
-    // Search shows every copy (stations would collapse duplicates to one representative).
-    val guideList = if (groupId == ChannelGroup.SEARCH) rawList else selectedRows?.channels ?: rawList
-    val allRows = if (rawList === sortedVisible) selectedRows else stations?.rows(sortedVisible)
-    // TiviMate's number override: 1, 2, 3… in the order the group shows them. Favorites always
-    // number this way: the playlist number is meaningless once a favorite is moved up or down.
-    val sequential = s.sequentialNumbers || groupId == ChannelGroup.FAVORITES
-    val list = if (sequential && groupId != ChannelGroup.SEARCH) {
-        numberedChannels(guideList)
-    } else guideList
-    return LiveTvUiState(
+    return shownIn(groupId, null).copy(
         groups = groups,
-        selectedGroupId = groupId,
-        channels = list,
-        stations = stations, selectedRows = selectedRows, allRows = allRows,
-        ungroupedChannels = if (stations == null) list else rawList,
         allVisibleChannels = sortedVisible,
         hasSources = hasSrc,
         searchQuery = query,

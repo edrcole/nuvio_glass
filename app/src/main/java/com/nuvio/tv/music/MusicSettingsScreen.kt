@@ -59,8 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
-import com.nuvio.tv.ui.components.SevenBandEqualizerFaders
-import com.nuvio.tv.core.audio.SevenBandPreset
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -81,8 +79,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
     val hideExplicit by MusicSettings.hideExplicit.collectAsState()
     val fullScreenArt by MusicSettings.fullScreenArt.collectAsState()
     val fadeSeconds by MusicSettings.fadeSeconds.collectAsState()
-    val equalizerProfile by MusicSettings.equalizerProfile.collectAsState()
-    val equalizerAvailable by MusicEqualizer.available.collectAsState()
+    val equalizer by MusicEqualizerSettings.state.collectAsState()
     val downloadQuality by MusicSettings.downloadQuality.collectAsState()
     val wifiOnlyDownloads by MusicSettings.wifiOnlyDownloads.collectAsState()
     val downloadFolderUri by MusicSettings.downloadFolderUri.collectAsState()
@@ -115,12 +112,25 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
     val tabsHidden by MusicSettings.tabsHidden.collectAsState()
     val combinePages by MusicSettings.combineDiscoverExplore.collectAsState()
     val integrationsInSettings by MusicSettings.integrationsInSettings.collectAsState()
+    val partyButton by MusicSettings.partyButton.collectAsState()
     val backActionIndex by MusicSettings.backActionIndex.collectAsState()
     val playback by MusicPlayer.state.collectAsState()
     val sync = rememberMusicSyncStatus()
     val copyable by MusicLibrarySync.copyOffer.collectAsState()
     val firstFocus = remember { FocusRequester() }
     val windowInfo = LocalWindowInfo.current
+    var category by remember { mutableStateOf(SettingsCategory.PLAYBACK) }
+    var showEqualizer by remember { mutableStateOf(false) }
+    var equalizerSeen by remember { mutableStateOf(false) }
+    val equalizerFocus = remember { FocusRequester() }
+
+    if (showEqualizer) {
+        MusicEqualizerScreen(MusicEqualizer, onClose = {
+            equalizerSeen = true
+            showEqualizer = false
+        })
+        return
+    }
 
     LaunchedEffect(Unit) {
         MusicSettings.init(context)
@@ -130,14 +140,15 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
         snapshotFlow { windowInfo.isWindowFocused }.collect { focused ->
             if (focused) {
                 kotlinx.coroutines.delay(120)
-                runCatching { firstFocus.requestFocus() }
+                // Coming back from the equalizer lands on the row that opened it.
+                val target = if (equalizerSeen && category == SettingsCategory.SOUND) equalizerFocus else firstFocus
+                equalizerSeen = false
+                runCatching { target.requestFocus() }
             }
         }
     }
 
     BackHandler(onBack = onClose)
-
-    var category by remember { mutableStateOf(SettingsCategory.PLAYBACK) }
 
     StageWashEffect("settings") { "settings" }
     Column(Modifier.fillMaxSize()) {
@@ -288,33 +299,12 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     )
                 }
                 item(key = "equalizer") {
-                    SettingsSelector(
+                    SettingsActionRow(
                         title = stringResource(R.string.music_settings_equalizer),
-                        detail = if (equalizerAvailable) "Seven-band EQ · Music profile" else stringResource(R.string.music_settings_unsupported),
-                        options = SevenBandPreset.selectable.map { it.label },
-                        selectedIndex = SevenBandPreset.selectable.indexOf(equalizerProfile.preset).coerceAtLeast(0),
-                        onSelect = { MusicPlayer.setEqualizerPreset(SevenBandPreset.selectable[it]) }
+                        detail = equalizer.summary,
+                        modifier = Modifier.focusRequester(equalizerFocus),
+                        onClick = { showEqualizer = true }
                     )
-                }
-                if (equalizerProfile.preset != SevenBandPreset.OFF) {
-                    item(key = "music-equalizer-faders") {
-                        SevenBandEqualizerFaders(
-                            gainsDb = equalizerProfile.gainsDb,
-                            onBandChange = MusicPlayer::setEqualizerBand,
-                            accent = MusicPalette.accent,
-                            text = MusicPalette.text,
-                            muted = MusicPalette.textMuted,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
-                        )
-                    }
-                    item(key = "music-equalizer-hint") {
-                        Text(
-                            text = "Focus a band and press Up/Down to adjust it · OK resets that band",
-                            color = MusicPalette.textMuted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
-                        )
-                    }
                 }
                     }
                     SettingsCategory.DOWNLOADS -> {
@@ -526,6 +516,14 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         detail = "Takes the button off the top bar. Open it from Settings, Integrations.",
                         checked = integrationsInSettings,
                         onToggle = MusicSettings::setIntegrationsInSettings
+                    )
+                }
+                item(key = "nav-party") {
+                    SettingsToggle(
+                        title = "Party button",
+                        detail = "Shows Party Mode on the top bar. While a party is running, the button always shows.",
+                        checked = partyButton,
+                        onToggle = MusicSettings::setPartyButton
                     )
                 }
                 item(key = "nav-back") {
@@ -906,10 +904,11 @@ private fun SettingsText(text: String) {
 }
 
 @Composable
-private fun SettingsActionRow(title: String, detail: String, onClick: () -> Unit) {
+private fun SettingsActionRow(title: String, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     SettingsRowShell(
         title = title,
         detail = detail,
+        modifier = modifier,
         detailLines = 1,
         onKey = { key ->
             if (key == Key.DirectionCenter || key == Key.Enter) {

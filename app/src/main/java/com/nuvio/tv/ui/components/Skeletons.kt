@@ -476,6 +476,9 @@ class SkeletonShimmer internal constructor(
 @Composable
 fun rememberSkeletonShimmer(backdropAware: Boolean = false): SkeletonShimmer {
     val colors = skeletonShimmerColors(backdropAware)
+    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) {
+        return remember(colors) { SkeletonShimmer(colors, androidx.compose.runtime.mutableFloatStateOf(500f)) }
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val translate = transition.animateFloat(
         initialValue = 0f,
@@ -541,6 +544,9 @@ private fun ShimmerPill(
 @Composable
 fun rememberShimmerBrush(backdropAware: Boolean = false): Brush {
     val shimmerColors = skeletonShimmerColors(backdropAware)
+    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) {
+        return Brush.linearGradient(colors = shimmerColors, start = Offset(-500f, 0f), end = Offset(500f, 0f))
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val translate by transition.animateFloat(
         initialValue = 0f,

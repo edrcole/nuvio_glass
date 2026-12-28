@@ -462,7 +462,12 @@ private fun OverlayModeContent(
             .onSizeChanged { overlayWidthPx = it.width }
             .focusable()
     ) {
-        Row(modifier = Modifier.fillMaxHeight().onSizeChanged { panelsWidthPx = it.width }) {
+        val over = LocalStageOver.current
+        Row(
+            // Over the picture: one shade behind all the lists, fading out past the last one.
+            modifier = Modifier.then(if (over) Modifier.overShade(OverEdge.LEFT).padding(start = 14.dp, end = if (overPanel) 14.dp else 44.dp) else Modifier)
+                .fillMaxHeight().onSizeChanged { panelsWidthPx = it.width }
+        ) {
             when (level) {
                 OverlayLevel.GROUPS -> {
                     GroupsPanel(groups, groupRows, groupIndex, headingAt, settings.showGroupCounts, playlistNames, collapsed)
@@ -504,7 +509,7 @@ private fun OverlayModeContent(
                     .padding(top = 24.dp, end = 24.dp)
                     .width(cardW)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(if (over) overBox() else if (LocalLiveStage.current) stagePalette().panel.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.55f))
                     .padding(16.dp)
             ) {
                 LiveText(about.name, size = osp(20f), weight = FontWeight.Bold, marquee = true, modifier = Modifier.fillMaxWidth())
@@ -523,7 +528,7 @@ private fun OverlayModeContent(
                     .padding(top = 24.dp, end = 24.dp)
                     .width(cardW)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(if (over) overBox() else if (LocalLiveStage.current) stagePalette().panel.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.55f))
                     .padding(16.dp)
             ) {
                 LiveText(titleMarks(p.title).title, size = osp(20f), weight = FontWeight.Bold, marquee = true, modifier = Modifier.fillMaxWidth())
@@ -700,8 +705,13 @@ private fun OverlayModeContent(
 
 // ==================================================================== panels
 
-private val PanelDark = Color(0xE6141416)
-private val PanelMid = Color(0x99141416)
+private val PanelDark: Color
+    @Composable get() = if (LocalStageOver.current) Color.Transparent else if (LocalLiveStage.current) stagePalette().panel.copy(alpha = 0.96f) else Color(0xE6141416)
+private val PanelMid: Color
+    @Composable get() = if (LocalStageOver.current) Color.Transparent else if (LocalLiveStage.current) stagePalette().panel.copy(alpha = 0.84f) else Color(0x99141416)
+/** The row the highlight left behind (the list isn't the one being moved through). */
+private val PanelRest: Color
+    @Composable get() = if (LocalLiveStage.current) stagePalette().onNow else Color.White.copy(alpha = 0.08f)
 
 /**
  * Keeps the highlighted row on screen the way a normal list does: the list moves one row at a
@@ -753,14 +763,14 @@ private fun PanelHeader(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(orow(56f))
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(if (LocalLiveStage.current) Color.Transparent else Color.White.copy(alpha = 0.05f))
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.CenterStart
     ) { content() }
 }
 
 @Composable
-private fun ChannelsPanel(
+internal fun ChannelsPanel(
     title: String,
     channels: List<LiveChannel>,
     index: Int,
@@ -782,22 +792,26 @@ private fun ChannelsPanel(
         delay(900)
         restingIndex = index
     }
-    Column(modifier = Modifier.width(300.dp).fillMaxHeight().background(PanelDark)) {
-        PanelHeader { LiveText(title, size = osp(17f), weight = FontWeight.SemiBold) }
+    val stage = LocalLiveStage.current
+    val over = LocalStageOver.current
+    val look = LocalLiveLook.current
+    val rest = PanelRest
+    Column(modifier = Modifier.width(if (over) 330.dp else if (stage) 360.dp else 300.dp).fillMaxHeight().background(PanelDark)) {
+        PanelHeader { LiveText(title, size = osp(if (stage) 20f else 17f), weight = if (stage) FontWeight.ExtraBold else FontWeight.SemiBold) }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             itemsIndexed(channels, key = { _, c -> c.key }) { i, ch ->
                 val p = programs[ch.key]?.firstOrNull { now >= it.startMs && now < it.stopMs }
                 val isFocused = i == index
-                val colors = liveCellColors(focused = isFocused && focused, idle = if (isFocused) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                val colors = liveCellColors(focused = isFocused && focused, idle = if (isFocused || (stage && ch.key == playingKey)) rest else Color.Transparent)
                 // On a solid highlight the accent-colored bits would disappear: make them white.
                 val onSolid = isFocused && focused && LocalLiveSolidHighlight.current
-                val accent = if (onSolid) Color.White else NuvioTheme.colors.Secondary
-                val shape = RoundedCornerShape(8.dp)
+                val accent = if (onSolid) solidMark() else NuvioTheme.colors.Secondary
+                val shape = RoundedCornerShape(if (stage) 12.dp else 8.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(orow(62f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .height(orow(if (over) 46f else if (stage) 64f else 62f))
+                        .padding(horizontal = 8.dp, vertical = if (over) 1.dp else 3.dp)
                         .clip(shape)
                         .background(colors.background)
                         .border(2.dp, colors.border, shape)
@@ -807,38 +821,41 @@ private fun ChannelsPanel(
                     if (showNumbers) {
                         // Right-aligned, so every number sits the same short gap from the logo.
                         LiveText(ch.number.toString(), modifier = Modifier.width(odp(8f * numberDigits + 2f)), align = androidx.compose.ui.text.style.TextAlign.End,
-                            color = NuvioTheme.colors.TextSecondary, size = osp(13f))
+                            color = quietOn(isFocused && focused), size = osp(13f))
                         Spacer(Modifier.width(8.dp))
                     }
                     if (showLogos) {
-                        ChannelLogo(ch.logo, backup = ch.logoBackup, size = 32.dp)
+                        if (stage) StageLogo(ch, odp(stageOverlayLogo(look.logoSize)), look, roomy = false, behind = colors.background.takeIf { isFocused && focused })
+                        else ChannelLogo(ch.logo, backup = ch.logoBackup, size = 32.dp)
                         Spacer(Modifier.width(8.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            LiveText(ch.name, color = colors.text, size = osp(15f), modifier = Modifier.weight(1f, fill = false), marquee = isFocused && i == restingIndex)
+                            LiveText(ch.name, color = colors.text, size = osp(15f), weight = if (stage) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false), marquee = isFocused && i == restingIndex)
                             if (ch.catchup != null) {
                                 Spacer(Modifier.width(4.dp))
-                                Icon(androidx.compose.material.icons.Icons.Default.History, contentDescription = "Catch-up", tint = if (onSolid) Color.White else NuvioTheme.colors.TextSecondary, modifier = Modifier.size(odp(13f)))
+                                Icon(androidx.compose.material.icons.Icons.Default.History, contentDescription = "Catch-up", tint = if (onSolid) solidMark() else NuvioTheme.colors.TextSecondary, modifier = Modifier.size(odp(13f)))
                             }
-                            if (ch.key in favorites) LiveText("  ★", color = if (onSolid) Color.White else NuvioTheme.colors.Rating, size = osp(12f))
+                            if (ch.key in favorites) LiveText("  ★", color = if (onSolid) solidMark() else NuvioTheme.colors.Rating, size = osp(12f))
                         }
                         LiveText(
-                            p?.title?.let { titleMarks(it).title } ?: "No program information",
+                            p?.let { titleMarks(it.title).title + if (stage) "  ·  " + minutesLeftLabel(it.stopMs, now) else "" } ?: "No program information",
                             color = when {
-                                p == null -> if (onSolid) Color.White.copy(alpha = 0.8f) else NuvioTheme.colors.TextTertiary
+                                p == null -> if (onSolid) solidMark().copy(alpha = 0.8f) else NuvioTheme.colors.TextTertiary
+                                stage -> focusedSecondaryTextColor(isFocused && focused)
                                 else -> accent
                             },
                             size = osp(13f),
                             marquee = isFocused && i == restingIndex
                         )
-                        if (p != null) {
+                        // Over the picture the minutes left say it, in less room.
+                        if (p != null && !over) {
                             Spacer(Modifier.height(3.dp))
                             ProgressBar(
                                 p.progress(now),
                                 Modifier.fillMaxWidth(),
-                                color = if (onSolid) Color.White else null,
-                                trackColor = if (onSolid) Color.White.copy(alpha = 0.35f) else null
+                                color = if (onSolid) solidMark() else null,
+                                trackColor = if (onSolid) solidMark().copy(alpha = 0.35f) else null
                             )
                         }
                     }
@@ -850,6 +867,9 @@ private fun ChannelsPanel(
         }
     }
 }
+
+/** Logo height in the channel list, for the Logo size setting. */
+private fun stageOverlayLogo(size: String): Float = when (size) { "SMALL" -> 22f; "LARGE" -> 32f; else -> 27f }
 
 /** A row of the overlay's group list: a group ([group] is its index) or a playlist heading ([group] -1). */
 private class GroupRow(val source: String?, val group: Int)
@@ -932,7 +952,7 @@ private fun GroupsPanel(
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LiveText(g.title, color = colors.text, size = osp(16f), modifier = Modifier.weight(1f), marquee = headingAt == null && i == index)
+                    LiveText(g.title, color = colors.text, size = osp(16f), weight = if (LocalLiveStage.current) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f), marquee = headingAt == null && i == index)
                     if (g.favorite) {
                         androidx.compose.material3.Icon(
                             androidx.compose.material.icons.Icons.Default.Star, contentDescription = null,
@@ -941,7 +961,7 @@ private fun GroupsPanel(
                         )
                         if (showCounts) Spacer(Modifier.width(6.dp))
                     }
-                    if (showCounts) LiveText(g.count.toString(), color = NuvioTheme.colors.TextSecondary, size = osp(12f))
+                    if (showCounts) LiveText(g.count.toString(), color = quietOn(headingAt == null && i == index), size = osp(12f))
                 }
             }
         }
@@ -950,7 +970,7 @@ private fun GroupsPanel(
 
 /** The highlighted channel's shows around now (just to look at; Right opens the full schedule). */
 @Composable
-private fun SchedulePreview(channel: LiveChannel, list: List<EpgProgram>, now: Long, use24h: Boolean) {
+internal fun SchedulePreview(channel: LiveChannel, list: List<EpgProgram>, now: Long, use24h: Boolean) {
     val liveIndex = list.indexOfFirst { now >= it.startMs && now < it.stopMs }
     val anchor = if (liveIndex >= 0) liveIndex else list.indexOfFirst { it.startMs >= now }.coerceAtLeast(0)
     val shown = list.drop((anchor - 5).coerceAtLeast(0)).take(14)
@@ -1044,14 +1064,14 @@ private fun SchedulePanel(
                         val isFocused = i == index
                         val colors = liveCellColors(
                             focused = isFocused && focused,
-                            idle = if (isFocused) Color.White.copy(alpha = 0.08f) else Color.Transparent,
+                            idle = if (isFocused) PanelRest else Color.Transparent,
                             idleText = if (past) NuvioTheme.colors.TextTertiary else NuvioTheme.colors.TextPrimary
                         )
                         val shape = RoundedCornerShape(8.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(orow(40f))
+                                .height(orow(if (LocalLiveStage.current) 46f else 40f))
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                                 .clip(shape)
                                 .background(colors.background)
@@ -1066,7 +1086,7 @@ private fun SchedulePanel(
                                 val onSolid = isFocused && focused && LocalLiveSolidHighlight.current
                                 Icon(
                                     Icons.Default.PlayArrow, contentDescription = null,
-                                    tint = if (onSolid) Color.White else NuvioTheme.colors.Secondary,
+                                    tint = if (onSolid) solidMark() else NuvioTheme.colors.Secondary,
                                     modifier = Modifier.size(odp(18f))
                                 )
                             }
@@ -1252,9 +1272,9 @@ private fun BackupFlyoutContent(
     }
     Column(
         modifier = modifier
-            .width(340.dp)
+            .width(if (LocalStageOver.current) (if (overPanel) 344.dp else 370.dp) else 340.dp)
             .fillMaxHeight()
-            .background(PanelDark)
+            .then(if (LocalStageOver.current) Modifier.overShade(OverEdge.RIGHT).padding(start = if (overPanel) 14.dp else 40.dp, end = 14.dp) else Modifier.background(PanelDark))
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
                 val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
@@ -1377,8 +1397,8 @@ private fun FlyoutRow(
     val colors = liveCellColors(focused = isFocused, idle = if (ch.key == playingKey) Color.White.copy(alpha = 0.08f) else Color.Transparent)
     // On a solid highlight the accent-colored bits would disappear: make them white.
     val onSolid = isFocused && LocalLiveSolidHighlight.current
-    val accent = if (onSolid) Color.White else NuvioTheme.colors.Secondary
-    val dim = if (onSolid) Color.White.copy(alpha = 0.8f) else NuvioTheme.colors.TextSecondary
+    val accent = if (onSolid) solidMark() else NuvioTheme.colors.Secondary
+    val dim = if (onSolid) solidMark().copy(alpha = 0.8f) else NuvioTheme.colors.TextSecondary
     val shape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
@@ -1418,7 +1438,7 @@ private fun FlyoutRow(
             )
             if (guide != null) {
                 // "● Showing it now · Man City v Fulham", in the guide's colour (white on a solid highlight).
-                val gc = if (onSolid) Color.White else com.nuvio.tv.livetv.sports.guideColor(guide.kind, NuvioTheme.colors.Secondary)
+                val gc = if (onSolid) solidMark() else com.nuvio.tv.livetv.sports.guideColor(guide.kind, NuvioTheme.colors.Secondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(gc))
                     Spacer(Modifier.width(5.dp))
@@ -1431,7 +1451,7 @@ private fun FlyoutRow(
                 }
             } else LiveText(
                 p?.title?.let { titleMarks(it).title } ?: "No program information",
-                color = if (p == null) (if (onSolid) Color.White.copy(alpha = 0.8f) else NuvioTheme.colors.TextTertiary) else accent,
+                color = if (p == null) (if (onSolid) solidMark().copy(alpha = 0.8f) else NuvioTheme.colors.TextTertiary) else accent,
                 size = osp(13f),
                 marquee = isFocused && resting
             )
@@ -1440,8 +1460,8 @@ private fun FlyoutRow(
                 ProgressBar(
                     p.progress(now),
                     Modifier.fillMaxWidth(),
-                    color = if (onSolid) Color.White else null,
-                    trackColor = if (onSolid) Color.White.copy(alpha = 0.35f) else null
+                    color = if (onSolid) solidMark() else null,
+                    trackColor = if (onSolid) solidMark().copy(alpha = 0.35f) else null
                 )
             }
         }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -63,7 +62,7 @@ private val StatsContent.label: Int
  * a card per indexer and per provider, and a reset. Separate lazy items, like the diagnostics, so
  * the remote reaches each one.
  */
-internal fun LazyListScope.usenetStatsCardItems(
+internal fun SettingsListScope.usenetStatsCardItems(
     indexers: List<UsenetIndexer>,
     providers: List<UsenetProvider>,
     stats: UsenetStatsUi,
@@ -120,7 +119,7 @@ private fun StatsResetRow(onReset: () -> Unit) {
     SettingsActionRow(title = stringResource(R.string.usenet_stats_reset), subtitle = stringResource(R.string.usenet_stats_reset_desc),
         onClick = { confirm = true }, leadingIcon = Icons.Default.DeleteSweep)
     if (confirm) NuvioDialog(title = stringResource(R.string.usenet_stats_reset),
-        subtitle = stringResource(R.string.usenet_stats_reset_confirm), onDismiss = { confirm = false }) {
+        subtitle = stringResource(R.string.usenet_stats_reset_confirm), onDismiss = { confirm = false }, compact = true) {
         SettingsDialogActionRow {
             SettingsDialogActionButton(text = stringResource(R.string.action_cancel), onClick = { confirm = false })
             SettingsDialogActionButton(text = stringResource(R.string.usenet_stats_reset_action), onClick = {

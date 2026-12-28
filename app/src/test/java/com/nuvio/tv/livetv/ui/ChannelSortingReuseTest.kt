@@ -176,4 +176,21 @@ class ChannelSortingReuseTest {
         assertNotSame(first.channels, current.channels)
         assertEquals(listOf("b", "a"), keys(first.channels))
     }
+
+    @Test
+    fun `Another group made from the lists already there is the same as one made from scratch`() {
+        val input = (1..12).map { channel("c$it", "Name ${it % 5}", 13 - it, "g${it % 3}") }
+        val custom = CustomGroup("custom:mine", "Mine", listOf("c9", "c2"))
+        val user = LiveUserState(
+            favorites = listOf("c4", "c1"), recent = listOf("c7", "c3"), customGroups = listOf(custom),
+            channelCopies = mapOf("g1" to listOf("c3")), channelOrder = mapOf("g2" to listOf("c11", "c2")), hiddenChannels = setOf("c10")
+        )
+        for (sort in ChannelSort.entries) for (sequential in listOf(false, true)) {
+            val s = LiveTvSettings(channelSort = sort, sequentialNumbers = sequential)
+            val before = buildUi(input, user, s, "g0", "", true)
+            before.groups.forEach { g ->
+                assertEquals(buildUi(input, user, s, g.id, "", true), buildUi(input, user, s, g.id, "", true, reuse = before))
+            }
+        }
+    }
 }

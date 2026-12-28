@@ -69,6 +69,8 @@ internal fun StreamListIconRow(
     onFiltersChanged: (StreamListFilters) -> Unit,
     onRememberChanged: (Boolean) -> Unit,
     onClearFilters: () -> Unit,
+    notWorkingCount: () -> Int = { 0 },
+    onRestoreNotWorking: () -> Unit = {},
     showLoadingLabel: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -119,6 +121,11 @@ internal fun StreamListIconRow(
             onInstantOnlyChanged = onInstantOnlyChanged,
             onDebridFirstChanged = { onFiltersChanged(listFilters.copy(debridFirst = it)) },
             onOpenGroup = { sheet = it },
+            notWorking = remember { notWorkingCount() },
+            onRestoreNotWorking = {
+                onRestoreNotWorking()
+                sheet = null
+            },
             onClear = {
                 onClearFilters()
                 sheet = null
@@ -495,6 +502,8 @@ private fun FiltersSheet(
     onInstantOnlyChanged: (Boolean) -> Unit,
     onDebridFirstChanged: (Boolean) -> Unit,
     onOpenGroup: (ListSheet) -> Unit,
+    notWorking: Int,
+    onRestoreNotWorking: () -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -537,7 +546,29 @@ private fun FiltersSheet(
             detail = stringResource(R.string.stream_list_instant_only_desc),
             onClick = { onInstantOnlyChanged(!instantOnly) }
         )
+        if (notWorking > 0) {
+            SportsMenuRow(
+                label = stringResource(R.string.stream_list_restore, notWorking),
+                detail = stringResource(R.string.stream_list_restore_desc),
+                onClick = onRestoreNotWorking
+            )
+        }
         SportsMenuRow(label = stringResource(R.string.stream_list_clear_all), onClick = onClear)
+    }
+}
+
+/** Hold OK on a link: play it, or mark it as not working. Nothing changes until a line is chosen. */
+@Composable
+internal fun StreamLinkMenu(name: String, onPlay: () -> Unit, onNotWorking: () -> Unit, onDismiss: () -> Unit) {
+    SportsDialog(onDismiss = onDismiss, width = 560.dp) {
+        LiveText(name, size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
+        Spacer(Modifier.height(8.dp))
+        SportsMenuRow(label = stringResource(R.string.stream_list_play), onClick = { onDismiss(); onPlay() })
+        SportsMenuRow(
+            label = stringResource(R.string.player_mark_link_not_working),
+            detail = stringResource(R.string.stream_list_not_working_desc),
+            onClick = { onDismiss(); onNotWorking() }
+        )
     }
 }
 

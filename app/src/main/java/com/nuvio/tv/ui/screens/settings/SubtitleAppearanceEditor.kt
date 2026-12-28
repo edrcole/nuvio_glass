@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,19 +76,26 @@ internal fun SubtitleAppearanceDialog(
         usePlatformDefaultWidth = false,
         suppressFirstKeyUp = false
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
-        ) {
+        val controls: @Composable (Modifier) -> Unit = { place ->
             SubtitleAppearanceControls(
                 style = style,
                 onUpdate = onUpdate,
                 onOpenFontPicker = { showFontPicker = true },
                 firstFocusRequester = firstFocusRequester,
-                modifier = Modifier.weight(1f)
+                modifier = place
             )
+        }
+        // On the right side of Settings the sample goes above the controls.
+        if (LocalSettingsPane.current != null) {
+            SubtitleAppearancePreview(style = style, modifier = Modifier.fillMaxWidth().height(150.dp))
+            controls(Modifier.fillMaxWidth().weight(1f, fill = false))
+        } else Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
+        ) {
+            controls(Modifier.weight(1f))
             SubtitleAppearancePreview(
                 style = style,
                 modifier = Modifier
@@ -346,9 +354,10 @@ private fun SubtitleColorSwatchRow(
 }
 
 @Composable
-private fun SubtitleAppearancePreview(
+internal fun SubtitleAppearancePreview(
     style: SubtitleStyleSettings,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    named: Boolean = true
 ) {
     val textSizePx = with(LocalDensity.current) { (SUBTITLE_BASE_TEXT_SP * style.size / 100f).sp.toPx() }
     Box(
@@ -356,7 +365,7 @@ private fun SubtitleAppearancePreview(
             .clip(RoundedCornerShape(NuvioTheme.radii.lg))
             .background(PreviewBackdrop)
     ) {
-        Text(
+        if (named) Text(
             text = stringResource(R.string.sub_preview),
             style = MaterialTheme.typography.labelMedium,
             color = Color.White.copy(alpha = 0.7f),

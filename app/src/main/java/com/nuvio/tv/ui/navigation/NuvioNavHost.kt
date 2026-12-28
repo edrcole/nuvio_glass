@@ -617,8 +617,8 @@ private fun PlaybackNavHost(
                     openFranchise = { id ->
                         navController.navigate(Screen.FranchiseRoadmap.createRoute(id)) { launchSingleTop = true }
                     },
-                    manageFranchises = {
-                        navController.navigate(Screen.FranchiseManage.route) { launchSingleTop = true }
+                    openRoadBuilder = {
+                        navController.navigate(Screen.RoadBuilder.route) { launchSingleTop = true }
                     }
                 )
             ) {
@@ -1129,7 +1129,7 @@ private fun PlaybackNavHost(
                     val streamContentId = streamArgs?.getString("contentId").orEmpty()
                     val season = streamArgs?.getString("season")?.toIntOrNull()
                     val episode = streamArgs?.getString("episode")?.toIntOrNull()
-                    if (navController.previousBackStackEntry?.destination?.route == Screen.FranchiseRoadmap.route) {
+                    if (navController.previousBackStackEntry?.destination?.route.let { it == Screen.FranchiseRoadmap.route || it == Screen.RoadBuilder.route }) {
                         // Continue Route opened this: Back returns to the road map, for shows too.
                         navController.popBackStack()
                     } else if (streamContentType.equals("series", ignoreCase = true) && streamContentId.isNotBlank() &&
@@ -1754,7 +1754,7 @@ private fun PlaybackNavHost(
                             detailEntry.savedStateHandle["returnFocusSeason"] = focusSeason
                             detailEntry.savedStateHandle["returnFocusEpisode"] = focusEpisode
                             navController.popBackStack(Screen.Detail.route, inclusive = false)
-                        } else if (navController.popBackStack(Screen.FranchiseRoadmap.route, inclusive = false)) {
+                        } else if (navController.popBackStack(Screen.FranchiseRoadmap.route, inclusive = false) || navController.popBackStack(Screen.RoadBuilder.route, inclusive = false)) {
                             // Played from a road map without its details page: back to the road.
                         } else {
                             navController.navigate(
@@ -2349,7 +2349,8 @@ private fun PlaybackNavHost(
                             com.nuvio.tv.ui.screens.settings.SettingsCategory.YOUTUBE
                         navController.navigate(Screen.Settings.route) { launchSingleTop = true }
                     },
-                    onPlay = { v -> navController.navigate(youtubePlayerRoute(v)) }
+                    onPlay = { v -> navController.navigate(youtubePlayerRoute(v)) },
+                    onOpenMultiview = { navController.navigate(Screen.LiveTvMultiview.route) { launchSingleTop = true } }
                 )
             }
         }
@@ -2606,10 +2607,16 @@ private fun PlaybackNavHost(
             }
         }
 
+        /** The video goes on full screen in the OneTube player; Back there returns to where Multiview was opened. */
+        fun openOneTubeFromMultiview(video: com.nuvio.tv.youtube.YtPlayable, route: String) {
+            navController.navigate(youtubePlayerRoute(video)) { popUpTo(route) { inclusive = true } }
+        }
+
         composable(Screen.LiveTvMultiview.route) {
             com.nuvio.tv.livetv.multiview.MultiviewScreen(
                 onBack = { navController.popBackStack() },
                 onSingle = { returnFromMultiview(Screen.LiveTvMultiview.route) },
+                onOneTube = { v -> openOneTubeFromMultiview(v, Screen.LiveTvMultiview.route) },
                 onOpenGame = { id ->
                     com.nuvio.tv.livetv.sports.SportsLaunch.openEvent(
                         id, com.nuvio.tv.livetv.sports.SportsLaunch.Origin(Screen.LiveTvMultiview.route, "Multiview")
@@ -2634,6 +2641,7 @@ private fun PlaybackNavHost(
                     navController.navigate(Screen.Sports.route) { launchSingleTop = true }
                 },
                 onSingle = { returnFromMultiview(Screen.SportsMultiview.route) },
+                onOneTube = { v -> openOneTubeFromMultiview(v, Screen.SportsMultiview.route) },
             )
         }
 
@@ -2658,30 +2666,18 @@ private fun PlaybackNavHost(
         }
 
         rootComposable(Screen.Settings.route) {
-            SettingsScreen(
-                showBuiltInHeader = !hideBuiltInHeaders,
-                onNavigateToLiveTv = { navController.navigate(Screen.LiveTvSettings.route) },
-                onNavigateToSportsTeams = {
-                    com.nuvio.tv.livetv.sports.SportsLaunch.openPicker()
-                    navController.navigate(Screen.Sports.route) {
-                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                        launchSingleTop = true
-                    }
-                },
-                onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
-                onNavigateToPlugins = { navController.navigate(Screen.Plugins.route) },
-                onNavigateToCatalogOrder = { navController.navigate(Screen.CatalogOrder.route) },
-                onNavigateToCollections = { navController.navigate(Screen.Collections.route) },
-                onNavigateToAuthQrSignIn = { navController.navigate(Screen.AuthQrSignIn.route) },
-                onNavigateToManageProfiles = { navController.navigate(Screen.ManageProfiles.route) },
-                onNavigateToProfileStats = { navController.navigate(Screen.ProfileStats.route) },
-                onNavigateToSupportersContributors = {
-                    navController.navigate(Screen.SupportersContributors.route)
-                },
-                onNavigateToLicensesAttributions = {
-                    navController.navigate(Screen.LicensesAttributions.route)
-                },
-                onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) }
+            com.nuvio.tv.ui.screens.settings.NewSettingsScreen(
+                com.nuvio.tv.ui.screens.settings.SettingsLinks(
+                    sportsTeams = {
+                        com.nuvio.tv.livetv.sports.SportsLaunch.openPicker()
+                        navController.navigate(Screen.Sports.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    watchParty = { navController.navigate(Screen.WatchParty.createRoute()) },
+                    collectionEditor = { id -> navController.navigate(Screen.CollectionEditor.createRoute(id)) }
+                )
             )
         }
 
@@ -2858,6 +2854,49 @@ private fun PlaybackNavHost(
 
         composable(Screen.FranchiseManage.route) {
             com.nuvio.tv.franchise.FranchiseManageScreen(onDone = { navController.popBackStack() })
+        }
+
+        composable(Screen.RoadBuilder.route) {
+            val toastContext = LocalContext.current
+            com.nuvio.tv.franchise.RoadBuilderScreen(
+                onLeave = { navController.popBackStack() },
+                onManage = { navController.navigate(Screen.FranchiseManage.route) { launchSingleTop = true } },
+                onOpenFranchise = { id -> navController.navigate(Screen.FranchiseRoadmap.createRoute(id)) { launchSingleTop = true } },
+                onSignIn = { navController.navigate(Screen.AuthQrSignIn.route) { launchSingleTop = true } },
+                onOpenTitle = { stop ->
+                    val season = stop.season
+                    val episode = stop.episode
+                    navController.navigate(
+                        Screen.Detail.createRoute(
+                            itemId = stop.node.contentId,
+                            itemType = stop.node.contentType,
+                            entryEpisodeFocus = if (season != null && episode != null) {
+                                DetailEntryEpisodeFocus(stop.videoId, season, episode)
+                            } else null
+                        )
+                    ) { launchSingleTop = true }
+                },
+                onContinue = { stop ->
+                    val node = stop.node
+                    if (!playbackAvailability.canStream(node.contentType, stop.videoId, node.contentId)) {
+                        Toast.makeText(toastContext, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()
+                    } else navController.navigate(
+                        Screen.Stream.createRoute(
+                            videoId = stop.videoId,
+                            contentType = node.contentType,
+                            title = node.title,
+                            poster = com.nuvio.tv.franchise.artOf(node, "poster"),
+                            backdrop = com.nuvio.tv.franchise.artOf(node, "background"),
+                            logo = com.nuvio.tv.franchise.artOf(node, "logo"),
+                            season = stop.season,
+                            episode = stop.episode,
+                            year = node.year.toString(),
+                            contentId = node.contentId,
+                            contentName = node.title
+                        )
+                    ) { launchSingleTop = true }
+                }
+            )
         }
 
         if (AppFeaturePolicy.pluginsEnabled) {

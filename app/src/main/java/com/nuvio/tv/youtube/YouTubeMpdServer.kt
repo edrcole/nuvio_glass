@@ -63,6 +63,14 @@ object YouTubeMpdServer {
         return "http://127.0.0.1:${ensureStarted().localPort}/yt/$videoId.mpd"
     }
 
+    /** The addresses of the picture and sound files in [videoId]'s manifest. */
+    internal fun mediaLinks(videoId: String): List<String> =
+        manifests[videoId]?.let { mediaLinksIn(String(it, Charsets.UTF_8)) }.orEmpty()
+
+    internal fun mediaLinksIn(xml: String): List<String> =
+        Regex("<BaseURL[^>]*>([^<]*/videoplayback[^<]*)</BaseURL>").findAll(xml)
+            .map { it.groupValues[1].trim().replace("&amp;", "&") }.toList()
+
     /** Where translated caption lines are remembered between videos; null keeps them in memory only. */
     fun attach(cacheDir: File?) = YouTubeCaptionTranslation.attach(cacheDir)
 

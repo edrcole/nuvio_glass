@@ -7,11 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
@@ -22,14 +18,10 @@ import com.nuvio.tv.data.local.DownmixLfeLevel
 import com.nuvio.tv.data.local.NightMode
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
+import com.nuvio.tv.data.local.SoundOutput
 import com.nuvio.tv.data.local.displayName
-import com.nuvio.tv.core.audio.EqualizerOwner
-import com.nuvio.tv.core.audio.SevenBandEqualizerSettings
-import com.nuvio.tv.core.audio.SevenBandPreset
-import com.nuvio.tv.ui.components.SevenBandEqualizerFaders
-import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.ui.theme.NuvioTheme
-import kotlinx.coroutines.delay
+import com.nuvio.tv.music.VideoEqualizerDialog
+import com.nuvio.tv.music.VideoEqualizerSettings
 
 @Composable
 internal fun PlaybackAudioSection(
@@ -58,6 +50,13 @@ internal fun PlaybackAudioSection(
     )
 
     if (isExoEngine) {
+        SettingsActionRow(
+            title = stringResource(R.string.sound_output),
+            subtitle = stringResource(R.string.sound_output_sub),
+            value = soundOutputLabel(settings.soundOutput),
+            enabled = enabled,
+            onClick = { onOpenDialog(PlaybackDialog.SOUND_OUTPUT) }
+        )
         SettingsToggleRow(
             title = stringResource(R.string.audio_skip_silence),
             subtitle = stringResource(R.string.audio_skip_silence_sub),
@@ -84,7 +83,7 @@ internal fun PlaybackAudioSection(
 
     if (!enabled) return
 
-    SevenBandEqualizerRows()
+    VideoEqualizerRow()
 
     if (!isExoEngine) return
 
@@ -136,95 +135,28 @@ internal fun PlaybackAudioSection(
         enabled = enabled && settings.isTunnelingCompatible
     )
     SettingsToggleRow(
-        title = stringResource(R.string.audio_force_optical_passthrough),
-        subtitle = stringResource(R.string.audio_force_optical_passthrough_sub),
-        checked = settings.forceOpticalPassthrough && settings.decoderPriority != 0,
-        onToggle = { onUpdate { setForceOpticalPassthrough(!settings.forceOpticalPassthrough) } },
-        enabled = enabled && settings.decoderPriority != 0
+        title = stringResource(R.string.sound_output_system),
+        subtitle = stringResource(R.string.sound_output_system_sub),
+        checked = settings.useSystemPassthrough,
+        onToggle = { onUpdate { setUseSystemPassthrough(!settings.useSystemPassthrough) } },
+        enabled = enabled && settings.soundOutput == SoundOutput.AUTO
     )
 }
 
+/** Movies and shows only. The same page opens from the player's audio menu, where changes can be heard. */
 @Composable
-private fun SevenBandEqualizerRows() {
+private fun VideoEqualizerRow() {
     val context = LocalContext.current
-    LaunchedEffect(context) { SevenBandEqualizerSettings.init(context) }
-    val profile by SevenBandEqualizerSettings.profile(EqualizerOwner.PLAYBACK).collectAsState()
-    var showEditor by remember { mutableStateOf(false) }
-    var showPresetPicker by remember { mutableStateOf(false) }
-
+    LaunchedEffect(context) { VideoEqualizerSettings.init(context) }
+    val equalizer by VideoEqualizerSettings.state.collectAsState()
+    var open by remember { mutableStateOf(false) }
     SettingsActionRow(
-        title = "Seven-band equalizer",
-        subtitle = "Choose a preset and adjust the seven frequency bands.",
-        value = profile.preset.label,
-        onClick = { showEditor = true }
+        title = "Movies and shows equalizer",
+        subtitle = "Set it for your TV, soundbar or speakers, or tune it by ear. While it's on, the app decodes the sound itself, so Dolby and DTS don't go to a receiver untouched.",
+        value = equalizer.summary,
+        onClick = { open = true }
     )
-
-    if (showEditor) {
-        val presetFocusRequester = remember { FocusRequester() }
-        val configuration = LocalConfiguration.current
-        val dialogWidth = (configuration.screenWidthDp.dp - 64.dp).coerceAtLeast(320.dp).coerceAtMost(1000.dp)
-        val faderTrackHeight = when {
-            configuration.screenHeightDp < 560 -> 112.dp
-            configuration.screenHeightDp < 720 -> 140.dp
-            else -> 174.dp
-        }
-        LaunchedEffect(showEditor) {
-            if (showEditor) {
-                delay(80)
-                runCatching { presetFocusRequester.requestFocus() }
-            }
-        }
-        NuvioDialog(
-            onDismiss = { showEditor = false },
-            title = "Seven-band equalizer",
-            subtitle = "Applies to decoded audio in built-in ExoPlayer, MPV, and VLC. Enabling it uses PCM audio, so bitstream passthrough is unavailable.",
-            width = dialogWidth,
-            scrollContent = true
-        ) {
-            SettingsActionRow(
-                title = "Preset",
-                subtitle = "Choose a starting curve, then tune individual bands.",
-                value = profile.preset.label,
-                modifier = Modifier.focusRequester(presetFocusRequester),
-                onClick = { showPresetPicker = true }
-            )
-            if (profile.preset != SevenBandPreset.OFF) {
-                SevenBandEqualizerFaders(
-                    gainsDb = profile.gainsDb,
-                    onBandChange = { index, gain ->
-                        SevenBandEqualizerSettings.setBand(EqualizerOwner.PLAYBACK, index, gain)
-                    },
-                    accent = NuvioTheme.colors.Secondary,
-                    text = NuvioTheme.colors.TextPrimary,
-                    muted = NuvioTheme.colors.TextSecondary,
-                    trackHeight = faderTrackHeight,
-                    onMenuPressed = { runCatching { presetFocusRequester.requestFocus() } }
-                )
-            }
-            SettingsDialogActionRow {
-                SettingsDialogActionButton(
-                    text = stringResource(R.string.action_close),
-                    onClick = { showEditor = false },
-                    primary = true
-                )
-            }
-        }
-    }
-
-    if (showPresetPicker) {
-        SettingsSingleChoiceDialog(
-            title = "Equalizer preset",
-            options = SevenBandPreset.selectable.map { SettingsPickerOption(it, it.label) },
-            selectedValue = profile.preset.takeIf { it != SevenBandPreset.CUSTOM } ?: SevenBandPreset.FLAT,
-            onOptionSelected = {
-                SevenBandEqualizerSettings.selectPreset(EqualizerOwner.PLAYBACK, it)
-                showPresetPicker = false
-            },
-            onDismiss = { showPresetPicker = false },
-            width = 420.dp,
-            maxHeight = 480.dp
-        )
-    }
+    if (open) VideoEqualizerDialog(onDismiss = { open = false })
 }
 
 @Composable
@@ -314,6 +246,14 @@ internal fun AudioSettingsDialogs(
             width = 420.dp,
             maxHeight = 320.dp
         )
+        PlaybackDialog.SOUND_OUTPUT -> SoundOutputDialog(
+            selected = settings.soundOutput,
+            onSelected = { output ->
+                onUpdate { setSoundOutput(output) }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
         PlaybackDialog.NIGHT_MODE -> NightModeDialog(
             selectedMode = settings.nightMode,
             onModeSelected = { mode ->
@@ -349,6 +289,45 @@ private fun AudioOutputChannelsDialog(
         onDismiss = onDismiss,
         width = 420.dp,
         maxHeight = 420.dp
+    )
+}
+
+@Composable
+internal fun soundOutputLabel(output: SoundOutput): String = stringResource(
+    when (output) {
+        SoundOutput.AUTO -> R.string.sound_output_auto
+        SoundOutput.DOLBY_51 -> R.string.sound_output_dolby
+        SoundOutput.STEREO -> R.string.sound_output_stereo
+    }
+)
+
+/** Also opened from the player's audio menu. */
+@Composable
+internal fun SoundOutputDialog(
+    selected: SoundOutput,
+    onSelected: (SoundOutput) -> Unit,
+    onDismiss: () -> Unit
+) {
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.sound_output),
+        options = SoundOutput.entries.map { output ->
+            SettingsPickerOption(
+                output,
+                soundOutputLabel(output),
+                stringResource(
+                    when (output) {
+                        SoundOutput.AUTO -> R.string.sound_output_auto_desc
+                        SoundOutput.DOLBY_51 -> R.string.sound_output_dolby_desc
+                        SoundOutput.STEREO -> R.string.sound_output_stereo_desc
+                    }
+                )
+            )
+        },
+        selectedValue = selected,
+        onOptionSelected = onSelected,
+        onDismiss = onDismiss,
+        width = 460.dp,
+        maxHeight = 360.dp
     )
 }
 

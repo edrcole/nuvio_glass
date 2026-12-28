@@ -116,10 +116,11 @@ object AnimeShaderSupport {
 
     /**
      * GPUs that report OpenGL ES 3 but are usually too slow for the CNN upscale: Mali-4xx and Mali-T (older
-     * Midgard), low-end Mali-G3x/G5x, Adreno 3xx to 5xx, and PowerVR SGX. A guess from the name only.
+     * Midgard), low-end Mali-G3x/G5x, Adreno 3xx to 5xx, and PowerVR SGX
+     * and Rogue GE (Fire TV sticks). A guess from the name only, until the speed test has run.
      */
     private val SLOW_RENDERER = Regex(
-        "Mali-(4\\d\\d|T\\d+|G31|G51|G52)|Adreno \\(TM\\) ?[345]\\d\\d|PowerVR SGX",
+        "Mali-(4\\d\\d|T\\d+|G31|G51|G52)|Adreno \\(TM\\) ?[345]\\d\\d|PowerVR (SGX|Rogue GE)",
         RegexOption.IGNORE_CASE,
     )
 }

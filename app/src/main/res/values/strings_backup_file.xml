@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_file_title">Backup File</string>
+    <string name="backup_file_summary">Keep a copy of your whole setup on your phone</string>
+    <string name="backup_file_with_phone">Back Up or Restore with Your Phone</string>
+    <string name="backup_file_with_phone_help">Scan a code to save everything as one file on your phone, or to send a saved file back to this TV</string>
+    <string name="backup_file_steps">1. Put your phone on the same Wi-Fi as this TV.\n2. Scan the code with your phone\'s camera.\n3. Save the backup file, or choose one to send here.</string>
+    <string name="backup_file_contents">In the file: every profile with its settings, addons, plugins, collections, road maps, library and watch history, plus your Live TV setup. Not in it: your account and service sign-ins, and profile PINs.</string>
+    <string name="backup_file_private">The file holds your playlist logins. Keep it private.</string>
+    <string name="backup_file_sent_to_phone">Backup sent to your phone.</string>
+    <string name="backup_file_restore_title">Restore This Backup?</string>
+    <string name="backup_file_saved_on">Saved %1$s</string>
+    <string name="backup_file_saved_on_device">Saved %1$s on %2$s</string>
+    <plurals name="backup_file_profiles">
+        <item quantity="one">%1$d profile: %2$s</item>
+        <item quantity="other">%1$d profiles: %2$s</item>
+    </plurals>
+    <string name="backup_file_replaces">Settings, playlists, addons, plugins and collections on this TV are replaced. Library and watch history are added to what\'s already here.</string>
+    <string name="backup_file_replaces_live_tv">This file has a Live TV setup only. It replaces the one on this TV.</string>
+    <string name="backup_file_other_tvs">Setup Sync is on, so your other TVs change too.</string>
+    <string name="backup_file_restoring">Restoring…</string>
+    <string name="backup_file_restoring_note">This can take a minute. It keeps going if you close this.</string>
+    <string name="backup_file_restored">Backup Restored</string>
+    <string name="backup_file_done">Your setup is back. Channels and guides are still loading.</string>
+    <string name="backup_file_partly">Most of it is back, but some parts couldn\'t be restored. Check your internet connection, then send the file again.</string>
+    <string name="backup_file_not_a_backup">That isn\'t a backup file from this app.</string>
+    <string name="backup_file_too_new">That file was saved by a newer version of the app. Update this TV first.</string>
+    <string name="backup_file_too_large">That file is too large.</string>
+    <string name="backup_file_phone_title">Nuvio backup</string>
+    <string name="backup_file_phone_save_heading">Save a backup</string>
+    <string name="backup_file_phone_save_text">Saves this TV\'s whole setup on your phone as a .json file.</string>
+    <string name="backup_file_phone_save_button">Save backup file</string>
+    <string name="backup_file_phone_restore_heading">Restore a backup</string>
+    <string name="backup_file_phone_restore_text">Choose a saved .json file to send to the TV. Nothing changes until you confirm on the TV.</string>
+    <string name="backup_file_phone_check_tv">Sent. Choose Restore on your TV to finish.</string>
+</resources>

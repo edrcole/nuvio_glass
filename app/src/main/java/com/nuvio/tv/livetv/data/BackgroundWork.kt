@@ -119,13 +119,38 @@ object BackgroundWork {
     private val pacer = WorkPacer()
 
     /** Called every so often by the long automatic jobs, from their own threads. */
-    fun paceForMusic() = pacer.step(musicOnScreen.value)
+    fun paceForMusic() = pacer.step(musicOnScreen.value || sideVideoOpen)
 
     /** Keep both holds in step when navigation changes, without a false gap between episodes. */
     fun updatePlaybackRoute(route: String, activeMultiview: Boolean = false) {
-        val onDemand = route.startsWith("player/")
-        onDemandPlaying.value = onDemand
-        nuvioPlaying.value = onDemand || activeMultiview
+        synchronized(sideVideos) {
+            playerRoute = route.startsWith("player/")
+            multiviewRoute = activeMultiview
+            publishPlayback()
+        }
+    }
+
+    private var playerRoute = false
+    private var multiviewRoute = false
+    /** Videos playing outside the main player (music videos, OneTube Shorts), and whether each still holds work. */
+    private val sideVideos = java.util.IdentityHashMap<Any, Boolean>()
+    @Volatile private var sideVideoOpen = false
+
+    fun sideVideo(owner: Any, hold: Boolean) = synchronized(sideVideos) {
+        sideVideos[owner] = hold
+        publishPlayback()
+    }
+
+    fun endSideVideo(owner: Any) = synchronized(sideVideos) {
+        sideVideos.remove(owner)
+        publishPlayback()
+    }
+
+    private fun publishPlayback() {
+        val video = playerRoute || sideVideos.values.any { it }
+        sideVideoOpen = sideVideos.isNotEmpty()
+        onDemandPlaying.value = video
+        nuvioPlaying.value = video || multiviewRoute
     }
 
     /** Optional browsing work waits without polling; recordings and playback work don't use it. */

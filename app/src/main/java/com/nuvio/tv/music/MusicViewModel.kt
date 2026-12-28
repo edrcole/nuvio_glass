@@ -214,8 +214,7 @@ class MusicViewModel @Inject constructor(
     private var libraryAccount: String? = null
 
     init {
-        MusicAccountRepository.init(context)
-        MusicAddonRegistry.init(context)
+        // Only what the first frame needs is read here; MusicStartup reads the rest behind it.
         MusicHomeRows.init(context)
         viewModelScope.launch {
             profileManager.activeProfileId.collectLatest { MusicHomeRows.useProfile(it) }
@@ -231,11 +230,13 @@ class MusicViewModel @Inject constructor(
         viewModelScope.launch { MusicAccountData.slot.drop(1).collect { showAccount() } }
         viewModelScope.launch {
             showSavedFeed()
+            MusicStartup.prepare(context)
             loadHome()
         }
         // Likes and playlist edits change the taste fingerprint. Rebuild quietly while
         // the personal tabs are open; recents are left out so playback does not churn it.
         viewModelScope.launch {
+            MusicStartup.prepare(context)
             MusicPlayer.init(context)
             watchLikedVersions()
             combine(MusicLibrary.liked, MusicLibrary.playlists, MusicSettings.hideKidsMusic) { liked, playlists, kids ->
@@ -366,12 +367,16 @@ class MusicViewModel @Inject constructor(
     }
 
     private suspend fun refreshCuration() {
+        MusicStartup.prepare(context)
         MusicPlayer.init(context)
         val slot = MusicAccountData.slot.value
         // A file read and a parse, so off the main thread.
-        val cached = withContext(Dispatchers.IO) { MusicCurator.loadCached(context) }
-        if (cached != null) {
-            _state.update { it.copy(home = it.home.copy(curation = cached.withoutKids())) }
+        val (cached, shown) = withContext(Dispatchers.IO) {
+            val saved = MusicCurator.loadCached(context)
+            saved to saved?.withoutKids()
+        }
+        if (shown != null) {
+            _state.update { it.copy(home = it.home.copy(curation = shown)) }
         }
         if (slot != MusicAccountData.slot.value) return
         val liked = MusicLibrary.liked.value
@@ -505,6 +510,7 @@ class MusicViewModel @Inject constructor(
         playlistReloadJob?.cancel()
         viewModelScope.launch {
             // Whose music this is comes first: the likes, history and queue here change hands with it.
+            MusicStartup.prepare(context)
             withContext(Dispatchers.IO) {
                 MusicAccountRepository.invalidate()
                 MusicAccountRepository.noteAccount()
@@ -1282,6 +1288,7 @@ class MusicViewModel @Inject constructor(
 
     /** Plays a song card and the rest of the row or list it came from. */
     fun play(items: List<Song>, startIndex: Int) {
+        MusicPlayer.init(context)
         MusicPlayer.playQueue(items, startIndex)
     }
 

@@ -641,6 +641,12 @@ data class LiveSubtitleAppearance(
     }
 }
 
+const val LIVE_LAYOUT_NEW = "NEW"
+const val LIVE_LAYOUT_CLASSIC = "CLASSIC"
+
+/** Anything but Classic shows the new layout, so an unknown saved value still opens the guide. */
+val LiveTvSettings.newLiveLayout: Boolean get() = liveLayout != LIVE_LAYOUT_CLASSIC
+
 data class LiveTvSettings(
     val showInSidebar: Boolean = true,
     val showChannelNames: Boolean = true,
@@ -697,6 +703,10 @@ data class LiveTvSettings(
     val channelSort: ChannelSort = ChannelSort.PLAYLIST,
     /** Fill the focused cell with the accent color instead of outlining it. */
     val solidHighlight: Boolean = false,
+    /** Live TV layout: [LIVE_LAYOUT_NEW], or [LIVE_LAYOUT_CLASSIC] for the look earlier versions had. */
+    val liveLayout: String = LIVE_LAYOUT_NEW,
+    /** How the new layout looks. The Original layout doesn't use it. */
+    val look: LiveLook = LiveLook(),
     /** Show matching channels and programs in Nuvio's search. */
     val showInSearch: Boolean = true,
     /**
@@ -855,6 +865,8 @@ data class LiveTvSettings(
     val audioPassthrough: Boolean = true,
     /** Show posters for what's on; off: just the channel logo (no poster lookups at all). */
     val showPosters: Boolean = true,
+    /** The guide's info panel shows a show's official logo in place of its name, when there is one. */
+    val showTitleLogos: Boolean = true,
     /** On Demand: show each title once, even when the provider lists several copies. */
     val vodMergeDuplicates: Boolean = true,
     /** On Demand: leave out movies and series made in another language than English (TMDB's original language, or the provider's own language labels). */

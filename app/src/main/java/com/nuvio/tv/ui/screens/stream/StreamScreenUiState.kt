@@ -38,6 +38,8 @@ data class StreamScreenUiState(
     val instantOnly: Boolean = false,
     // Play best on: the list stays in add-on order (no quality sort).
     val playBestEnabled: Boolean = true,
+    /** Play best was pressed and is giving the last add-ons a few more seconds. */
+    val playBestWaiting: Boolean = false,
     val listFilters: com.nuvio.tv.core.player.StreamListFilters = com.nuvio.tv.core.player.StreamListFilters(),
     val rememberListChoices: Boolean = true,
     val autoPlayStream: Stream? = null,

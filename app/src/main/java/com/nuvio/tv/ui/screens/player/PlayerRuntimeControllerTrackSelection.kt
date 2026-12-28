@@ -33,11 +33,33 @@ internal fun PlayerRuntimeController.showControlsTemporarily() {
     scheduleHideControls()
 }
 
+/** How long the seek thumbnail, and the bar under it, stay after the last press. */
+internal const val SEEK_THUMB_HOLD_MS = 3_000L
+
+/** Points the seek thumbnail at [positionMs] and keeps it up; every further press moves it and starts the time again. */
+internal fun PlayerRuntimeController.holdSeekThumb(positionMs: Long) {
+    if (_playbackTimeline.value.isLive) return
+    hideSeekThumbJob?.cancel()
+    _uiState.update { it.copy(seekThumbPositionMs = positionMs) }
+    hideSeekThumbJob = scope.launch {
+        delay(SEEK_THUMB_HOLD_MS)
+        // Still being held down.
+        while (pendingPreviewSeekPosition != null) delay(250)
+        _uiState.update { it.copy(seekThumbPositionMs = null) }
+    }
+}
+
+internal fun PlayerRuntimeController.clearSeekThumb() {
+    hideSeekThumbJob?.cancel()
+    hideSeekThumbJob = null
+    if (_uiState.value.seekThumbPositionMs != null) _uiState.update { it.copy(seekThumbPositionMs = null) }
+}
+
 internal fun PlayerRuntimeController.showSeekOverlayTemporarily() {
     hideSeekOverlayJob?.cancel()
     _uiState.update { it.copy(showSeekOverlay = true) }
     hideSeekOverlayJob = scope.launch {
-        delay(1500)
+        delay(if (_uiState.value.seekThumbPositionMs != null) SEEK_THUMB_HOLD_MS else 1_500L)
         _uiState.update { it.copy(showSeekOverlay = false) }
     }
 }
@@ -678,7 +700,6 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
             filename = currentFilename,
             responseHeaders = currentStreamResponseHeaders,
             mimeTypeOverride = currentStreamMimeType,
-            audioDelayUsProvider = audioDelayUs::get,
             cacheKey = currentStreamCacheKey,
             clearKeys = currentClearKeys
         ),

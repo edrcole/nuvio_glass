@@ -494,6 +494,7 @@ fun HomeScreen(
                                     onContinueWatchingPlayManually = onContinueWatchingPlayManuallyStable,
                                     showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
                                     onNavigateToFolderDetail = onNavigateToFolderDetailStable,
+                                    onCatalogSeeAll = onNavigateToCatalogSeeAllStable,
                                     isCatalogItemWatched = isCatalogItemWatched,
                                     onCatalogItemLongPress = onCatalogItemLongPress
                                 )
@@ -895,9 +896,11 @@ private fun ModernHomeRoute(
     onContinueWatchingPlayManually: (ContinueWatchingItem) -> Unit,
     showContinueWatchingManualPlayOption: Boolean,
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> },
+    onCatalogSeeAll: (String, String, String) -> Unit,
     isCatalogItemWatched: (MetaPreview) -> Boolean,
     onCatalogItemLongPress: (MetaPreview, String) -> Unit
 ) {
+    val performance by com.nuvio.tv.core.performance.DevicePerformance.state.collectAsStateWithLifecycle()
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
@@ -955,6 +958,7 @@ private fun ModernHomeRoute(
         showContinueWatchingManualPlayOption = showContinueWatchingManualPlayOption,
         onRequestTrailerPreview = requestTrailerPreview,
         onLoadMoreCatalog = loadMoreCatalog,
+        onSeeAllCatalog = onCatalogSeeAll.takeIf { performance.seeAllRows },
         onMarkContinueWatchingWatched = remember(viewModel) {
             { item -> viewModel.onEvent(HomeEvent.OnMarkContinueWatchingWatched(item)) }
         },

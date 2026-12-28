@@ -13,6 +13,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
@@ -115,7 +116,6 @@ object MusicPlayer {
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
     private var trackSelector: DefaultTrackSelector? = null
-    private var musicEqualizerRenderersFactory: MusicEqualizerRenderersFactory? = null
     private var audioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var resolutionJob: Job? = null
     private var prefetchJob: Job? = null
@@ -227,7 +227,7 @@ object MusicPlayer {
             MusicEqualizer.audioProcessor,
             arrayOf(MusicSpectrumProcessor())
         )
-        musicEqualizerRenderersFactory = renderersFactory
+        MusicEqualizer.onRequirementChanged = renderersFactory::notifyEqualizerRequirementChanged
         val exoPlayer = ExoPlayer.Builder(app)
             .setRenderersFactory(renderersFactory)
             .setTrackSelector(selector)
@@ -705,23 +705,6 @@ object MusicPlayer {
         player?.volume = 1f
     }
 
-    fun setEqualizerPreset(preset: com.nuvio.tv.core.audio.SevenBandPreset) {
-        val wasEnabled = MusicEqualizer.audioProcessor.isEqualizerEnabled()
-        MusicSettings.setEqualizerPreset(preset)
-        refreshEqualizerActivation(wasEnabled)
-    }
-
-    fun setEqualizerBand(index: Int, gainDb: Int) {
-        val wasEnabled = MusicEqualizer.audioProcessor.isEqualizerEnabled()
-        MusicSettings.setEqualizerBand(index, gainDb)
-        refreshEqualizerActivation(wasEnabled)
-    }
-
-    private fun refreshEqualizerActivation(wasEnabled: Boolean) {
-        if (wasEnabled == MusicEqualizer.audioProcessor.isEqualizerEnabled()) return
-        musicEqualizerRenderersFactory?.notifyEqualizerRequirementChanged()
-    }
-
     /** [minutes] null or zero clears the timer; otherwise playback pauses when it expires. */
     fun setSleepTimer(minutes: Int?) {
         if (minutes == null || minutes <= 0) {
@@ -853,6 +836,8 @@ object MusicPlayer {
     /** Music videos whose song version failed to play: they stay as the video. */
     private val songVersionBlocked = HashSet<String>()
     private var songVersionJob: Job? = null
+    /** Songs whose chosen source has a sound this device can't play: they come from YouTube instead. */
+    private val silentSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** A plain YouTube music video that has not been swapped for its song yet. Local, server, addon and downloaded tracks are left alone. */
     private fun wantsSongVersion(song: Song): Boolean =
@@ -1071,13 +1056,12 @@ object MusicPlayer {
         fadeJob?.cancel()
         tickerJob = null
         sleepTimerEndsAt = null
-        MusicEqualizer.release()
+        MusicEqualizer.onRequirementChanged = null
         runCatching { session?.release() }
         session = null
         runCatching { player?.release() }
         player = null
         trackSelector = null
-        musicEqualizerRenderersFactory = null
         audioSessionId = C.AUDIO_SESSION_ID_UNSET
         _state.value = State()
     }
@@ -1251,7 +1235,7 @@ object MusicPlayer {
         if (!hasNetwork()) {
             withContext(Dispatchers.IO) { MusicCachedSongs.offlineStream(song.videoId) }?.let { return Result.success(it) }
         }
-        MusicSourcePick.resolve(song)?.let { return Result.success(it) }
+        if (song.videoId !in silentSources) MusicSourcePick.resolve(song)?.let { return Result.success(it) }
         val usual = resolveUsualStream(song)
         if (usual.isSuccess) return usual
         return withContext(Dispatchers.IO) { MusicCachedSongs.offlineStream(song.videoId) }?.let { Result.success(it) } ?: usual
@@ -1274,6 +1258,7 @@ object MusicPlayer {
         withContext(Dispatchers.IO) {
             if (!MusicSettings.preferAddonSources.value ||
                 song.isVideo ||
+                song.videoId in silentSources ||
                 MusicAddonRegistry.isAddonTrack(song.videoId)
             ) {
                 return@withContext lookUpYouTube(song)
@@ -1440,7 +1425,36 @@ object MusicPlayer {
             .build()
     }
 
+    /** A stream none of whose sound can be played is not an error to the player: it would run on in silence. */
+    private fun leaveSilentStream() {
+        val song = _state.value.song ?: return
+        val play = player?.playWhenReady != false
+        val fromElsewhere = playingStream?.takeIf { it.videoId == song.videoId }?.sourceName != null
+        MusicTrace.note("player", "no playable sound for ${song.videoId}, from an addon=$fromElsewhere")
+        if (fromElsewhere && !MusicAddonRegistry.isAddonTrack(song.videoId) && silentSources.add(song.videoId)) {
+            reloadCurrent(play)
+            return
+        }
+        player?.stop()
+        if (play && skipFailedTrack()) return
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                error = appContext?.withAppLocale()?.getString(R.string.music_error_format)
+                    ?: "This device can't play this song's format."
+            )
+        }
+    }
+
     private val playerListener = object : Player.Listener {
+        override fun onTracksChanged(tracks: Tracks) {
+            if (hasUnplayableSound(tracks)) scope.launch {
+                // Looked at again: the song may have been changed since.
+                if (player?.currentTracks?.let(::hasUnplayableSound) == true) leaveSilentStream()
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_BUFFERING -> _state.update { it.copy(isBuffering = true) }
@@ -1644,12 +1658,25 @@ object MusicPlayer {
      * Restores only the queue and playhead, never playback. The first press of Play starts the
      * saved track at the saved position; opening the app does not make noise on its own.
      */
+    /** The queue read ahead by [readSavedQueue], with the account it belongs to. Used once. */
+    @Volatile
+    private var savedQueue: Pair<String, RestoredMusicQueue?>? = null
+
+    /** Reads the saved queue off the main thread, for [init] to put back. */
+    internal fun readSavedQueue(app: Context) {
+        if (player != null) return
+        val slot = MusicAccountData.slot.value
+        savedQueue = slot to MusicQueueStore.restore(app, slot)
+    }
+
     private fun restoreQueue(app: Context) {
         MusicAccountData.init(app)
         val slot = MusicAccountData.slot.value
         queueSlot = slot
         if (_state.value.queue.isNotEmpty()) return
-        val restored = MusicQueueStore.restore(app, slot) ?: return
+        val readAhead = savedQueue
+        savedQueue = null
+        val restored = (if (readAhead?.first == slot) readAhead.second else MusicQueueStore.restore(app, slot)) ?: return
         if (restored.songs.isEmpty()) return
         val originalIndex = restored.index.coerceIn(0, restored.songs.lastIndex)
         val keptWithIndex = restored.songs.mapIndexedNotNull { i, s ->
@@ -1846,3 +1873,6 @@ object MusicPlayer {
         }
     }
 }
+
+/** True when a stream has something in it, but no sound this device can play. */
+internal fun hasUnplayableSound(tracks: Tracks): Boolean = !tracks.isEmpty && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)

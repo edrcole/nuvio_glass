@@ -77,7 +77,7 @@ fun DebugSettingsContent(
 
         val debugListState = rememberLazyListState()
         Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        SettingsPageList(
             state = debugListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.xxl),

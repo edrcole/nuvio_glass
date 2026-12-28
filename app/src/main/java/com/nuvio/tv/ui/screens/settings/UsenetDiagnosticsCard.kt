@@ -2,7 +2,6 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +23,7 @@ import kotlin.math.roundToLong
 
 /** Uses the same dense, focusable cards and label/value rows as DV diagnostics.
  * Separate lazy items let the remote reach every section without clipping. */
-internal fun LazyListScope.usenetDiagnosticsCardItems() {
+internal fun SettingsListScope.usenetDiagnosticsCardItems() {
     item(key = "usenet_startup_summary") { UsenetDiagnosticsCard(0) }
     item(key = "usenet_startup_engine") { UsenetDiagnosticsCard(1) }
     item(key = "usenet_startup_nzb_stages") { UsenetDiagnosticsCard(3) }

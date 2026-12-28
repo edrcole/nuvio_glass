@@ -87,6 +87,27 @@ class UsenetSourcesConfigServerTest {
         assertEquals(listOf("Renamed", "Indexer", "Indexer"), setup.saved)
     }
 
+    @Test fun `phone fetch limits round trip without exposing or replacing credentials`() {
+        fun save(extra: String) = call("/api/indexers",
+            """{"id":"i1","name":"Indexer","apiUrl":"https://indexer.example/api"$extra}""").first
+        assertEquals(200, save(",\"fetchResultsLimit\":0"))
+        assertEquals(indexer.copy(fetchResultsLimit = 0), setup.configuration.indexers.single())
+        val body = call("/api/sources").second
+        assertTrue(body.contains("\"fetchResultsLimit\":0"))
+        assertFalse(body.contains("api-secret"))
+        // A form from an older app version does not reset a saved override.
+        assertEquals(200, save(""))
+        assertEquals(0, setup.configuration.indexers.single().fetchResultsLimit)
+        assertEquals(200, save(",\"fetchResultsLimit\":500"))
+        assertEquals(500, setup.configuration.indexers.single().fetchResultsLimit)
+        assertEquals(400, save(",\"fetchResultsLimit\":-2"))
+        assertEquals(400, save(",\"fetchResultsLimit\":1001"))
+        assertEquals(500, setup.configuration.indexers.single().fetchResultsLimit)
+        assertEquals(200, save(",\"fetchResultsLimit\":-1"))
+        assertEquals(indexer, setup.configuration.indexers.single())
+        assertEquals(50, setup.configuration.maxResults)
+    }
+
     @Test fun `new sources are added and invalid ones are rejected without saving`() {
         val (code, body) = call("/api/providers", """{"name":"Backup","host":"backup.example","password":"pw","priority":2}""")
         assertEquals(200, code)
@@ -155,6 +176,17 @@ class UsenetSourcesConfigServerTest {
         assertTrue(ranking.presets.any { it.id == StreamRankingPreset.BALANCED })
         assertTrue(ranking.presets.any { it.id == StreamRankingPreset.HD_SDR })
         assertTrue(ranking.languages.any { it.code == "nl" })
+    }
+
+    @Test fun `the current sorting preview mixes equal priorities by size, as results do`() {
+        val request = RankingPreviewRequest(StreamRankingSettings(), listOf(
+            RankingPreviewSample("Film.2160p.WEB-DL-A1", 30.0, indexer = "First"),
+            RankingPreviewSample("Film.2160p.WEB-DL-A2", 10.0, indexer = "First"),
+            RankingPreviewSample("Film.2160p.WEB-DL-B1", 20.0, indexer = "Second")))
+        fun titles(priorities: Map<String, Int>) = UsenetRankingPhone.preview(request,
+            UsenetRankingPhone.original(com.nuvio.tv.core.usenet.UsenetSort.QUALITY), priorities).results.map { it.title.takeLast(2) }
+        assertEquals(listOf("A1", "B1", "A2"), titles(mapOf("first" to 1, "second" to 1)))
+        assertEquals(listOf("A1", "B1", "A2"), titles(mapOf("first" to 2, "second" to 1)))
     }
 
     @Test fun `saving and previewing a profile preserve all sources and preview does not save`() {

@@ -129,6 +129,8 @@ internal fun StreamItem(
                 if (!isSelect) return@onPreviewKeyEvent false
                 when (native.action) {
                     android.view.KeyEvent.ACTION_DOWN -> {
+                        // A new press: the last one may have ended in the menu, which kept its key up.
+                        if (native.repeatCount == 0) longPressFired.set(false)
                         if (native.repeatCount > 0 && !longPressFired.get()) {
                             longPressFired.set(true)
                             onLongPress()

@@ -68,6 +68,7 @@ data class PlayerUiState(
     /** Live TV fork: the current movie or episode is looping instead of ending. */
     val repeatOne: Boolean = false,
     val isBuffering: Boolean = true,
+    val isExoBufferingWithPlayIntent: Boolean = false,
     val playbackEnded: Boolean = false,
     val pendingExitReason: PlayerExitReason? = null,
     val title: String = "",
@@ -84,9 +85,24 @@ data class PlayerUiState(
     val logo: String? = null,
     val description: String? = null,
     val castMembers: List<MetaCastMember> = emptyList(),
+    /** Creators, directors and writers from TMDB, shown before the cast. */
+    val titleInfoCrew: List<MetaCastMember> = emptyList(),
+    /** The TMDB cast, used for the photos and names an add-on leaves out. */
+    val titleInfoTmdbCast: List<MetaCastMember> = emptyList(),
+    val titleInfoFacts: TitleInfoFacts = TitleInfoFacts(),
+    /** The movie and cast panel, opened with Down from the controls or the pause screen. */
+    val showTitleInfo: Boolean = false,
+    /** "How was it?" is up over the credits: skipping them and "watch next" wait for it. */
+    val ratingCardUp: Boolean = false,
+    val titleInfoFromPause: Boolean = false,
+    val titleInfoPerson: TitleInfoPerson? = null,
     val showControls: Boolean = true,
     val showSeekOverlay: Boolean = false,
     val pendingPreviewSeekPosition: Long? = null,
+    /** Where the seek thumbnail points. It outlives the press by a few seconds, so it can be looked at. */
+    val seekThumbPositionMs: Long? = null,
+    /** OneTube: the last picture shown, held on screen while the same video has to start again. */
+    val heldFrame: HeldVideoFrame? = null,
     val playbackSpeed: Float = 1f,
     val loadingOverlayEnabled: Boolean = true,
     val showPlayerLoadingStatus: Boolean = false,
@@ -97,7 +113,6 @@ data class PlayerUiState(
     /** Order of the movable control-row buttons, set in Playback > Player Interface. */
     val playerControlOrder: List<PlayerControlButton> = PlayerControlButton.defaultOrder,
     /** Experimental seek-bar thumbnails, off unless the viewer turns them on. */
-    val seekPreviewEnabled: Boolean = false,
     val playbackIssueReportsEnabled: Boolean = false,
     val showLoadingOverlay: Boolean = true,
     val loadingMessage: String? = null,
@@ -125,6 +140,9 @@ data class PlayerUiState(
     val showChapterTitle: Boolean = true,
     val showChaptersPanel: Boolean = false,
     val audioDelayMs: Int = 0,
+    val isAudioDelayAvailable: Boolean = true,
+    /** How surround sound is sent out; null when the playing engine has no such choice. */
+    val soundOutput: com.nuvio.tv.data.local.SoundOutput? = null,
     val audioAmplificationDb: Int = 0,
     val isAudioAmplificationAvailable: Boolean = false,
     val persistAudioAmplification: Boolean = false,
@@ -210,6 +228,10 @@ data class PlayerUiState(
     // Stream sources side panel (for switching streams during playback)
     /** The link that is playing stopped like a placeholder: the card offers the next best source. */
     val deadLinkCardVisible: Boolean = false,
+    /** The link keeps buffering and this lighter one is offered in its place. */
+    val lighterLinkOffer: LighterLinkOffer? = null,
+    /** The Anime4K passes running on this video; null when there are none. */
+    val animeShaders: AnimeShaderStatus? = null,
     val showSourcesPanel: Boolean = false,
     val isLoadingSourceStreams: Boolean = false,
     val sourceStreamsError: String? = null,
@@ -383,6 +405,7 @@ data class SubtitleSyncCue(
 
 sealed class PlayerEvent {
     data object OnPlayPause : PlayerEvent()
+    data class OnSetPlaybackPaused(val paused: Boolean) : PlayerEvent()
     data object OnSeekForward : PlayerEvent()
     data object OnSeekBackward : PlayerEvent()
     data class OnSeekBy(val deltaMs: Long) : PlayerEvent()
@@ -399,6 +422,7 @@ sealed class PlayerEvent {
     data class OnSetPersistAudioAmplification(val enabled: Boolean) : PlayerEvent()
     data class OnSetCenterMixLevelDb(val db: Int) : PlayerEvent()
     data class OnSetNightMode(val mode: NightMode) : PlayerEvent()
+    data class OnSetSoundOutput(val output: com.nuvio.tv.data.local.SoundOutput) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
     data class OnSelectAddonSubtitle(val subtitle: Subtitle) : PlayerEvent()
@@ -454,6 +478,8 @@ sealed class PlayerEvent {
     data object OnDeadLinkPlayNextBest : PlayerEvent()
     /** Dead-link card: keep the current link playing (it stays marked). */
     data object OnDeadLinkKeepWatching : PlayerEvent()
+    data object OnSwitchToLighterLink : PlayerEvent()
+    data object OnDismissLighterLink : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
     data object OnRetry : PlayerEvent()
     data object OnReportPlaybackIssue : PlayerEvent()
@@ -492,6 +518,10 @@ sealed class PlayerEvent {
     data object OnResetAspectCustom : PlayerEvent()
     data object OnSwitchInternalPlayerEngine : PlayerEvent()
     data object OnSwitchToMpvPlayer : PlayerEvent()
+    data object OnShowTitleInfo : PlayerEvent()
+    data object OnDismissTitleInfo : PlayerEvent()
+    data class OnOpenTitleInfoPerson(val member: MetaCastMember) : PlayerEvent()
+    data object OnCloseTitleInfoPerson : PlayerEvent()
     data object OnShowStreamInfo : PlayerEvent()
     data object OnDismissStreamInfo : PlayerEvent()
     data object OnTogglePlayerStatsHud : PlayerEvent()

@@ -3,6 +3,7 @@ package com.nuvio.tv.franchise
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.nuvio.tv.core.profile.ProfileManager
@@ -10,6 +11,7 @@ import com.nuvio.tv.core.tmdb.TmdbImages
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.remote.api.TmdbApi
+import com.nuvio.tv.data.remote.api.TmdbRecommendationResult
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.livetv.data.BackgroundWork
 import com.nuvio.tv.livetv.data.ForkHttp
@@ -21,6 +23,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,14 +89,21 @@ data class FranchiseState(
     fun stops(pack: FranchisePack, route: FranchiseRoute = route(pack)): List<FranchiseStop> =
         pack.nodesOf(route).map { FranchiseProgress.resolve(it, watched, it.tmdb?.let(counts::get)) }
 
+    /** Your own road maps and the ones you added. */
+    val own: List<FranchisePack> get() = packs.filter { it.origin != RoadOrigin.APP }
+
     fun isNew(pack: FranchisePack): Boolean = pack.id in added && pack.id !in choices.opened
 
-    /** Franchises on Home: the ones under way first, then newly added ones, then by popularity. */
-    fun covers(): List<FranchiseCover> = packs.filter { it.id !in choices.hidden }.map { p ->
+    fun cover(p: FranchisePack): FranchiseCover {
         val route = route(p)
         val stops = stops(p, route)
-        FranchiseCover(p, route, stops, stops.count { it.isWatched }, isNew(p))
-    }.sortedWith(compareByDescending<FranchiseCover> { it.underWay }.thenByDescending { it.isNew })
+        return FranchiseCover(p, route, stops, stops.count { it.isWatched }, isNew(p))
+    }
+
+    /** Franchises on Home: the ones under way first, then your own, then newly added ones, then by popularity. */
+    fun covers(): List<FranchiseCover> = packs.filter { it.id !in choices.hidden }.map(::cover).sortedWith(
+        compareByDescending<FranchiseCover> { it.underWay }.thenByDescending { it.pack.origin != RoadOrigin.APP }.thenByDescending { it.isNew }
+    )
 }
 
 @Immutable
@@ -100,6 +112,7 @@ data class FranchiseCover(
 ) {
     val underWay: Boolean = watched < stops.size && (watched > 0 || stops.any { it.status == StopStatus.IN_PROGRESS })
     val nextUp: FranchiseStop? = FranchiseProgress.nextUp(stops)
+    val share: Float get() = watched.toFloat() / stops.size
 }
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -110,7 +123,8 @@ class FranchiseRepository @Inject constructor(
     private val profiles: ProfileManager,
     private val stores: ProfileDataStoreFactory,
     private val tmdb: TmdbService,
-    private val tmdbApi: TmdbApi
+    private val tmdbApi: TmdbApi,
+    private val icons: RoadIcons
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dir = File(context.filesDir, "franchises")
@@ -139,6 +153,53 @@ class FranchiseRepository @Inject constructor(
     fun markOpened(pack: String) {
         if (loaded.value?.added?.contains(pack) == true) choose { it.copy(opened = it.opened + pack) }
     }
+
+    // ------------------------------------------------------------------ road maps people made
+
+    /** The road maps this profile made, newest first. */
+    val mine: Flow<List<RoadMap>> = roads(MINE, RoadMap::fromJson)
+    /** The ones it added from the community. */
+    val addedRoads: Flow<List<AddedRoad>> = roads(ADDED, AddedRoad::fromJson)
+    /** The name others see on what this profile shares; empty = anonymous. */
+    val makerName: Flow<String> = profiles.activeProfileId.flatMapLatest { choiceStore(it).data.map { p -> p[MAKER].orEmpty() } }.distinctUntilChanged()
+
+    private fun <T> roads(key: Preferences.Key<String>, read: (JSONObject) -> T?): Flow<List<T>> = profiles.activeProfileId
+        .flatMapLatest { choiceStore(it).data.map { p -> p[key] } }.distinctUntilChanged()
+        .map { json -> list(json, read) }.flowOn(Dispatchers.Default)
+
+    private fun <T> list(json: String?, read: (JSONObject) -> T?): List<T> = runCatching {
+        val a = JSONArray(json ?: return emptyList())
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(read) }
+    }.getOrDefault(emptyList())
+
+    private suspend fun changeMine(change: (List<RoadMap>) -> List<RoadMap>) {
+        choiceStore(profiles.activeProfileId.value).edit { p ->
+            p[MINE] = JSONArray(change(list(p[MINE], RoadMap::fromJson)).map { it.toJson() }).toString()
+        }
+    }
+
+    /** Saves a new road map in front of the others, or a changed one in its place. */
+    suspend fun saveRoad(map: RoadMap) = changeMine { l -> if (l.any { it.id == map.id }) l.map { if (it.id == map.id) map else it } else listOf(map) + l }
+    suspend fun deleteRoad(id: String) = changeMine { l -> l.filterNot { it.id == id } }
+    suspend fun setShare(id: String, share: RoadShare?) = changeMine { l -> l.map { if (it.id == id) it.copy(share = share) else it } }
+
+    /** Brings the shared ones up to date with what the server says. One it no longer has isn't shared anymore. */
+    suspend fun updateShares(account: String, now: Map<String, RoadShare>) = changeMine { l ->
+        l.map { m ->
+            val s = m.share?.takeIf { it.account == account } ?: return@map m
+            m.copy(share = now[s.id]?.copy(account = s.account, sent = s.sent))
+        }
+    }
+
+    suspend fun addRoad(road: AddedRoad) = changeAdded { l -> if (l.any { it.id == road.id }) l.map { if (it.id == road.id) road else it } else listOf(road) + l }
+    suspend fun removeRoad(id: String) = changeAdded { l -> l.filterNot { it.id == id } }
+    private suspend fun changeAdded(change: (List<AddedRoad>) -> List<AddedRoad>) {
+        choiceStore(profiles.activeProfileId.value).edit { p ->
+            p[ADDED] = JSONArray(change(list(p[ADDED], AddedRoad::fromJson)).map { it.toJson() }).toString()
+        }
+    }
+
+    suspend fun setMakerName(name: String) { choiceStore(profiles.activeProfileId.value).edit { it[MAKER] = name } }
 
     /** What this profile has watched. Null only while a profile's history hasn't been read yet. */
     @Volatile private var snapshotProfile: Int? = null
@@ -197,12 +258,15 @@ class FranchiseRepository @Inject constructor(
     /** An actor's portrait on TMDB by [faceKey]; blank when TMDB has none. */
     val faces: StateFlow<Map<String, String>> = _faces
 
+    private val ownPacks: Flow<List<FranchisePack>> = combine(mine, addedRoads) { m, a -> m.mapNotNull { it.pack() } + a.mapNotNull { it.pack() } }
+        .distinctUntilChanged()
+
     val state: StateFlow<FranchiseState?> = combine(
-        combine(loaded, updateFailed) { l, failed -> l to failed },
+        combine(loaded, updateFailed, ownPacks) { l, failed, own -> Triple(l, failed, own) },
         choices, watched, counts
-    ) { (l, failed), choice, seen, count ->
+    ) { (l, failed, own), choice, seen, count ->
         if (l == null || seen == null) null
-        else FranchiseState(l.packs, choice, seen, count, l.added, l.currentAt.takeIf { failed })
+        else FranchiseState(own + l.packs, choice, seen, count, l.added, l.currentAt.takeIf { failed })
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     val covers: StateFlow<List<FranchiseCover>?> = state.map { it?.covers() }.distinctUntilChanged()
@@ -326,7 +390,8 @@ class FranchiseRepository @Inject constructor(
     private val emblems = ConcurrentHashMap<String, String>()
 
     fun emblem(name: String): String = emblems[name] ?: store.emblem(name)?.also { emblems[name] = it }
-        ?: "file:///android_asset/franchises/emblems/${FranchisePackParser.DEFAULT_EMBLEM}.svg"
+        // One from the collection: shown from the service this time, and from this TV after that.
+        ?: icons.url(name)?.also { icons.keep(name) } ?: DEFAULT_EMBLEM_URL
 
     /**
      * The franchise's own logo: one that comes with the app, or its first title's when that is what
@@ -340,11 +405,84 @@ class FranchiseRepository @Inject constructor(
 
     /** TMDB's pictures, for a title the usual ones don't exist for. */
     suspend fun images(node: FranchiseNode): TmdbImages? = images[node.contentId]
-        ?: node.imdb?.let { id -> attempt { tmdb.fetchImdbImages(id, node.contentType) } }?.also { images[node.contentId] = it }
+        ?: (node.imdb?.let { id -> attempt { tmdb.fetchImdbImages(id, node.contentType) } } ?: node.tmdb?.let { id ->
+            attempt { if (node.tv) tmdbApi.getTvDetails(id, tmdb.apiKey()).body() else tmdbApi.getMovieDetails(id, tmdb.apiKey()).body() }?.let { d ->
+                TmdbImages(d.backdropPath?.let { tmdbImage(it, "w1280") }, d.posterPath?.let { tmdbImage(it, "w500") }, d.runtime)
+            }
+        })?.also { images[node.contentId] = it }
+
+    // ------------------------------------------------------------------ finding titles for the builder
+
+    @Immutable
+    data class Found(val stop: RoadItem.Stop, val poster: String?)
+    @Immutable
+    data class Collection(val id: Int, val name: String, val movies: List<RoadItem.Stop>)
+    @Immutable
+    data class Results(val titles: List<Found>, val collections: List<Collection>)
+
+    /** Movies, shows and collections called [query], or what is popular now without one. Null when TMDB can't be reached. */
+    suspend fun search(query: String): Results? = coroutineScope {
+        val key = tmdb.apiKey()
+        val q = query.trim()
+        val movies = async { if (q.isEmpty()) trending(false) else attempt { tmdbApi.searchMovies(key, q).body()?.results }?.let { found(it, false) } }
+        val shows = async { if (q.isEmpty()) trending(true) else attempt { tmdbApi.searchTv(key, q).body()?.results }?.let { found(it, true) } }
+        val sets = async {
+            if (q.isEmpty()) return@async emptyList()
+            attempt { tmdbApi.searchCollections(key, q).body()?.results }.orEmpty().take(3).map { c -> async { collection(c.id) } }.awaitAll().filterNotNull()
+        }
+        val m = movies.await()
+        val s = shows.await()
+        if (m == null && s == null) return@coroutineScope null
+        // The better known one of two with the same name comes first.
+        Results((m.orEmpty() + s.orEmpty()).sortedByDescending { it.second }.map { it.first }.take(36), sets.await())
+    }
+
+    private fun found(id: Int, title: String?, date: String?, poster: String?, tv: Boolean): Found? {
+        val year = RoadEdit.yearOf(date) ?: return null
+        return Found(RoadItem.Stop(null, id, tv, title?.takeIf { it.isNotBlank() }?.take(200) ?: return null, year), poster?.let { tmdbImage(it, "w342") })
+    }
+
+    private fun found(l: List<TmdbRecommendationResult>, tv: Boolean): List<Pair<Found, Double>> = l.mapNotNull { r ->
+        found(r.id, if (tv) r.name else r.title, if (tv) r.firstAirDate else r.releaseDate, r.posterPath, tv)?.let { it to (r.voteCount ?: 0).toDouble() }
+    }
+
+    /** This week's most watched, in their own order. */
+    private suspend fun trending(tv: Boolean): List<Pair<Found, Double>>? =
+        attempt { tmdbApi.getTrending(if (tv) "tv" else "movie", tmdb.apiKey()).body()?.results }?.mapIndexedNotNull { i, r ->
+            found(r.id, if (tv) r.name else r.title, if (tv) r.firstAirDate else r.releaseDate, r.posterPath, tv)?.let { it to -i.toDouble() }
+        }
+
+    private val collections = ConcurrentHashMap<Int, Collection>()
+    private suspend fun collection(id: Int): Collection? = collections[id] ?: attempt { tmdbApi.getCollectionDetails(id, tmdb.apiKey()).body() }?.let { c ->
+        val movies = c.parts.orEmpty().sortedBy { it.releaseDate.orEmpty().ifEmpty { "9999" } }.mapNotNull { p ->
+            RoadItem.Stop(null, p.id, false, p.title?.takeIf { it.isNotBlank() }?.take(200) ?: return@mapNotNull null, RoadEdit.yearOf(p.releaseDate) ?: return@mapNotNull null)
+        }
+        Collection(id, c.name.orEmpty(), movies).takeIf { movies.size > 1 && it.name.isNotBlank() }?.also { collections[id] = it }
+    }
+
+    /** The IMDb id add-ons know [stop] by; null when it has none or it can't be looked up now. */
+    suspend fun imdbOf(stop: RoadItem.Stop): String? = stop.imdb
+        ?: stop.tmdb?.let { id -> attempt { tmdb.tmdbToImdb(id, if (stop.tv) "series" else "movie") } }?.takeIf { it.startsWith("tt") }
+
+    private val seasonLists = ConcurrentHashMap<String, List<SeasonInfo>>()
+
+    /** The show's seasons that have episodes, without its specials. Null when they can't be looked up now. */
+    suspend fun seasons(stop: RoadItem.Stop): List<SeasonInfo>? {
+        val key = stop.tmdb?.toString() ?: stop.imdb ?: return null
+        seasonLists[key]?.let { return it }
+        val id = stop.tmdb ?: attempt { tmdb.imdbToTmdb(stop.imdb!!, "series") } ?: return null
+        return attempt { tmdbApi.getTvDetails(id, tmdb.apiKey()).body()?.seasons }?.mapNotNull { s ->
+            val n = s.seasonNumber?.takeIf { it > 0 } ?: return@mapNotNull null
+            SeasonInfo(n, s.episodeCount?.takeIf { it > 0 } ?: return@mapNotNull null, RoadEdit.yearOf(s.airDate))
+        }?.sortedBy { it.number }?.takeIf { it.isNotEmpty() }?.also { seasonLists[key] = it }
+    }
 
     companion object {
         private const val TAG = "Franchises"
         private val CHOICES = stringPreferencesKey("choices")
+        private val MINE = stringPreferencesKey("my_road_maps")
+        private val ADDED = stringPreferencesKey("added_road_maps")
+        private val MAKER = stringPreferencesKey("maker_name")
         private const val DAY_MS = 24 * 60 * 60_000L
         private const val UPDATE_EVERY_MS = DAY_MS
         private const val COUNTS_KEPT_MS = 7 * DAY_MS

@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -60,6 +61,7 @@ import java.security.MessageDigest
 import javax.inject.Inject
 
 private const val TAG = "StreamRepositoryImpl"
+private const val CACHE_LOOKUPS_AT_ONCE = 2
 
 class StreamRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -76,7 +78,11 @@ class StreamRepositoryImpl @Inject constructor(
     private val serverStreams: ServerStreams
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
-    private val addonSlots = if (MemoryBudget.isLowRamTier) Semaphore(2) else null
+    /**
+     * Low-memory boxes ask this many add-ons at once. Mostly that is waiting for their servers, so with too few a
+     * slow add-on holds up all the others; the answers themselves are passed on a couple at a time (readyChannel).
+     */
+    private val addonSlots = if (MemoryBudget.isLowRamTier) Semaphore(5) else null
     private val localPluginSearchPaused = MutableStateFlow(false)
 
     override fun setLocalPluginSearchPaused(paused: Boolean) {
@@ -312,13 +318,10 @@ class StreamRepositoryImpl @Inject constructor(
                 // Launch addon jobs
                 streamAddons.forEach { addon ->
                     launch {
-                        var hasSlot = false
                         try {
-                            addonSlots?.let {
-                                it.acquire()
-                                hasSlot = true
-                            }
-                            val streamsResult = getStreamsFromAddon(addon, type, videoId)
+                            // The slot is only for the request: handing the links on can wait for debrid lookups.
+                            val streamsResult = addonSlots?.withPermit { getStreamsFromAddon(addon, type, videoId) }
+                                ?: getStreamsFromAddon(addon, type, videoId)
                             when (streamsResult) {
                                 is NetworkResult.Success -> {
                                     if (streamsResult.data.isNotEmpty()) {
@@ -365,7 +368,6 @@ class StreamRepositoryImpl @Inject constructor(
                                 detail = e.message ?: context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_request_failed)
                             )
                         } finally {
-                            if (hasSlot) addonSlots?.release()
                             if (completedJobs.incrementAndGet() >= totalJobs) {
                                 resultChannel.close()
                             }
@@ -450,10 +452,32 @@ class StreamRepositoryImpl @Inject constructor(
                     }
                 }
 
+                // Only a result with torrents to look up at the debrid service waits for that; the others go by it.
+                val readyChannel = Channel<AddonStreams>(if (addonSlots == null) Channel.UNLIMITED else 2)
+                launch {
+                    val lookups = Semaphore(CACHE_LOOKUPS_AT_ONCE)
+                    try {
+                        coroutineScope {
+                            for (result in resultChannel) {
+                                val checking = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull()
+                                if (checking == null || checking === result) {
+                                    readyChannel.send(result)
+                                } else launch {
+                                    readyChannel.send(
+                                        lookups.withPermit {
+                                            localDebridAvailabilityService.annotateCachedAvailability(listOf(checking)).firstOrNull()
+                                        } ?: checking
+                                    )
+                                }
+                            }
+                        }
+                    } finally {
+                        readyChannel.close()
+                    }
+                }
+
                 // Emit results as they arrive
-                for (result in resultChannel) {
-                    val checkingResult = localDebridAvailabilityService.markChecking(listOf(result)).firstOrNull() ?: result
-                    val checkedResult = localDebridAvailabilityService.annotateCachedAvailability(listOf(checkingResult)).firstOrNull() ?: checkingResult
+                for (checkedResult in readyChannel) {
                     mergePresentedResult(accumulatedResults, checkedResult, debridSettings)
                     emit(NetworkResult.Success(accumulatedResults.toList()))
                     Log.d(TAG, "Emitted ${accumulatedResults.size} addon(s), latest: ${checkedResult.addonName} with ${checkedResult.streams.size} streams")
@@ -646,7 +670,7 @@ class StreamRepositoryImpl @Inject constructor(
                     val addonName = scraper.pluginAddonName(groupByRepository, repositoriesById)
                     val addonStreams = AddonStreams(
                         addonName = addonName,
-                        addonLogo = null,
+                        addonLogo = if (groupByRepository) null else scraper.logo,
                         streams = results.map { result -> result.toPluginStream(scraper, addonName) }
                     )
                     resultChannel.send(addonStreams)
@@ -686,7 +710,7 @@ class StreamRepositoryImpl @Inject constructor(
             url = url,
             addonName = addonName,
             pluginSourceName = scraper.name,
-            addonLogo = null,
+            addonLogo = scraper.logo,
             description = buildDescription(this),
             behaviorHints = StreamBehaviorHints(
                 notWebReady = null,

@@ -2050,7 +2050,6 @@
     <string name="subtitle_dialog_title">Altyazılar</string>
     <string name="subtitle_no_builtin">Dosyaya gömülü altyazı yok</string>
     <string name="subtitle_loading_addon">Altyazılar eklentilerden yükleniyor\u2026</string>
-    <string name="subtitle_no_addon">Eklentiler aracılığıyla altyazı bulunamadı</string>
     <string name="subtitle_text_color">Metin Rengi</string>
     <string name="subtitle_outline_color">Dış Çizgi Rengi</string>
     <string name="subtitle_reset_defaults">Varsayılanlara Sıfırla</string>
@@ -3561,8 +3560,6 @@
     <string name="advanced_global_stats_overlay_subtitle">"Her ekranda uygulama hafızasını, boş sistem hafızasını ve mevcut oynatma arabelleğini gösterin"</string>
     <string name="playback_section_capabilities">"Cihaz Özellikleri"</string>
     <string name="playback_section_capabilities_desc">"Önerilen ayarlarla bu cihazın kodunu çözebileceği, görüntüleyebileceği ve aktarabileceği şeyler."</string>
-    <string name="playback_seek_preview">"Arama Çubuğu Önizlemesi (Deneysel)"</string>
-    <string name="playback_seek_preview_sub">"Fırçalama sırasında arama çubuğunun üzerinde bir küçük resim gösterin. Bu açıkken alt uç cihazlar donabilir veya kekemelik yapabilir."</string>
     <string name="playback_info">"Oynatma Bilgisi"</string>
     <string name="playback_info_sub">"Kontroller görünür durumdayken çözünürlüğü, codec'i ve hızı başlığın üzerinde gösterin."</string>
     <string name="playback_visible_buttons">"Görünür Düğmeler"</string>

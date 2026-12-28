@@ -29,7 +29,7 @@ internal fun StalkerGuideRows(vm: LiveTvViewModel, list: LazyListState, channels
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val visible = snapshotFlow {
                 list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                    channels.getOrNull(item.index)?.takeIf { it.key == item.key && it.stalkerRef != null }
+                    channels.getOrNull(item.index)?.takeIf { (item.key !is String || it.key == item.key) && it.stalkerRef != null }
                 }
             }
             combine(visible, vm.status, vm.guideGeneration) { rows, status, generation ->

@@ -6,8 +6,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.nuvio.tv.livetv.home.SavedHomeIds
+import com.nuvio.tv.livetv.ondemand.VodHomeIds
 import com.nuvio.tv.livetv.thumbs.SeekThumbSettings
 import com.nuvio.tv.livetv.thumbs.SeekThumbs
+import com.nuvio.tv.livetv.thumbs.SeekrSettings
+import com.nuvio.tv.livetv.thumbs.SeekrThumbs
+import com.nuvio.tv.livetv.thumbs.seekrContent
 import kotlinx.coroutines.delay
 
 /**
@@ -21,27 +26,39 @@ internal fun PlayerSeekThumbsHook(viewModel: PlayerViewModel) {
     val settings by SeekThumbSettings.values.collectAsState()
     LaunchedEffect(settings) {
         SeekThumbSettings.load(context)
+        SeekrSettings.load(context)
         while (true) {
             update(context, viewModel)
             delay(2_000)
         }
     }
-    DisposableEffect(Unit) { onDispose { SeekThumbs.close(SeekThumbs.Owner.MAIN) } }
+    DisposableEffect(Unit) {
+        onDispose {
+            SeekThumbs.close(SeekThumbs.Owner.MAIN)
+            SeekrThumbs.close()
+        }
+    }
 }
 
 private fun update(context: android.content.Context, viewModel: PlayerViewModel) {
     val owner = SeekThumbs.Owner.MAIN
-    if (!SeekThumbSettings.values.value.enabled) { SeekThumbs.close(owner); return }
+    if (!SeekThumbSettings.values.value.enabled) { SeekThumbs.close(owner); SeekrThumbs.close(); return }
     val c = viewModel.controller
     val timeline = viewModel.playbackTimeline.value
     val state = viewModel.uiState.value
     val url = viewModel.getCurrentStreamUrl()
-    if (timeline.isLive) { SeekThumbs.close(owner); return }
+    if (timeline.isLive) { SeekThumbs.close(owner); SeekrThumbs.close(); return }
+    if (viewModel.isYouTubePlayback()) { SeekThumbs.close(owner); SeekrThumbs.close(); return }
+    // Before the returns below: Seekr also covers videos no pictures can be made from here.
+    SeekrThumbs.open(seekrTitle(c), timeline.duration)
+    // Portal links can be good for one use only: a second reader could end the video.
+    if (com.nuvio.tv.core.player.isStalkerPlaybackAddress(url) || c.mediaSourceFactory.stalkerMediaPolicy != null) { SeekThumbs.unsupported(owner, SeekThumbs.MSG_PROTECTED); return }
+    c._exoPlayer?.videoFormat.let { f -> SeekThumbs.playingFormat(owner, f?.sampleMimeType, f?.width ?: 0, f?.height ?: 0) }
     if (c.isTorrentStream) { SeekThumbs.unsupported(owner, SeekThumbs.MSG_TORRENT); return }
     if (url.isBlank() || timeline.duration <= 0L) return
     // A download kept on the share is served to the player from this device's own loopback server.
     // Thumbnails would mean reading the whole file across the network again, so they are skipped.
-    if (url.startsWith("http://127.0.0.1:")) { SeekThumbs.close(owner); return }
+    if (url.startsWith("http://127.0.0.1:")) { SeekThumbs.unsupported(owner, SeekThumbs.MSG_LOOPBACK); return }
     val file = url.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')
     val identity = c.currentVideoId ?: c.contentId ?: ""
     val key = "$identity|$file|${timeline.duration / 1000}"
@@ -73,9 +90,25 @@ private fun update(context: android.content.Context, viewModel: PlayerViewModel)
                 val t = viewModel.playbackTimeline.value
                 (t.bufferedPosition - t.currentPosition).coerceAtLeast(0L)
             },
+            isLoading = { viewModel.uiState.value.let { it.isBuffering && !it.isPlaying } },
         ),
     )
 }
+
+/** What's playing, as Seekr knows titles. On Demand, Downloaded and Recordings cards stand for a real title. */
+private fun seekrTitle(c: PlayerRuntimeController): tv.seekr.previews.core.SeekrContent? {
+    fun real(id: String?): String? = when {
+        id == null -> null
+        id.startsWith("nuviovod:") -> VodHomeIds.tmdbLookupId(id)
+        SavedHomeIds.isSaved(id) -> SavedHomeIds.lookupId(id)
+        else -> id
+    }
+    return seekrContent(real(c.contentId), real(c.currentVideoId), c.currentSeason, c.currentEpisode)
+}
+
+/** Why there are no pictures from the file itself, where a second hidden player can still make them. */
+internal fun hiddenPlayerCanHelp(message: String?): Boolean = message == SeekThumbs.MSG_STREAMED ||
+    message == SeekThumbs.MSG_TORRENT || message == SeekThumbs.MSG_LOOPBACK || message == SeekThumbs.MSG_FORMAT
 
 private val HLS_TYPES = setOf(
     "application/x-mpegurl", "application/vnd.apple.mpegurl", "audio/mpegurl", "audio/x-mpegurl",

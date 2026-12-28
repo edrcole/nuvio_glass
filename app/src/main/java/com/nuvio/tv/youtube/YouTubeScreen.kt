@@ -56,7 +56,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -93,6 +93,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
@@ -150,6 +151,8 @@ private val YouTubeEdgeInset = 28.dp
 fun YouTubeScreen(
     onPlay: (YtPlayable) -> Unit,
     onOpenSettings: () -> Unit,
+    /** Opens Multiview, which starts with the videos set aside for it. */
+    onOpenMultiview: () -> Unit = {},
     viewModel: YouTubeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -233,14 +236,28 @@ fun YouTubeScreen(
         }
     }
     val finishFeedFocusRequest = { feedFocusRequested = false }
+    // While Search or OneTube Settings covers the feed, Down from the top of the page goes to that
+    // page: the feed's rows are not on screen to take it.
+    val searchKeyboardFocus = remember { FocusRequester() }
     val tabsDownFocus = when {
+        searchPageOpen -> searchKeyboardFocus
+        settingsPageOpen -> null
         state.rows.isNotEmpty() -> firstRowFocus
         state.grid.isNotEmpty() -> firstCardFocus
         else -> null
     }
     // Down from the header should land on the tab you're actually on, not whichever tab
     // happens to sit underneath the search icon.
-    val headerDownFocus = if (state.subTitle == null) selectedTabFocus else null
+    val headerDownFocus = when {
+        searchPageOpen -> searchKeyboardFocus
+        state.subTitle == null -> selectedTabFocus
+        else -> null
+    }
+    val tabsDownKey: (() -> Unit)? = when {
+        searchPageOpen -> { { runCatching { searchKeyboardFocus.requestFocus() } } }
+        settingsPageOpen -> null
+        else -> focusFeedFromTabs
+    }
     // Kept outside the collapsing band so the tab strip doesn't jump back to the start when the
     // header is shown again.
     val tabScrollState = rememberScrollState()
@@ -415,6 +432,7 @@ fun YouTubeScreen(
     // Holding Back jumps to Search from anywhere on the page. The press that follows the hold is swallowed,
     // so letting go does not also go back a page.
     var backHoldHandled by remember { mutableStateOf(false) }
+    val pageRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Column(
         Modifier
             .fillMaxSize()
@@ -450,6 +468,16 @@ fun YouTubeScreen(
                         false
                     }
                     else -> false
+                }
+            }
+            // With the search keyboard open, Left only moves around the page. It never opens the Nuvio menu.
+            .onKeyEvent { event ->
+                val menuKey = if (pageRtl) Key.DirectionRight else Key.DirectionLeft
+                if (searchPageOpen && event.type == KeyEventType.KeyDown && event.key == menuKey) {
+                    focusManager.moveFocus(if (pageRtl) FocusDirection.Right else FocusDirection.Left)
+                    true
+                } else {
+                    false
                 }
             }
             .padding(start = pageStartInset, end = pageEndInset, top = 16.dp)
@@ -522,7 +550,7 @@ fun YouTubeScreen(
                                         selected = state.tab == tab && state.subTitle == null,
                                         focusRequester = tabFocusRequesters[tab],
                                         downFocusRequester = tabsDownFocus,
-                                        onDownKey = focusFeedFromTabs,
+                                        onDownKey = tabsDownKey,
                                         onFocusChange = { focused ->
                                             if (focused) {
                                                 focusedTab = tab
@@ -566,7 +594,7 @@ fun YouTubeScreen(
                                 searchIconFocus,
                                 downFocusRequester = headerDownFocus
                             ) {
-                                searchPageOpen = true
+                                if (searchPageOpen) runCatching { searchKeyboardFocus.requestFocus() } else searchPageOpen = true
                             }
                         } else {
                             // The box is selected like any other item on the page (it's just something the arrows land on),
@@ -738,13 +766,26 @@ fun YouTubeScreen(
                             collapseSearch()
                             settingsPageOpen = true
                         }
-                        IconChip(
-                            Icons.Default.BugReport,
-                            stringResource(R.string.onetube_send_debug_report),
-                            downFocusRequester = headerDownFocus
-                        ) {
-                            collapseSearch()
-                            showDebugReport = true
+                        // Multiview, with how many videos and channels are already set aside for it.
+                        val setAside by com.nuvio.tv.livetv.multiview.MultiviewQueue.count.collectAsState()
+                        Box {
+                            IconChip(
+                                Icons.Default.GridView,
+                                stringResource(R.string.onetube_multiview),
+                                downFocusRequester = headerDownFocus
+                            ) {
+                                collapseSearch()
+                                com.nuvio.tv.livetv.multiview.MultiviewQueue.startOnOneTube()
+                                onOpenMultiview()
+                            }
+                            if (setAside > 0) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).size(24.mpx).clip(CircleShape).background(YtRed),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("$setAside", color = Color.White, fontSize = 15.msp, lineHeight = 15.msp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                         // While the search box is open it takes the room the account chip would
                         // use, so the centred title never collides with the controls.
@@ -786,7 +827,7 @@ fun YouTubeScreen(
                         selected = false,
                         upFocusRequester = if (!headerHidden) selectedTabFocus else null,
                         downFocusRequester = tabsDownFocus,
-                        onDownKey = focusFeedFromTabs
+                        onDownKey = tabsDownKey
                     ) {
                         query = ""
                         collapseSearch()
@@ -819,6 +860,7 @@ fun YouTubeScreen(
                     searchExpanded = true
                     searchEditing = true
                 },
+                keyboardFocus = searchKeyboardFocus,
                 modifier = Modifier.weight(1f)
             )
         } else if (settingsPageOpen) {
@@ -831,6 +873,7 @@ fun YouTubeScreen(
                     settingsPageOpen = false
                     onOpenSettings()
                 },
+                onDebugReport = { showDebugReport = true },
                 modifier = Modifier.weight(1f)
             )
         } else if (suggestionsOpen && suggestions.isNotEmpty()) {
@@ -932,6 +975,9 @@ fun YouTubeScreen(
     }
 
     cardMenu?.let { open ->
+        fun multiviewKey(): String? = open.item.videoId?.let { id ->
+            com.nuvio.tv.livetv.multiview.MultiviewOneTube.remember(id, open.item.title, open.item.author, open.item.thumbnail).key
+        }
         YouTubeItemMenuDialog(
             menu = open,
             onClose = { viewModel.closeMenu() },
@@ -952,7 +998,20 @@ fun YouTubeScreen(
             onDeletePlaylist = { viewModel.menuDeletePlaylist() },
             onNotInterested = { viewModel.menuNotInterested() },
             onBlockChannel = { viewModel.menuBlockChannel() },
-            onRemoveFromPlaylist = { viewModel.menuRemoveFromThisPlaylist() }
+            onRemoveFromPlaylist = { viewModel.menuRemoveFromThisPlaylist() },
+            onOpenInMultiview = {
+                viewModel.closeMenu()
+                multiviewKey()?.let { key ->
+                    // Already full: the message says so, and Multiview keeps what was set aside.
+                    if (com.nuvio.tv.livetv.multiview.MultiviewQueue.add(key) < 0) {
+                        com.nuvio.tv.livetv.multiview.MultiviewQueue.addAndAnnounce(key)
+                    } else onOpenMultiview()
+                }
+            },
+            onAddToMultiview = {
+                viewModel.closeMenu()
+                multiviewKey()?.let(com.nuvio.tv.livetv.multiview.MultiviewQueue::addAndAnnounce)
+            }
         )
     }
 
@@ -1807,7 +1866,9 @@ private fun YouTubeItemMenuDialog(
     onDeletePlaylist: () -> Unit,
     onNotInterested: () -> Unit,
     onBlockChannel: () -> Unit,
-    onRemoveFromPlaylist: () -> Unit
+    onRemoveFromPlaylist: () -> Unit,
+    onOpenInMultiview: () -> Unit,
+    onAddToMultiview: () -> Unit
 ) {
     val menuKey = menu.item.videoId ?: menu.item.channelId ?: menu.item.title
     var showPlaylists by remember(menuKey) { mutableStateOf(false) }
@@ -1950,6 +2011,10 @@ private fun YouTubeItemMenuDialog(
                             }
                         }
                     }
+                }
+                if (isVideo) {
+                    MenuRow(stringResource(R.string.onetube_open_in_multiview), onClick = onOpenInMultiview)
+                    MenuRow(stringResource(R.string.onetube_add_to_multiview), onClick = onAddToMultiview)
                 }
                 if ((isVideo || isChannel) && hasChannel) {
                     MenuRow(stringResource(R.string.onetube_block_channel), enabled = !menu.busy, onClick = onBlockChannel)

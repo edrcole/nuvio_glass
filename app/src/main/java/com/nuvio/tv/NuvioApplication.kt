@@ -120,8 +120,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
         MemoryBudget.init(this)
+        com.nuvio.tv.core.performance.DevicePerformance.init(this)
         com.nuvio.tv.data.local.BadStreamLinks.init(this)
         com.nuvio.tv.core.player.StreamThroughputStore.init(this)
+        com.nuvio.tv.core.player.StreamTroubleStore.init(this)
         com.nuvio.tv.core.player.PlaybackDeviceSupport.init(this)
         // No codec/display warm-up here: enumerating every codec used to saturate a core
         // through the whole first-poster window. The checks are lazy and run once, on

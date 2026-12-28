@@ -54,6 +54,25 @@ class ParentalControlsProfileTest {
     }
 
     @Test
+    fun `playlist logins stay open only for the profile and PIN that opened them`() {
+        val s = settings.copy(lockLogins = true)
+        assertTrue(ParentalControls.loginsLocked(s))
+        assertFalse(ParentalControls.unlockLogins("0000", s))
+        assertTrue(ParentalControls.loginsLocked(s))
+        assertTrue(ParentalControls.unlockLogins("1234", s))
+        assertFalse(ParentalControls.loginsLocked(s))
+        assertTrue(ParentalControls.hideLogins(s))
+
+        ParentalControls.setProfile(2)
+        assertTrue(ParentalControls.loginsLocked(s))
+        ParentalControls.unlockLogins("1234", s)
+        ParentalControls.clearUnlocked(2)
+        assertTrue(ParentalControls.loginsLocked(s))
+        assertFalse(ParentalControls.loginsLocked(s.copy(parentalPin = "")))
+        assertFalse(ParentalControls.loginsLocked(s.copy(lockLogins = false)))
+    }
+
+    @Test
     fun `deleting a profile forgets its session unlocks`() {
         ParentalControls.setProfile(2)
         ParentalControls.unlock("adult", "1234", settings)

@@ -55,6 +55,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.settings.settingsRowShape
+import com.nuvio.tv.ui.screens.settings.LocalSettingsHost
+import com.nuvio.tv.ui.screens.settings.SettingsPane
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 internal enum class GuideRowStyle { PRIMARY, SECONDARY, QUIET, CHOICE }
@@ -202,6 +204,21 @@ private fun GuideSheetFrame(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (LocalSettingsHost.current != null) {
+        SettingsPane(title = title, onDismiss = onDismiss, wide = true) {
+            Column(
+                Modifier.fillMaxWidth().onPreviewKeyEvent(onKey).padding(top = 3.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                content()
+                if (footer != null) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(NuvioTheme.colors.BorderMuted))
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = footer)
+                }
+            }
+        }
+        return
+    }
     val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - 64.dp).coerceAtLeast(240.dp)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(

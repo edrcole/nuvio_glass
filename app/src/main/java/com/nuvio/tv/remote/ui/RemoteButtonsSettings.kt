@@ -77,9 +77,16 @@ import com.nuvio.tv.remote.RemotePress
 import com.nuvio.tv.remote.RemoteScreen
 import com.nuvio.tv.remote.RemoteStoreError
 import com.nuvio.tv.remote.host.RemoteHostDefaults
+import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.settings.LocalSettingsHost
 import com.nuvio.tv.ui.screens.settings.SettingsActionRow
 import com.nuvio.tv.ui.screens.settings.SettingsDetailHeader
 import com.nuvio.tv.ui.screens.settings.SettingsGroupCard
+import com.nuvio.tv.ui.screens.settings.SettingsPageList
+import com.nuvio.tv.ui.screens.settings.SettingsPart
+import com.nuvio.tv.ui.screens.settings.SettingsPickerOption
+import com.nuvio.tv.ui.screens.settings.SettingsSingleChoiceDialog
+import com.nuvio.tv.ui.screens.settings.settingsParts
 import com.nuvio.tv.ui.screens.settings.settingsRowShape
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.CancellationException
@@ -136,6 +143,11 @@ fun RemoteButtonsSettingsContent(
     var focusTarget by remember { mutableStateOf<String?>(null) }
     // Set when a button sent Nuvio to the background while it was listening (Android used it first).
     var escapedPurpose by remember { mutableStateOf<GuideCapturePurpose?>(null) }
+
+    // On the Settings page each button is one box, and what it does opens on the right.
+    val onSettingsPage = LocalSettingsHost.current != null
+    var openButton by remember { mutableStateOf<RemoteButton?>(null) }
+    var pickScreen by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     val firstFocus = initialFocusRequester ?: remember { FocusRequester() }
@@ -379,6 +391,12 @@ fun RemoteButtonsSettingsContent(
     LaunchedEffect(focusTarget, pane, capture, buttons.map { it.identity }) {
         val target = focusTarget ?: return@LaunchedEffect
         if (pane != null || capture != null) return@LaunchedEffect
+        if (onSettingsPage) {
+            // Closing what was open already puts the highlight back; a button just found or added opens.
+            if (openButton == null) openButton = buttons.firstOrNull { target.startsWith(it.identity + "|") }
+            focusTarget = null
+            return@LaunchedEffect
+        }
         val requester = when (target) {
             "find" -> findFocus
             "add" -> addFocus
@@ -404,7 +422,80 @@ fun RemoteButtonsSettingsContent(
         focusTarget = null
     }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+    if (onSettingsPage) SettingsPageList(
+        sections = settingsParts(
+            "buttons" to SettingsPart(stringResource(R.string.remote_buttons_list), stringResource(R.string.remote_buttons_subtitle)),
+            "more" to SettingsPart(stringResource(R.string.remote_buttons_more))
+        )
+    ) {
+        item(key = "buttons") {
+            SettingsActionRow(
+                title = stringResource(R.string.remote_buttons_where),
+                subtitle = stringResource(R.string.remote_buttons_where_help),
+                value = stringResource(screen.titleRes()),
+                onClick = { pickScreen = true },
+                modifier = Modifier.focusRequester(firstFocus).testTag("remote_where")
+            )
+        }
+        item(key = "find") {
+            SettingsActionRow(
+                title = stringResource(R.string.remote_guide_find_button), subtitle = stringResource(R.string.remote_guide_find_prompt),
+                leadingIcon = Icons.Default.Search, enabled = !state.loading,
+                onClick = { startCapture(GuideCapturePurpose.FIND) }, modifier = Modifier.testTag("remote_find_button")
+            )
+        }
+        item(key = "add") {
+            SettingsActionRow(
+                title = stringResource(R.string.remote_buttons_add_title), subtitle = stringResource(R.string.remote_guide_add_prompt),
+                leadingIcon = Icons.Default.Add, enabled = !state.loading,
+                onClick = { startCapture(GuideCapturePurpose.ADD) }, modifier = Modifier.testTag("remote_add_button")
+            )
+        }
+        if (state.canUndo) item(key = "undo") {
+            SettingsActionRow(
+                title = stringResource(R.string.remote_guide_undo), subtitle = null, leadingIcon = Icons.Default.Undo,
+                onClick = { perform(context.getString(R.string.remote_guide_undone)) { store.undo() } },
+                modifier = Modifier.testTag("remote_undo")
+            )
+        }
+        (visibleError ?: status ?: if (state.loading) context.getString(R.string.remote_guide_wait) else null)?.let { message ->
+            item(key = "status") {
+                Text(message, Modifier.padding(horizontal = 6.dp, vertical = 4.dp).testTag("remote_status"),
+                    color = if (visibleError == null) NuvioTheme.colors.TextSecondary else NuvioTheme.colors.TextPrimary,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(buttons, key = { it.identity }) { button ->
+            fun doing(press: RemotePress) =
+                actionTitle(RemoteCatalog.effectiveAction(configuration, screen, press, button, defaults), screen, press, button)
+            val changed = configuration.bindings.any { it.screen == screen && it.button.canonical() == button.canonical() }
+            SettingsActionRow(
+                title = remoteButtonName(context, button, configuration),
+                subtitle = listOfNotNull(
+                    stringResource(R.string.remote_press_once) + ": " + doing(RemotePress.ONCE),
+                    stringResource(R.string.remote_press_hold) + ": " + doing(RemotePress.HOLD),
+                    if (changed) stringResource(R.string.remote_buttons_changed) else null
+                ).joinToString("\n"),
+                value = doing(RemotePress.ONCE),
+                enabled = !state.loading && !RemoteCatalog.isProtected(screen, button),
+                onClick = { openButton = button },
+                modifier = Modifier.testTag("remote_button_${button.keyCode}")
+            )
+        }
+        item(key = "more") {
+            SettingsGroupCard(title = stringResource(R.string.remote_buttons_more)) {
+                SettingsActionRow(
+                    title = stringResource(R.string.remote_guide_check_buttons), subtitle = null, leadingIcon = Icons.Default.Rule,
+                    onClick = { pane = GuidePane.CHECK }, modifier = Modifier.testTag("remote_check")
+                )
+                SettingsActionRow(
+                    title = stringResource(R.string.remote_guide_reset), subtitle = stringResource(R.string.remote_guide_reset_message),
+                    leadingIcon = Icons.Default.Restore, enabled = !state.loading,
+                    onClick = { pane = GuidePane.RESET }, modifier = Modifier.testTag("remote_reset")
+                )
+            }
+        }
+    } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         SettingsDetailHeader(
             title = stringResource(R.string.remote_buttons_title),
             subtitle = stringResource(R.string.remote_buttons_subtitle)
@@ -506,6 +597,36 @@ fun RemoteButtonsSettingsContent(
                     )
                 }
             }
+        }
+    }
+
+    if (pickScreen) SettingsSingleChoiceDialog(
+        title = stringResource(R.string.remote_buttons_where),
+        subtitle = stringResource(R.string.remote_buttons_where_help),
+        options = RemoteScreen.entries.map { SettingsPickerOption(it, stringResource(it.titleRes())) },
+        selectedValue = screen,
+        onOptionSelected = { screen = it; status = null; pickScreen = false },
+        onDismiss = { pickScreen = false }
+    )
+    openButton?.let { button ->
+        NuvioDialog(
+            onDismiss = { openButton = null },
+            title = remoteButtonName(context, button, configuration),
+            subtitle = stringResource(screen.titleRes()),
+            suppressFirstKeyUp = false,
+            compact = true
+        ) {
+            RemotePress.entries.forEach { press ->
+                SettingsActionRow(
+                    title = stringResource(if (press == RemotePress.ONCE) R.string.remote_press_once else R.string.remote_press_hold),
+                    subtitle = null,
+                    value = actionTitle(RemoteCatalog.effectiveAction(configuration, screen, press, button, defaults), screen, press, button),
+                    enabled = !RemoteCatalog.isProtected(screen, button),
+                    onClick = { openPicker(button, press) },
+                    modifier = Modifier.testTag("remote_cell_${button.keyCode}_${press.name}")
+                )
+            }
+            status?.let { GuideText(it, secondary = true) }
         }
     }
 

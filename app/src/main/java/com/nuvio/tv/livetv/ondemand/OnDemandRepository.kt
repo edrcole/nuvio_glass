@@ -326,10 +326,12 @@ class OnDemandRepository @Inject constructor(
         dropped.forEach { prefs.setOnDemandImportTime(it, 0L) }
         val stamps = prefs.onDemandImportTimes()
         val now = System.currentTimeMillis()
+        // Playlists updated only by hand: their movies and series are too, once they have been imported.
+        val automatic = com.nuvio.tv.livetv.data.UpdateInterval.isAutomatic(prefs.currentSettings().playlistRefreshHours)
         for (pl in playlists) {
             if (onlyId != null && pl.id != onlyId) continue
             val last = stamps[pl.id] ?: 0L
-            if (!force && now - last < REFRESH_MS) continue
+            if (!force && (now - last < REFRESH_MS || !automatic && last > 0L)) continue
             // Automatic imports wait while a movie or episode is playing in Nuvio's player, and
             // while the guide is being built or Sports is finding channels.
             if (!force) {
@@ -363,7 +365,12 @@ class OnDemandRepository @Inject constructor(
             // Success: next import in a day. Failure: try again in an hour, not on every start.
             prefs.setOnDemandImportTime(
                 pl.id,
-                if (ok) System.currentTimeMillis() else System.currentTimeMillis() - REFRESH_MS + 60 * 60 * 1000L
+                when {
+                    ok -> System.currentTimeMillis()
+                    // Never imported, and no automatic updates to try again later: still wanted at the next check.
+                    !automatic && last == 0L -> 0L
+                    else -> System.currentTimeMillis() - REFRESH_MS + 60 * 60 * 1000L
+                }
             )
             runCatching { db.learnPrefixes(pl.id) }
             // Titles in another language, marked again (an import writes changed titles afresh).

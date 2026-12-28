@@ -30,8 +30,6 @@ import com.nuvio.tv.core.curio.CurioReaction
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.horizontalScroll
@@ -109,9 +107,6 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 /** The page's base colour, also the colour the Home hero fades into. */
 internal val CurioBase = Color(0xFF0D0D0D)
 
-/** The shape of the poster menu: softly rounded, like the glass choices. */
-internal val MenuShape = RoundedCornerShape(14.dp)
-
 /**
  * The Rate button in the hold-OK menu. Clicking it pops up a small card with the three ratings. Choosing one
  * closes the card, and this button then shows the rating that was given.
@@ -123,6 +118,9 @@ internal fun MenuRateButton(currentRating: CurioReaction?, onRate: (CurioReactio
     var returnFocus by remember { mutableStateOf(false) }
     val rateFocus = remember { FocusRequester() }
     val firstChoice = remember { FocusRequester() }
+    // Played here, not in the card: the card closes with the choice and this menu stays.
+    val celebration = remember { RateCelebration() }
+    RateCelebrationHost(celebration)
     // Focus moves onto the first rating when the card opens, and back onto this button when it closes.
     LaunchedEffect(cardOpen) {
         if (cardOpen) {
@@ -137,90 +135,67 @@ internal fun MenuRateButton(currentRating: CurioReaction?, onRate: (CurioReactio
             returnFocus = false
         }
     }
-    val loveIcon: (@Composable () -> Unit)? = if (currentRating == CurioReaction.Loved) {
-        { DoubleThumbUpIcon() }
-    } else {
-        null
-    }
     // A rated title is cleared by pressing its rating again, and Rate comes back.
     fun clearOrOpen() {
         if (currentRating != null) onRate(CurioReaction.Cleared) else cardOpen = true
     }
-    GlassChip(
-        label = stringResource(
-            when (currentRating) {
-                CurioReaction.Hidden -> R.string.curio_rate_not_for_me
-                CurioReaction.Liked -> R.string.curio_rate_like
-                CurioReaction.Loved -> R.string.curio_rate_love
-                else -> R.string.curio_action_rate
-            },
-        ),
-        selected = currentRating != null,
-        onSelect = { clearOrOpen() },
-        icon = if (loveIcon != null) {
-            null
-        } else if (currentRating == CurioReaction.Hidden) {
-            Icons.Filled.ThumbDown
-        } else {
-            Icons.Filled.ThumbUp
-        },
-        iconSlot = loveIcon,
-        focusRequester = rateFocus,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    MenuRateChoice(currentRating, Modifier.focusRequester(rateFocus)) { clearOrOpen() }
     if (cardOpen) {
         fun choose(reaction: CurioReaction) {
             cardOpen = false
             returnFocus = true
+            celebration.play(reaction)
             onRate(reaction)
         }
-        Dialog(
-            onDismissRequest = {
+        com.nuvio.tv.ui.components.NuvioDialog(
+            onDismiss = {
                 cardOpen = false
                 returnFocus = true
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = stringResource(R.string.curio_action_rate),
+            width = 340.dp,
         ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    Modifier
-                        .width(300.dp)
-                        .clip(MenuShape)
-                        .background(CurioBase.copy(alpha = 0.9f), MenuShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.5f), MenuShape)
-                        .padding(NuvioTheme.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
-                ) {
-                    GlassChip(
-                        label = stringResource(R.string.curio_rate_not_for_me),
-                        selected = false,
-                        onSelect = { choose(CurioReaction.Hidden) },
-                        icon = Icons.Filled.ThumbDown,
-                        focusRequester = firstChoice,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    GlassChip(
-                        label = stringResource(R.string.curio_rate_like),
-                        selected = false,
-                        onSelect = { choose(CurioReaction.Liked) },
-                        icon = Icons.Filled.ThumbUp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    GlassChip(
-                        label = stringResource(R.string.curio_rate_love),
-                        selected = false,
-                        onSelect = { choose(CurioReaction.Loved) },
-                        iconSlot = { DoubleThumbUpIcon() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+            MenuRateChoice(CurioReaction.Hidden, Modifier.focusRequester(firstChoice)) { choose(CurioReaction.Hidden) }
+            MenuRateChoice(CurioReaction.Liked) { choose(CurioReaction.Liked) }
+            MenuRateChoice(CurioReaction.Loved) { choose(CurioReaction.Loved) }
         }
+    }
+}
+
+/** A rating (or Rate, when there is none) as a solid button, the same as the menu's other buttons. */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@Composable
+private fun MenuRateChoice(rating: CurioReaction?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    androidx.tv.material3.Button(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        colors = androidx.tv.material3.ButtonDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            contentColor = NuvioTheme.colors.TextPrimary,
+        ),
+    ) {
+        val tint = androidx.tv.material3.LocalContentColor.current
+        if (rating == CurioReaction.Loved) {
+            DoubleThumbUpIcon(tint = tint)
+        } else {
+            Icon(
+                imageVector = if (rating == CurioReaction.Hidden) Icons.Filled.ThumbDown else Icons.Filled.ThumbUp,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(NuvioTheme.spacing.sm))
+        androidx.tv.material3.Text(
+            stringResource(
+                when (rating) {
+                    CurioReaction.Hidden -> R.string.curio_rate_not_for_me
+                    CurioReaction.Liked -> R.string.curio_rate_like
+                    CurioReaction.Loved -> R.string.curio_rate_love
+                    else -> R.string.curio_action_rate
+                },
+            ),
+        )
     }
 }
 

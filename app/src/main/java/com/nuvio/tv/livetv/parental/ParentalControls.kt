@@ -27,17 +27,25 @@ object ParentalControls {
         if (profileId == id) return
         profileId = id
         _unlocked.value = unlockedByProfile[id].orEmpty()
+        // Another profile has its own PIN, so logins opened here don't stay open there.
+        _loginsUnlocked.value = false
     }
 
     fun removeProfile(id: Int) = synchronized(this) {
         unlockedByProfile.remove(id)
-        if (profileId == id) _unlocked.value = emptySet()
+        if (profileId == id) {
+            _unlocked.value = emptySet()
+            _loginsUnlocked.value = false
+        }
     }
 
     /** Forgets session unlocks, for example after this profile's PIN changes. */
     fun clearUnlocked(id: Int = profileId) = synchronized(this) {
         unlockedByProfile.remove(id)
-        if (profileId == id) _unlocked.value = emptySet()
+        if (profileId == id) {
+            _unlocked.value = emptySet()
+            _loginsUnlocked.value = false
+        }
     }
 
 

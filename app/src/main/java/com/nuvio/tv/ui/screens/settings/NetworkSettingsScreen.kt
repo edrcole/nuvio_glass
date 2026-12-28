@@ -348,7 +348,16 @@ fun AdvancedSettingsContent(
     var showExperienceModeConfirmation by remember { mutableStateOf(false) }
     var showSentryDialog by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize()) {
-    LazyColumn(
+    SettingsPageList(
+        sections = settingsParts(
+            "experience_mode_settings" to SettingsPart(stringResource(R.string.experience_mode_group_title)),
+            "performance_settings" to SettingsPart(stringResource(R.string.advanced_section_performance)),
+            "startup_settings" to SettingsPart(stringResource(R.string.advanced_section_startup)),
+            "playback_issue_reports" to SettingsPart(stringResource(R.string.advanced_section_diagnostics)),
+            "network_tests" to SettingsPart(stringResource(R.string.advanced_section_network_tests)),
+            "clear_cw_cache" to SettingsPart(stringResource(R.string.advanced_section_cache)),
+            "dv_conversion_mode" to SettingsPart(stringResource(R.string.advanced_section_dv_diagnostics))
+        ),
         state = networkListState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -398,6 +407,7 @@ fun AdvancedSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.advanced_section_performance)
             ) {
+                PerformanceSettingsRows()
                 SettingsToggleRow(
                     title = stringResource(R.string.advanced_fast_horizontal_navigation),
                     subtitle = stringResource(R.string.advanced_fast_horizontal_navigation_subtitle),

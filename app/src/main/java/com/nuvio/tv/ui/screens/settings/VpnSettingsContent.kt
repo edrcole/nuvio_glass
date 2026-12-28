@@ -173,7 +173,12 @@ fun VpnSettingsContent(initialFocusRequester: FocusRequester? = null) {
             title = stringResource(VpnR.string.vpn_profiles_title),
             subtitle = if (busy) "Saving…" else stringResource(VpnR.string.vpn_profiles_description)
         )
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "import" to SettingsPart(stringResource(VpnR.string.vpn_import_title)),
+                "protection" to SettingsPart(stringResource(VpnR.string.vpn_scope_title)),
+                "profiles" to SettingsPart(stringResource(VpnR.string.vpn_profiles_title))
+            ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -378,7 +383,8 @@ fun VpnSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 onDismiss = { dialog = null },
                 title = stringResource(VpnR.string.vpn_profiles_remove_question),
                 subtitle = profile?.name,
-                width = 520.dp
+                width = 520.dp,
+                compact = true
             ) {
                 SettingsDialogActionRow {
                     SettingsDialogActionButton(

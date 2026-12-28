@@ -2,6 +2,9 @@ package com.nuvio.tv.livetv.multiview
 
 import com.nuvio.tv.livetv.model.ChannelPlacement
 import com.nuvio.tv.livetv.record.LiveTvNotice
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Channels set aside with "Add to Multiview" (guide menu, full-screen menu). Multiview takes
@@ -12,6 +15,18 @@ object MultiviewQueue {
     const val MAX = 4
     private val keys = ArrayList<String>()
     private var primary: Pair<Int, String>? = null
+    private var oneTubeFirst = false
+    private val _count = MutableStateFlow(0)
+
+    /** How many are set aside, for the number on OneTube's Multiview button. */
+    val count: StateFlow<Int> = _count.asStateFlow()
+
+    /** The next Multiview opens its picker on the OneTube tab. */
+    @Synchronized
+    fun startOnOneTube() { oneTubeFirst = true }
+
+    @Synchronized
+    internal fun takeOneTubeStart(): Boolean = oneTubeFirst.also { oneTubeFirst = false }
 
     /** Snapshot the playing channel before navigation can release the single player. */
     @Synchronized
@@ -30,12 +45,16 @@ object MultiviewQueue {
         if (original in keys) return keys.size
         if (keys.size >= MAX) return -1
         keys.add(original)
+        _count.value = keys.size
         return keys.size
     }
 
     /** Hands over the set-aside channels and empties the list. */
     @Synchronized
-    fun take(): List<String> = keys.toList().also { keys.clear() }
+    fun take(): List<String> = keys.toList().also {
+        keys.clear()
+        _count.value = 0
+    }
 
     fun addAndAnnounce(key: String) {
         val original = ChannelPlacement.baseKeyOf(key)
@@ -43,6 +62,8 @@ object MultiviewQueue {
         LiveTvNotice.show(when {
             count < 0 -> "Multiview already has $MAX channels. Open Multiview to change them."
             before -> "Already in Multiview ($count of $MAX)."
+            // Set aside on the OneTube page, which has its own Multiview button.
+            MultiviewOneTube.isKey(original) -> "Added to Multiview ($count of $MAX). Open Multiview from the top of OneTube."
             else -> "Added to Multiview ($count of $MAX). Open Multiview from the guide's top row."
         })
     }

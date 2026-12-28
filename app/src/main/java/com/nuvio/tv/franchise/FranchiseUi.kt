@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.InterFamily
 
@@ -177,10 +179,19 @@ internal fun artOf(node: FranchiseNode, kind: String): String? =
 
 internal fun tmdbImage(path: String, size: String): String = "https://image.tmdb.org/t/p/$size/${path.removePrefix("/")}"
 
+internal const val DEFAULT_EMBLEM_URL = "file:///android_asset/franchises/emblems/${FranchisePackParser.DEFAULT_EMBLEM}.svg"
+
 @Composable
-internal fun Emblem(url: String, size: Float, brush: Brush, modifier: Modifier = Modifier) {
+internal fun Emblem(url: String, size: Float, brush: Brush, modifier: Modifier = Modifier, onLoaded: ((Boolean) -> Unit)? = null) {
+    var missing by remember(url) { mutableStateOf(false) }
+    val from = if (missing && onLoaded == null) DEFAULT_EMBLEM_URL else url
+    val px = with(LocalDensity.current) { size.u.roundToPx() }.coerceAtLeast(1)
+    val context = LocalContext.current
     AsyncImage(
-        model = url, contentDescription = null, contentScale = ContentScale.Fit,
+        // An icon that can't be loaded gives way to the usual one, unless whoever shows it deals with that.
+        // Its size is given, so it is never drawn for a box that is still growing.
+        model = remember(from, px, context) { ImageRequest.Builder(context).data(from).size(px).build() }, contentDescription = null, contentScale = ContentScale.Fit,
+        onSuccess = { onLoaded?.invoke(true) }, onError = { missing = true; onLoaded?.invoke(false) },
         modifier = modifier.size(size.u).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
             drawContent()
             drawRect(brush, blendMode = BlendMode.SrcIn)

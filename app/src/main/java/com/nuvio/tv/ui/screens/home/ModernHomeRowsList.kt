@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -93,6 +94,8 @@ internal fun ModernHomeRowsList(
     onNavigateToDetail: (String, String, String) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    /** Set when long rows should end with See all; null keeps them loading on. */
+    onSeeAllCatalog: ((String, String, String) -> Unit)?,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
     onContinueWatchingOptions: (ContinueWatchingItem) -> Unit,
     onRequestLazyCatalogLoad: (String) -> Unit,
@@ -385,7 +388,7 @@ internal fun ModernHomeRowsList(
                 items = carouselRows.list,
                 key = { index, row -> "${row.key}_$index" },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
-            ) { rowIndex, row ->
+            ) { rowIndex, row -> PinWhilePresent {
                 // Live TV fork: the Live TV row sits with Continue watching (above or below it),
                 // or above the first row when there's no Continue watching.
                 val hasContinueWatching = carouselRows.list.any { it.key == MODERN_CONTINUE_WATCHING_ROW_KEY }
@@ -445,6 +448,13 @@ internal fun ModernHomeRowsList(
                                 onFocusedHeroMediaNonceChange(focusedHeroMediaNonce.value + 1)
                             }
                         }
+                    }
+                }
+                // The poster beside See all must not grow or start its trailer while See all has the ring.
+                val stableOnSeeAllFocused = remember {
+                    {
+                        onFocusedCatalogSelectionChange(null)
+                        onExpandedCatalogFocusKeyChange(null)
                     }
                 }
                 androidx.compose.foundation.layout.Column {
@@ -528,6 +538,8 @@ internal fun ModernHomeRowsList(
                     onNavigateToDetail = onNavigateToDetail,
                     onNavigateToFolderDetail = onNavigateToFolderDetail,
                     onLoadMoreCatalog = onLoadMoreCatalog,
+                    onSeeAllCatalog = onSeeAllCatalog,
+                    onSeeAllFocused = stableOnSeeAllFocused,
                     onBackdropInteraction = onBackdropInteraction,
                     onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
                     sharedPlaceholderShimmerOffsetState = sharedPlaceholderShimmerOffsetState,
@@ -542,7 +554,7 @@ internal fun ModernHomeRowsList(
                     com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = false, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
                 }
                 }
-            }
+            } }
         }
     }
 }

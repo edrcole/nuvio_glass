@@ -37,6 +37,7 @@ internal fun PlayerRuntimeController.setRemotePaused(paused: Boolean) {
 internal fun PlayerRuntimeController.cancelRemoteNativeGesture() {
     if (pendingPreviewSeekPosition == null) return
     pendingPreviewSeekPosition = null
+    clearSeekThumb()
     updatePlaybackTimeline(currentPosition = currentPlaybackPositionMs()?.coerceAtLeast(0L) ?: 0L)
     hideSeekOverlayJob?.cancel()
     hideSeekOverlayJob = null

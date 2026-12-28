@@ -93,6 +93,7 @@ internal fun StageTopBar(
     initialFocus: FocusRequester,
     targetFocus: Map<StageTopTarget, FocusRequester>,
     showIntegrations: Boolean = true,
+    showParty: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -113,13 +114,15 @@ internal fun StageTopBar(
             )
         }
         Spacer(Modifier.weight(1f))
-        StageUtil(
-            icon = Icons.Default.Groups,
-            label = stringResource(R.string.music_sidebar_party),
-            live = partyRunning,
-            modifier = targetFocus[StageTopTarget.PARTY]?.let { Modifier.focusRequester(it) } ?: Modifier,
-            onClick = onOpenParty
-        )
+        if (showParty) {
+            StageUtil(
+                icon = Icons.Default.Groups,
+                label = stringResource(R.string.music_sidebar_party),
+                live = partyRunning,
+                modifier = targetFocus[StageTopTarget.PARTY]?.let { Modifier.focusRequester(it) } ?: Modifier,
+                onClick = onOpenParty
+            )
+        }
         if (showIntegrations) {
             StageUtil(
                 icon = Icons.Default.Power,

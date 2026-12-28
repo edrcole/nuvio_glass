@@ -49,10 +49,17 @@ data class CustomChannelDef(
     val anchorMs: Long,
     val shuffle: Boolean,
     val language: String = "",
-    val entries: List<CustomChannelEntry>
+    val entries: List<CustomChannelEntry>,
+    val plan: ChannelPlan = ChannelPlan.NONE,
+    val sources: ChannelSources = ChannelSources.NONE
 ) {
     /** Distinct titles in the pool, as "series:<id>" / "movie:<id>" keys. */
     val titleKeys: List<String> get() = entries.map { "${it.parentType}:${it.parentId}" }.distinct()
+
+    /** This channel without set times or picked sources for titles it no longer has. */
+    fun tidied(): CustomChannelDef = titleKeys.toSet().let { titles ->
+        copy(plan = plan.forTitles(titles), sources = sources.forTitles(titles))
+    }
 }
 
 object CustomChannels {
@@ -118,7 +125,8 @@ object CustomChannels {
         episodes = def.entries.map { it.toSeriesEpisode() },
         language = def.language,
         shuffle = def.shuffle,
-        seed = def.id.hashCode().toLong()
+        seed = def.id.hashCode().toLong(),
+        plan = def.plan
     )
 
     fun encode(defs: List<CustomChannelDef>): String {
@@ -134,12 +142,14 @@ object CustomChannels {
                         .put("dur", e.durationMs).put("title", e.title)
                 )
             }
-            arr.put(
-                JSONObject()
-                    .put("id", def.id).put("name", def.name).put("poster", def.poster)
-                    .put("anchor", def.anchorMs).put("shuffle", def.shuffle)
-                    .put("lang", def.language).put("items", items)
-            )
+            // Written only when used, so a plain channel's saved text stays what older versions wrote.
+            val channel = JSONObject()
+                .put("id", def.id).put("name", def.name).put("poster", def.poster)
+                .put("anchor", def.anchorMs).put("shuffle", def.shuffle)
+                .put("lang", def.language).put("items", items)
+            if (def.plan != ChannelPlan.NONE) channel.put("plan", def.plan.toJson())
+            if (!def.sources.isDefault) channel.put("sources", def.sources.toJson())
+            arr.put(channel)
         }
         return arr.toString()
     }
@@ -176,7 +186,9 @@ object CustomChannels {
                     anchorMs = o.optLong("anchor", 0L),
                     shuffle = o.optBoolean("shuffle", false),
                     language = o.optString("lang").trim(),
-                    entries = entries
+                    entries = entries,
+                    plan = ChannelPlan.fromJson(o.optJSONObject("plan")),
+                    sources = ChannelSources.fromJson(o.optJSONObject("sources"))
                 )
             }
         }.getOrDefault(emptyList())

@@ -188,7 +188,12 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             title = "Menu & Features",
             subtitle = "What's in the app, its order in the side menu, and the page it opens on. A page that's off is off everywhere."
         )
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "start" to SettingsPart("When the App Starts"),
+                "pages" to SettingsPart("Pages", "OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom."),
+                "look" to SettingsPart("How the Menu Looks")
+            ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -381,7 +386,13 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
             title = "Calendar",
             subtitle = "When your shows' new episodes and your movies come out (shows whose bell you rang, your Library, and what you're watching)"
         )
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "home" to SettingsPart("On Home"),
+                "detail_pages" to SettingsPart("Show and Movie Pages"),
+                "page" to SettingsPart("The Calendar"),
+                "data" to SettingsPart("Your Shows")
+            ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)

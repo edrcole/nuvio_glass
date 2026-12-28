@@ -47,7 +47,6 @@ class MusicGeminiViewModel @Inject constructor(
     private var generateJob: Job? = null
 
     init {
-        MusicPlayer.init(context)
         MusicGeminiSettings.init(context)
         // A key typed on the phone (the QR link) lands here.
         MusicPhoneSetup.geminiKeySink = { key -> saveKey(key) }

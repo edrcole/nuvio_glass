@@ -35,6 +35,7 @@ object SeekThumbSettings {
     private const val WHEN = "when"
     private const val STORAGE_MB = "storage_mb"
     private const val LOW_MEMORY_AT = "low_memory_at"
+    private const val OLD_PREVIEW_ADOPTED = "old_preview_adopted"
 
     private val _values = MutableStateFlow(Values())
     val values: StateFlow<Values> = _values.asStateFlow()
@@ -85,6 +86,18 @@ object SeekThumbSettings {
         _values.value = current.copy(enabled = enabled ?: current.enabled, include4k = include4k ?: current.include4k,
             whenToMake = whenToMake ?: current.whenToMake, storageMb = storageMb ?: current.storageMb)
         edit.apply()
+    }
+
+    /**
+     * The player used to have a second switch, "Seek Bar Preview". Whoever had it on gets this one turned
+     * on, once; after that this setting is theirs to change.
+     */
+    @Synchronized
+    fun adoptOldPreview(context: Context) {
+        val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (p.getBoolean(OLD_PREVIEW_ADOPTED, false)) return
+        restore(context, enabled = true, include4k = null, whenToMake = null, storageMb = null)
+        p.edit().putBoolean(OLD_PREVIEW_ADOPTED, true).apply()
     }
 
     /** The same automatic low-RAM tier the player and launcher rows use. */

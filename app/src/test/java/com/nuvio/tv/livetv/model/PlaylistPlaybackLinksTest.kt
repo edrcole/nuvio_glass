@@ -42,11 +42,18 @@ class PlaylistPlaybackLinksTest {
     @Test fun retryOnlyMissingLiveEndpoint() {
         val ts = "https://editor.example/api/live/u/p/42.ts?key=a+b"
         val hls = ts.replace(".ts", ".m3u8")
-        assertEquals(hls, alternateLiveLink(ts, ts, 404))
-        assertEquals(ts, alternateLiveLink(hls, hls, 404))
-        assertNull(alternateLiveLink(hls, ts, 404))
-        assertNull(alternateLiveLink(ts, ts, 403))
+        val shortTs = "https://editor.example/api/u/p/42.ts?key=a+b"
+        val short = "https://editor.example/api/u/p/42?key=a+b"
+        val none = emptyList<String>()
+        assertEquals(listOf(hls, shortTs, short), alternateLiveLinks(ts, ts, ts, 404))
+        assertEquals(listOf(ts, shortTs, short), alternateLiveLinks(hls, hls, hls, 404))
+        // The provider is known to answer full links: only the ending changes.
+        assertEquals(listOf(hls), alternateLiveLinks(ts, ts, ts, 404, LiveLinkForm.HLS))
+        assertEquals(listOf(shortTs), alternateLiveLinks(ts, short, short, 404, LiveLinkForm.SHORT))
+        assertEquals(LiveLinkForm.SHORT, liveLinkForm(ts, short))
+        assertEquals(none, alternateLiveLinks(hls, hls, ts, 404))
+        assertEquals(none, alternateLiveLinks(ts, ts, ts, 403))
         val movie = ts.replace("/live/", "/movie/")
-        assertNull(alternateLiveLink(movie, movie, 404))
+        assertEquals(none, alternateLiveLinks(movie, movie, movie, 404))
     }
 }

@@ -406,6 +406,7 @@
     <string name="music_phone_link_target">"Link %1$s with phone"</string>
     <string name="music_phone_qr">"Phone link QR code"</string>
     <string name="music_error_limiting">"YouTube Music is temporarily limiting requests. Wait a few minutes, then try again."</string>
+    <string name="music_error_format">"This device can't play this song's format."</string>
     <string name="music_error_load">"Couldn't load your music."</string>
     <string name="music_error_library">"Couldn't load your music library."</string>
     <string name="music_error_search">"Search failed."</string>

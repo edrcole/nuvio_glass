@@ -73,6 +73,23 @@ class TmdbMetadataService(
         return enrichmentCache.snapshotEntries().firstOrNull { it.first.startsWith(prefix) }?.second?.originalTitle
     }
 
+    /**
+     * Only a title's logo (one small request, where [fetchEnrichment] makes several). Null when
+     * TMDB has none; throws when TMDB couldn't be asked, so that isn't remembered as "none".
+     */
+    suspend fun fetchTitleLogo(tmdbId: String, contentType: ContentType, language: String = "en"): String? =
+        withContext(ioDispatcher) {
+            val id = tmdbId.toIntOrNull() ?: return@withContext null
+            val normalized = normalizeTmdbLanguage(language)
+            val languages = listOf(normalized.substringBefore("-"), normalized, "en", "null").distinct().joinToString(",")
+            val response = when (contentType) {
+                ContentType.SERIES, ContentType.TV -> tmdbApi.getTvImages(id, TMDB_API_KEY, languages)
+                else -> tmdbApi.getMovieImages(id, TMDB_API_KEY, languages)
+            }
+            if (!response.isSuccessful) throw java.io.IOException("TMDB images: HTTP ${response.code()}")
+            buildImageUrl(selectBestLocalizedImagePath(response.body()?.logos.orEmpty(), normalized), size = "w500")
+        }
+
     suspend fun fetchEnrichment(
         tmdbId: String,
         contentType: ContentType,

@@ -512,7 +512,7 @@ class LiveTvRepository @Inject constructor(
                     if (kept.isEmpty()) {
                         removedChannelIds += def.id
                     } else {
-                        val updated = def.copy(entries = kept, anchorMs = System.currentTimeMillis())
+                        val updated = def.copy(entries = kept).edited(from = def)
                         keptDefs += updated
                         scheduleUpdates += updated
                     }
@@ -591,19 +591,24 @@ class LiveTvRepository @Inject constructor(
         name: String,
         poster: String?,
         shuffle: Boolean,
-        entries: List<CustomChannelEntry>
+        entries: List<CustomChannelEntry>,
+        plan: ChannelPlan = ChannelPlan.NONE,
+        sources: ChannelSources = ChannelSources.NONE,
+        id: String = CustomChannels.newId()
     ): CustomChannelDef? {
         val clean = entries.distinctBy { it.key() }
             .filter { it.durationMs > 0L && it.videoId.isNotBlank() && it.parentId.isNotBlank() }
         if (clean.isEmpty()) return null
         val def = CustomChannelDef(
-            id = CustomChannels.newId(),
+            id = id,
             name = name.ifBlank { "Custom 24/7" },
             poster = poster.orEmpty(),
             anchorMs = System.currentTimeMillis(),
             shuffle = shuffle,
-            entries = clean
-        )
+            entries = clean,
+            plan = plan,
+            sources = sources
+        ).tidied()
         saveCustomChannel(def)
         return def
     }
@@ -613,7 +618,7 @@ class LiveTvRepository @Inject constructor(
         val clean = def.entries.distinctBy { it.key() }
             .filter { it.durationMs > 0L && it.videoId.isNotBlank() && it.parentId.isNotBlank() }
         if (clean.isEmpty()) return false
-        saveCustomChannel(def.copy(entries = clean, anchorMs = System.currentTimeMillis()))
+        saveCustomChannel(def.copy(entries = clean).edited(from = customChannel(def.id)))
         return true
     }
 
@@ -623,8 +628,30 @@ class LiveTvRepository @Inject constructor(
         val merged = (def.entries + entries).distinctBy { it.key() }
             .filter { it.durationMs > 0L && it.videoId.isNotBlank() && it.parentId.isNotBlank() }
         if (merged.size == def.entries.size) return true
-        saveCustomChannel(def.copy(entries = merged, anchorMs = System.currentTimeMillis()))
+        saveCustomChannel(def.copy(entries = merged).edited(from = def))
         return true
+    }
+
+    /** [def] as saving it now would store it, for showing its schedule before it is saved. */
+    fun customChannelIfSaved(def: CustomChannelDef): CustomChannelDef = def.edited(from = customChannel(def.id))
+
+    /**
+     * This definition ready to save as an edit of [from]: anchored now, without leftovers from
+     * removed titles, and with each set time carrying on from the episode it had reached.
+     */
+    private fun CustomChannelDef.edited(from: CustomChannelDef?): CustomChannelDef {
+        val now = System.currentTimeMillis()
+        val before = from?.plan?.takeIf { it.active }?.let { CustomChannels.scheduleFor(from).planCarriedTo(now) }
+        val reached = before?.slots.orEmpty().associateBy { it.id }
+        return copy(
+            anchorMs = now,
+            plan = plan.copy(
+                played = before?.played ?: 0,
+                slots = plan.slots.map { slot ->
+                    slot.copy(next = reached[slot.id]?.takeIf { it.what == slot.what }?.next.orEmpty())
+                }
+            )
+        ).tidied()
     }
 
     /** Takes a custom channel back out of Live TV (its definition and schedule file go too). */
@@ -1466,8 +1493,7 @@ class LiveTvRepository @Inject constructor(
         for (pl in playlists) {
             if (stale()) return
             val file = playlistFile(pl.id, profileId)
-            val stale = !file.exists() ||
-                now - file.lastModified() > settings.playlistRefreshHours.coerceAtLeast(1) * HOUR
+            val stale = UpdateInterval.due(settings.playlistRefreshHours, if (file.exists()) file.lastModified() else null, now)
             if (forcePlaylists || stale || pl.id in forceIds) {
                 val retry = if (!pl.isSeries) retryKey(profileId, pl) else null
                 if (automatic && retry != null && file.length() > 0L && coolingDown(retry, now)) {
@@ -1558,13 +1584,15 @@ class LiveTvRepository @Inject constructor(
             if (stale()) return
             outOfTheWay()
             val file = epgFile(target.fileId)
-            val stale = !file.exists() ||
-                now - file.lastModified() > settings.epgRefreshHours.coerceAtLeast(1) * HOUR
+            val stale = UpdateInterval.due(settings.epgRefreshHours, if (file.exists()) file.lastModified() else null, now)
+            // Guides updated only by hand: gaps in one don't download it again either.
+            val fillGaps = (guideHoles || target.fallbackCountry != null) &&
+                (!automatic || UpdateInterval.isAutomatic(settings.epgRefreshHours))
             // A playlist saved again (its login, user agent…): its own guide is downloaded again too.
             val forcedHere = target.sourceId in forceIds || target.playlistId in forceIds
             // A fill-in country guide checks the database's index on every refresh (a small file); its
             // data is only downloaded when the index shows it changed.
-            if (forceEpg || stale || forcedHere || guideHoles || target.fallbackCountry != null || (target.sourceId == null && changed && !file.exists())) {
+            if (forceEpg || stale || forcedHere || fillGaps || (target.sourceId == null && changed && !file.exists())) {
                 setStatus(loading = true, message = statusText(R.string.iptv_repository_status_downloading_guide, target.name))
                 LIVE_REPORT.add("Downloading guide \"${target.name}\" (user agent: ${target.userAgent.ifBlank { "app default" }})")
                 val result = runCatching {
@@ -1773,7 +1801,7 @@ class LiveTvRepository @Inject constructor(
         // Playlist reading version: changing it makes each playlist read once more after an
         // update, so channels saved by an older version pick up what it couldn't read (the
         // newer Kodi DRM lines). The saved list still shows right away while that happens.
-        if (!pl.isStalker) sb.append(":read=2")
+        if (!pl.isStalker) sb.append(":read=3")
         return sb.toString()
     }
 
@@ -6566,7 +6594,9 @@ class LiveTvRepository @Inject constructor(
                 if (schedule == null) {
                     schedule = CustomChannels.scheduleFor(def)
                     SeriesChannels.writeSchedule(scheduleFile, schedule)
-                } else if (schedule.anchorMs != def.anchorMs || schedule.shuffle != def.shuffle || schedule.episodes.size != def.entries.size) {
+                } else if (schedule.anchorMs != def.anchorMs || schedule.shuffle != def.shuffle || schedule.episodes.size != def.entries.size ||
+                    (schedule.plan != def.plan && (schedule.plan.active || def.plan.active))
+                ) {
                     // The synced definition wins: a schedule file from an older lineup must not
                     // keep the channel on the old anchor, order mode or entry list.
                     schedule = CustomChannels.scheduleFor(def)

@@ -17,6 +17,7 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktRatingSeasonDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktRatingsRequestDto
 import com.nuvio.tv.data.repository.TraktAuthService
 import com.nuvio.tv.data.repository.TraktEpisodeMappingService
+import com.nuvio.tv.data.repository.TraktEpisodeResolution
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,7 +68,8 @@ class TraktRatings @Inject constructor(
         val ids = media.traktIds() ?: return notFound()
         val syncIds = ids.toSyncIds() ?: return notFound()
         val type = media.ratingType()
-        val episode = if (type == TraktRatingType.EPISODE) resolveTraktEpisode(media) else null
+        // An episode whose Trakt number is unknown is not written, so another one never gets the rating.
+        val episode = if (type == TraktRatingType.EPISODE) resolveTraktEpisode(media) ?: return notFound() else null
         // Resolving an episode takes network work: a profile switch meanwhile must not write
         // this profile's rating through the newly active profile's Trakt account.
         if (profileId != profiles.activeProfileId.value) return notFound()
@@ -126,8 +128,8 @@ class TraktRatings @Inject constructor(
         val key = episodeKey(media) ?: return null
         traktEpisodes[key]?.let { return it }
         val contentId = media.catalog?.contentId ?: media.ids.imdb
-        val mapped = contentId?.let {
-            episodeMappingService.resolveEpisodeMapping(
+        val resolution = contentId?.let {
+            episodeMappingService.resolveTraktEpisode(
                 contentId = it,
                 contentType = media.catalog?.contentType ?: "series",
                 videoId = media.catalog?.videoId,
@@ -135,8 +137,12 @@ class TraktRatings @Inject constructor(
                 episode = episode.number,
                 episodeTitle = episode.title
             )
+        } ?: TraktEpisodeResolution.Unchanged
+        val resolved = when (resolution) {
+            TraktEpisodeResolution.Unchanged -> season to episode.number
+            is TraktEpisodeResolution.Mapped -> resolution.entry.season to resolution.entry.episode
+            TraktEpisodeResolution.Unavailable -> return null
         }
-        val resolved = mapped?.let { it.season to it.episode } ?: (season to episode.number)
         traktEpisodes[key] = resolved
         resolvedVersion.update { it + 1 }
         return resolved

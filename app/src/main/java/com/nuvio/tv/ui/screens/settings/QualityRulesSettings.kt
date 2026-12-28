@@ -69,6 +69,21 @@ internal fun QualityRulesRows(
         onToggle = { onUpdate { setPlayBestEnabled(!settings.playBestEnabled) } }
     )
 
+    if (settings.playBestEnabled) {
+        SettingsToggleRow(
+            title = stringResource(R.string.play_best_details_title),
+            subtitle = stringResource(R.string.play_best_details_subtitle),
+            checked = settings.playBestOnDetails,
+            onToggle = { onUpdate { setPlayBestOnDetails(!settings.playBestOnDetails) } }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.play_best_addon_order_title),
+            subtitle = stringResource(R.string.play_best_addon_order_subtitle),
+            checked = settings.playBestStrictAddonOrder,
+            onToggle = { onUpdate { setPlayBestStrictAddonOrder(!settings.playBestStrictAddonOrder) } }
+        )
+    }
+
     if (expanded) {
         SettingsActionRow(
             title = stringResource(R.string.quality_low_groups_title),

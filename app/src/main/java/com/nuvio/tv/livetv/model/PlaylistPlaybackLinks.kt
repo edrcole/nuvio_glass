@@ -43,12 +43,36 @@ internal fun resolvePlaylistEntry(base: String, entry: String): String {
     return base.toHttpUrlOrNull()?.resolve(entry)?.toString() ?: entry
 }
 
-private val liveEndpoint = Regex("""/live/[^/]+/[^/]+/\d+\.(ts|m3u8)$""", RegexOption.IGNORE_CASE)
+private val liveEndpoint = Regex("""^(https?://.+?)/live/([^/]+/[^/]+/\d+)\.(ts|m3u8)$""", RegexOption.IGNORE_CASE)
 
-/** Only retry the initial live endpoint. A missing HLS segment must never retune the channel. */
-internal fun alternateLiveLink(url: String, failedUrl: String, status: Int): String? {
-    if (status != 404 || failedUrl != url || !liveEndpoint.containsMatchIn(url.substringBefore('?'))) return null
+/**
+ * The ways a provider may write the same live channel. Most answer ".../live/user/pass/123.ts";
+ * some playlist editors only answer the short link, ".../user/pass/123", with or without an ending.
+ */
+internal enum class LiveLinkForm(val short: Boolean, val ending: String) {
+    TS(false, ".ts"), HLS(false, ".m3u8"), SHORT_TS(true, ".ts"), SHORT(true, "")
+}
+
+/** [url] (a full live link) written as [form]; null when it isn't a full live link. */
+internal fun liveLinkAs(url: String, form: LiveLinkForm): String? {
     val path = url.substringBefore('?')
-    return path.substringBeforeLast('.') + (if (path.endsWith(".ts", true)) ".m3u8" else ".ts") +
-        url.substring(path.length)
+    val (host, channel) = liveEndpoint.find(path)?.destructured ?: return null
+    return host + (if (form.short) "/" else "/live/") + channel + form.ending + url.substring(path.length)
+}
+
+/** Which form of the channel link [url] is [playing]; null when it is none of them. */
+internal fun liveLinkForm(url: String, playing: String): LiveLinkForm? =
+    LiveLinkForm.entries.firstOrNull { liveLinkAs(url, it) == playing }
+
+/**
+ * The other links to try, in order, after [playing] answered [status] at [failedUrl]. Only for the
+ * channel link itself: a missing HLS segment must never retune the channel. When this provider
+ * already played another channel ([known]), only the ending is changed.
+ */
+internal fun alternateLiveLinks(
+    url: String, playing: String, failedUrl: String, status: Int, known: LiveLinkForm? = null
+): List<String> {
+    if (status != 404 || failedUrl != playing || liveLinkForm(url, playing) == null) return emptyList()
+    return LiveLinkForm.entries.filter { known == null || it.short == known.short }
+        .mapNotNull { liveLinkAs(url, it) }.filter { it != playing }
 }

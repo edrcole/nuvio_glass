@@ -255,6 +255,7 @@ internal class MusicVideoSession(context: Context, val videoId: String) {
                     "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
             )
         val exo = ExoPlayer.Builder(app)
+            .setLoadControl(com.nuvio.tv.core.player.sideVideoLoadControl())
             .setTrackSelector(selector)
             // Starts sharp; the measured speed takes over with the first parts, so a slow connection still steps down.
             .setBandwidthMeter(DefaultBandwidthMeter.Builder(app).setInitialBitrateEstimate(StartBitrate).build())

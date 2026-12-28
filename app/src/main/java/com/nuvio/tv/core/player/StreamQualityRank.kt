@@ -19,7 +19,16 @@ object StreamQualityRank {
 
     private val MKV = Regex("\\.mkv\\b|\\bmkv\\b", RegexOption.IGNORE_CASE)
 
-    data class Order(val bestFirst: List<Int>, val hidden: Set<Int>)
+    /**
+     * [sinks] and [scores] are per link, by its place in the list that was ranked: a link with a higher sink
+     * always comes after one with a lower sink, whatever their scores.
+     */
+    data class Order(
+        val bestFirst: List<Int>,
+        val hidden: Set<Int>,
+        val sinks: IntArray = IntArray(0),
+        val scores: DoubleArray = DoubleArray(0)
+    )
 
     fun rank(
         streams: List<Stream>,
@@ -35,7 +44,8 @@ object StreamQualityRank {
     fun order(
         streams: List<Stream>,
         rules: DebridStreamPreferences? = null,
-        lowQuality: LowQualityGroups = LowQualityGroups.PUSH_DOWN
+        lowQuality: LowQualityGroups = LowQualityGroups.PUSH_DOWN,
+        runtimeMinutes: Int? = null
     ): Order {
         val effective = rules ?: QualityRules.DEFAULT
         val facts = streams.map { DirectDebridStreamFilter.factsFor(it, effective) }
@@ -54,7 +64,7 @@ object StreamQualityRank {
             if (lowQuality == LowQualityGroups.PUSH_DOWN && lq[i]) s += 1
             s
         }
-        val scores = DoubleArray(streams.size) { DeviceMatchScore.score(streams[it], facts[it]) }
+        val scores = DoubleArray(streams.size) { DeviceMatchScore.score(streams[it], facts[it], runtimeMinutes) }
         val mkv = IntArray(streams.size) { if (isMkv(streams[it])) 1 else 0 }
         val sorted = streams.indices.sortedWith(
             compareBy<Int> { sinks[it] }
@@ -69,7 +79,7 @@ object StreamQualityRank {
                 .thenByDescending { facts[it].size ?: -1L }
                 .thenByDescending { mkv[it] }
         )
-        return Order(sorted, streams.indices.filterTo(HashSet()) { it !in kept })
+        return Order(sorted, streams.indices.filterTo(HashSet()) { it !in kept }, sinks, scores)
     }
 
     /** A Dolby Vision-only link on a screen without Dolby Vision goes to the bottom; the rest is scored by [DeviceMatchScore]. */

@@ -166,6 +166,9 @@ class LiveTvPlaybackController @Inject constructor(
     @Volatile private var customDtsMode = CustomDtsMode.OFF
     /** Its schedule as loaded for the current tune (for working out how much of the episode is left). */
     private var activeSeriesSchedule: com.nuvio.tv.livetv.data.SeriesSchedule? = null
+
+    /** The tuned custom channel's own source rules. */
+    private var activeChannelSources = com.nuvio.tv.livetv.data.ChannelSources.NONE
     /** Wall-clock start of the showing tuned, so the slot rolling into the next episode is seen. */
     private var activeSeriesSlotStartMs = 0L
     /** Slot start to stay on across reconnect retries after a manual/advance jump ahead of the clock. */
@@ -215,7 +218,81 @@ class LiveTvPlaybackController @Inject constructor(
         stoppedSeriesUrls.clear()
     }
 
+    /** Credits of the movie on now (24/7 channels), looked up once for each showing. */
+    private var movieCreditsFor: SeriesShowing? = null
+    private var movieCredits: List<com.nuvio.tv.data.repository.SkipInterval> = emptyList()
+    private var movieCreditsJob: Job? = null
+    /** The profile skips movie credits by itself; done once for each showing, so rewinding into them works. */
+    private var autoSkipCredits = false
+    private val _creditsOffer = MutableStateFlow<CreditsOffer?>(null)
+    /** Set while a movie on a 24/7 channel is in its credits. */
+    val creditsOffer: StateFlow<CreditsOffer?> = _creditsOffer.asStateFlow()
+
+    private fun resetMovieCredits() {
+        movieCreditsJob?.cancel()
+        movieCreditsJob = null
+        movieCreditsFor = null
+        movieCredits = emptyList()
+        autoSkipCredits = false
+        _creditsOffer.value = null
+    }
+
+    /** Looks the movie's credits up when a new one starts, and offers to skip them. True when it moved on by itself. */
+    private fun checkMovieCredits(p: ExoPlayer, series: LiveChannel, positionMs: Long, durationMs: Long): Boolean {
+        val slot = activeSeriesSlotStartMs.takeIf { it > 0L }?.let { activeSeriesSchedule?.at(it) }
+        if (slot == null || !MovieCredits.isMovie(slot.episode)) {
+            if (movieCreditsFor != null) resetMovieCredits()
+            return false
+        }
+        val showing = SeriesShowing(series.key, slot.startsMs, slot.episode)
+        if (movieCreditsFor != showing) {
+            resetMovieCredits()
+            movieCreditsFor = showing
+            movieCreditsJob = scope.launch {
+                val entry = runCatching {
+                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                        context.applicationContext, SeriesPlayerEntryPoint::class.java
+                    )
+                }.getOrNull() ?: return@launch
+                val settings = entry.playerSettingsDataStore().playerSettings.first()
+                if (!settings.skipIntroEnabled) return@launch
+                val found = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                    entry.skipIntroRepository().getMovieSkipIntervals(slot.episode.parentId, slot.episode.videoId)
+                }.orEmpty()
+                if (movieCreditsFor != showing) return@launch
+                autoSkipCredits = com.nuvio.tv.data.local.AutoSkipSegmentType.MOVIE_CREDITS in settings.autoSkipSegmentTypes
+                movieCredits = found
+            }
+            return false
+        }
+        // Not at its place in the movie yet: the position still says something else.
+        val offer = if (leadSeekMs > 0L) null else MovieCredits.offer(series.key, movieCredits, positionMs, durationMs)
+        _creditsOffer.value = offer
+        if (offer == null || !autoSkipCredits || !p.playWhenReady) return false
+        autoSkipCredits = false
+        skipMovieCredits()
+        return offer.sceneStartMs == null
+    }
+
+    /** Skip credits on a 24/7 channel: to the scene after them when there is one, else on to the next title. */
+    fun skipMovieCredits() {
+        val p = _player ?: return
+        val series = activeSeriesChannel?.takeIf { it.key == currentChannel?.key } ?: return
+        if (_creditsOffer.value?.channelKey != series.key || currentUrl == null) return
+        // Asked again at the moment of the press: the movie may have just moved on.
+        val duration = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val offer = MovieCredits.offer(series.key, movieCredits, p.currentPosition, duration)
+        _creditsOffer.value = null
+        if (offer == null) return
+        val scene = offer.sceneStartMs
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
+            "Series channel ${series.name}: credits skipped" + if (scene != null) ", to the scene after them" else ""
+        )
+        if (scene != null) p.seekTo(scene) else skipToNextSeriesEpisode(series)
+    }
+
     private fun clearPreparedSeriesLinks() {
+        resetMovieCredits()
         resetSeriesRecovery()
         activeSeriesLink = null
         seriesRetryTargetMs = -1L
@@ -1227,6 +1304,9 @@ class LiveTvPlaybackController @Inject constructor(
 
     @Volatile private var watchingFullscreen = false
 
+    /** A screen is using the player right now. */
+    internal val inUse: Boolean get() = attachCount > 0
+
     fun attach(): ExoPlayer {
         releaseJob?.cancel()
         attachCount++
@@ -1348,8 +1428,8 @@ class LiveTvPlaybackController @Inject constructor(
 
     /** Other links to try, in turn, if the current one can't be played (catch-up variants). */
     private val fallbackUrls = ArrayDeque<String>()
-    internal var autoFormatSources: () -> Set<String> = { emptySet() }
-    private var triedAlternateLiveFormat = false
+    /** Live links left to try on this tune; null until the first one was not found. */
+    private var liveAlternates: ArrayDeque<String>? = null
     /** The catch-up now playing has actually started (pictures moving), at least once. */
     @Volatile private var archiveStarted = false
 
@@ -1522,6 +1602,7 @@ class LiveTvPlaybackController @Inject constructor(
         resumeAtMs: Long = -1L
     ) {
         if (resumeAtMs < 0L) resetSeriesRecovery()
+        _creditsOffer.value = null
         seriesHasPlayed = false
         val stoppedSlotMs = activeSeriesSlotStartMs
         val avoidUrls = stoppedSeriesUrls.toSet()
@@ -1553,53 +1634,11 @@ class LiveTvPlaybackController @Inject constructor(
                     ?: throw com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(
                         "This channel's streams aren't available here. Update the app, then try again."
                     )
-                // A build-your-own channel always uses the active profile's definition now: a
-                // schedule file from another profile or an older lineup must not be used.
-                val customRef = com.nuvio.tv.livetv.data.SeriesChannels.decodeCustomRef(channel.url)
-                val activeCustomDef = if (customRef != null) {
-                    val profileId = runCatching { liveTvPreferences?.activeProfileId }.getOrNull() ?: 1
-                    com.nuvio.tv.livetv.data.CustomChannels.load(context.filesDir, profileId)
-                        .firstOrNull { it.id == customRef.channelId }
-                        ?: throw com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(
-                            "${channel.name} isn't in this profile's 24/7 channels anymore."
-                        )
-                } else null
-                val schedule = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    if (activeCustomDef != null) com.nuvio.tv.livetv.data.CustomChannels.scheduleFor(activeCustomDef)
-                    else com.nuvio.tv.livetv.data.SeriesChannels.readScheduleFor(context.filesDir, channel)
-                } ?: run {
-                    // No readable saved schedule (lost, or written by an older format): fetch the
-                    // episode order from the add-ons again and save it, like the playlist refresh.
-                    val ref = com.nuvio.tv.livetv.data.SeriesChannels.decodeRef(channel.url)
-                    val fetched = if (ref != null) {
-                        val metaRepo = runCatching {
-                            dagger.hilt.android.EntryPointAccessors.fromApplication(
-                                context.applicationContext, SeriesPlayerEntryPoint::class.java
-                            ).metaRepository()
-                        }.getOrNull()
-                        if (metaRepo != null) {
-                            com.nuvio.tv.livetv.data.SeriesChannels.fetchSchedule(
-                                metaRepo, ref.type, ref.seriesId, ref.anchorMs
-                            )
-                        } else null
-                    } else null
-                    if (fetched != null) {
-                        withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.nuvio.tv.livetv.data.SeriesChannels.writeSchedule(
-                                com.nuvio.tv.livetv.data.SeriesChannels.scheduleFile(
-                                    context.filesDir,
-                                    com.nuvio.tv.livetv.data.SeriesChannels.scheduleKeyFor(channel)
-                                ),
-                                fetched
-                            )
-                        }
-                    }
-                    fetched
-                } ?: throw com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(
-                    "${channel.name} has no episode schedule saved. Update the playlist in Live TV settings, then try again."
-                )
+                val (schedule, activeCustomDef) = seriesScheduleOf(channel)
                 if (generation != stalkerGeneration) return@launch
                 activeSeriesSchedule = schedule
+                val sources = activeCustomDef?.sources ?: com.nuvio.tv.livetv.data.ChannelSources.NONE
+                activeChannelSources = sources
                 val now = System.currentTimeMillis()
                 val resumedSlot = if (resumeAtMs >= 0L && stoppedSlotMs > 0L) {
                     schedule.at(stoppedSlotMs)?.copy(offsetMs = resumeAtMs)
@@ -1676,7 +1715,7 @@ class LiveTvPlaybackController @Inject constructor(
                         com.nuvio.tv.livetv.data.SeriesChannels.pick(
                             repo, channel, resolvedSlot.episode, reconnectAttempt, directDebridResolver,
                             subtitleRepository = subtitleRepository, preferSubtitled = preferSubtitled,
-                            avoidUrls = avoidUrls
+                            avoidUrls = avoidUrls, sources = sources
                         )
                     }
                     ?: run {
@@ -1761,6 +1800,125 @@ class LiveTvPlaybackController @Inject constructor(
         }
     }
 
+    /** What a 24/7 channel plays and when, and its definition when it is one the viewer built. */
+    private suspend fun seriesScheduleOf(
+        channel: LiveChannel
+    ): Pair<com.nuvio.tv.livetv.data.SeriesSchedule, com.nuvio.tv.livetv.data.CustomChannelDef?> {
+        // A build-your-own channel always uses the active profile's definition now: a
+        // schedule file from another profile or an older lineup must not be used.
+        val customRef = com.nuvio.tv.livetv.data.SeriesChannels.decodeCustomRef(channel.url)
+        val activeCustomDef = if (customRef != null) {
+            val profileId = runCatching { liveTvPreferences?.activeProfileId }.getOrNull() ?: 1
+            com.nuvio.tv.livetv.data.CustomChannels.load(context.filesDir, profileId)
+                .firstOrNull { it.id == customRef.channelId }
+                ?: throw com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(
+                    "${channel.name} isn't in this profile's 24/7 channels anymore."
+                )
+        } else null
+        val schedule = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (activeCustomDef != null) com.nuvio.tv.livetv.data.CustomChannels.scheduleFor(activeCustomDef)
+            else com.nuvio.tv.livetv.data.SeriesChannels.readScheduleFor(context.filesDir, channel)
+        } ?: run {
+            // No readable saved schedule (lost, or written by an older format): fetch the
+            // episode order from the add-ons again and save it, like the playlist refresh.
+            val ref = com.nuvio.tv.livetv.data.SeriesChannels.decodeRef(channel.url)
+            val fetched = if (ref != null) {
+                val metaRepo = runCatching {
+                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                        context.applicationContext, SeriesPlayerEntryPoint::class.java
+                    ).metaRepository()
+                }.getOrNull()
+                if (metaRepo != null) {
+                    com.nuvio.tv.livetv.data.SeriesChannels.fetchSchedule(
+                        metaRepo, ref.type, ref.seriesId, ref.anchorMs
+                    )
+                } else null
+            } else null
+            if (fetched != null) {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.nuvio.tv.livetv.data.SeriesChannels.writeSchedule(
+                        com.nuvio.tv.livetv.data.SeriesChannels.scheduleFile(
+                            context.filesDir,
+                            com.nuvio.tv.livetv.data.SeriesChannels.scheduleKeyFor(channel)
+                        ),
+                        fetched
+                    )
+                }
+            }
+            fetched
+        } ?: throw com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(
+            "${channel.name} has no episode schedule saved. Update the playlist in Live TV settings, then try again."
+        )
+        return schedule to activeCustomDef
+    }
+
+    /** What a 24/7 channel shows in a Multiview pane: the link, how far in to start, and when it ends. */
+    internal class PaneShow(
+        val link: com.nuvio.tv.livetv.data.SeriesChannels.Link, val offsetMs: Long, val endsMs: Long, val language: String?,
+        val durationMs: Long
+    )
+
+    /** The show on at [atMs] on a 24/7 channel, for a pane. Leaves this player's own channel alone. */
+    internal suspend fun paneShow(channel: LiveChannel, atMs: Long, attempt: Int): PaneShow {
+        fun problem(text: String) = com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(text)
+        val repo = streamRepository ?: throw problem("This channel's streams aren't available here. Update the app, then try again.")
+        val (schedule, def) = seriesScheduleOf(channel)
+        val slot = schedule.at(atMs) ?: throw problem("${channel.name} has no episodes to play right now.")
+        val rules = def?.sources ?: com.nuvio.tv.livetv.data.ChannelSources.NONE
+        suspend fun pick(sources: com.nuvio.tv.livetv.data.ChannelSources) = com.nuvio.tv.livetv.data.SeriesChannels.pick(
+            repo, channel, slot.episode, attempt, directDebridResolver, preferSubtitled = false, sources = sources
+        )
+        val link = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+            // Several videos share the box here, so a smaller one comes first; anything else still plays.
+            try { pick(rules.forPane()) }
+            catch (none: com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException) { pick(rules) }
+        } ?: throw problem("${channel.name} took too long to start.")
+        val language = kotlinx.coroutines.withTimeoutOrNull(1_500L) { seriesOriginalLanguage(channel, slot.episode) }
+            ?: schedule.language.takeIf { it.isNotBlank() }
+        return PaneShow(link, slot.offsetMs, slot.startsMs + slot.episode.durationMs, language, slot.episode.durationMs)
+    }
+
+    /**
+     * A movie or an episode picked in the Channel Builder: one file, from its start, with nothing on after it.
+     * [attempt] is which of the links that fit is used, best first.
+     */
+    internal fun playTitle(episode: com.nuvio.tv.livetv.data.SeriesEpisode, sources: com.nuvio.tv.livetv.data.ChannelSources, attempt: Int) {
+        val name = episode.parentTitle.ifBlank { episode.title }
+        val channel = LiveChannel(
+            key = TITLE_KEY, sourceId = TITLE_KEY, sourceName = "", name = name, tvgId = null, tvgName = null, logo = null,
+            groupId = TITLE_KEY, group = "", number = 0,
+            url = com.nuvio.tv.livetv.data.SeriesChannels.customRef(0L, TITLE_KEY)
+        )
+        stop()
+        val generation = ++stalkerGeneration
+        currentChannel = channel
+        // Titled like a replay: it isn't live, so its end is no dropout and it can be paused where it is.
+        _state.value = LivePlaybackState(channelKey = channel.key, isBuffering = true, catchupTitle = name)
+        stalkerResolveJob = scope.launch {
+            try {
+                fun problem(text: String) = com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(text)
+                val repo = streamRepository ?: throw problem("Streams aren't available here right now.")
+                val link = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                    com.nuvio.tv.livetv.data.SeriesChannels.pick(
+                        repo, channel, episode, attempt, directDebridResolver, subtitleRepository = subtitleRepository, sources = sources
+                    )
+                } ?: throw problem("$name took too long to start.")
+                val language = kotlinx.coroutines.withTimeoutOrNull(1_500L) { seriesOriginalLanguage(channel, episode) }
+                if (generation != stalkerGeneration) return@launch
+                playResolved(
+                    channel.copy(url = link.url, headers = link.headers), catchupTitle = name, finite = true,
+                    preferredAudioLanguage = language, subtitles = seriesSubtitles(link)
+                )
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (generation != stalkerGeneration) return@launch
+                val said = (failure as? com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException)?.message
+                _state.value = _state.value.copy(error = said ?: "$name couldn't be started.", isBuffering = false)
+            }
+        }
+    }
+
     /** The series' original language from TMDB, looked up once per series. */
     private suspend fun seriesOriginalLanguage(channel: LiveChannel, episode: com.nuvio.tv.livetv.data.SeriesEpisode): String? {
         val id = episode.parentId.takeIf { it.isNotBlank() }
@@ -1810,7 +1968,8 @@ class LiveTvPlaybackController @Inject constructor(
                         try {
                             com.nuvio.tv.livetv.data.SeriesChannels.pick(
                                 repo, channel, nextSlot.episode, 0, directDebridResolver,
-                                subtitleRepository = subtitleRepository, preferSubtitled = preferSubtitled
+                                subtitleRepository = subtitleRepository, preferSubtitled = preferSubtitled,
+                                sources = activeChannelSources
                             )
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             throw cancelled
@@ -1849,6 +2008,8 @@ class LiveTvPlaybackController @Inject constructor(
         if (p.mediaItemCount != 1 || seriesQueueJob?.isActive == true) return
         val schedule = activeSeriesSchedule ?: return
         val active = activeSeriesSlotStartMs.takeIf { it > 0L }?.let { schedule.at(it) } ?: return
+        // A set time cuts this one off by the clock, so nothing may wait behind its last picture.
+        if (active.cut) return
         val next = schedule.at(active.startsMs + active.episode.durationMs) ?: return
         if (!SeriesPlaybackPolicy.queueNext(
                 positionMs, durationMs, System.currentTimeMillis(), next.startsMs, next.startsMs + next.episode.durationMs
@@ -1884,6 +2045,7 @@ class LiveTvPlaybackController @Inject constructor(
     /** The queued episode has taken over in the player: everything that follows the tuned episode moves along. */
     private fun onQueuedSeriesEpisodeStarted(p: ExoPlayer, channel: LiveChannel, queued: QueuedEpisode) {
         queuedSeriesEpisode = null
+        _creditsOffer.value = null
         val schedule = activeSeriesSchedule ?: return
         val slot = schedule.at(queued.showing.startMs) ?: return
         stalkerGeneration++
@@ -1985,9 +2147,37 @@ class LiveTvPlaybackController @Inject constructor(
         return true
     }
 
+    private var noticeSlotMs = -1L
+    private var noticeTries = 0
+
+    /** The link is only a service's notice, not the show: another source is opened at the same spot. False when it isn't one. */
+    private fun leaveNoticeClip(p: ExoPlayer): Boolean {
+        val series = activeSeriesChannel ?: return false
+        val link = activeSeriesLink ?: return false
+        if (currentChannel?.key != series.key || currentUrl != link.url || appInBackground) return false
+        val slot = activeSeriesSlotStartMs.takeIf { it > 0L }?.let { activeSeriesSchedule?.at(it) } ?: return false
+        val fileMs = p.duration.takeIf { it != C.TIME_UNSET } ?: return false
+        if (!SeriesPlaybackPolicy.isNotice(fileMs, slot.episode.durationMs)) return false
+        if (noticeSlotMs != slot.startsMs) { noticeSlotMs = slot.startsMs; noticeTries = 0 }
+        if (noticeTries >= SeriesPlaybackPolicy.NOTICE_TRIES) return false
+        noticeTries++
+        com.nuvio.tv.core.player.StreamTroubleStore.failed(link.keys)
+        stoppedSeriesUrls += link.url
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
+            "Series channel ${series.name}: the link is a ${fileMs / 1000}s notice, not the show; trying another source"
+        )
+        playSeries(
+            series, fallback = null, fallbacks = emptyList(), reconnectAttempt = noticeTries, sourceLater = false,
+            resumeAtMs = seriesPlayStartOffsetMs.coerceAtLeast(0L)
+        )
+        return true
+    }
+
     /** The episode is moving: remembers where, for [recoverSeriesEpisode]. */
     private fun noteSeriesPlaying(p: ExoPlayer, positionMs: Long, now: Long) {
         if (activeSeriesChannel?.key != currentChannel?.key || leadSeekMs > 0L) return
+        // Also for an episode that was queued behind the last one, which starts without a new "ready".
+        if (activeSeriesChannel != null && leaveNoticeClip(p)) return
         seriesPositionMs = positionMs
         seriesFileMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         seriesHasPlayed = true
@@ -2081,7 +2271,7 @@ class LiveTvPlaybackController @Inject constructor(
         /** Subtitles the stream's add-on offered with it, attached to the media item. */
         subtitles: List<androidx.media3.common.MediaItem.SubtitleConfiguration> = emptyList(),
     ) {
-        val requestedUrl = overrideUrl ?: channel.url.let { u -> if (channel.key in tsInstead) tsLinkFor(u) ?: u else u }
+        val requestedUrl = overrideUrl ?: LiveStreamFormats.linkFor(channel)
         // Fullscreen can claim the active preview without replacing its decoder or its upstream response.
         if (rewindAlways && timeshiftEnabled && timeshift.session?.liveTs != null && currentChannel?.key == channel.key && currentUrl == requestedUrl &&
             catchupTitle == null && !sourceLater && reconnectAttempt == 0 && _state.value.error == null &&
@@ -2222,7 +2412,7 @@ class LiveTvPlaybackController @Inject constructor(
         currentChannel = channel
         LiveWatching.sourceId = channel.sourceId
         currentUrl = url
-        triedAlternateLiveFormat = reconnectAttempt != 0 || overrideUrl != null || sourceLater
+        liveAlternates = if (reconnectAttempt != 0 || overrideUrl != null || sourceLater) ArrayDeque() else null
         _state.value = LivePlaybackState(channelKey = channel.key, isBuffering = true, catchupTitle = catchupTitle)
             .copy(reconnectAttempt = reconnectAttempt)
         if (catchupTitle == null) markStarting(channel.key)
@@ -2237,7 +2427,7 @@ class LiveTvPlaybackController @Inject constructor(
             if (startAlwaysBuffer(channel, url, fastTs, directHandoff)) { p.playWhenReady = true; return }
         }
         // A TS catch-up replay: saved while it plays, for instant skipping.
-        if (catchupTitle != null && catchupCache && channel.drm == null &&
+        if (catchupTitle != null && catchupCache && channel.drm == null && channel.key != TITLE_KEY &&
             stalkerMimeType != StalkerMimeProbe.HLS && stalkerMimeType != StalkerMimeProbe.DASH &&
             !url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) && startReplayCache(channel, url)
         ) return
@@ -2511,6 +2701,7 @@ class LiveTvPlaybackController @Inject constructor(
                 val clockRolled = slot != null && activeSeriesSlotStartMs > 0L &&
                     slot.startsMs > activeSeriesSlotStartMs
                 val duration = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+                if (checkMovieCredits(p, series, pos, duration)) return
                 queueNextSeriesEpisode(p, series, pos, duration)
                 val queued = queuedSeriesEpisode != null && p.mediaItemCount > 1
                 val ending = SeriesPlaybackPolicy.episodeEnding(pos, duration)
@@ -2523,7 +2714,8 @@ class LiveTvPlaybackController @Inject constructor(
                     return
                 }
                 // The file runs longer than its listed length: let it finish instead of cutting its ending off.
-                val playingOut = clockRolled && p.playWhenReady &&
+                val cutOff = activeSeriesSchedule?.at(activeSeriesSlotStartMs)?.cut == true
+                val playingOut = clockRolled && !cutOff && p.playWhenReady &&
                     ((ending && queued) || SeriesPlaybackPolicy.playOut(pos, duration))
                 // Getting a stopped episode going again: its length isn't known yet, so it isn't over either.
                 if (clockRolled && !playingOut && !seriesRecovering) {
@@ -3505,6 +3697,10 @@ class LiveTvPlaybackController @Inject constructor(
                     if (currentChannel?.key == key) clearStarting()
                 }
             }
+            // Live playing: this provider answers this kind of link.
+            val live = currentChannel
+            val liveUrl = currentUrl
+            if (live != null && liveUrl != null && _state.value.catchupTitle == null) LiveStreamFormats.played(live, liveUrl)
             // HLS catch-up failed and the TS link plays: remember it for this provider.
             hlsCatchupFailedOn?.let { source ->
                 hlsCatchupFailedOn = null
@@ -3591,6 +3787,9 @@ class LiveTvPlaybackController @Inject constructor(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (pendingProviderTune?.isActive == true) return
+            if ((playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) && activeSeriesChannel != null &&
+                _player?.let(::leaveNoticeClip) == true
+            ) return
             _state.value = _state.value.copy(
                 isBuffering = playbackState == Player.STATE_BUFFERING,
                 error = if (playbackState == Player.STATE_READY) null else _state.value.error,
@@ -3734,26 +3933,25 @@ class LiveTvPlaybackController @Inject constructor(
                 p.playWhenReady = true
                 return
             }
-            // Some editors expose only one live format despite advertising both. Only change
-            // the extension of the original endpoint, once per tune, and respect explicit choices.
-            if (!triedAlternateLiveFormat && ch != null && p != null && ch.drm == null &&
-                _state.value.catchupTitle == null && currentUrl == ch.url &&
-                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                ch.sourceId in autoFormatSources()
+            // Some editors answer only one way of writing a live link. Try the others in turn, once
+            // per tune, and respect a stream format chosen by hand.
+            val playing = currentUrl
+            if (ch != null && p != null && playing != null && _state.value.catchupTitle == null &&
+                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
             ) {
-                val failure = generateSequence<Throwable>(error) { it.cause }
-                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
-                    .firstOrNull()
-                val alternate = failure?.let {
-                    com.nuvio.tv.livetv.model.alternateLiveLink(ch.url, it.dataSpec.uri.toString(), it.responseCode)
-                }
+                val left = liveAlternates ?: ArrayDeque(LiveStreamFormats.afterNotFound(ch, playing, error))
+                liveAlternates = left
+                val alternate = left.removeFirstOrNull()
                 if (alternate != null) {
-                    triedAlternateLiveFormat = true
                     currentUrl = alternate
                     forcedMime = null
-                    com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Live stream returned 404, trying alternate format")
+                    com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
+                        "Live stream not found; trying the link as " +
+                            com.nuvio.tv.livetv.model.liveLinkForm(ch.url, alternate)
+                    )
                     p.setMediaSource(buildMediaSource(alternate, ch.headers, isLive = true))
                     p.prepare()
+                    p.playWhenReady = true
                     return
                 }
             }
@@ -4284,6 +4482,9 @@ class LiveTvPlaybackController @Inject constructor(
     }
 
     companion object {
+        /** The key of a title from the Channel Builder; see [playTitle]. */
+        internal const val TITLE_KEY = "title"
+
         /** Rewind Anytime starts with this much published TS media, matching its live offset. */
         private const val LOCAL_LIVE_OFFSET_MS = 8_000L
         private const val HISTORY_RESUME_LEAD_MS = 3_000L

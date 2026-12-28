@@ -103,7 +103,9 @@ internal fun LayoutHomeLayoutSection(
             checked = uiState.heroSectionEnabled,
             onToggle = { onEvent(LayoutSettingsEvent.SetHeroSectionEnabled(!uiState.heroSectionEnabled)) }
         )
-        if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty()) {
+        if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty() && LocalSettingsHost.current != null) {
+            HeroCatalogsRow(uiState, onEvent)
+        } else if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.layout_hero_catalogs),
                 style = MaterialTheme.typography.labelLarge,
@@ -180,10 +182,40 @@ internal fun LayoutHomeLayoutSection(
 }
 
 @Composable
+private fun HeroCatalogsRow(uiState: LayoutSettingsUiState, onEvent: (LayoutSettingsEvent) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val chosen = uiState.availableCatalogs.map { it.key }.filter { it in uiState.heroCatalogKeys }
+    SettingsActionRow(
+        title = stringResource(R.string.layout_hero_catalogs),
+        subtitle = stringResource(R.string.layout_hero_catalogs_sub),
+        value = chosen.size.toString(),
+        onClick = { open = true }
+    )
+    if (open) SettingsMultiChoiceDialog(
+        title = stringResource(R.string.layout_hero_catalogs),
+        subtitle = stringResource(R.string.layout_hero_catalogs_sub),
+        options = uiState.availableCatalogs.map { SettingsPickerOption(it.key, it.name, it.addonName) },
+        selectedValues = chosen,
+        onValuesSelected = { next ->
+            ((next - chosen.toSet()) + (chosen - next.toSet())).forEach { onEvent(LayoutSettingsEvent.ToggleHeroCatalog(it)) }
+        },
+        onDismiss = { open = false }
+    )
+}
+
+@Composable
 internal fun LayoutHomeContentSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
+    if (uiState.selectedLayout == HomeLayout.MODERN) {
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_poster_labels),
+            subtitle = stringResource(R.string.layout_modern_poster_labels_sub),
+            checked = uiState.modernPosterLabelsEnabled,
+            onToggle = { onEvent(LayoutSettingsEvent.SetModernPosterLabelsEnabled(!uiState.modernPosterLabelsEnabled)) }
+        )
+    }
     if (uiState.selectedLayout != HomeLayout.MODERN) {
         SettingsToggleRow(
             title = stringResource(R.string.layout_poster_labels),
@@ -229,8 +261,12 @@ internal fun LayoutHomeContentSection(
             onEvent(LayoutSettingsEvent.SetHomeImdbRatingsVisibility(visibility))
         }
     )
-    // Classic and Grid only show descriptions in the hero carousel.
-    if (uiState.selectedLayout == HomeLayout.MODERN || uiState.heroSectionEnabled) {
+    // Grid only shows descriptions in the hero carousel, Classic also in expanded cards.
+    if (
+        uiState.selectedLayout == HomeLayout.MODERN ||
+        uiState.heroSectionEnabled ||
+        (uiState.selectedLayout == HomeLayout.CLASSIC && uiState.focusedPosterBackdropExpandEnabled)
+    ) {
         SettingsToggleRow(
             title = stringResource(R.string.layout_hero_description_auto_scroll),
             subtitle = stringResource(R.string.layout_hero_description_auto_scroll_sub),
@@ -257,7 +293,10 @@ internal fun LayoutSidebarSection(
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             SettingsToggleRow(
                 title = stringResource(R.string.layout_modern_sidebar_blur),
-                subtitle = stringResource(R.string.layout_modern_sidebar_blur_sub),
+                subtitle = stringResource(
+                    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) R.string.performance_paused
+                    else R.string.layout_modern_sidebar_blur_sub
+                ),
                 checked = uiState.modernSidebarBlurEnabled,
                 onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarBlurEnabled(!uiState.modernSidebarBlurEnabled)) }
             )
@@ -295,7 +334,7 @@ private fun LayoutCard(
             focusedContainerColor = NuvioTheme.colors.Background
         ),
         border = CardDefaults.border(
-            border = if (isSelected) Border(
+            border = if (isSelected && LocalSettingsHost.current == null) Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.hairline),
                 shape = RoundedCornerShape(SettingsSecondaryCardRadius)
             ) else Border.None,

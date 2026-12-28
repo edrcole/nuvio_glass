@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,10 @@ import com.nuvio.tv.livetv.sports.SportsLook
 import com.nuvio.tv.livetv.sports.sportsFrame
 import com.nuvio.tv.livetv.ui.ChannelLogo
 import com.nuvio.tv.livetv.ui.GuideColors
+import com.nuvio.tv.livetv.ui.LocalLiveStage
+import com.nuvio.tv.livetv.ui.liveCellColors
+import com.nuvio.tv.livetv.ui.minutesLeftLabel
+import com.nuvio.tv.livetv.ui.stagePalette
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.drawThemeGlow
 import com.nuvio.tv.livetv.ui.formatClock
@@ -116,8 +121,11 @@ internal fun MultiviewChip(
     }
     Row(
         modifier.onFocusChanged { focused = it.isFocused }
-            .sportsFrame(focused, accent = NuvioTheme.colors.Secondary, radius = 8.dp,
-                background = if (selected) NuvioTheme.colors.Secondary else SportsLook.Card)
+            .then(
+                if (LocalLiveStage.current) Modifier.stageChip(focused, if (selected) NuvioTheme.colors.Secondary else stagePalette().onNow, keepFill = selected)
+                else Modifier.sportsFrame(focused, accent = NuvioTheme.colors.Secondary, radius = 8.dp,
+                    background = if (selected) NuvioTheme.colors.Secondary else SportsLook.Card)
+            )
             .semantics { if (!enabled) disabled() }
             .clickable { if (enabled) onClick() }
             .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -127,6 +135,16 @@ internal fun MultiviewChip(
         if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(13.dp))
         LiveText(text, color = color, size = 12.sp, weight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
+}
+
+/** The new layout's small button: a pill in the guide's own fills, with its highlight. */
+@Composable
+private fun Modifier.stageChip(focused: Boolean, idle: Color, keepFill: Boolean = false): Modifier {
+    val cell = liveCellColors(focused, idle)
+    val shape = RoundedCornerShape(50)
+    // The label's color doesn't change with the highlight here, so the fill stays the outlined one.
+    val fill = if (keepFill) idle else if (focused) stagePalette().focus else idle
+    return clip(shape).background(fill).border(2.dp, if (focused) NuvioTheme.colors.FocusRing else cell.border, shape)
 }
 
 /** "On now" for a card or pane: the show and its times, or nothing when the guide has none. */
@@ -168,8 +186,10 @@ internal fun MultiviewPane(
 ) {
     var focused by remember { mutableStateOf(false) }
     val ring = NuvioTheme.focusRing.brush()
+    val stage = LocalLiveStage.current
+    val accent = NuvioTheme.colors.Secondary
     val empty = pane.channelKey == null && pane.error == null
-    val keepLabel = multiviewPaneKeepsLabel(pane.isBuffering, pane.error != null)
+    val keepLabel = multiviewPaneKeepsLabel(pane.isBuffering, pane.error != null || pane.isEnded)
     // Same fade as the top bar. Read in the draw phase, so fading does not rebuild the pane.
     val overlay = animateFloatAsState(if (overlaysShown || keepLabel) 1f else 0f, tween(450), label = "multiviewPaneOverlay")
     val overlayVisible by remember { derivedStateOf { overlay.value > 0f } }
@@ -189,6 +209,8 @@ internal fun MultiviewPane(
                 val shown = overlay.value
                 when {
                     focused -> if (shown > 0f) drawRoundRect(brush = ring, topLeft = topLeft, size = box, cornerRadius = corner, alpha = shown, style = Stroke(w))
+                    // The one you're hearing: a quieter line in the theme's color.
+                    stage && audible && !empty -> if (shown > 0f) drawRoundRect(accent.copy(alpha = 0.5f), topLeft = topLeft, size = box, cornerRadius = corner, alpha = shown, style = Stroke(w))
                     // An empty pane is only its outline, so that stays.
                     empty -> drawRoundRect(Color.White.copy(alpha = 0.10f), topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(w))
                     else -> if (shown > 0f) drawRoundRect(SportsLook.Border, topLeft = topLeft, size = box, cornerRadius = corner, alpha = shown, style = Stroke(w))
@@ -232,9 +254,10 @@ internal fun MultiviewPane(
                 .background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 6.dp, vertical = 2.dp),
                 color = NuvioTheme.colors.TextSecondary, size = 9.sp, weight = FontWeight.ExtraBold)
         }
-        if (empty || pane.isBuffering || pane.error != null) {
+        if (empty || pane.isBuffering || pane.error != null || pane.isEnded) {
             Column(
-                Modifier.align(Alignment.Center).padding(20.dp),
+                Modifier.align(Alignment.Center).padding(20.dp)
+                    .then(if (pane.isEnded) Modifier.clip(RoundedCornerShape(10.dp)).background(LabelChip).padding(horizontal = 14.dp, vertical = 8.dp) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -247,8 +270,10 @@ internal fun MultiviewPane(
                 LiveText(when {
                     pane.error != null -> stringResource(R.string.iptv_mv_stream_unavailable)
                     pane.isBuffering -> stringResource(R.string.iptv_guide_loading)
+                    pane.isEnded -> "The video ended"
                     else -> stringResource(R.string.iptv_mv_add_channel)
                 }, size = 14.sp, weight = FontWeight.Bold)
+                if (pane.isEnded) LiveText("OK: pick another or replay", color = NuvioTheme.colors.TextSecondary, size = 11.sp)
                 if (empty) LiveText(emptyHint, color = NuvioTheme.colors.TextSecondary, size = 11.sp)
                 pane.error?.let { reason ->
                     LiveText(reason, color = NuvioTheme.colors.TextSecondary, size = 11.sp, maxLines = 3)
@@ -297,16 +322,24 @@ internal fun MultiviewPane(
         }
         if (overlayVisible && pane.channelKey != null) {
             Row(
-                Modifier.align(Alignment.BottomStart).padding(8.dp).graphicsLayer { alpha = overlay.value }.clip(RoundedCornerShape(10.dp))
+                if (stage) Modifier.align(Alignment.BottomStart).fillMaxWidth().graphicsLayer { alpha = overlay.value }
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
+                    .padding(start = 12.dp, end = 12.dp, top = 22.dp, bottom = 10.dp)
+                else Modifier.align(Alignment.BottomStart).padding(8.dp).graphicsLayer { alpha = overlay.value }.clip(RoundedCornerShape(10.dp))
                     .background(LabelChip).padding(start = 5.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SportsBadge("P${pane.id + 1}", MultiviewNeutralTag, NuvioTheme.colors.TextPrimary)
-                if (logo != null) ChannelLogo(logo, 16.dp)
+                if (logo != null) ChannelLogo(logo, if (stage) 24.dp else 16.dp)
                 Column {
-                    LiveText(pane.channelName ?: "Channel", size = 11.sp, weight = FontWeight.ExtraBold)
-                    show?.let { LiveText(it.title, size = 9.sp, color = NuvioTheme.colors.TextSecondary) }
+                    LiveText(pane.channelName ?: "Channel", size = if (stage) 13.sp else 11.sp, weight = FontWeight.ExtraBold)
+                    show?.let {
+                        LiveText(
+                            it.title + if (stage && now in it.startMs until it.stopMs) "  ·  " + minutesLeftLabel(it.stopMs, now) else "",
+                            size = if (stage) 11.sp else 9.sp, color = NuvioTheme.colors.TextSecondary
+                        )
+                    }
                     if (focused && hint != null) LiveText(hint, size = 9.sp, color = NuvioTheme.colors.TextSecondary)
                 }
             }
@@ -339,7 +372,10 @@ internal fun MultiviewLayoutButton(label: String, layout: MultiviewLayout, modif
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier.onFocusChanged { focused = it.isFocused }
-            .sportsFrame(focused, accent = NuvioTheme.colors.Secondary, radius = 8.dp)
+            .then(
+                if (LocalLiveStage.current) Modifier.stageChip(focused, stagePalette().onNow)
+                else Modifier.sportsFrame(focused, accent = NuvioTheme.colors.Secondary, radius = 8.dp)
+            )
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

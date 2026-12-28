@@ -57,10 +57,20 @@ class MultiviewViewModel @Inject constructor(
         channelStore.displayChannels, preferences.userState, preferences.settings,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Live TV's own settings (its layout). */
+    val liveSettings: StateFlow<LiveTvSettings> = preferences.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LiveTvSettings())
+
     /** The guide's chosen backdrop (Settings → Live TV), so Multiview matches the Guide and Sports. */
     val backdrop: StateFlow<String> = preferences.settings.map { it.guideBackdrop }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, "auto")
+
+    /** OneTube is offered in the picker unless its page is taken off the menu. */
+    val oneTubeShown: StateFlow<Boolean> = preferences.settings
+        .map { com.nuvio.tv.livetv.calendar.SideMenuPages.run { YOUTUBE !in hidden(it.sideMenuHidden) } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** The play bar's darkness ("Bar darkness"), which every panel over the video follows. */
     val panelBackground: StateFlow<String> = preferences.settings.map { it.panelBackground }

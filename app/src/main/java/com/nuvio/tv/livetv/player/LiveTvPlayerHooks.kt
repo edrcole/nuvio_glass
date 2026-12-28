@@ -90,7 +90,7 @@ class LiveTvPlayerHooks @Inject constructor(
     init {
         playback.onLiveFailure = { key, canTry -> newestOwner()?.onLiveFailure(key, canTry) ?: false }
         playback.dispatcharrSources = { dispatcharrIds.value }
-        playback.autoFormatSources = { autoFormatIds.value }
+        LiveStreamFormats.autoFormatSources = { autoFormatIds.value }
         playback.onCatchupStalled = { newestOwner()?.onCatchupStalled() ?: false }
         // The audio track picked on each channel, remembered and used every time it plays.
         playback.onAudioChosen = { key, audio -> scope.launch { prefs.setChannelAudio(key, audio) } }

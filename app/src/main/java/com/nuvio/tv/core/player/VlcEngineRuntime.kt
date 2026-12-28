@@ -240,7 +240,8 @@ object VlcEngineRuntime {
     private fun archivePackageInfo(context: Context, apkFile: File): PackageInfo? {
         return try {
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
+                // Android 9 leaves a file's signer out unless the older flag is asked for too.
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
             } else {
                 PackageManager.GET_SIGNATURES
             }

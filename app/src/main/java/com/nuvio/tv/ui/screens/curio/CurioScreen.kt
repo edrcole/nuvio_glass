@@ -204,6 +204,8 @@ fun CurioScreen(
     fun requesterFor(key: String): FocusRequester =
         if (key == entryKey) firstPoster else posterFocus.getOrPut(key) { FocusRequester() }
     var menuPick by remember { mutableStateOf<CurioPick?>(null) }
+    // Up here because rating "Not for me" removes the title, and its menu, right away.
+    val celebration = remember { RateCelebration() }
     var pendingFocusKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pendingFocusKey) {
         val key = pendingFocusKey ?: return@LaunchedEffect
@@ -564,6 +566,7 @@ fun CurioScreen(
                             onRate = { rating ->
                                 // Hiding takes the title off the shelf, so focus moves to its neighbor first.
                                 if (rating == CurioRating.NotForMe) pendingFocusKey = neighborOf(picks, focused.key)
+                                celebration.play(rating.toReaction())
                                 viewModel.rate(focused, rating)
                             },
                         )
@@ -671,11 +674,14 @@ fun CurioScreen(
                         pendingFocusKey = neighborOf(picks, open.key)
                         menuPick = null
                     }
+                    celebration.play(rating.toReaction())
                     viewModel.rate(open, rating)
                 },
                 onDismiss = { closeMenu() },
             )
         }
+
+        RateCelebrationHost(celebration)
 
         // Roll the dice. Its sheet sits over the page and keeps its filters and rolls while the page is open.
         CurioDiceSheet(

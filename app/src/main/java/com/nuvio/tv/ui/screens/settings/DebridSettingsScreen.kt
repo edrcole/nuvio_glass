@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -137,7 +136,7 @@ fun DebridSettingsContent(
             SettingsGroupCard(modifier = Modifier.fillMaxSize()) {
                 val state = rememberLazyListState()
                 Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
+                    SettingsPageList(
                         state = state,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
@@ -994,10 +993,10 @@ private fun sortProfileLabel(value: DebridSortProfile): String {
     }
 }
 
-private fun LazyListScope.debridRuleRows(
+private fun SettingsListScope.debridRuleRows(
     preferences: DebridStreamPreferences,
     context: Context,
-    row: LazyListScope.(DebridStreamPicker, String, String?, String) -> Unit
+    row: SettingsListScope.(DebridStreamPicker, String, String?, String) -> Unit
 ) {
     row(
         DebridStreamPicker.PREFERRED_RESOLUTIONS,

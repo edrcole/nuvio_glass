@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,15 +72,12 @@ internal fun SectionScalingSettingsCard(
         }
         // Controls on the left, sample on the right: the preview stays in view while the
         // sliders are being adjusted, instead of sitting below them off screen.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        // On the Settings page the sample is on the right, like every other preview.
+        val onRight = LocalSettingsHost.current != null
+        val shownSection by rememberUpdatedState(selectedSection)
+        val shownScale by rememberUpdatedState(scale)
+        val sample = remember<SettingsPreview> { { ScalingSample(shownSection, shownScale) } }
+        val controls: @Composable () -> Unit = {
                 SettingsActionRow(
                     title = stringResource(R.string.appearance_scaling_section),
                     subtitle = stringResource(R.string.appearance_scaling_section_subtitle),
@@ -104,7 +102,18 @@ internal fun SectionScalingSettingsCard(
                     text = stringResource(R.string.appearance_scaling_reset),
                     onClick = { viewModel.resetAll() }
                 )
-            }
+        }
+        if (onRight) CompositionLocalProvider(LocalSettingsPreview provides remember(sample) { { _: SettingsRowInfo -> sample } }) {
+            controls()
+        } else Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) { controls() }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -174,6 +183,17 @@ private fun sectionLabel(section: String): String = when (section) {
     SectionScales.YOUTUBE -> "OneTube"
     SectionScales.MUSIC -> "Music"
     else -> section
+}
+
+/** The chosen section's sizes, for the picture on the right. */
+@Composable
+private fun ScalingSample(section: String, scale: SectionScale) = Box(Modifier.fillMaxSize().padding(8.dp)) {
+    ScalingPreviewPanel(
+        title = sectionLabel(section),
+        detail = stringResource(R.string.appearance_scaling_preview_detail, scale.textPercent, scale.uiPercent),
+        scale = scale,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 /**

@@ -118,7 +118,11 @@ class LiveTvPosterResolver @Inject constructor(
      * Recordings: the title in your addons' catalogs that a recorded show's name matches (movie
      * or series), so its artwork (backdrop and logo) can be shown. Null if there's no good match.
      */
-    suspend fun titleFor(name: String, hint: TypeHint? = null, cluesIn: Clues = Clues(), urgent: Boolean = false): Hit? {
+    suspend fun titleFor(
+        name: String, hint: TypeHint? = null, cluesIn: Clues = Clues(), urgent: Boolean = false,
+        /** Called when your addons answered and none of them has it (not when they couldn't be reached). */
+        onNone: () -> Unit = {}
+    ): Hit? {
         if (LiveTvRepository.isPlaceholderTitle(name) || isGenericName(name)) return null
         val query = LiveTvSearchBridge.cleanTitle(name).ifBlank { name.trim() }
         if (query.length < 2) return null
@@ -145,6 +149,7 @@ class LiveTvPosterResolver @Inject constructor(
                     }
                     if (found != null) break
                 }
+                if (found == null && attempt.reached) onNone()
                 found
             }
         }

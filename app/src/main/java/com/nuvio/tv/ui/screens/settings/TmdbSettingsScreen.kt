@@ -71,7 +71,7 @@ fun TmdbSettingsContent(
         ) {
             val tmdbListState = rememberLazyListState()
             Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
+            SettingsPageList(
                 state = tmdbListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),

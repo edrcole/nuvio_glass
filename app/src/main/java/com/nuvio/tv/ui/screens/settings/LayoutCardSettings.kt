@@ -49,7 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -248,7 +248,12 @@ internal fun LayoutFocusedPosterSection(
                 if (isModern) R.string.layout_autoplay_trailer else R.string.layout_autoplay_trailer_expanded
             ),
             subtitle = stringResource(
-                if (isModern) R.string.layout_autoplay_trailer_sub else R.string.layout_autoplay_trailer_expanded_sub
+                when {
+                    AppFeaturePolicy.youTubeTrailerPlaybackEnabled ->
+                        if (isModern) R.string.layout_autoplay_trailer_sub else R.string.layout_autoplay_trailer_expanded_sub
+                    isModern -> R.string.layout_autoplay_trailer_sub_direct_only
+                    else -> R.string.layout_autoplay_trailer_expanded_sub_direct_only
+                }
             ),
             checked = uiState.focusedPosterBackdropTrailerEnabled,
             onToggle = {
@@ -619,6 +624,21 @@ private fun ModernTrailerPlaybackTargetRow(
     selectedTarget: FocusedPosterTrailerPlaybackTarget,
     onTargetSelected: (FocusedPosterTrailerPlaybackTarget) -> Unit
 ) {
+    if (LocalSettingsHost.current != null) {
+        val options = listOf(
+            SettingsPickerOption(FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD, stringResource(R.string.layout_trailer_expanded_card)),
+            SettingsPickerOption(FocusedPosterTrailerPlaybackTarget.HERO_MEDIA, stringResource(R.string.layout_trailer_hero_media)),
+            SettingsPickerOption(FocusedPosterTrailerPlaybackTarget.HERO_MEDIA_NO_EXPAND, stringResource(R.string.layout_trailer_hero_media_no_expand))
+        )
+        return SettingsChoiceRow(
+            title = stringResource(R.string.layout_trailer_location),
+            subtitle = stringResource(R.string.layout_trailer_location_sub),
+            options = options,
+            selected = selectedTarget,
+            valueText = options.firstOrNull { it.value == selectedTarget }?.title.orEmpty(),
+            onSelected = onTargetSelected
+        )
+    }
     Text(
         text = stringResource(R.string.layout_trailer_location),
         style = MaterialTheme.typography.labelLarge,
@@ -786,7 +806,7 @@ private fun CardDepthFineTuneDialog(
             CardDepthPreview(
                 style = style,
                 modifier = Modifier
-                    .width(260.dp)
+                    .width(if (LocalSettingsPane.current != null) 120.dp else 260.dp)
                     .aspectRatio(2f / 3f)
             )
             Column(
@@ -899,6 +919,13 @@ private fun OptionRow(
     onSelected: (Int) -> Unit
 ) {
     val selectedLabel = options.firstOrNull { it.value == selectedValue }?.label ?: stringResource(R.string.layout_custom)
+    if (LocalSettingsHost.current != null) return SettingsChoiceRow(
+        title = title,
+        options = options.map { SettingsPickerOption(it.value, it.label) },
+        selected = selectedValue,
+        valueText = selectedLabel,
+        onSelected = onSelected
+    )
 
     Text(
         text = "$title ($selectedLabel)",

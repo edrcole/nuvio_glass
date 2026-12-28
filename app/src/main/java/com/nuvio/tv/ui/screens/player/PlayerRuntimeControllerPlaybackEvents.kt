@@ -133,8 +133,12 @@ internal object StreamDelayScope {
             PlayerSubtitleUtils.matchesLanguageCode(selectedInternalSubtitleLanguage, streamLanguage)
 }
 
+internal fun PlayerRuntimeController.isAudioProcessingDisabledByTunneling(): Boolean =
+    !isUsingMpvEngine() && isTunnelingActiveForCurrentPlayback
+
 /** Audio panel change: [delayMs] is the new total delay shown to the user. */
 internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
+    if (isAudioProcessingDisabledByTunneling()) return
     audioDelayParts = audioDelayParts.withManualTotal(delayMs)
     applyEffectiveAudioDelay()
     audioDelayParts.persistableDeviceMs?.let { persistAudioDelayForCurrentRoute(it) }
@@ -142,9 +146,17 @@ internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
 
 /** Pushes the current total delay to the UI state and the active engine. */
 internal fun PlayerRuntimeController.applyEffectiveAudioDelay() {
+    if (isAudioProcessingDisabledByTunneling()) {
+        audioDelayUs.set(0L)
+        _exoPlayer?.getAssHandlerCompat()?.let { it.audioDelayUs = 0L }
+        _uiState.update { it.copy(audioDelayMs = 0) }
+        applyStreamSubtitleOffset()
+        return
+    }
     val totalMs = audioDelayParts.totalMs
-    audioDelayUs.set(totalMs.toLong() * 1000L)
-    _exoPlayer?.getAssHandlerCompat()?.let { it.audioDelayUs = totalMs.toLong() * 1000L }
+    val newDelayUs = totalMs.toLong() * 1000L
+    audioDelayUs.set(newDelayUs)
+    _exoPlayer?.getAssHandlerCompat()?.let { it.audioDelayUs = newDelayUs }
     _uiState.update { it.copy(audioDelayMs = totalMs) }
     if (isUsingMpvEngine()) {
         mpvView?.setAudioDelayMs(totalMs)
@@ -241,23 +253,30 @@ internal fun PlayerRuntimeController.effectiveAudioGainDb(baseDb: Int): Int {
 }
 
 internal fun PlayerRuntimeController.applyAudioAmplification(db: Int) {
-    val clampedDb = db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
-    val effectiveDb = effectiveAudioGainDb(clampedDb)
+    val isAudioAmplificationAvailable = isUsingMpvEngine() ||
+        (_exoPlayer != null && !isTunnelingActiveForCurrentPlayback)
+    val clampedDb = if (isAudioAmplificationAvailable) {
+        db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
+    } else {
+        AUDIO_AMPLIFICATION_MIN_DB
+    }
+    val effectiveDb = if (isAudioAmplificationAvailable) effectiveAudioGainDb(clampedDb) else clampedDb
     if (effectiveDb != clampedDb) {
         android.util.Log.d(
             PlayerRuntimeController.TAG,
             "AUDIO_GAIN base=$clampedDb effective=$effectiveDb offset=${effectiveDb - clampedDb}"
         )
     }
-    val isAudioAmplificationAvailable = isUsingMpvEngine() || _exoPlayer != null
     val wasActive = gainAudioProcessor.isGainEnabled()
-    gainAudioProcessor.setGainDb(if (isAudioAmplificationAvailable) effectiveDb else AUDIO_AMPLIFICATION_MIN_DB)
+    gainAudioProcessor.setGainDb(effectiveDb)
     val isActiveNow = gainAudioProcessor.isGainEnabled()
 
     if (wasActive != isActiveNow && !isUsingMpvEngine()) {
-        playbackSpeedAwareAudioSink?.notifyAudioProcessingRequirementChanged()
-        _exoPlayer?.let { player ->
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().build()
+        if (!applySurroundResolutionInPlace("audio_amplification")) {
+            playbackSpeedAwareAudioSink?.notifyAudioProcessingRequirementChanged()
+            _exoPlayer?.let { player ->
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().build()
+            }
         }
     }
 
@@ -273,15 +292,18 @@ internal fun PlayerRuntimeController.applyAudioAmplification(db: Int) {
 }
 
 internal fun PlayerRuntimeController.applyNightMode(mode: NightMode) {
-    _uiState.update { it.copy(nightMode = mode) }
+    val effectiveMode = if (isAudioProcessingDisabledByTunneling()) NightMode.OFF else mode
+    _uiState.update { it.copy(nightMode = effectiveMode) }
     if (isUsingMpvEngine()) return
     val wasActive = nightModeAudioProcessor.isNightModeEnabled()
-    nightModeAudioProcessor.setMode(mode)
+    nightModeAudioProcessor.setMode(effectiveMode)
 
     if (wasActive != nightModeAudioProcessor.isNightModeEnabled()) {
-        playbackSpeedAwareAudioSink?.notifyAudioProcessingRequirementChanged()
-        _exoPlayer?.let { player ->
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().build()
+        if (!applySurroundResolutionInPlace("night_mode")) {
+            playbackSpeedAwareAudioSink?.notifyAudioProcessingRequirementChanged()
+            _exoPlayer?.let { player ->
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().build()
+            }
         }
     }
 }
@@ -299,19 +321,29 @@ internal fun PlayerRuntimeController.updateAudioControlAvailability(
     selectedAudioIndex: Int = _uiState.value.selectedAudioTrackIndex
 ) {
     val selectedTrack = audioTracks.getOrNull(selectedAudioIndex)
-    val isAudioAmplificationAvailable = isUsingMpvEngine() || _exoPlayer != null
-    val isCenterMixAvailable =
+    val tunnelingBlocksAudioProcessing = isAudioProcessingDisabledByTunneling()
+    val isAudioDelayAvailable = isUsingMpvEngine() || (_exoPlayer != null && !tunnelingBlocksAudioProcessing)
+    val isAudioAmplificationAvailable = isUsingMpvEngine() || (_exoPlayer != null && !tunnelingBlocksAudioProcessing)
+    val isCenterMixAvailable = !tunnelingBlocksAudioProcessing &&
         ffmpegAudioRenderer?.isCenterMixActive() == true && (selectedTrack?.channelCount ?: 0) > 2
+    val isNightModeAvailable = _exoPlayer != null && !isUsingMpvEngine() && !tunnelingBlocksAudioProcessing
     val clampedDb = _uiState.value.audioAmplificationDb
         .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
     gainAudioProcessor.setGainDb(
         if (isAudioAmplificationAvailable) effectiveAudioGainDb(clampedDb) else AUDIO_AMPLIFICATION_MIN_DB
     )
+    if (tunnelingBlocksAudioProcessing) {
+        nightModeAudioProcessor.setMode(NightMode.OFF)
+    }
     _uiState.update { state ->
         state.copy(
+            isAudioDelayAvailable = isAudioDelayAvailable,
             isAudioAmplificationAvailable = isAudioAmplificationAvailable,
             isCenterMixAvailable = isCenterMixAvailable,
-            isNightModeAvailable = _exoPlayer != null && !isUsingMpvEngine()
+            isNightModeAvailable = isNightModeAvailable,
+            nightMode = if (tunnelingBlocksAudioProcessing) NightMode.OFF else state.nightMode,
+            audioAmplificationDb = if (tunnelingBlocksAudioProcessing) AUDIO_AMPLIFICATION_MIN_DB else state.audioAmplificationDb,
+            audioDelayMs = if (tunnelingBlocksAudioProcessing) 0 else state.audioDelayMs
         )
     }
 }
@@ -474,6 +506,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                                 (pos > 0L || (playingNow && !cacheBuffering && playerDuration > 0L))
                             if (firstFrameReady) {
                                 hasRenderedFirstFrame = true
+                                markMpvChaptersStale()
                                 recordPlayedRelease()
                                 resetMpvStartupWatchdog()
                                 scheduleMpvStableProgressReset()
@@ -513,7 +546,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                             .coerceAtLeast(displayPosition),
                         // Live TV fork: a recording still being made looks live to the player (and its
                         // length keeps growing), but it's a recording: skipping back and forward stay on.
-                        playerReportsLive = (view.isLiveStreamNow() || mpvDurationGrowth.grew) &&
+                        playerReportsLive = ((view.isPositionFromRequestedMedia() && view.isLiveStreamNow()) || mpvDurationGrowth.grew) &&
                             !com.nuvio.tv.livetv.record.RecordingResume.isRecording(contentType),
                         isPlaying = playingForWatchClock
                     )
@@ -556,10 +589,12 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                             playbackEnded = naturalEnded || recordingEnded
                         )
                     }
+                    if (playingForWatchClock) tryShowParentalGuide()
                     // libmpv has no Media3 listener callbacks. Keep Android's active media
                     // session in sync with the state sampled by this existing progress tick.
                     refreshMpvMediaSession()
                     updateMpvTracksOnTick()
+                    updateMpvChaptersOnTick()
                     recomputeChapterSkipIntervalsIfNeeded()
                     updateActiveSkipInterval(pos)
                     if (!_playbackTimeline.value.isLive) {
@@ -829,7 +864,17 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
         rebufferCount = rebufferCount,
         rebufferTotalMs = rebufferTotalMs,
         rebufferStartedAtMs = rebufferStartedAtMs
-    ).copy(startupStages = loadingInput.events)
+    ).let { snapshot ->
+        snapshot.copy(
+            startupStages = loadingInput.events,
+            rawEventLines = snapshot.rawEventLines + listOf(
+                "audio_passthrough_state surroundMode=${currentPlayerSettingsForReport.surroundFormatMode.name} " +
+                    "iecActive=${playbackSpeedAwareAudioSink?.isIecHbrActive()} " +
+                    "forceOptical=${currentPlayerSettingsForReport.forceOpticalPassthrough} " +
+                    "tunnelingEffective=${state.tunnelingEnabled}"
+            )
+        )
+    }
     val input = PlaybackIssueReportInput(
         diagnostics = diagnostics,
         error = reportError,
@@ -1052,7 +1097,7 @@ internal fun PlayerRuntimeController.getEffectiveDuration(position: Long): Long 
     return effectiveDuration
 }
 
-private fun PlayerRuntimeController.isShortPlaceholderStream(): Boolean {
+internal fun PlayerRuntimeController.isShortPlaceholderStream(): Boolean {
     val position = currentPlaybackPositionMs() ?: return false
     return isShortPlaceholderDuration(getEffectiveDuration(position))
 }
@@ -1146,12 +1191,6 @@ internal fun PlayerRuntimeController.handleNaturalPlaybackEnded(
             completedByEndOfMedia = true
         )
     }
-    // A finished movie can ask for a rating once the user is back on its detail page.
-    if (contentType.equals("movie", ignoreCase = true)) {
-        contentId?.let(MovieRatingPromptBus::request)
-    }
-    // Curio asks how it was, once, at the end of a film or the last episode of a season.
-    requestCurioRatingPrompt()
     resetPostPlayStateAfterPlaybackEnded()
     return true
 }
@@ -1645,6 +1684,7 @@ fun PlayerRuntimeController.scheduleHideControls() {
             !_uiState.value.showEpisodesPanel && !_uiState.value.showSourcesPanel &&
             !_uiState.value.showChaptersPanel &&
             !_uiState.value.showPartyPanel &&
+            !_uiState.value.showTitleInfo &&
             !_uiState.value.showStreamInfoOverlay) {
             _uiState.update { it.copy(showControls = false) }
         }
@@ -1754,7 +1794,7 @@ internal fun PlayerRuntimeController.schedulePauseOverlay() {
     pauseOverlayJob = scope.launch {
         delay(pauseOverlayDelayMs)
         val s = _uiState.value
-        val anyPanelOpen = s.showSubtitleOverlay || s.showSubtitleStylePanel ||
+        val anyPanelOpen = s.showTitleInfo || s.showSubtitleOverlay || s.showSubtitleStylePanel ||
             s.showSpeedDialog || s.showMoreDialog || s.showEpisodesPanel ||
             s.showSourcesPanel || s.showChaptersPanel || s.showAudioOverlay || s.showQualityOverlay || s.showYouTubePanel || s.showStreamInfoOverlay ||
             s.showSubtitleTimingDialog || s.showSubtitleDelayOverlay || s.showPartyPanel
@@ -1784,6 +1824,9 @@ fun PlayerRuntimeController.hideControls() {
     _uiState.update { it.copy(showControls = false, showSeekOverlay = false, showMoreDialog = false) }
 }
 
+internal fun Player.isBufferingWithPlayIntent(): Boolean =
+    playbackState == Player.STATE_BUFFERING && playWhenReady
+
 fun PlayerRuntimeController.onEvent(
     event: PlayerEvent,
     showPlaybackControls: Boolean = true,
@@ -1792,14 +1835,24 @@ fun PlayerRuntimeController.onEvent(
         onUserInteraction()
     }
     when (event) {
-        PlayerEvent.OnPlayPause -> {
-            if (isPartyControlLocked) {
+        PlayerEvent.OnPlayPause, is PlayerEvent.OnSetPlaybackPaused -> {
+            val partyControlsLocked = isPartyControlLocked
+            val usingMpv = isUsingMpvEngine()
+            val player = _exoPlayer
+            val bufferingWithPlayIntent = player?.isBufferingWithPlayIntent() == true
+            val canPause = when {
+                partyControlsLocked -> hasActivePlayIntent()
+                usingMpv -> isPlaybackCurrentlyPlaying()
+                else -> player?.isPlaying == true || bufferingWithPlayIntent
+            }
+            if (event is PlayerEvent.OnSetPlaybackPaused && event.paused != canPause) return
+
+            if (partyControlsLocked) {
                 toggleOwnPlayback()
                 return
             }
-            if (isUsingMpvEngine()) {
-                val playing = isPlaybackCurrentlyPlaying()
-                if (playing) {
+            if (usingMpv) {
+                if (canPause) {
                     userPausedManually = true
                     setPlaybackPaused(true)
                     stopProgressUpdates()
@@ -1817,20 +1870,22 @@ fun PlayerRuntimeController.onEvent(
                     scheduleHideControls()
                     emitScrobbleStart()
                 }
-                publishPartyPlayback(paused = playing)
-            } else {
-                _exoPlayer?.let { player ->
-                    if (player.isPlaying) {
-                        userPausedManually = true
-                        player.pause()
-                        schedulePauseOverlay()
-                    } else {
-                        userPausedManually = false
-                        cancelPauseOverlay()
-                        player.play()
+                publishPartyPlayback(paused = canPause)
+            } else if (player != null) {
+                if (canPause) {
+                    userPausedManually = true
+                    player.pause()
+                    if (bufferingWithPlayIntent && hasRenderedFirstFrame) {
+                        emitPauseScrobbleForCurrentProgress()
+                        saveWatchProgress()
                     }
-                    publishPartyPlayback(paused = !player.playWhenReady)
+                    schedulePauseOverlay()
+                } else {
+                    userPausedManually = false
+                    cancelPauseOverlay()
+                    player.play()
                 }
+                publishPartyPlayback(paused = !player.playWhenReady)
             }
             if (showPlaybackControls) showControlsTemporarily()
         }
@@ -1858,6 +1913,7 @@ fun PlayerRuntimeController.onEvent(
             }
             seekPlaybackTo(target, seekParameters)
             updatePlaybackTimeline(currentPosition = target)
+            holdSeekThumb(target)
             scheduleProgressSyncAfterSeek()
             publishPartyPlayback(positionMs = target)
             if (_uiState.value.showControls) {
@@ -1880,6 +1936,7 @@ fun PlayerRuntimeController.onEvent(
                 .coerceAtLeast(0L)
                 .coerceAtMost(maxDuration)
             pendingPreviewSeekPosition = target
+            holdSeekThumb(target)
             updatePlaybackTimeline(currentPosition = target)
             if (_uiState.value.showControls) {
                 showControlsTemporarily()
@@ -1894,12 +1951,14 @@ fun PlayerRuntimeController.onEvent(
                 val target = if (isPartyControlLocked) ownSeekTarget(requested) else requested
                 if (target == null) {
                     pendingPreviewSeekPosition = null
+                    clearSeekThumb()
                     updatePlaybackTimeline(currentPosition = currentPlaybackPositionMs() ?: 0L)
                     return
                 }
                 seekPlaybackTo(target, SeekParameters.CLOSEST_SYNC)
                 updatePlaybackTimeline(currentPosition = target)
                 pendingPreviewSeekPosition = null
+                holdSeekThumb(target)
                 scheduleProgressSyncAfterSeek()
                 publishPartyPlayback(positionMs = target)
                 if (_uiState.value.showControls) {
@@ -1912,6 +1971,7 @@ fun PlayerRuntimeController.onEvent(
         is PlayerEvent.OnSeekTo -> {
             if (_playbackTimeline.value.isLive && !isYouTubeLive) return
             pendingPreviewSeekPosition = null
+            clearSeekThumb()
             val target = if (isPartyControlLocked) ownSeekTarget(event.position) ?: return else event.position
             seekPlaybackTo(target, SeekParameters.CLOSEST_SYNC)
             updatePlaybackTimeline(currentPosition = target)
@@ -1963,41 +2023,63 @@ fun PlayerRuntimeController.onEvent(
             }
         }
         is PlayerEvent.OnSetAudioDelayMs -> {
-            applyAudioDelay(event.delayMs)
+            if (!isAudioProcessingDisabledByTunneling()) {
+                applyAudioDelay(event.delayMs)
+            }
         }
         is PlayerEvent.OnSetAudioAmplificationDb -> {
-            val clampedDb = event.db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
-            applyAudioAmplification(clampedDb)
-            if (_uiState.value.persistAudioAmplification) {
-                scope.launch {
-                    playerSettingsDataStore.setAudioAmplificationDb(clampedDb)
+            if (!isAudioProcessingDisabledByTunneling()) {
+                val clampedDb = event.db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
+                applyAudioAmplification(clampedDb)
+                if (_uiState.value.persistAudioAmplification) {
+                    scope.launch {
+                        playerSettingsDataStore.setAudioAmplificationDb(clampedDb)
+                    }
                 }
             }
         }
         is PlayerEvent.OnSetPersistAudioAmplification -> {
-            val currentDb = _uiState.value.audioAmplificationDb
-            val currentCenterMixDb = _uiState.value.centerMixLevelDb
-            _uiState.update { it.copy(persistAudioAmplification = event.enabled) }
+            if (!isAudioProcessingDisabledByTunneling()) {
+                val currentDb = _uiState.value.audioAmplificationDb
+                val currentCenterMixDb = _uiState.value.centerMixLevelDb
+                _uiState.update { it.copy(persistAudioAmplification = event.enabled) }
+                scope.launch {
+                    playerSettingsDataStore.setPersistAudioAmplification(
+                        enabled = event.enabled,
+                        dbToPersist = if (event.enabled) currentDb else null,
+                        centerMixDbToPersist = if (event.enabled) currentCenterMixDb else null
+                    )
+                }
+            }
+        }
+        is PlayerEvent.OnSetSoundOutput -> {
+            // The sound path is chosen while the player is built, so it is built again at the same spot.
+            val positionMs = currentPlaybackPositionMs() ?: 0L
+            _uiState.update { it.copy(soundOutput = event.output) }
             scope.launch {
-                playerSettingsDataStore.setPersistAudioAmplification(
-                    enabled = event.enabled,
-                    dbToPersist = if (event.enabled) currentDb else null,
-                    centerMixDbToPersist = if (event.enabled) currentCenterMixDb else null
-                )
+                playerSettingsDataStore.setSoundOutput(event.output)
+                AudioRejectionReverifier.ledger.invalidate()
+                AudioChainProbe.invalidate()
+                hasTriedAudioPcmFallback = false
+                scheduleDeferredPlayerReinitialize(fromPositionMs = positionMs, startPaused = userPausedManually)
             }
         }
         is PlayerEvent.OnSetNightMode -> {
-            applyNightMode(event.mode)
-            scope.launch {
-                playerSettingsDataStore.setNightMode(event.mode)
+            if (!isAudioProcessingDisabledByTunneling()) {
+                applyNightMode(event.mode)
+                scope.launch {
+                    playerSettingsDataStore.setNightMode(event.mode)
+                }
             }
         }
         is PlayerEvent.OnSetCenterMixLevelDb -> {
-            val clampedDb = event.db.coerceIn(CENTER_MIX_LEVEL_MIN_DB, CENTER_MIX_LEVEL_MAX_DB)
-            applyCenterMixLevel(clampedDb)
-            if (_uiState.value.persistAudioAmplification) {
-                scope.launch {
-                    playerSettingsDataStore.setCenterMixLevelDb(clampedDb)
+            if (!isAudioProcessingDisabledByTunneling()) {
+                val clampedDb = event.db.coerceIn(CENTER_MIX_LEVEL_MIN_DB, CENTER_MIX_LEVEL_MAX_DB)
+                applyCenterMixLevel(clampedDb)
+                if (_uiState.value.persistAudioAmplification) {
+                    scope.launch {
+                        playerSettingsDataStore.setCenterMixLevelDb(clampedDb)
+                    }
                 }
             }
         }
@@ -2396,6 +2478,8 @@ fun PlayerRuntimeController.onEvent(
         }
         PlayerEvent.OnDeadLinkPlayNextBest -> playNextBestMatchAfterDeadLink()
         PlayerEvent.OnDeadLinkKeepWatching -> dismissDeadLinkCard()
+        PlayerEvent.OnSwitchToLighterLink -> switchToLighterLink()
+        PlayerEvent.OnDismissLighterLink -> dismissLighterLinkOffer()
         is PlayerEvent.OnSourceStreamSelected -> {
             beginStreamFallbackSession(event.stream, _uiState.value.sourceFilteredStreams.ifEmpty { _uiState.value.sourceAllStreams })
             switchToSourceStream(event.stream)
@@ -2680,6 +2764,10 @@ fun PlayerRuntimeController.onEvent(
             )
             switchToInternalPlayerEngine(InternalPlayerEngine.MVP_PLAYER, reason = "user-error-dialog-switch-to-mpv")
         }
+        PlayerEvent.OnShowTitleInfo -> showTitleInfo()
+        PlayerEvent.OnDismissTitleInfo -> dismissTitleInfo()
+        is PlayerEvent.OnOpenTitleInfoPerson -> openTitleInfoPerson(event.member)
+        PlayerEvent.OnCloseTitleInfoPerson -> closeTitleInfoPerson()
         PlayerEvent.OnShowStreamInfo -> {
             val info = buildStreamInfoData()
             _uiState.update {

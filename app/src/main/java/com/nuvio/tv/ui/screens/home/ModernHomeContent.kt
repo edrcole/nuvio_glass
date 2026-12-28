@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.ui.components.homeRowSavedUntouched
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.ContinueWatchingOptionsDialog
 import com.nuvio.tv.LocalSidebarExpanded
@@ -135,6 +136,8 @@ fun ModernHomeContent(
     showContinueWatchingManualPlayOption: Boolean = false,
     onRequestTrailerPreview: (String, String, String?, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    /** Set when long rows should end with See all; null keeps them loading on. */
+    onSeeAllCatalog: ((String, String, String) -> Unit)? = null,
     onRemoveContinueWatching: (String, Int?, Int?, Boolean) -> Unit,
     onMarkContinueWatchingWatched: (ContinueWatchingItem) -> Unit = {},
     isCatalogItemWatched: (MetaPreview) -> Boolean = { false },
@@ -236,7 +239,10 @@ fun ModernHomeContent(
         focusState.focusedItemKeyByRow.forEach { (rowKey, savedItemKey) ->
             if (savedItemKey.isBlank()) return@forEach
             val row = rowsByKey[rowKey] ?: return@forEach
-            val itemIndex = row.items.list.indexOfFirst { it.key == savedItemKey }
+            val untouched = rowKey != focusState.focusedRowKey && homeRowSavedUntouched(
+                focusState.catalogRowScrollStates[rowKey] ?: 0, focusState.catalogRowScrollAnchors[rowKey], savedItemKey
+            )
+            val itemIndex = if (untouched) 0 else row.items.list.indexOfFirst { it.key == savedItemKey }
             if (itemIndex >= 0) focusedItemByRow[rowKey] = itemIndex
         }
     }
@@ -400,6 +406,9 @@ fun ModernHomeContent(
         Snapshot.withoutReadObservation {
             currentItemIdentitiesByRow.forEach { (rowKey, currentIdentities) ->
                 val storedIndex = focusedItemByRow[rowKey]
+                // A row waiting at its first card stays there when new cards land in front (issue #91).
+                // Only the row the highlight is in, or is about to be in, follows its card.
+                if (storedIndex == 0 && rowKey != activeRowKey.value && rowKey != pendingRowFocusKey.value) return@forEach
                 val relocatedIndex = findRelocatedItemIndex(
                     previousIdentities = itemIdentitySnapshot.byRow[rowKey]?.list,
                     currentIdentities = currentIdentities.list,
@@ -666,6 +675,10 @@ fun ModernHomeContent(
             val catalogRowScrollAnchors = latestSavedScrollAnchors.filterKeys { it in liveRowKeys } + latestCarouselRows
                 .mapNotNull { rowState ->
                     val state = rowListStates[rowState.key] ?: return@mapNotNull null
+                    // Waiting at its first card: whichever card that is now.
+                    if (state.firstVisibleItemIndex == 0 && (focusedItemByRow[rowState.key] ?: 0) == 0) {
+                        return@mapNotNull rowState.items.list.firstOrNull()?.let { rowState.key to it.key }
+                    }
                     // The card last measured there: an off-screen row is not re-measured when items land in front.
                     val anchorKey = (state.layoutInfo.visibleItemsInfo
                         .firstOrNull { it.index == state.firstVisibleItemIndex }?.key as? String)
@@ -1134,7 +1147,7 @@ fun ModernHomeContent(
                 }
             }
 
-            val onTrailerEndedLambda = remember {
+            val onTrailerEndedLambda = remember(shouldPlayCollectionHeroVideoState, collectionHeroVideoPlaybackKey) {
                 {
                     if (shouldPlayCollectionHeroVideoState.value && collectionHeroVideoPlaybackKey != null) {
                         endedCollectionHeroVideoPlaybackKey = collectionHeroVideoPlaybackKey
@@ -1156,16 +1169,7 @@ fun ModernHomeContent(
                 }
             }
             fullscreenHeroTrailerPlaying.value = isHeroTrailerPlayingFullscreenState.value
-            stopHeroTrailer.value = remember {
-                {
-                    val collectionKey = collectionHeroVideoPlaybackKeyState.value
-                    if (shouldPlayCollectionHeroVideoState.value && collectionKey != null) {
-                        endedCollectionHeroVideoPlaybackKey = collectionKey
-                    } else {
-                        endedHeroTrailerFocusKey = expandedCatalogFocusKey.value
-                    }
-                }
-            }
+            stopHeroTrailer.value = onTrailerEndedLambda
 
             // Only the hero *media* (art + trailer bounds) is pinned at base density — it is
             // rendered at fixed pixel sizes above. The title block and the hero box stay in the
@@ -1274,6 +1278,7 @@ fun ModernHomeContent(
                 onNavigateToDetail = onNavigateToDetail,
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
                 onLoadMoreCatalog = onLoadMoreCatalog,
+                onSeeAllCatalog = onSeeAllCatalog,
                 onContinueWatchingClick = onContinueWatchingClick,
                 onContinueWatchingOptions = onContinueWatchingOptionsLambda,
                 onRequestLazyCatalogLoad = stableOnRequestLazyCatalogLoad,

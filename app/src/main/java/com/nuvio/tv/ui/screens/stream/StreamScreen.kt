@@ -188,8 +188,9 @@ fun StreamScreen(
         initialValue = StreamBadgeSettings()
     )
     val scope = rememberCoroutineScope()
-    val streamHazeState = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) HazeState() else null
+    val lighterLooks = com.nuvio.tv.core.performance.LocalLighterLooks.current
+    val streamHazeState = remember(lighterLooks) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !lighterLooks) HazeState() else null
     }
 
     LaunchedEffect(restoreSourceSelection) {
@@ -506,7 +507,7 @@ fun StreamScreen(
             )
         } else {
             // Starts a stream: the same path the list's cards and Play best use.
-            val playStream: (com.nuvio.tv.domain.model.Stream) -> Unit = { stream ->
+            fun startStream(stream: com.nuvio.tv.domain.model.Stream, playBest: Boolean) {
                 val currentIndex = uiState.filteredStreams.indexOfFirst {
                     it.url == stream.url &&
                         it.infoHash == stream.infoHash &&
@@ -518,7 +519,8 @@ fun StreamScreen(
                     focusedStreamIndex = currentIndex
                 }
                 scope.coroutineLaunch {
-                    val playbackInfo = viewModel.resolveStreamForPlayback(stream)
+                    val playbackInfo = if (playBest && !downloadMode) viewModel.resolvePlayBestForPlayback(stream)
+                        else viewModel.resolveStreamForPlayback(stream)
                     if (playbackInfo != null) {
                         if (downloadMode) {
                             // Opened from a poster's Download: ask where to save it
@@ -535,7 +537,14 @@ fun StreamScreen(
                 }
             }
 
-            // Set while Play best is ranking, so a quick second press cannot start a second playback.
+            var playBestJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+            // Picking a link by hand while Play best is still waiting for add-ons: the hand-picked one plays.
+            val playStream: (com.nuvio.tv.domain.model.Stream) -> Unit = { stream ->
+                playBestJob?.cancel()
+                startStream(stream, playBest = false)
+            }
+
+            // Set while Play best is waiting or ranking, so a second press cannot start a second playback.
             val playBestBusy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
             // The Play best button's detail line for the top pick. Ranking runs off the main thread.
@@ -543,7 +552,8 @@ fun StreamScreen(
                 null,
                 uiState.allStreams,
                 uiState.listFilters,
-                uiState.instantOnly
+                uiState.instantOnly,
+                uiState.runtime
             ) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     viewModel.bestMatchStream()?.let { bestMatchDetail(it) }
@@ -594,20 +604,18 @@ fun StreamScreen(
                     totalStreamCount = uiState.allStreams.size,
                     shownStreamCount = viewModel.shownStreamCount(),
                     canPlayBest = viewModel.canPlayBest(),
-                    bestDetail = bestDetail,
+                    bestDetail = if (uiState.playBestWaiting) stringResource(R.string.play_best_waiting) else bestDetail,
                     onPlayBest = {
-                        // Ranking a long list is heavy: do it off the main thread, then play on it.
-                        // A tap while the last one is still ranking is ignored, so it cannot play twice.
+                        // It may wait a few seconds for slow add-ons; pressing again plays the best one so far.
                         if (playBestBusy.compareAndSet(false, true)) {
-                            scope.coroutineLaunch {
-                                try {
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                        viewModel.bestMatchStream()
-                                    }?.let(playStream)
-                                } finally {
-                                    playBestBusy.set(false)
-                                }
+                            val job = scope.coroutineLaunch {
+                                viewModel.choosePlayBest()?.let { startStream(it, playBest = true) }
                             }
+                            // Also when it was cancelled before it began.
+                            job.invokeOnCompletion { playBestBusy.set(false) }
+                            playBestJob = job
+                        } else {
+                            viewModel.hurryPlayBest()
                         }
                     },
                     onListSortSelected = { viewModel.onEvent(StreamScreenEvent.OnListSortSelected(it)) },
@@ -629,6 +637,8 @@ fun StreamScreen(
                     },
                     onStreamSelected = playStream,
                     onMarkNotWorking = { viewModel.markNotWorking(it) },
+                    notWorkingCount = viewModel::notWorkingCount,
+                    onRestoreNotWorking = { viewModel.restoreNotWorking() },
                     focusedStreamIndex = focusedStreamIndex,
                     shouldRestoreFocusedStream = restoreFocusedStream,
                     onRestoreFocusedStreamHandled = {
@@ -939,6 +949,8 @@ private fun RightStreamSection(
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
     onMarkNotWorking: (Stream) -> Unit = {},
+    notWorkingCount: () -> Int = { 0 },
+    onRestoreNotWorking: () -> Unit = {},
     focusedStreamIndex: Int,
     shouldRestoreFocusedStream: Boolean,
     onRestoreFocusedStreamHandled: () -> Unit,
@@ -1111,6 +1123,8 @@ private fun RightStreamSection(
                                 onFiltersChanged = onListFiltersChanged,
                                 onRememberChanged = onRememberChanged,
                                 onClearFilters = onClearFilters,
+                                notWorkingCount = notWorkingCount,
+                                onRestoreNotWorking = onRestoreNotWorking,
                                 // "Looking for sources…" sits just left of the Sort and Filters buttons while sources arrive.
                                 showLoadingLabel = sharedStream == null && sourceChips.any { it.status == SourceChipStatus.LOADING }
                             )
@@ -1312,7 +1326,7 @@ private fun EmptyState() {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun StreamsList(
+internal fun StreamsList(
     streams: List<Stream>,
     sharedStream: SharedStream?,
     partySource: PartySource?,
@@ -1343,6 +1357,21 @@ private fun StreamsList(
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val restoreFocusRequester = remember { FocusRequester() }
     val streamListState = rememberLazyListState()
+    var menuFor by remember { mutableStateOf<Stream?>(null) }
+    // Where a link marked as not working was, and how long the list was: the one that takes its place gets the focus.
+    var hiddenAt by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    menuFor?.let { stream ->
+        StreamLinkMenu(
+            name = stream.getDisplayNameOrNull() ?: stringResource(R.string.stream_unknown),
+            onPlay = { onStreamSelected(stream) },
+            onNotWorking = {
+                val index = streams.indexOf(stream)
+                if (index >= 0) hiddenAt = index to streams.size
+                onMarkNotWorking(stream)
+            },
+            onDismiss = { menuFor = null }
+        )
+    }
     val streamKeys = remember(streams) {
         val seen = mutableMapOf<String, Int>()
         streams.map { stream ->
@@ -1384,6 +1413,16 @@ private fun StreamsList(
                 runCatching { streamFocusRequesters[key]?.requestFocus() }
             }
         }
+    }
+
+    LaunchedEffect(hiddenAt, streamKeys) {
+        val (index, before) = hiddenAt ?: return@LaunchedEffect
+        if (streamKeys.size >= before) return@LaunchedEffect
+        if (streamKeys.isNotEmpty()) {
+            repeat(2) { withFrameNanos { } }
+            runCatching { streamFocusRequesters[streamKeys[index.coerceAtMost(streamKeys.lastIndex)]]?.requestFocus() }
+        }
+        hiddenAt = null
     }
 
     // Reset scroll position to the top when the addon filter changes (#2538).
@@ -1546,7 +1585,7 @@ private fun StreamsList(
                     bestMatch = bestMatchFirst && index == 0,
                     lastUsed = stream.isLastPlayed(lastPlayed),
                     onClick = { onStreamSelected(stream) },
-                    onLongPress = { onMarkNotWorking(stream) },
+                    onLongPress = { menuFor = stream },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
                         else -> streamFocusRequesters.getOrPut(streamKeys[index]) { FocusRequester() }
@@ -1613,7 +1652,7 @@ private fun StreamCard(
     bestMatch: Boolean = false,
     /** The source played last for this title: shows the yellow LAST USED pill. */
     lastUsed: Boolean = false,
-    /** Long-press OK on a link: it's marked as not working and leaves the list. */
+    /** Long-press OK on a link: opens its menu. */
     onLongPress: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -1667,6 +1706,8 @@ private fun StreamCard(
                 // Long OK (or Enter) on the link: runs onLongPress once and keeps the click from firing.
                 val isOk = event.key == Key.Enter || event.key == Key.DirectionCenter
                 if (!isOk) return@onPreviewKeyEvent false
+                // A new press: the last one may have ended in the menu, which kept its key up.
+                if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && event.nativeKeyEvent.repeatCount == 0) longPressDone.set(false)
                 when (event.nativeKeyEvent.action) {
                     KeyEvent.ACTION_DOWN -> when {
                         event.nativeKeyEvent.isLongPress -> {

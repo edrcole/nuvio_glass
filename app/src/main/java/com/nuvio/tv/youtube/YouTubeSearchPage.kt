@@ -2,6 +2,7 @@ package com.nuvio.tv.youtube
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,14 +36,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
 import com.nuvio.tv.music.mpx
@@ -58,19 +67,41 @@ import kotlinx.coroutines.delay
 
 private val KeyRows: List<List<Char>> = "abcdefghijklmnopqrstuvwxyz1234567890".toList().chunked(10)
 
+/** The arrow that would leave a row of keys goes to [target] instead. */
+private fun Modifier.otKeyEdge(arrow: Key, target: FocusRequester?): Modifier =
+    if (target == null) this else onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == arrow) {
+            runCatching { target.requestFocus() }
+            true
+        } else {
+            false
+        }
+    }
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun OtSearchPage(
     viewModel: YouTubeViewModel,
     suggestions: List<String>,
     onSearch: (String) -> Unit,
     onUseTvKeyboard: () -> Unit,
+    keyboardFocus: FocusRequester,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
-    val firstKey = remember { FocusRequester() }
+    // Each row of keys loops: past its start is its end. Past the end are the searches on the right,
+    // or the start again when there are none. The last row is Space to Search.
+    val rowStarts = remember { List(KeyRows.size + 1) { FocusRequester() } }
+    val rowEnds = remember { List(KeyRows.size + 1) { FocusRequester() } }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val backArrow = if (rtl) Key.DirectionRight else Key.DirectionLeft
+    val onArrow = if (rtl) Key.DirectionLeft else Key.DirectionRight
+    fun startKey(row: Int) = Modifier.focusRequester(rowStarts[row]).otKeyEdge(backArrow, rowEnds[row])
+    fun endKey(row: Int) = Modifier.focusRequester(rowEnds[row])
+        .otKeyEdge(onArrow, if (suggestions.isEmpty()) rowStarts[row] else null)
     LaunchedEffect(Unit) {
         delay(80)
-        runCatching { firstKey.requestFocus() }
+        runCatching { rowStarts[0].requestFocus() }
     }
     // Ask for suggestions once typing pauses, so a quick word does not make a request per letter.
     LaunchedEffect(query) {
@@ -82,7 +113,14 @@ internal fun OtSearchPage(
         modifier.fillMaxSize().padding(top = 8.mpx),
         horizontalArrangement = Arrangement.spacedBy(48.mpx)
     ) {
-        Column(Modifier.width(870.mpx)) {
+        // Coming back from the tabs lands on the key you left.
+        Column(
+            Modifier
+                .width(870.mpx)
+                .focusRequester(keyboardFocus)
+                .focusRestorer { rowStarts[0] }
+                .focusGroup()
+        ) {
             // What you have typed.
             Row(
                 Modifier
@@ -119,16 +157,20 @@ internal fun OtSearchPage(
                             OtKey(
                                 label = ch.uppercaseChar().toString(),
                                 width = 80.mpx,
-                                modifier = if (rowIndex == 0 && colIndex == 0) Modifier.focusRequester(firstKey) else Modifier
+                                modifier = when (colIndex) {
+                                    0 -> startKey(rowIndex)
+                                    row.lastIndex -> endKey(rowIndex)
+                                    else -> Modifier
+                                }
                             ) { query += ch }
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.mpx)) {
-                    OtKey(label = stringResource(R.string.onetube_key_space), width = 170.mpx) { query += " " }
+                    OtKey(label = stringResource(R.string.onetube_key_space), width = 170.mpx, modifier = startKey(KeyRows.size)) { query += " " }
                     OtKey(icon = Icons.AutoMirrored.Filled.Backspace, width = 170.mpx) { query = query.dropLast(1) }
                     OtKey(label = stringResource(R.string.onetube_key_clear), width = 170.mpx) { query = "" }
-                    OtKey(label = stringResource(R.string.onetube_search), width = 190.mpx, primary = true) {
+                    OtKey(label = stringResource(R.string.onetube_search), width = 190.mpx, modifier = endKey(KeyRows.size), primary = true) {
                         if (query.isNotBlank()) onSearch(query.trim())
                     }
                 }

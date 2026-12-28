@@ -2,6 +2,7 @@ package com.nuvio.tv.data.mdblist
 
 import com.nuvio.tv.core.tracking.TrackingScrobbleAction
 import com.nuvio.tv.core.tracking.TrackingScrobbleEvent
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,7 +17,15 @@ class MdbListScrobbleService @Inject constructor(
             val projection = sync.currentProjection().takeIf { it !== MdbListProgressProjection.Empty }
             val target = snapshot.mutationTarget(event.media, projection) ?: return@write snapshot to Unit
             if (target.type == MdbListItemType.SHOW || !target.scrobbleCoordinatesResolved) return@write snapshot to Unit
-            val response = api.post("/scrobble/${action.wireValue}", target.scrobbleBody(event.progressPercent.coerceIn(0.0, 100.0)).toString(), scope)
+            val progress = event.progressPercent.coerceIn(0.0, 100.0)
+            val response = try {
+                api.post("/scrobble/${action.wireValue}", target.scrobbleBody(progress).toString(), scope)
+            } catch (error: MdbListApiException) {
+                // 409 on a stop: MDBList already counted this watch, so keep it as one here too.
+                if (error.status != 409 || action != TrackingScrobbleAction.STOP) throw error
+                val receipt = MdbListScrobbleReceipt(target, action, progress.toFloat(), Instant.now().toString(), null)
+                return@write snapshot.applyScrobble(receipt, projection?.mediaIndex) to Unit
+            }
             val receipt = decodeMdbListScrobbleReceipt(response, target, action, System.currentTimeMillis())
             snapshot.applyScrobble(receipt, projection?.mediaIndex) to Unit
         }

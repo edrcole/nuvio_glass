@@ -38,6 +38,8 @@ sealed class Screen(val route: String) {
     }
     /** Which franchises show on Home. */
     data object FranchiseManage : Screen("franchise-manage")
+    /** Road maps people make, and the builder. */
+    data object RoadBuilder : Screen("road-maps")
     data object Stream : Screen("stream/{videoId}/{contentType}/{title}?poster={poster}&backdrop={backdrop}&logo={logo}&season={season}&episode={episode}&episodeName={episodeName}&genres={genres}&year={year}&contentId={contentId}&contentName={contentName}&runtime={runtime}&manualSelection={manualSelection}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&startFromBeginning={startFromBeginning}&contentLanguage={contentLanguage}&profileId={profileId}&downloadMode={downloadMode}&downloadSource={downloadSource}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")

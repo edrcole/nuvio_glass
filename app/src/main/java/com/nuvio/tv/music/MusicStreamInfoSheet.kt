@@ -86,7 +86,7 @@ internal fun MusicStreamInfoSheet(song: Song, onDismiss: () -> Unit) {
     val quality by MusicSettings.audioQuality.collectAsState()
     val speed by MusicSettings.playbackSpeed.collectAsState()
     val fade by MusicSettings.fadeSeconds.collectAsState()
-    val equalizer by MusicSettings.equalizerProfile.collectAsState()
+    val equalizer by MusicEqualizerSettings.state.collectAsState()
     val unknown = stringResource(R.string.music_info_unknown)
 
     MusicOverlayDialog(onDismiss = onDismiss) {
@@ -133,7 +133,7 @@ internal fun MusicStreamInfoSheet(song: Song, onDismiss: () -> Unit) {
             if (state.playbackSource == MusicProviderIds.YOUTUBE_LABEL) {
                 InfoLine(stringResource(R.string.music_info_quality), "${quality.label} · ${quality.detail}")
             }
-            InfoLine(stringResource(R.string.music_info_equalizer), equalizer.preset.label)
+            InfoLine(stringResource(R.string.music_info_equalizer), equalizer.summary)
             InfoLine(stringResource(R.string.music_info_speed), String.format(Locale.US, "%.2f×", speed))
             InfoLine(
                 stringResource(R.string.music_info_fade),

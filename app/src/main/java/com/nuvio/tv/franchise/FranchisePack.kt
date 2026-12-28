@@ -7,6 +7,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Where a road map came from: the app's own, made on this TV, or added from the community. */
+enum class RoadOrigin { APP, MINE, COMMUNITY }
+
 /** One franchise: its titles, and the routes (orders) they can be watched in. The format is Doomsday's. */
 @Immutable
 data class FranchisePack(
@@ -20,7 +23,10 @@ data class FranchisePack(
     val emblem: String,
     val nodes: List<FranchiseNode>,
     val routes: List<FranchiseRoute>,
-    val finale: FranchiseFinale?
+    val finale: FranchiseFinale?,
+    val origin: RoadOrigin = RoadOrigin.APP,
+    /** Who made it, for one from the community. */
+    val by: String? = null
 ) {
     private val byKey: Map<String, FranchiseNode> = nodes.associateBy { it.key }
 

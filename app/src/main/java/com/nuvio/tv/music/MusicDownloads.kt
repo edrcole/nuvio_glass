@@ -129,13 +129,11 @@ object MusicDownloads {
     /** One stream lookup and manifest preparation at a time; a playlist can queue 100. */
     private val prepareMutex = Mutex()
 
+    /** The song files and their indexes. Slow to open, so [MusicStartup] does it off the main thread. */
     @Synchronized
-    fun init(context: Context) {
-        if (initialized) return
+    internal fun openStores(context: Context) {
+        if (cache != null) return
         val app = context.applicationContext
-        appContext = app
-        MusicSettings.init(app)
-
         val root = app.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
             ?: File(app.filesDir, "Music")
         val dir = File(root, CACHE_FOLDER).apply { mkdirs() }
@@ -143,6 +141,19 @@ object MusicDownloads {
         val simpleCache = SimpleCache(dir, NoOpCacheEvictor())
         val db = StandaloneDatabaseProvider(app)
         MusicSongCache.open(app, db, STREAM_CACHE_BYTES, downloadUpstreamFactory())
+        database = db
+        cache = simpleCache
+    }
+
+    @Synchronized
+    fun init(context: Context) {
+        if (initialized) return
+        val app = context.applicationContext
+        appContext = app
+        MusicSettings.init(app)
+        openStores(app)
+        val simpleCache = cache ?: return
+        val db = database ?: return
         val downloadManager = DownloadManager(
             app,
             db,
@@ -155,8 +166,6 @@ object MusicDownloads {
         downloadManager.addListener(listener)
 
         MusicCachedSongs.init(app)
-        cache = simpleCache
-        database = db
         manager = downloadManager
         initialized = true
         updateRequirements()

@@ -507,7 +507,7 @@ class LiveTvRecordingScheduler @Inject constructor(
                 scope.launch {
                     val full = s.withGuideDetails()
                     runCatching {
-                        recorder.start(channel, channel.url, title, full.episode, full.description,
+                        recorder.start(channel, com.nuvio.tv.livetv.player.LiveStreamFormats.linkFor(channel), title, full.episode, full.description,
                             program.startMs, program.stopMs, program.stopMs + padPost,
                             onFinished = { seriesId?.let { keepOnlyNewest(it) } }, seriesId = seriesId)
                     }.onFailure { LiveTvNotice.show("Couldn't start recording \"$title\": ${it.message ?: "storage unavailable"}") }

@@ -10,6 +10,9 @@ interface DriveSyncController {
     fun cancelSignIn()
     fun disconnect()
     fun setAutoSync(enabled: Boolean)
+    /** Whether this device's Usenet servers and indexers are part of the sync, for every profile on it. */
+    val usenetSync: StateFlow<Boolean>
+    fun setUsenetSync(enabled: Boolean)
     fun backUpNow()
     fun restoreNow()
     suspend fun backupInfo(): LiveTvDriveSync.BackupInfo?

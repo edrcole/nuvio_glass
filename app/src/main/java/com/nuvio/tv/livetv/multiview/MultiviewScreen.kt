@@ -48,6 +48,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.livetv.model.newLiveLayout
 import com.nuvio.tv.R
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -109,7 +110,34 @@ fun MultiviewScreen(
     reopenSportsStrip: Boolean = false,
     /** Opens a game's page in the Sports hub; Back there returns here (see [MultiviewReturn]). */
     onOpenGame: (String) -> Unit = {},
+    /** Leaving with a OneTube video in the chosen pane: it goes on in the OneTube player. */
+    onOneTube: (com.nuvio.tv.youtube.YtPlayable) -> Unit = { onBack() },
     viewModel: MultiviewViewModel = hiltViewModel()
+) {
+    val settings by viewModel.liveSettings.collectAsStateWithLifecycle()
+    // Its menus open outside the screen's own box, so the layout is set around all of it.
+    com.nuvio.tv.livetv.ui.LiveLookHost(settings) {
+        MultiviewScreenContent(
+            onBack = onBack,
+            startOnSports = startOnSports,
+            onSingle = onSingle,
+            reopenSportsStrip = reopenSportsStrip,
+            onOpenGame = onOpenGame,
+            onOneTube = onOneTube,
+            viewModel = viewModel,
+        )
+    }
+}
+
+@Composable
+private fun MultiviewScreenContent(
+    onBack: () -> Unit,
+    startOnSports: Boolean,
+    onSingle: () -> Unit,
+    reopenSportsStrip: Boolean,
+    onOpenGame: (String) -> Unit,
+    onOneTube: (com.nuvio.tv.youtube.YtPlayable) -> Unit,
+    viewModel: MultiviewViewModel
 ) {
     val context = LocalContext.current
     val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
@@ -120,6 +148,8 @@ fun MultiviewScreen(
     val latestOnBack by rememberUpdatedState(onBack)
     // Channels set aside with "Add to Multiview" (or the play bar's Multiview button).
     val queued = remember { MultiviewQueue.take() }
+    // Opened with the button on the OneTube page: the picker starts on the OneTube tab.
+    val fromOneTube = remember { MultiviewQueue.takeOneTubeStart() }
     val openingChannel = remember { MultiviewQueue.takePrimary(openingProfile) }
     val request = remember { if (startOnSports) SportsWatchLaunch.take() else null }
     val originalKey = remember {
@@ -146,6 +176,18 @@ fun MultiviewScreen(
     val sports: SportsWatchViewModel? = if (sportsUsed) hiltViewModel<SportsWatchViewModel>() else null
     val sportsRef = remember { arrayOfNulls<SportsWatchViewModel>(1) }
     SideEffect { sportsRef[0] = sports }
+    // OneTube's own view model, made only once a pane or the picker needs it.
+    var oneTubeUsed by remember {
+        mutableStateOf(fromOneTube || initialChannels.keys.any(MultiviewOneTube::isKey) || restore?.channels?.any(MultiviewOneTube::isKey) == true)
+    }
+    val oneTube = if (oneTubeUsed) hiltViewModel<com.nuvio.tv.youtube.YouTubeViewModel>() else null
+    val oneTubeRef = remember { arrayOfNulls<com.nuvio.tv.youtube.YouTubeViewModel>(1) }
+    SideEffect { oneTubeRef[0] = oneTube }
+    val oneTubeOnMenu by viewModel.oneTubeShown.collectAsStateWithLifecycle()
+    val oneTubeShown = oneTubeOnMenu || fromOneTube
+    var oneTubeMode by remember { mutableStateOf(fromOneTube) }
+    // The links the panes play, by video: leaving Multiview hands the chosen one to the OneTube player.
+    val oneTubeLinks = remember { HashMap<String, com.nuvio.tv.youtube.YtPlayable>() }
     val sportsAllowed = sports?.allowedChannels?.collectAsStateWithLifecycle()?.value ?: emptyList()
     val games = sports?.games?.collectAsStateWithLifecycle()?.value ?: emptyList()
     val sportsRows = sports?.rows?.collectAsStateWithLifecycle()?.value ?: emptyList()
@@ -184,10 +226,15 @@ fun MultiviewScreen(
             ),
             mayPlayChannel = { channel ->
                 viewModel.activeProfileId.value == openingProfile &&
-                    (viewModel.allowedChannels.value.any { it == channel } || sportsRef[0]?.mayPlay(channel) == true)
+                    (MultiviewOneTube.isVideo(channel) || viewModel.allowedChannels.value.any { it == channel } || sportsRef[0]?.mayPlay(channel) == true)
             },
             autoReconnect = { viewModel.autoReconnect.value },
-            findBackup = { paneId, failed, tried -> backupRef[0]?.invoke(paneId, failed, tried) })
+            findBackup = { paneId, failed, tried -> backupRef[0]?.invoke(paneId, failed, tried) },
+            oneTubeLink = { video, again ->
+                val id = MultiviewOneTube.videoIdOf(video.key)
+                checkNotNull(oneTubeRef[0]) { "OneTube isn't ready. Try again." }
+                    .linkForPane(id, video.name, video.logo, again).also { oneTubeLinks[id] = it }
+            })
     }
     val state by session.state.collectAsStateWithLifecycle()
     val soundPaused = state.isForeground && state.panes.any { it.channelKey != null } && !state.hasAudioFocus
@@ -269,7 +316,8 @@ fun MultiviewScreen(
     // A pane whose channel won't play: the game's next stream (a game pane), else a copy of the
     // channel from another playlist. Follows the "Backup channel" setting, like the single player.
     backupRef[0] = { paneId, failed, tried ->
-        if (!viewModel.autoBackup.value) null
+        // A video's name says nothing about a channel, so it never gets one as its backup.
+        if (!viewModel.autoBackup.value || MultiviewOneTube.isVideo(failed)) null
         else nextStreams(paneId)?.let { (eventId, candidates) ->
             candidates.asSequence().filter { it.channel.key !in tried }
                 .mapNotNull { sports?.resolve(eventId, it.channel.key)?.channel }
@@ -292,6 +340,13 @@ fun MultiviewScreen(
         }
         val selected = session.returnPane()
         val channelKey = selected?.let { session.state.value.panes[it].channelKey } ?: originalKey
+        if (channelKey != null && MultiviewOneTube.isKey(channelKey)) {
+            profileExitRequested[0] = true
+            // Closing the panes saves the video's place, and the OneTube player starts from there.
+            session.finish(null)
+            oneTubeLinks[MultiviewOneTube.videoIdOf(channelKey)]?.let(onOneTube) ?: onBack()
+            return
+        }
         val eventId = (if (selected != null) paneEvents[selected] else originalEvent)
             ?: games.firstOrNull { game -> game.channels.any { it.channel.key == channelKey } }?.event?.id
         val sportsSource = channelKey != null &&
@@ -356,7 +411,7 @@ fun MultiviewScreen(
         session.validateAllowedChannels(validChannels)
         if (restoreChannels != null && restoreChannels.isNotEmpty() && validChannels.isNotEmpty()) {
             restoreChannels.entries.toList().forEach { (pane, channelKey) ->
-                validChannels.firstOrNull { it.key == channelKey }?.let {
+                (validChannels.firstOrNull { it.key == channelKey } ?: MultiviewOneTube.find(channelKey))?.let {
                     session.assignChannel(pane, it)
                     restoreChannels.remove(pane)
                 }
@@ -366,6 +421,7 @@ fun MultiviewScreen(
         val assigned = initialChannels.assignReady { pane, key ->
             val channel = allowedChannels.firstOrNull { it.key == key }
                 ?: sportsAllowed.firstOrNull { it.key == key }?.takeIf { sports?.mayPlay(it) == true }
+                ?: MultiviewOneTube.find(key)
                 ?: return@assignReady false
             // A channel handed over by Sports still has to be allowed by Sports on this profile.
             if (originalKey != null && key == originalKey && request?.channelKey != null &&
@@ -650,7 +706,7 @@ fun MultiviewScreen(
             Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                 .graphicsLayer { alpha = barAlpha }
                 .onFocusChanged { barFocused = it.hasFocus }
-                .multiviewPanel(panelBackground, RoundedCornerShape(14.dp))
+                .multiviewPanel(panelBackground, RoundedCornerShape(if (com.nuvio.tv.livetv.ui.LocalLiveStage.current) 24.dp else 14.dp))
                 .padding(start = 14.dp, end = 8.dp, top = 5.dp, bottom = 5.dp)
                 .onPreviewKeyEvent { event ->
                     if (event.key == Key.DirectionDown) {
@@ -699,8 +755,25 @@ fun MultiviewScreen(
             channelsIn = viewModel::channelsIn,
             group = pickerGroup,
             onGroup = { pickerGroup = it },
+            oneTubeMode = oneTubeMode && oneTubeShown,
+            oneTube = oneTube,
+            onOneTubeMode = if (oneTubeShown) {
+                { oneTubeUsed = true; oneTubeMode = true; sportsMode = false }
+            } else null,
+            onVideo = { video ->
+                val id = video.videoId.orEmpty()
+                val stay = keepListOpen && MultiviewOneTube.keyOf(id) != state.panes.getOrNull(editedPane)?.channelKey
+                if (viewModel.activeProfileId.value != openingProfile) { leaveChangedProfile(); editorOpen = false }
+                else {
+                    initialChannels.cancel(editedPane)
+                    paneEvents.remove(editedPane)
+                    session.assignChannel(editedPane, MultiviewOneTube.remember(id, video.title, video.author, video.thumbnail))
+                    if (!stay) editorOpen = false
+                }
+            },
             sportsMode = sportsMode,
             onSportsMode = { on ->
+                oneTubeMode = false
                 if (on) sportsUsed = true
                 sportsMode = on
             },

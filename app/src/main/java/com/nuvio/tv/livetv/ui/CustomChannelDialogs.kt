@@ -23,9 +23,12 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.livetv.data.CustomChannelDef
+import com.nuvio.tv.livetv.data.CustomChannels
 import com.nuvio.tv.livetv.data.SeriesChannels
 import com.nuvio.tv.livetv.data.SeriesEpisode
 import com.nuvio.tv.livetv.data.SeriesSchedule
+import com.nuvio.tv.livetv.data.toCustomEntry
+import com.nuvio.tv.livetv.studio.ChannelStudio
 
 /** One season offered in the picker: its number and the playout items it would add. */
 data class ChannelSeasonOption(val season: Int, val episodes: List<SeriesEpisode>)
@@ -87,7 +90,8 @@ private fun formatMinutes(totalMinutes: Long): String {
  * "Add to a 24/7 channel" card: pick whole seasons (or the film), pick the channel (a new one,
  * named here, or an existing one), pick shuffle or in-order for a new channel, then Add.
  * [onConfirm] receives the target channel id (null for a new channel), its name when new, the
- * shuffle choice, and the playout items to add.
+ * shuffle choice, and the playout items to add. Channel Builder carries the same picks into the full
+ * channel page, which saves by itself and then closes the card.
  */
 @Composable
 fun AddToChannelDialog(
@@ -96,6 +100,7 @@ fun AddToChannelDialog(
     movie: SeriesEpisode?,
     existingChannels: List<CustomChannelDef>,
     initialChannelId: String? = null,
+    poster: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (targetChannelId: String?, newName: String, shuffle: Boolean, entries: List<SeriesEpisode>) -> Unit,
 ) {
@@ -115,6 +120,12 @@ fun AddToChannelDialog(
         listOfNotNull(movie.takeIf { movieIncluded })
     val totalMinutes = entries.sumOf { it.durationMs } / 60_000L
     val isNewChannel = targetIndex == 0
+
+    var advanced by remember { mutableStateOf<CustomChannelDef?>(null) }
+    advanced?.let { def ->
+        ChannelStudio(def, saved = existingChannels.firstOrNull { it.id == def.id }, onClose = onDismiss)
+        return
+    }
 
     LiveDialog(onDismiss = onDismiss, width = 460.dp, pad = 14.dp) {
         LiveText(title, size = 18.sp, weight = FontWeight.Bold)
@@ -259,6 +270,23 @@ fun AddToChannelDialog(
                     size = 16.sp,
                 )
             }
+            LiveFocusRow(
+                onClick = {
+                    val picked = entries.map { it.toCustomEntry() }
+                    val target = if (isNewChannel) null else existingChannels.getOrNull(targetIndex - 1)
+                    advanced = target?.copy(entries = (target.entries + picked).distinctBy { it.key() })
+                        ?: CustomChannelDef(
+                            id = CustomChannels.newId(),
+                            name = newName.trim().ifBlank { title },
+                            poster = poster.orEmpty(),
+                            anchorMs = System.currentTimeMillis(),
+                            shuffle = shuffle,
+                            entries = picked,
+                        )
+                },
+            ) { focused ->
+                LiveText("Channel Builder", color = focusedTextColor(focused), size = 16.sp)
+            }
             LiveFocusRow(onClick = onDismiss) { focused ->
                 LiveText("Cancel", color = focusedTextColor(focused), size = 16.sp)
             }
@@ -321,6 +349,16 @@ fun EditCustomChannelDialog(
     var shuffle by remember(def.id) { mutableStateOf(def.shuffle) }
     var removedParents by remember(def.id) { mutableStateOf(emptySet<String>()) }
     val firstFocus = remember { FocusRequester() }
+    val edited = def.copy(
+        name = name.trim().ifBlank { def.name },
+        shuffle = shuffle,
+        entries = def.entries.filterNot { it.parentId in removedParents },
+    )
+    var advanced by remember(def.id) { mutableStateOf<CustomChannelDef?>(null) }
+    advanced?.let {
+        ChannelStudio(it, saved = def, onClose = onDismiss)
+        return
+    }
 
     val titles = def.entries.groupBy { it.parentId }
         .entries.map { (parentId, entries) ->
@@ -394,17 +432,12 @@ fun EditCustomChannelDialog(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LiveFocusRow(
                 modifier = Modifier.weight(1f),
-                onClick = {
-                    onSave(
-                        def.copy(
-                            name = name.trim().ifBlank { def.name },
-                            shuffle = shuffle,
-                            entries = def.entries.filterNot { it.parentId in removedParents },
-                        )
-                    )
-                },
+                onClick = { onSave(edited) },
             ) { focused ->
                 LiveText("Save", color = focusedTextColor(focused), size = 16.sp)
+            }
+            LiveFocusRow(onClick = { advanced = edited.tidied() }) { focused ->
+                LiveText("Channel Builder", color = focusedTextColor(focused), size = 16.sp)
             }
             LiveFocusRow(onClick = onDismiss) { focused ->
                 LiveText("Cancel", color = focusedTextColor(focused), size = 16.sp)

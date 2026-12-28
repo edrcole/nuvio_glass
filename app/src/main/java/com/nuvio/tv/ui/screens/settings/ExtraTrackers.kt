@@ -359,8 +359,8 @@ internal fun AniListAccountDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(NuvioTheme.colors.BackgroundCard)
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(40.dp),
+                            .padding(horizontal = if (LocalSettingsPane.current != null) 12.dp else 24.dp, vertical = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (LocalSettingsPane.current != null) 14.dp else 40.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Column(

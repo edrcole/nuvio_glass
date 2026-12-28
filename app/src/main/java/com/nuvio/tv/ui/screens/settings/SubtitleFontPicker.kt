@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
@@ -35,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -143,10 +141,7 @@ internal fun SubtitleFontPickerDialog(
     }
 
     if (importState.isActive) {
-        Dialog(
-            onDismissRequest = viewModel::stopImport,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        val code: @Composable () -> Unit = {
             QrCodeOverlay(
                 qrBitmap = importState.qrCodeBitmap,
                 serverUrl = importState.serverUrl,
@@ -154,6 +149,12 @@ internal fun SubtitleFontPickerDialog(
                 onClose = viewModel::stopImport
             )
         }
+        if (LocalSettingsHost.current != null) SettingsPane(title = "", onDismiss = viewModel::stopImport, wide = true, bare = true, content = code)
+        else Dialog(
+            onDismissRequest = viewModel::stopImport,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            content = code
+        )
     }
 }
 
@@ -165,53 +166,18 @@ private fun SubtitleFontOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics {
-                role = Role.RadioButton
-                this.selected = selected
-            },
-        colors = CardDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground
-        ),
-        shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-        scale = CardDefaults.scale(focusedScale = 1f)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    SettingsHostRow(
+        title = label, help = null, onClick = onClick, modifier = modifier, selected = selected, rowRole = Role.RadioButton,
+        leading = {
             Text(
                 text = "Aa",
                 style = MaterialTheme.typography.titleLarge,
                 fontFamily = rememberSubtitleFontFamily(fontId),
                 color = NuvioTheme.colors.TextPrimary,
-                modifier = Modifier.width(52.dp)
+                modifier = Modifier.width(44.dp)
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (selected) NuvioTheme.colors.Primary else NuvioTheme.colors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (selected) {
-                Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = NuvioTheme.colors.Primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
-    }
+    )
 }
 
 @Composable

@@ -103,6 +103,7 @@ internal fun PlaybackSeekThumbnailSection() {
             )
         )
     }
+    SeekrSettingsRows(thumbnailsOn = s.enabled)
 }
 
 private fun formatSize(context: Context, bytes: Long): String = when {

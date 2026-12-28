@@ -160,7 +160,7 @@ internal fun MusicVinyl(
     modifier: Modifier = Modifier,
     spinning: Boolean = true
 ) {
-    val angleState = if (MusicLowMemoryGraphics) null else {
+    val angleState = if (MusicLowMemoryGraphics || com.nuvio.tv.core.performance.LocalLighterLooks.current) null else {
         val transition = rememberInfiniteTransition(label = "musicVinyl")
         transition.animateFloat(
             initialValue = 0f,

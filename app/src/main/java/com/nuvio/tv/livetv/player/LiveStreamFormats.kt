@@ -13,6 +13,38 @@ internal object LiveStreamFormats {
     /** Live channels whose link looks like HLS but sends plain TS: read as TS (until the app restarts). */
     val plainTs: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
+    /** Playlists on the automatic stream format: only their links may be rewritten. */
+    @Volatile var autoFormatSources: () -> Set<String> = { emptySet() }
+    /** How each playlist's live links really play, once one did (until the app restarts). */
+    val linkForms = java.util.concurrent.ConcurrentHashMap<String, com.nuvio.tv.livetv.model.LiveLinkForm>()
+
+    /** The channel's link, written the way its provider answers when that is known. */
+    fun linkFor(channel: com.nuvio.tv.livetv.model.LiveChannel): String {
+        if (channel.key in tsInstead) return tsLinkFor(channel.url) ?: channel.url
+        val form = linkForms[channel.sourceId]?.takeIf { it.short } ?: return channel.url
+        if (channel.sourceId !in autoFormatSources()) return channel.url
+        return com.nuvio.tv.livetv.model.liveLinkAs(channel.url, form) ?: channel.url
+    }
+
+    /** [playing] shows a picture: the first form that works for a playlist is kept for its other channels. */
+    fun played(channel: com.nuvio.tv.livetv.model.LiveChannel, playing: String) {
+        if (linkForms.containsKey(channel.sourceId)) return
+        com.nuvio.tv.livetv.model.liveLinkForm(channel.url, playing)?.let { linkForms[channel.sourceId] = it }
+    }
+
+    /** Links still worth trying after [playing] was not found. */
+    fun afterNotFound(
+        channel: com.nuvio.tv.livetv.model.LiveChannel, playing: String, error: Throwable
+    ): List<String> {
+        if (channel.drm != null || channel.sourceId !in autoFormatSources()) return emptyList()
+        val failure = generateSequence(error) { it.cause }
+            .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull() ?: return emptyList()
+        return com.nuvio.tv.livetv.model.alternateLiveLinks(
+            channel.url, playing, failure.dataSpec.uri.toString(), failure.responseCode, linkForms[channel.sourceId]
+        )
+    }
+
     /** MIME supplied by a resolver wins over clues in the URL. */
     fun isHls(url: String, mimeType: String? = null): Boolean =
         if (mimeType != null) mimeType == MimeTypes.APPLICATION_M3U8

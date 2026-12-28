@@ -9,16 +9,15 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,8 +56,6 @@ import android.widget.Toast
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -71,8 +67,6 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
-import com.nuvio.tv.domain.model.SettingsUiStyle
-import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
@@ -95,6 +89,7 @@ fun ThemeSettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeSettingsContent(
     viewModel: ThemeSettingsViewModel = hiltViewModel(),
@@ -142,7 +137,6 @@ fun ThemeSettingsContent(
         }
     }
 
-    val styleFocusRequesters = remember { SettingsUiStyle.entries.associateWith { FocusRequester() } }
     val firstThemeFocusRequester = remember { FocusRequester() }
     val customThemeFocusRequester = remember { FocusRequester() }
     LaunchedEffect(showCustomThemeDialog, uiState.availableThemes) {
@@ -156,13 +150,6 @@ fun ThemeSettingsContent(
             customThemeFocusRequester.requestFocusAfterFrames()
         }
     }
-    val appliedSettingsUiStyle = NuvioTheme.settingsUiStyle
-    LaunchedEffect(Unit) {
-        if (viewModel.consumeStyleFocusRestore()) {
-            styleFocusRequesters[appliedSettingsUiStyle]?.requestFocusAfterFrames()
-        }
-    }
-
     val themeScrollState = rememberScrollState()
     val themeRowState = rememberLazyListState()
     var initialTheme by remember { mutableStateOf<AppTheme?>(null) }
@@ -175,10 +162,9 @@ fun ThemeSettingsContent(
         initialFocusRequester?.requestFocusAfterFrames()
     }
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(themeScrollState),
+        SettingsPageColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = themeScrollState,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             SettingsDetailHeader(
@@ -192,7 +178,45 @@ fun ThemeSettingsContent(
                 subtitle = stringResource(R.string.appearance_color_theme_subtitle)
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    LazyRow(
+                    val chip: @Composable (Int, AppTheme) -> Unit = { themeIndex, theme ->
+                        ThemeSwatchChip(
+                            theme = theme,
+                            customColors = uiState.customThemeColors,
+                            isSelected = theme == uiState.selectedTheme,
+                            onClick = {
+                                if (theme == AppTheme.CUSTOM) {
+                                    restoreCustomThemeFocus = true
+                                    showCustomThemeDialog = true
+                                } else {
+                                    viewModel.onEvent(ThemeSettingsEvent.SelectTheme(theme))
+                                }
+                            },
+                            modifier = if (
+                                uiState.themesLoaded &&
+                                theme == initialTheme &&
+                                initialFocusRequester != null
+                            ) {
+                                Modifier.focusRequester(initialFocusRequester)
+                            } else {
+                                Modifier
+                            }.then(
+                                if (themeIndex == 0) {
+                                    Modifier.focusRequester(firstThemeFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            ).then(
+                                if (theme == AppTheme.CUSTOM) Modifier.focusRequester(customThemeFocusRequester)
+                                else Modifier
+                            )
+                        )
+                    }
+                    if (LocalSettingsHost.current != null) FlowRow(
+                        modifier = Modifier.fillMaxWidth().settingsOptionRow(firstThemeFocusRequester),
+                        maxItemsInEachRow = 5
+                    ) {
+                        uiState.availableThemes.forEachIndexed { index, theme -> key(theme) { chip(index, theme) } }
+                    } else LazyRow(
                         state = themeRowState,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -203,39 +227,7 @@ fun ThemeSettingsContent(
                         itemsIndexed(
                             items = uiState.availableThemes,
                             key = { _, theme -> theme.name }
-                        ) { themeIndex, theme ->
-                            ThemeSwatchChip(
-                                theme = theme,
-                                customColors = uiState.customThemeColors,
-                                isSelected = theme == uiState.selectedTheme,
-                                onClick = {
-                                    if (theme == AppTheme.CUSTOM) {
-                                        restoreCustomThemeFocus = true
-                                        showCustomThemeDialog = true
-                                    } else {
-                                        viewModel.onEvent(ThemeSettingsEvent.SelectTheme(theme))
-                                    }
-                                },
-                                modifier = if (
-                                    uiState.themesLoaded &&
-                                    theme == initialTheme &&
-                                    initialFocusRequester != null
-                                ) {
-                                    Modifier.focusRequester(initialFocusRequester)
-                                } else {
-                                    Modifier
-                                }.then(
-                                    if (themeIndex == 0) {
-                                        Modifier.focusRequester(firstThemeFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                ).then(
-                                    if (theme == AppTheme.CUSTOM) Modifier.focusRequester(customThemeFocusRequester)
-                                    else Modifier
-                                )
-                            )
-                        }
+                        ) { themeIndex, theme -> chip(themeIndex, theme) }
                     }
                     SettingsHorizontalScrollIndicators(state = themeRowState)
                 }
@@ -267,35 +259,6 @@ fun ThemeSettingsContent(
                         viewModel.onEvent(ThemeSettingsEvent.ToggleLegacyTrackMenus(!uiState.legacyTrackMenus))
                     }
                 )
-            }
-
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.appearance_settings_style),
-                subtitle = stringResource(R.string.appearance_settings_style_subtitle)
-            ) {
-                val firstAvailableStyle = uiState.availableSettingsUiStyles.firstOrNull()
-                    ?: SettingsUiStyle.entries.first()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .padding(horizontal = NuvioTheme.spacing.xs, vertical = NuvioTheme.spacing.xs)
-                        .settingsOptionRow(styleFocusRequesters.getValue(firstAvailableStyle)),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    uiState.availableSettingsUiStyles.forEach { style ->
-                        SettingsStyleOptionCard(
-                            style = style,
-                            isSelected = style == uiState.settingsUiStyle,
-                            onClick = { viewModel.onEvent(ThemeSettingsEvent.SelectSettingsUiStyle(style)) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .focusRequester(styleFocusRequesters.getValue(style))
-                        )
-                    }
-                }
             }
 
             SectionScalingSettingsCard()
@@ -446,7 +409,7 @@ private fun ThemeSwatchChip(
     Card(
         onClick = onClick,
         modifier = modifier
-            .width(96.dp)
+            .width(if (LocalSettingsHost.current != null) 80.dp else 96.dp)
             .onFocusChanged { state ->
                 val nowFocused = state.isFocused
                 if (isFocused != nowFocused) {
@@ -475,7 +438,7 @@ private fun ThemeSwatchChip(
                     role = Role.RadioButton
                     this.selected = isSelected
                 }
-                .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.md),
+                .padding(horizontal = NuvioTheme.spacing.xs, vertical = if (LocalSettingsHost.current != null) 9.dp else NuvioTheme.spacing.md),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -505,97 +468,6 @@ private fun ThemeSwatchChip(
             )
         }
     }
-}
-
-@Composable
-private fun SettingsStyleOptionCard(
-    style: SettingsUiStyle,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(18.dp)
-
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .onFocusChanged { state ->
-                val nowFocused = state.isFocused
-                if (isFocused != nowFocused) {
-                    isFocused = nowFocused
-                }
-            }
-            .semantics {
-                role = Role.RadioButton
-                this.selected = isSelected
-            },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = NuvioTheme.colors.Background
-        ),
-        border = CardDefaults.border(
-            border = if (isSelected) Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.hairline),
-                shape = cardShape
-            ) else Border.None,
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = cardShape
-            )
-        ),
-        shape = CardDefaults.shape(cardShape),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(NuvioTheme.spacing.md)
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = style.localizedName(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isFocused || isSelected) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = NuvioTheme.colors.Secondary,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .align(Alignment.CenterEnd)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
-
-            Text(
-                text = style.localizedDescription(),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextTertiary,
-                maxLines = 2
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsUiStyle.localizedName(): String = when (this) {
-    SettingsUiStyle.CLASSIC -> stringResource(R.string.settings_style_classic)
-    SettingsUiStyle.ZEN -> stringResource(R.string.settings_style_zen)
-    SettingsUiStyle.HORIZON -> stringResource(R.string.settings_style_horizon)
-}
-
-@Composable
-private fun SettingsUiStyle.localizedDescription(): String = when (this) {
-    SettingsUiStyle.CLASSIC -> stringResource(R.string.settings_style_classic_desc)
-    SettingsUiStyle.ZEN -> stringResource(R.string.settings_style_zen_desc)
-    SettingsUiStyle.HORIZON -> stringResource(R.string.settings_style_horizon_desc)
 }
 
 @Composable

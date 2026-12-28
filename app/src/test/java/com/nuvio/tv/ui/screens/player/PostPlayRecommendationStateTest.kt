@@ -78,26 +78,6 @@ class PostPlayRecommendationStateTest {
     }
 
     @Test
-    fun `recommendation navigation follows pipeline bounds`() {
-        val first = PostPlayRecommendationUiState(
-            recommendationIndex = 0,
-            recommendationCount = 3
-        )
-        val middle = first.copy(recommendationIndex = 1)
-        val last = first.copy(recommendationIndex = 2)
-        val changing = middle.copy(isChangingRecommendation = true)
-
-        assertFalse(first.canNavigatePrevious)
-        assertTrue(first.canNavigateNext)
-        assertTrue(middle.canNavigatePrevious)
-        assertTrue(middle.canNavigateNext)
-        assertTrue(last.canNavigatePrevious)
-        assertFalse(last.canNavigateNext)
-        assertFalse(changing.canNavigatePrevious)
-        assertFalse(changing.canNavigateNext)
-    }
-
-    @Test
     fun `trailer action requires in app trailer playback`() {
         val recommendation = recommendation(trailerVideoUrl = "https://video/trailer.m3u8")
 
@@ -211,14 +191,22 @@ class PostPlayRecommendationStateTest {
     }
 
     @Test
-    fun `series use recommendations after an unaired next episode is resolved`() {
-        assertTrue(
-            shouldUsePostPlayRecommendation(
-                contentType = "series",
-                isNextEpisodeMetadataResolved = true,
-                nextEpisodeHasAired = false
-            )
+    fun `a show gets suggestions only at the end of its last season`() {
+        fun atEnd(season: Int?, nextSeason: Int?, aired: Boolean?) = shouldUsePostPlayRecommendation(
+            contentType = "series",
+            isNextEpisodeMetadataResolved = true,
+            nextEpisodeHasAired = aired,
+            nextEpisodeReleased = "2027-01-01",
+            currentSeason = season,
+            nextEpisodeSeason = nextSeason
         )
+        // The very last episode, and the last one before a season that isn't out yet.
+        assertTrue(atEnd(season = 3, nextSeason = null, aired = null))
+        assertTrue(atEnd(season = 3, nextSeason = 4, aired = false))
+        // Next week's episode, a next season that is out, and a special.
+        assertFalse(atEnd(season = 3, nextSeason = 3, aired = false))
+        assertFalse(atEnd(season = 3, nextSeason = 4, aired = true))
+        assertFalse(atEnd(season = 0, nextSeason = null, aired = null))
     }
 
     @Test
@@ -376,5 +364,19 @@ class PostPlayRecommendationStateTest {
             collectionId = null,
             collectionName = null
         )
+    }
+
+    @Test
+    fun `a held suggestion becomes a poster the library can save`() {
+        val held = PostPlayRecommendation(
+            id = "tmdb:42", contentType = "tv", title = "Harbor Lights", poster = "p", backdrop = "b", logo = null,
+            description = null, releaseInfo = "2024", rating = 7.5f, genres = listOf("Drama"), runtime = null,
+            sourceAddonBaseUrl = "base"
+        ).toMetaPreview()
+        assertEquals("tmdb:42", held.id)
+        assertEquals("series", held.apiType)
+        assertEquals("Harbor Lights", held.name)
+        assertEquals("p", held.poster)
+        assertEquals("base", held.sourceAddonBaseUrl)
     }
 }

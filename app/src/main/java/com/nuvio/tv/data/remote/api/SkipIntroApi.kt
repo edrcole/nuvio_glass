@@ -20,7 +20,30 @@ interface IntroDbApi {
         @Query("episode") episode: Int? = null,
         @Query("is_movie") isMovie: Boolean? = null
     ): Response<IntroDbSegmentsResponse>
+
+    /** A second, separate list of movie credit times (TheIntroDB), looked up by TMDB id. 404 when not listed. */
+    @GET("https://api.theintrodb.org/v2/media")
+    suspend fun getMovieCreditTimes(@Query("tmdb_id") tmdbId: Int): Response<MovieCreditTimes>
+
+    /** A third list (SkipDB), looked up by IMDb id. */
+    @GET("https://api.skipdb.tv/api/segments")
+    suspend fun getSkipDbSegments(@Query("imdb_id") imdbId: String): Response<SkipDbResponse>
 }
+
+@JsonClass(generateAdapter = true)
+data class SkipDbResponse(@Json(name = "segments") val segments: SkipDbSegments? = null)
+
+@JsonClass(generateAdapter = true)
+data class SkipDbSegments(@Json(name = "outro") val outro: MovieCreditTime? = null)
+
+@JsonClass(generateAdapter = true)
+data class MovieCreditTimes(@Json(name = "credits") val credits: List<MovieCreditTime>? = null) {
+    /** Where the credits start, or null when that isn't listed. */
+    fun startMs(): Long? = credits.orEmpty().mapNotNull { it.startMs }.filter { it > 0L }.minOrNull()
+}
+
+@JsonClass(generateAdapter = true)
+data class MovieCreditTime(@Json(name = "start_ms") val startMs: Long? = null)
 
 @JsonClass(generateAdapter = true)
 data class IntroDbSegmentsResponse(

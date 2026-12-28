@@ -38,6 +38,7 @@ import java.security.MessageDigest
 object SeriesChannels {
     private const val PREFIX = "series-ref:"
     private const val CUSTOM_PREFIX = "custom-ref:"
+    private const val PLAN_LINE = "#plan"
     // Hard cap on waiting for stream add-ons when nothing playable has arrived yet.
     private const val STREAM_WAIT_MS = 20_000L
     // Once a direct link has arrived, give the other add-ons only this long to beat it.
@@ -207,6 +208,8 @@ object SeriesChannels {
                 // schedules write the original header so older builds read them unchanged.
                 if (schedule.shuffle) out.write("|shuffle|${schedule.seed}")
                 out.write("\n")
+                // Set times go on a line older versions skip (it has too few columns to be an episode).
+                if (schedule.plan.active) out.write("$PLAN_LINE\t${schedule.plan.toJson()}\n")
                 for (ep in schedule.episodes) {
                     val cols = mutableListOf(
                         cleanField(ep.videoId),
@@ -244,6 +247,9 @@ object SeriesChannels {
         val shuffle = brokenShuffleHeader || headParts.getOrNull(2)?.trim() == "shuffle"
         val seed = (if (brokenShuffleHeader) headParts.getOrNull(2) else headParts.getOrNull(3))
             ?.trim()?.toLongOrNull() ?: 0L
+        val plan = lines.getOrNull(1)?.takeIf { it.startsWith("$PLAN_LINE\t") }
+            ?.let { runCatching { ChannelPlan.fromJson(JSONObject(it.substringAfter('\t'))) }.getOrNull() }
+            ?: ChannelPlan.NONE
         val episodes = lines.drop(1).mapNotNull { line ->
             val p = line.split("\t", limit = 8)
             if (p.size < 4) return@mapNotNull null
@@ -263,7 +269,7 @@ object SeriesChannels {
         if (episodes.isEmpty()) {
             Log.w("SeriesChannels", "Schedule ${file.name}: ${lines.size} lines, no episodes parsed (head=${head.take(40)})")
             null
-        } else SeriesSchedule(anchor, episodes, language, shuffle, seed)
+        } else SeriesSchedule(anchor, episodes, language, shuffle, seed, plan)
     }.getOrNull()
 
     /** A language name or code ("English", "en-US", "español") as a short ISO code, or null. */
@@ -353,7 +359,9 @@ object SeriesChannels {
         subtitleRepository: com.nuvio.tv.domain.repository.SubtitleRepository? = null,
         preferSubtitled: Boolean = true,
         /** Links that already stopped during this episode: used again only when there is nothing else. */
-        avoidUrls: Set<String> = emptySet()
+        avoidUrls: Set<String> = emptySet(),
+        /** The channel's own rules and picked releases (custom channels). */
+        sources: ChannelSources = ChannelSources.NONE
     ): Link {
         val ref = decodeRef(channel.url)
         val customRef = decodeCustomRef(channel.url)
@@ -378,8 +386,12 @@ object SeriesChannels {
         val expected = if (ref != null && episode.parentTitle.isBlank()) {
             episode.copy(parentTitle = channel.name, parentId = parentId)
         } else episode
-        val groups = streamGroups(streamRepository, parentType, expected, forceRefresh = attempt > 0)
-        val links = playableLinks(groups, expected, attempt.coerceAtLeast(0), debridResolver, preferSubtitled)
+        val groups = streamGroups(streamRepository, parentType, expected, forceRefresh = attempt > 0, sources = sources)
+        var links = playableLinks(groups, expected, attempt.coerceAtLeast(0), debridResolver, preferSubtitled, sources)
+        if (links.isEmpty() && sources.own && !sources.skipWhenNone) {
+            Log.i("SeriesChannels", "pick ${channel.name} ${episode.videoId}: nothing fits the channel's rules, picking automatically")
+            links = playableLinks(groups, expected, attempt.coerceAtLeast(0), debridResolver, preferSubtitled)
+        }
         Log.i(
             "SeriesChannels",
             "pick ${channel.name} ${episode.videoId}: ${links.size} link(s), chosen subs=" +
@@ -393,6 +405,8 @@ object SeriesChannels {
                     "Try again later, or open the series and check its streams play there."
             )
         }
+        // One that lately failed here, or only showed a notice, waits behind the rest.
+        links = links.filterNot { com.nuvio.tv.core.player.StreamTroubleStore.failedLately(it.keys) }.ifEmpty { links }
         val chosen = choose(links, attempt, avoidUrls)
         // The stream itself carries no subtitles: ask the user's subtitle add-ons for this
         // episode's, so the Subtitles menu has them wherever an add-on offers them. Playback
@@ -432,9 +446,12 @@ object SeriesChannels {
         episode: SeriesEpisode,
         attempt: Int,
         debridResolver: DirectDebridResolver?,
-        preferSubtitled: Boolean = true
+        preferSubtitled: Boolean = true,
+        sources: ChannelSources = ChannelSources.NONE
     ): List<Link> {
-        val candidates = groups.flatMap { it.streams }
+        val candidates = groups.flatMap { it.streams }.filter(sources::allows)
+        val ranks = sources.ranks(episode)
+        fun rankOf(stream: Stream) = if (ranks) sources.rank(episode, stream) else 0
         val streams = candidates.mapNotNull { stream ->
             val identity = SeriesPlaybackPolicy.identity(episode, stream)
             if (identity == SeriesPlaybackPolicy.Identity.CONFLICT) null else stream to identity
@@ -468,9 +485,10 @@ object SeriesChannels {
             b.qualityScore.compareTo(a.qualityScore)
         }
         val ranked = compareByDescending<Pair<Link, SeriesPlaybackPolicy.Identity>> { it.second }
+            .thenBy { it.first.rank }
             .thenComparator { a, b -> comparator.compare(a.first, b.first) }
         val direct = streams.mapNotNull { (stream, identity) ->
-            stream.toLink(episode.durationMs)?.let { it to identity }
+            stream.toLink(episode.durationMs)?.let { it.copy(rank = rankOf(stream)) to identity }
         }.sortedByDescending { it.second }.distinctBy { it.first.url }.sortedWith(ranked)
         val needAttempts = direct.size <= attempt
         val needSubs = preferSubtitled && direct.none { it.first.subtitles.isNotEmpty() }
@@ -480,17 +498,25 @@ object SeriesChannels {
                 identity == SeriesPlaybackPolicy.Identity.MATCHING_EPISODE &&
                     debridResolver?.shouldResolveToPlayableStream(stream) == true
             }
-        if (debridResolver == null || (!needAttempts && !needSubs && !needIdentity)) return direct.map { it.first }
+        // A release the channel asks for first may only be playable once a debrid service resolves it.
+        val bestDirectRank = direct.minOfOrNull { it.first.rank } ?: Int.MAX_VALUE
+        val needRank = ranks && streams.any { (stream, _) ->
+            rankOf(stream) < bestDirectRank && debridResolver?.shouldResolveToPlayableStream(stream) == true
+        }
+        if (debridResolver == null || (!needAttempts && !needSubs && !needIdentity && !needRank)) return direct.map { it.first }
         // Try resolving a source when the direct links lack the requested retry, subtitles,
         // or a positive episode match. Keep the existing time and candidate limits.
         val resolved = mutableListOf<Pair<Link, SeriesPlaybackPolicy.Identity>>()
         // Resolving runs one candidate at a time, so it gets a time cap as well as a count
         // cap: a slow debrid service must not keep the channel loading for minutes.
-        withTimeoutOrNull(if (needAttempts || needIdentity) DEBRID_NEEDED_WAIT_MS else DEBRID_SUBS_WAIT_MS) {
+        withTimeoutOrNull(if (needAttempts || needIdentity || needRank) DEBRID_NEEDED_WAIT_MS else DEBRID_SUBS_WAIT_MS) {
             var resolves = 0
-            for ((stream, identity) in streams.sortedByDescending { it.second }) {
+            for ((stream, identity) in streams.sortedWith(
+                compareByDescending<Pair<Stream, SeriesPlaybackPolicy.Identity>> { it.second }.thenBy { rankOf(it.first) }
+            )) {
                 if (resolves >= MAX_DEBRID_RESOLVES) break
-                if (!needAttempts && needSubs && !needIdentity && resolves >= 3) break
+                if (!needAttempts && needSubs && !needIdentity && !needRank && resolves >= 3) break
+                if (needRank && !needAttempts && !needSubs && !needIdentity && rankOf(stream) >= bestDirectRank) continue
                 if (needIdentity && !needAttempts && !needSubs && identity != SeriesPlaybackPolicy.Identity.MATCHING_EPISODE) break
                 if (stream.toLink(episode.durationMs) != null) continue
                 if (!debridResolver.shouldResolveToPlayableStream(stream)) continue
@@ -499,7 +525,7 @@ object SeriesChannels {
                     as? DirectDebridPlayableResult.Success)?.stream ?: continue
                 val resolvedIdentity = SeriesPlaybackPolicy.identity(episode, resolvedStream)
                 if (resolvedIdentity == SeriesPlaybackPolicy.Identity.CONFLICT) continue
-                val link = resolvedStream.toLink(episode.durationMs) ?: continue
+                val link = resolvedStream.toLink(episode.durationMs)?.copy(rank = rankOf(stream)) ?: continue
                 if (direct.any { it.first.url == link.url && it.second >= resolvedIdentity }) continue
                 val duplicate = resolved.indexOfFirst { it.first.url == link.url }
                 if (duplicate < 0 || resolvedIdentity > resolved[duplicate].second) {
@@ -510,6 +536,7 @@ object SeriesChannels {
                         "playableLinks ${episode.videoId}: debrid resolved subs=${link.subtitles.size} host=" +
                             runCatching { java.net.URL(link.url).host }.getOrNull()
                     )
+                    if (needRank && !needAttempts && !needSubs && !needIdentity) break
                     if (needIdentity && !needAttempts && !needSubs && resolvedIdentity == SeriesPlaybackPolicy.Identity.MATCHING_EPISODE) break
                     if (needSubs && link.subtitles.isNotEmpty() &&
                         (!needIdentity || resolvedIdentity == SeriesPlaybackPolicy.Identity.MATCHING_EPISODE)
@@ -518,6 +545,7 @@ object SeriesChannels {
             }
         }
         val orderedResolved = resolved.sortedWith(ranked)
+        if (ranks) return (direct + orderedResolved).sortedWith(ranked).distinctBy { it.first.url }.map { it.first }
         val preferred = if (needSubs) orderedResolved + direct else direct + orderedResolved
         return preferred.sortedByDescending { it.second }.distinctBy { it.first.url }.map { it.first }
     }
@@ -555,12 +583,14 @@ object SeriesChannels {
         streamRepository: StreamRepository,
         type: String,
         episode: SeriesEpisode,
-        forceRefresh: Boolean
+        forceRefresh: Boolean,
+        sources: ChannelSources = ChannelSources.NONE
     ): List<AddonStreams> {
         val checkIdentity = episode.parentTitle.isNotBlank() && episode.season != null && episode.episode != null
         fun bestDirectIdentity(groups: List<AddonStreams>): SeriesPlaybackPolicy.Identity {
             var best = SeriesPlaybackPolicy.Identity.CONFLICT
             for (group in groups) for (stream in group.streams) {
+                if (!sources.allows(stream)) continue
                 val identity = SeriesPlaybackPolicy.identity(episode, stream)
                 if (identity <= best || stream.toLink(episode.durationMs) == null) continue
                 if (!checkIdentity || identity == SeriesPlaybackPolicy.Identity.MATCHING_EPISODE) return identity
@@ -614,7 +644,8 @@ object SeriesChannels {
                     directIdentity = bestDirectIdentity(snapshot)
                 }
                 if (directIdentity != SeriesPlaybackPolicy.Identity.CONFLICT) {
-                    val settleMs = if (checkIdentity && directIdentity == SeriesPlaybackPolicy.Identity.UNKNOWN) {
+                    // A channel with its own order gives the add-ons it prefers longer to answer.
+                    val settleMs = if (sources.ranks(episode)) DIRECT_SETTLE_MS * 3 else if (checkIdentity && directIdentity == SeriesPlaybackPolicy.Identity.UNKNOWN) {
                         DIRECT_SETTLE_MS * 2
                     } else DIRECT_SETTLE_MS
                     val firstDirect = firstDirectNanos
@@ -655,7 +686,8 @@ object SeriesChannels {
         return Link(
             link, headers, subs,
             resolutionScore(name, title, description, quality, qualityValue, behaviorHints?.videoSize, durationMs, hdPreferred),
-            hdPreferred
+            hdPreferred,
+            keys = BadStreamLinks.identityKeys(this).toList()
         )
     }
 
@@ -754,7 +786,11 @@ object SeriesChannels {
         /** Resolution welcome score (direct HTTP: 1080p highest; debrid: see resolutionScore). */
         val qualityScore: Int = 50,
         /** True for PenguPlay-like direct HTTP links (HD-first ranking); false for debrid/torrent. */
-        val hdPreferred: Boolean = false
+        val hdPreferred: Boolean = false,
+        /** Place in the channel's own source order; lower comes first (0 when it has none). */
+        val rank: Int = 0,
+        /** What this link is known by when it fails; see [BadStreamLinks.identityKeys]. */
+        val keys: List<String> = emptyList()
     )
 
     class SeriesLinkException(message: String) : IOException(message)

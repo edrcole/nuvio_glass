@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MDBListRatings
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
 import kotlin.math.ceil
 
 @Immutable
@@ -30,17 +31,39 @@ data class PostPlayRecommendation(
     val mdbListRatings: MDBListRatings? = null,
     val showStandardRatings: Boolean = true,
     val trailerVideoUrl: String? = null,
-    val trailerAudioUrl: String? = null
+    val trailerAudioUrl: String? = null,
+    /** Curio's reason for it, when it is one of Curio's picks. */
+    val reason: String? = null
 ) {
     val hasTrailer: Boolean
         get() = !trailerVideoUrl.isNullOrBlank()
 }
+
+/** The same title as the app's other posters carry it, for the menu that holding OK opens. */
+internal fun PostPlayRecommendation.toMetaPreview(): MetaPreview = MetaPreview(
+    id = id,
+    type = resolvePostPlayContentType(contentType) ?: ContentType.UNKNOWN,
+    rawType = contentType,
+    name = title,
+    poster = poster,
+    posterShape = PosterShape.POSTER,
+    background = backdrop,
+    logo = logo,
+    description = description,
+    releaseInfo = releaseInfo,
+    imdbRating = rating,
+    genres = genres,
+    runtime = runtime,
+    sourceAddonBaseUrl = sourceAddonBaseUrl
+)
 
 @Immutable
 data class PostPlayRecommendationUiState(
     val recommendation: PostPlayRecommendation? = null,
     val recommendationIndex: Int = 0,
     val recommendationCount: Int = 0,
+    /** Every title on offer, by its place in the row. One that is still loading is null. */
+    val choices: List<PostPlayRecommendation?> = emptyList(),
     val isLoadingRecommendation: Boolean = false,
     val isChangingRecommendation: Boolean = false,
     val isLoadingTrailer: Boolean = false,
@@ -51,12 +74,6 @@ data class PostPlayRecommendationUiState(
     val hasAutoPlayedTrailer: Boolean = false,
     val mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER
 ) {
-    val canNavigatePrevious: Boolean
-        get() = !isChangingRecommendation && recommendationIndex > 0
-
-    val canNavigateNext: Boolean
-        get() = !isChangingRecommendation && recommendationIndex < recommendationCount - 1
-
     val canReturnToPlayer: Boolean
         get() = isVisible && !isTrailerPlaying && !hasAutoPlayedTrailer
 
@@ -77,6 +94,8 @@ internal fun PlayerUiState.blocksPostPlayRecommendation(): Boolean {
     return pendingPreviewSeekPosition != null ||
         showPauseOverlay ||
         showStreamInfoOverlay ||
+        showTitleInfo ||
+        ratingCardUp ||
         showEpisodesPanel ||
         showSourcesPanel ||
         showChaptersPanel ||
@@ -126,15 +145,38 @@ internal fun shouldUsePostPlayRecommendation(
     nextEpisodeHasAired: Boolean?,
     nextEpisodeAvailable: Boolean? = null,
     nextEpisodeReleased: String? = "",
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    currentSeason: Int? = null,
+    nextEpisodeSeason: Int? = null
 ): Boolean = enabled && when (resolvePostPlayContentType(contentType)) {
     ContentType.MOVIE -> true
     ContentType.SERIES -> {
-        if (!isNextEpisodeMetadataResolved) false
-        else if (nextEpisodeHasAired != true) true
-        else nextEpisodeReleased.isNullOrBlank() && nextEpisodeAvailable == false
+        val nextIsOut = nextEpisodeHasAired == true &&
+            !(nextEpisodeReleased.isNullOrBlank() && nextEpisodeAvailable == false)
+        isNextEpisodeMetadataResolved && endsLastSeason(
+            currentSeason = currentSeason,
+            hasNextEpisode = nextEpisodeHasAired != null,
+            nextEpisodeIsOut = nextIsOut,
+            nextEpisodeSeason = nextEpisodeSeason
+        )
     }
     else -> false
+}
+
+/**
+ * Whether this is the last episode of a show's last season. A season that is announced but not out yet
+ * doesn't count as a later one; waiting for next week's episode is not the end of a season.
+ */
+internal fun endsLastSeason(
+    currentSeason: Int?,
+    hasNextEpisode: Boolean,
+    nextEpisodeIsOut: Boolean,
+    nextEpisodeSeason: Int?
+): Boolean = when {
+    currentSeason == 0 -> false // A special.
+    !hasNextEpisode -> true
+    nextEpisodeIsOut -> false
+    else -> currentSeason != null && nextEpisodeSeason != null && nextEpisodeSeason > currentSeason
 }
 
 internal fun resolvePostPlayContentType(

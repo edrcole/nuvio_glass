@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
@@ -95,6 +96,14 @@ class BitrateAwareLoadControl(
         return if (override >= 0L) override else super.getBackBufferDurationUs(playerId)
     }
 
+    /**
+     * The memory limit never stops loading while almost nothing is ready to play. A short skip can
+     * land where the picture is still held but the sound is not: the held picture fills the limit, so
+     * without this the sound is never fetched and playback waits until the next skip.
+     */
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+        super.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < ALWAYS_LOAD_BELOW_US
+
     override fun calculateTargetBufferBytes(
         trackSelectionArray: Array<out ExoTrackSelection?>
     ): Int {
@@ -160,6 +169,10 @@ class BitrateAwareLoadControl(
                 backBufferField.setLong(internalPlayer, effectiveBackBufferUs)
             }
         }
+    }
+
+    internal companion object {
+        const val ALWAYS_LOAD_BELOW_US = 3_000_000L
     }
 
     private fun findFieldInHierarchy(clazz: Class<*>, name: String): java.lang.reflect.Field? {

@@ -66,12 +66,18 @@ fun CurioSettingsContent(initialFocusRequester: FocusRequester? = null) {
     val scope = rememberCoroutineScope()
     val first = initialFocusRequester ?: remember { FocusRequester() }
 
+    val curioParts = CurioHomeType.entries.associate { "section-${it.storageKey}" to SettingsPart(it.homeRowTitle()) } + settingsParts(
+        "ratings" to SettingsPart(stringResource(R.string.curio_settings_ratings)),
+        "trailers" to SettingsPart("Trailers")
+    )
+
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         SettingsDetailHeader(
             title = "Curio",
             subtitle = "Rows Curio puts on Home, ranked by what you watch and rate. Reorder Home Catalogs sets where they sit."
         )
-        LazyColumn(
+        SettingsPageList(
+            sections = curioParts,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)

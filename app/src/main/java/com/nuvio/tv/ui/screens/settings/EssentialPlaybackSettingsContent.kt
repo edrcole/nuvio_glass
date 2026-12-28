@@ -44,7 +44,11 @@ fun EssentialPlaybackSettingsContent(
     val listState = rememberLazyListState()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "playback_basics" to SettingsPart(stringResource(R.string.essential_playback_basics)),
+                "subtitles_audio" to SettingsPart(stringResource(R.string.essential_subtitles_and_audio))
+            ),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)

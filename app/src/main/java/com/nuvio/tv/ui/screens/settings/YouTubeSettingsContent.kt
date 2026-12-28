@@ -58,6 +58,8 @@ internal fun YouTubeSettingsContent(
     var categories by remember { mutableStateOf(YouTubeSettings.sponsorCategoriesOn(context)) }
     var quality by remember { mutableStateOf(YouTubeSettings.preferredHeight(context)) }
     var volumeOffset by remember { mutableStateOf(YouTubeSettings.volumeOffsetDb(context)) }
+    var bufferSeconds by remember { mutableStateOf(YouTubeSettings.bufferSeconds(context)) }
+    var seekStep by remember { mutableStateOf(YouTubeSettings.seekStepSeconds(context)) }
     var hiddenTabs by remember { mutableStateOf(YouTubeSettings.hiddenTabs(context)) }
     var autoplay by remember { mutableStateOf(YouTubeSettings.autoplayNext(context)) }
     var autoplayRowOrder by remember { mutableStateOf(YouTubeSettings.autoplayRowOrder(context)) }
@@ -89,8 +91,8 @@ internal fun YouTubeSettingsContent(
     var continueWatchingHome by remember { mutableStateOf(YouTubeSettings.continueWatchingOnHome(context)) }
     var hiddenControls by remember { mutableStateOf(YouTubeSettings.hiddenControls(context)) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    SettingsPageColumn(
+        modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
         SettingsDetailHeader(
@@ -326,6 +328,26 @@ internal fun YouTubeSettingsContent(
                                 Toast.LENGTH_SHORT,
                             ).show()
                     }
+                }
+            )
+            SettingsActionRow(
+                title = "Seek step",
+                subtitle = "How far one press of left or right moves in a OneTube video. Holding the button speeds up gently.",
+                value = YouTubeSettings.seekStepLabel(seekStep),
+                onClick = {
+                    val choices = YouTubeSettings.seekStepChoices
+                    seekStep = choices[(choices.indexOf(seekStep) + 1) % choices.size]
+                    YouTubeSettings.setSeekStepSeconds(context, seekStep)
+                }
+            )
+            SettingsActionRow(
+                title = "Buffer length",
+                subtitle = "How far ahead OneTube videos load. Go longer if 4K keeps pausing. Uses more memory, and starts with the next video.",
+                value = YouTubeSettings.bufferLabel(bufferSeconds),
+                onClick = {
+                    val choices = YouTubeSettings.bufferChoices
+                    bufferSeconds = choices[(choices.indexOf(bufferSeconds) + 1) % choices.size]
+                    YouTubeSettings.setBufferSeconds(context, bufferSeconds)
                 }
             )
             SettingsActionRow(

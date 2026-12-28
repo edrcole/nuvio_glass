@@ -40,6 +40,8 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
+import com.nuvio.tv.ui.screens.settings.LocalSettingsHost
+import com.nuvio.tv.ui.screens.settings.SettingsPane
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -58,10 +60,32 @@ fun NuvioDialog(
     contentPadding: Dp = NuvioTheme.spacing.xl,
     contentSpacing: Dp = NuvioTheme.spacing.lg,
     scrollContent: Boolean = false,
+    /** A short question: on the Settings page it is asked on the right without moving the page over. */
+    compact: Boolean = false,
     backgroundContent: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isReady by remember { mutableStateOf(!suppressFirstKeyUp) }
+    val firstPress = Modifier.onPreviewKeyEvent { event ->
+        val native = event.nativeKeyEvent
+        if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
+            if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) isReady = true
+            if (!isReady) return@onPreviewKeyEvent true
+        }
+        false
+    }
+    if (LocalSettingsHost.current != null) {
+        SettingsPane(title = title, onDismiss = onDismiss, wide = !compact, subtitle = subtitle) {
+            Column(
+                modifier = Modifier.fillMaxWidth().then(firstPress)
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(top = 3.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing.coerceAtMost(12.dp)),
+                content = content
+            )
+        }
+        return
+    }
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
     val containerShape = RoundedCornerShape(containerCornerRadius)
     val backgroundModifier = if (containerBrush == null) {
@@ -86,18 +110,7 @@ fun NuvioDialog(
                     containerBorderColor ?: NuvioTheme.colors.Border,
                     containerShape
                 )
-                .onPreviewKeyEvent { event ->
-                    val native = event.nativeKeyEvent
-                    if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
-                        if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) {
-                            isReady = true
-                        }
-                        if (!isReady) {
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                    false
-                }
+                .then(firstPress)
         ) {
             backgroundContent()
             val contentModifier = Modifier
