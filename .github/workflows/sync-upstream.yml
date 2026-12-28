@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   sync:
@@ -31,6 +32,8 @@ jobs:
           git fetch upstream main
 
       - name: Merge app code only (preserve Nuvio Glass README, workflows, and branding)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BEHIND=$(git rev-list --count HEAD..upstream/main)
           if [ "$BEHIND" -eq 0 ]; then
@@ -70,6 +73,12 @@ jobs:
             echo "::error::Merge conflict detected in app code! Conflicting files:"
             echo "$CONFLICTS"
             git merge --abort || true
+            EXISTING=$(gh issue list --repo "${{ github.repository }}" --state open --search "[Sync Conflict]" --json number --jq 'length' || echo "0")
+            if [ "$EXISTING" -eq 0 ]; then
+              gh issue create --repo "${{ github.repository }}" \
+                --title "[Sync Conflict] Merge conflict with Nuvio One" \
+                --body "Automatic sync from \`zoga2o3-ops/Nuvio-One\` detected a code conflict in the following files:\n\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nNo files were overwritten. Please resolve via Antigravity or locally." || true
+            fi
             exit 1
           fi
 
