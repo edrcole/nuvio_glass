@@ -116,7 +116,7 @@ Create up to **2 custom Home-style sections** directly from **Settings → Menu 
 
 ## Automatic Updates & Upstream Sync
 
-- **Upstream Code Sync**: This repository tracks `zoga2o3-ops/Nuvio-One` (`main`) and runs [sync-upstream.yml](.github/workflows/sync-upstream.yml) every **12 hours** (and manually via **Actions → Sync with Nuvio One**).
+- **Upstream Code Sync**: This repository tracks `zoga2o3-ops/Nuvio-One` (`main`) and runs [sync-upstream.yml](.github/workflows/sync-upstream.yml) every **hour** (and manually via **Actions → Sync with Nuvio One**).
 - **Safe Branding Protection**: During automatic syncs, only app code updates are merged from Nuvio One—Nuvio Glass's `README.md`, `.github/workflows/`, icons, banners, and app branding are always preserved. If a real conflict ever occurs in app code, the workflow safely aborts without overwriting anything.
 - **Updating the App on Your TV**: Whenever a new APK version is published under **[Releases](https://github.com/edrcole/nuvio_glass/releases)**, download and install the new APK over your existing installation to keep all settings, profiles, and data.
 

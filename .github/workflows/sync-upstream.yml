@@ -3,7 +3,7 @@ name: Sync with Nuvio One
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 */12 * * *'
+    - cron: '23 * * * *'
 
 permissions:
   contents: write
