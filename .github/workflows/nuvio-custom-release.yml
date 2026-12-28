@@ -1,12 +1,7 @@
 name: Nuvio Custom Auto-Sync & Release
 
 on:
-  schedule:
-    - cron: "0 4 * * *"
   workflow_dispatch:
-  push:
-    branches:
-      - custom
 
 permissions:
   contents: write

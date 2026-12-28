@@ -26,10 +26,11 @@ jobs:
 
       - name: Fetch Nuvio One upstream
         run: |
+          git remote remove upstream 2>/dev/null || true
           git remote add upstream https://github.com/zoga2o3-ops/Nuvio-One.git
           git fetch upstream main
 
-      - name: Check if updates exist and merge automatically
+      - name: Merge app code only (preserve Nuvio Glass README, workflows, and branding)
         run: |
           BEHIND=$(git rev-list --count HEAD..upstream/main)
           if [ "$BEHIND" -eq 0 ]; then
@@ -40,12 +41,42 @@ jobs:
           echo "Found $BEHIND new commit(s) from Nuvio One:"
           git log --oneline HEAD..upstream/main
 
-          if git merge --no-edit upstream/main; then
-            echo "Clean merge succeeded! Pushing updated custom branch..."
-            git push origin custom
-          else
-            echo "::error::Merge conflict detected with Nuvio One! Conflicting files:"
-            git diff --name-only --diff-filter=U
-            git merge --abort
+          # Start merge without committing so we can protect Nuvio Glass files
+          set +e
+          git merge --no-commit --no-ff upstream/main
+          MERGE_EXIT=$?
+          set -e
+
+          # Always keep Nuvio Glass version of README, workflows, docs, icons, and app name
+          PROTECTED_PATHS=(
+            "README.md"
+            ".github/workflows"
+            "CONTRIBUTING.md"
+            "RELEASE_NOTES.md"
+            "app/src/main/res/mipmap-*"
+            "app/src/full/res/mipmap-*"
+            "app/src/main/res/values*/strings.xml"
+            "app/src/full/res/values*/livetv_app_name.xml"
+            "app/src/debug/res/values/strings.xml"
+          )
+
+          for p in "${PROTECTED_PATHS[@]}"; do
+            git checkout HEAD -- $p 2>/dev/null || true
+          done
+
+          # Check if any real code conflicts remain
+          CONFLICTS=$(git diff --name-only --diff-filter=U)
+          if [ -n "$CONFLICTS" ]; then
+            echo "::error::Merge conflict detected in app code! Conflicting files:"
+            echo "$CONFLICTS"
+            git merge --abort || true
             exit 1
+          fi
+
+          if [ -f .git/MERGE_HEAD ]; then
+            git commit --no-edit --allow-empty -m "Sync code updates from Nuvio One (preserve Nuvio Glass branding)"
+            git push origin custom
+            echo "Successfully synced with Nuvio One!"
+          else
+            echo "Already up to date."
           fi
