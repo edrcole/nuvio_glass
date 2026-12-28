@@ -1,0 +1,51 @@
+name: Sync with Nuvio One
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Nuvio Glass (custom)
+        uses: actions/checkout@v4
+        with:
+          ref: custom
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch Nuvio One upstream
+        run: |
+          git remote add upstream https://github.com/zoga2o3-ops/Nuvio-One.git
+          git fetch upstream main
+
+      - name: Check if updates exist and merge automatically
+        run: |
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          if [ "$BEHIND" -eq 0 ]; then
+            echo "Already up to date with Nuvio One."
+            exit 0
+          fi
+
+          echo "Found $BEHIND new commit(s) from Nuvio One:"
+          git log --oneline HEAD..upstream/main
+
+          if git merge --no-edit upstream/main; then
+            echo "Clean merge succeeded! Pushing updated custom branch..."
+            git push origin custom
+          else
+            echo "::error::Merge conflict detected with Nuvio One! Conflicting files:"
+            git diff --name-only --diff-filter=U
+            git merge --abort
+            exit 1
+          fi
