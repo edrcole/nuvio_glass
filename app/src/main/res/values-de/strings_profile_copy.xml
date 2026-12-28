@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_copy_all_label">In alle Profile kopieren</string>
+    <string name="profile_copy_all_title">%1$s in alle Profile kopieren</string>
+    <string name="profile_copy_all_subtitle">Alle anderen Profile erhalten die unterstützten TV-Einstellungen dieses Profils anstelle ihrer eigenen.</string>
+    <string name="profile_copy_all_success">Einstellungen von %1$s in alle Profile kopiert.</string>
+    <string name="profile_copy_live_tv_what">Live TV kopiert Playlists, Guides, eigene 24/7-Sender, Favoriten, Gruppen, Senderreihenfolge, ausgeblendete Sender, die Auswahl für On Demand und Sport, Kalender-Serien und Seiten des Seitenmenüs. Playlists, die das andere Profil bereits hat, bleiben erhalten. PINs und gesperrte Gruppen werden nicht kopiert.</string>
+    <string name="profile_copy_profile_pin">Gib die Profil-PIN für %1$s ein</string>
+    <string name="profile_copy_live_tv_pin">Gib die Live-TV-PIN für %1$s ein</string>
+    <string name="profile_delete_hold">OK halten, um das Profil zu löschen</string>
+    <string name="hold_keep_holding">Weiter halten…</string>
+    <string name="pin_forgot">PIN vergessen?</string>
+    <string name="pin_forgot_sub">Wähle mit deinem Wiederherstellungscode eine neue PIN</string>
+    <string name="pin_new_code">Neuen Wiederherstellungscode erstellen</string>
+    <string name="pin_new_code_sub">Damit kannst du eine neue PIN wählen, wenn du deine vergisst. Ein älterer Code funktioniert dann nicht mehr.</string>
+    <string name="pin_code_none">Nicht festgelegt</string>
+    <string name="pin_code_title">Notiere deinen Wiederherstellungscode</string>
+    <string name="pin_code_text">Wenn du deine PIN vergisst, kannst du mit diesem Code eine neue wählen. Er wird nur einmal angezeigt. Bewahre ihn sicher auf, außer Reichweite der Personen, für die die PIN gedacht ist.</string>
+    <string name="pin_code_done">Ich habe ihn notiert</string>
+    <string name="pin_code_enter">Gib deinen 12-stelligen Wiederherstellungscode ein</string>
+    <string name="pin_code_wrong">Dieser Code stimmt nicht. Versuche es erneut</string>
+    <string name="pin_code_hint">Wiederherstellungscode</string>
+    <string name="pin_code_lost">Ich habe meinen Code nicht</string>
+    <string name="pin_reset_title">Live TV in diesem Profil zurücksetzen?</string>
+    <string name="pin_reset_text">Ohne die PIN oder ihren Wiederherstellungscode lässt sich die PIN nur entfernen, indem Live TV in diesem Profil gelöscht wird. Dabei werden Playlists, Guides, Favoriten, Gruppen, eigene 24/7-Sender, Erinnerungen und Sperren gelöscht.\n\nDein Profil, Verlauf, deine Bibliothek, Add-ons und Aufnahmen bleiben erhalten, ebenso deine anderen Profile. In deinem Konto oder auf Google Drive gespeicherte Playlists können zurückkommen, wenn Live TV synchronisiert wird. Andernfalls brauchst du deine Playlist-Zugangsdaten, um sie wieder hinzuzufügen.</string>
+    <string name="pin_reset_hold">OK halten, um Live TV zu löschen</string>
+</resources>

@@ -87,6 +87,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.nuvio.tv.ui.util.RtlKeyUtils
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -940,8 +941,8 @@ fun SearchScreen(
                         liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() && onDemandResults.searching -> {
                         item {
                             EmptyScreenState(
-                                title = "Still searching…",
-                                subtitle = "Looking through your On Demand movies and series",
+                                title = uiText(context, "Still searching…"),
+                                subtitle = uiText(context, "Looking through your On Demand movies and series"),
                                 icon = Icons.Default.Search
                             )
                         }

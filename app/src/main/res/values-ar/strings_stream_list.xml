@@ -58,4 +58,8 @@
     <string name="stream_list_filter_size_40">حتى 40 GB</string>
     <string name="stream_list_filter_debrid_first">Debrid أولاً</string>
     <string name="stream_list_filter_debrid_first_desc">روابط Debrid فوق روابط HTTP. يبقى الترتيب داخل كل مجموعة كما هو.</string>
+    <string name="stream_list_play">تشغيل</string>
+    <string name="stream_list_not_working_desc">يُخفيها من القائمة. يمكنك إعادتها في أي وقت من «عوامل التصفية» في صفحة روابط البث.</string>
+    <string name="stream_list_restore">إظهار الروابط الموسومة كغير عاملة (%1$d)</string>
+    <string name="stream_list_restore_desc">يعيدها إلى قائمة هذا العنوان</string>
 </resources>

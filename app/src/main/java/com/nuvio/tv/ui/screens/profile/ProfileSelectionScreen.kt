@@ -253,6 +253,8 @@ fun ProfileSelectionScreen(
     var profileToEdit by remember { mutableStateOf<UserProfile?>(null) }
     var settingsCopyTarget by remember { mutableStateOf<UserProfile?>(null) }
     var settingsCopyError by remember { mutableStateOf<String?>(null) }
+    var settingsCopyToAll by remember { mutableStateOf(false) }
+    var copyPins by remember { mutableStateOf<Pair<List<CopyPin>, () -> Unit>?>(null) }
     var pinOverlayState by remember { mutableStateOf<ProfilePinOverlayState?>(null) }
     var pinOverlayError by remember { mutableStateOf<String?>(null) }
     var profileActionMessage by remember { mutableStateOf<String?>(null) }
@@ -564,7 +566,7 @@ fun ProfileSelectionScreen(
                 isCreating = isCreating,
                 onDismiss = { if (!isCreating) showCreateProfile = false },
                 onCreateProfile = { name, colorHex, avatarId, copyFromProfileId, copyProviderCredentials, keepMatched ->
-                    viewModel.createProfile(
+                    val create = { viewModel.createProfile(
                         name = name,
                         avatarColorHex = colorHex,
                         avatarId = avatarId,
@@ -591,6 +593,10 @@ fun ProfileSelectionScreen(
                                 profileActionMessage = context.getString(R.string.profile_create_error)
                             }
                         }
+                    } }
+                    if (copyFromProfileId == null) create()
+                    else viewModel.pinsToCopy(copyFromProfileId, emptySet(), liveTv = true, keepMatched = keepMatched) { pins ->
+                        if (pins.isEmpty()) create() else copyPins = pins to create
                     }
                 }
             )
@@ -680,12 +686,25 @@ fun ProfileSelectionScreen(
                         onClick = {
                             longPressedProfile = null
                             settingsCopyError = null
+                            settingsCopyToAll = false
                             settingsCopyTarget = profile
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = profileOptionColors()
                     ) {
                         Text(stringResource(R.string.profile_copy_settings_label))
+                    }
+                    Button(
+                        onClick = {
+                            longPressedProfile = null
+                            settingsCopyError = null
+                            settingsCopyToAll = true
+                            settingsCopyTarget = profile
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = profileOptionColors()
+                    ) {
+                        Text(stringResource(R.string.profile_copy_all_label))
                     }
                 }
 
@@ -778,6 +797,7 @@ fun ProfileSelectionScreen(
             CopyProfileSettingsDialog(
                 profiles = profiles,
                 targetProfile = targetProfile,
+                toAll = settingsCopyToAll,
                 isCopying = isCopyingSettings,
                 errorMessage = settingsCopyError,
                 onDismiss = {
@@ -787,16 +807,19 @@ fun ProfileSelectionScreen(
                 onCopy = { sourceProfileId, copyProviderCredentials, copyLiveTv, keepMatched ->
                     settingsCopyError = null
                     val sourceName = profiles.firstOrNull { it.id == sourceProfileId }?.name.orEmpty()
-                    viewModel.copyProfileSettings(
+                    val toAll = settingsCopyToAll
+                    val targets = if (toAll) profiles.map { it.id } - sourceProfileId else listOf(targetProfile.id)
+                    val copy = { viewModel.copyProfileSettings(
                         sourceProfileId = sourceProfileId,
-                        targetProfileId = targetProfile.id,
+                        targetProfileIds = targets,
                         copyProviderCredentials = copyProviderCredentials,
                         copyLiveTv = copyLiveTv,
                         keepMatched = keepMatched
                     ) { result ->
                         if (result.isSuccess) {
                             settingsCopyTarget = null
-                            profileActionMessage = context.getString(
+                            profileActionMessage = if (toAll) context.getString(R.string.profile_copy_all_success, sourceName)
+                            else context.getString(
                                 R.string.profile_copy_settings_success,
                                 sourceName,
                                 targetProfile.name
@@ -804,9 +827,16 @@ fun ProfileSelectionScreen(
                         } else {
                             settingsCopyError = context.getString(R.string.profile_copy_settings_error)
                         }
+                    } }
+                    viewModel.pinsToCopy(sourceProfileId, targets.toSet(), copyLiveTv, keepMatched) { pins ->
+                        if (pins.isEmpty()) copy() else copyPins = pins to copy
                     }
                 }
             )
+        }
+
+        copyPins?.let { (pins, go) ->
+            CopyPinDialogs(pins, viewModel, onDismiss = { copyPins = null }, onVerified = { copyPins = null; go() })
         }
 
         // Delete confirmation dialog
@@ -829,18 +859,14 @@ fun ProfileSelectionScreen(
                     modifier = Modifier.fillMaxWidth().focusRequester(primaryDialogFocusRequester),
                     colors = profileOptionColors()
                 ) { Text(stringResource(R.string.profile_cancel)) }
-                Button(
-                    onClick = {
+                com.nuvio.tv.ui.components.HoldToConfirmButton(
+                    text = stringResource(R.string.profile_delete_hold),
+                    onConfirm = {
                         viewModel.deleteProfile(profile.id)
                         profileToDelete = null
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (inPane) Modifier else Modifier.focusRequester(primaryDialogFocusRequester)),
-                    colors = profileDeleteColors()
-                ) {
-                    Text(stringResource(R.string.profile_delete_btn))
-                }
+                    modifier = if (inPane) Modifier else Modifier.focusRequester(primaryDialogFocusRequester)
+                )
             }
         }
     }

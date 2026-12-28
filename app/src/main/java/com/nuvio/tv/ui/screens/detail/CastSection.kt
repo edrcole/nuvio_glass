@@ -5,6 +5,7 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.util.contentTextDirection
+import com.nuvio.tv.ui.util.uiText
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -80,7 +81,7 @@ fun CastSection(
     cast: List<MetaCastMember>,
     listState: LazyListState,
     modifier: Modifier = Modifier,
-    title: String = "Cast",
+    title: String = uiText("Cast"),
     leadingCast: List<MetaCastMember> = emptyList(),
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,

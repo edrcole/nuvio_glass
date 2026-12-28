@@ -65,6 +65,7 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -332,7 +333,7 @@ internal fun MusicSearchScreen(
             ) {
                 itemsIndexed(SearchFilter.entries.toList(), key = { _, filter -> "filter-${filter.name}" }) { _, filter ->
                     SearchChip(
-                        label = filter.label,
+                        label = uiText(filter.label),
                         selected = state.filter == filter,
                         onClick = { onFilterChange(filter) }
                     )
@@ -531,7 +532,7 @@ private fun SearchKeyboard(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.mpx)) {
-            SearchKey(label = if (numbers) "abc" else "123", weight = 2.1f, onClick = onToggleNumbers)
+            SearchKey(label = if (numbers) uiText("abc") else "123", weight = 2.1f, onClick = onToggleNumbers)
             SearchKey(label = stringResource(R.string.music_search_space), weight = 4.3f, onClick = { onKey(" ") })
             SearchKey(label = null, icon = Icons.AutoMirrored.Filled.Backspace, weight = 2.1f, onClick = onBackspace)
             SearchKey(label = stringResource(R.string.music_search_clear), weight = 2.1f, onClick = onClear)

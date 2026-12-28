@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 /**
@@ -64,7 +65,7 @@ internal fun QualitySelectionOverlay(
                 .background(Color(0xF2111114))
                 .padding(24.dp)
         ) {
-            Text("Video quality", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(uiText("Video quality"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             LazyColumn(
                 Modifier.fillMaxSize().padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -73,8 +74,9 @@ internal fun QualitySelectionOverlay(
                     val row = rows[i]
                     var focused by remember { mutableStateOf(false) }
                     val isCurrent = row.height == selectedHeight
+                    val rowLabel = if (row.height == 0) uiText("Auto") else row.label
                     Text(
-                        text = if (isCurrent) "${row.label}   ✓" else row.label,
+                        text = if (isCurrent) "$rowLabel   ✓" else rowLabel,
                         color = Color.White,
                         fontSize = 18.sp,
                         modifier = Modifier

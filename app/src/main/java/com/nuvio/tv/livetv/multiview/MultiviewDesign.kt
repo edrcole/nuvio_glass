@@ -73,6 +73,7 @@ import com.nuvio.tv.livetv.ui.glass
 import com.nuvio.tv.livetv.ui.glassColor
 import com.nuvio.tv.livetv.ui.resolveBackdrop
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /*
  * The look both Multiview screens share (opened from Live TV and from Sports): the Sports cards'
@@ -270,11 +271,11 @@ internal fun MultiviewPane(
                 LiveText(when {
                     pane.error != null -> stringResource(R.string.iptv_mv_stream_unavailable)
                     pane.isBuffering -> stringResource(R.string.iptv_guide_loading)
-                    pane.isEnded -> "The video ended"
+                    pane.isEnded -> uiText("The video ended")
                     else -> stringResource(R.string.iptv_mv_add_channel)
                 }, size = 14.sp, weight = FontWeight.Bold)
-                if (pane.isEnded) LiveText("OK: pick another or replay", color = NuvioTheme.colors.TextSecondary, size = 11.sp)
-                if (empty) LiveText(emptyHint, color = NuvioTheme.colors.TextSecondary, size = 11.sp)
+                if (pane.isEnded) LiveText(uiText("OK: pick another or replay"), color = NuvioTheme.colors.TextSecondary, size = 11.sp)
+                if (empty) LiveText(uiText(emptyHint), color = NuvioTheme.colors.TextSecondary, size = 11.sp)
                 pane.error?.let { reason ->
                     LiveText(reason, color = NuvioTheme.colors.TextSecondary, size = 11.sp, maxLines = 3)
                     LiveText(errorHint ?: stringResource(R.string.iptv_mv_replace_retry), color = NuvioTheme.colors.TextPrimary,
@@ -293,7 +294,7 @@ internal fun MultiviewPane(
         }
         if (showReconnecting && pane.isReconnecting) {
             LiveText(
-                "Reconnecting…",
+                uiText("Reconnecting…"),
                 Modifier.align(Alignment.BottomEnd).padding(9.dp).clip(RoundedCornerShape(6.dp))
                     .background(LabelChip).padding(horizontal = 7.dp, vertical = 2.dp),
                 color = NuvioTheme.colors.TextSecondary, size = 9.sp, weight = FontWeight.SemiBold
@@ -333,7 +334,7 @@ internal fun MultiviewPane(
                 SportsBadge("P${pane.id + 1}", MultiviewNeutralTag, NuvioTheme.colors.TextPrimary)
                 if (logo != null) ChannelLogo(logo, if (stage) 24.dp else 16.dp)
                 Column {
-                    LiveText(pane.channelName ?: "Channel", size = if (stage) 13.sp else 11.sp, weight = FontWeight.ExtraBold)
+                    LiveText(pane.channelName ?: uiText("Channel"), size = if (stage) 13.sp else 11.sp, weight = FontWeight.ExtraBold)
                     show?.let {
                         LiveText(
                             it.title + if (stage && now in it.startMs until it.stopMs) "  ·  " + minutesLeftLabel(it.stopMs, now) else "",

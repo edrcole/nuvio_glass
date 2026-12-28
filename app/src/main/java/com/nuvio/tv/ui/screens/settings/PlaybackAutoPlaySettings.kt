@@ -3,6 +3,7 @@
 package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
@@ -894,7 +895,7 @@ private fun StreamRegexDialog(
                             decorationBox = { innerTextField ->
                                 if (regex.isBlank()) {
                                     Text(
-                                        text = "4K|2160p|Remux",
+                                        text = uiText("4K|2160p|Remux"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = NuvioTheme.colors.TextTertiary
                                     )

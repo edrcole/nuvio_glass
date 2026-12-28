@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import coil3.request.allowHardware
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -225,7 +226,7 @@ internal fun ReadableDescription(
                 else -> "▲ ▼  Up / Down to read"
             }
             LiveText(
-                hint,
+                uiText(hint),
                 color = NuvioTheme.colors.TextTertiary,
                 size = size * 0.75f,
                 modifier = Modifier.padding(top = 6.dp)

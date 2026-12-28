@@ -62,6 +62,7 @@ import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.livetv.ui.minutesLeftLabel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /** What the home screen row can do (provided by the navigation, so the home screen needn't know). */
 data class LiveTvHomeActions(
@@ -357,7 +358,7 @@ private fun LiveTvHomeRowContent(
                 .padding(vertical = 6.dp)
         ) {
             Row(modifier = Modifier.padding(start = startPadding, end = startPadding, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val title = settings.homeRowTitle.ifBlank { "Live TV" }
+                val title = settings.homeRowTitle.takeIf { it.isNotBlank() } ?: uiText("Live TV")
                 if (titleStyle != null) {
                     androidx.tv.material3.Text(text = title, style = titleStyle, color = NuvioTheme.colors.TextPrimary)
                 } else {
@@ -477,7 +478,7 @@ private fun HomeCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!compact) {
-                    val pill = if (p != null) "LIVE" to Color(0xFF0284C7) else "CH ${entry.channel.number}" to Color(0xFF334155)
+                    val pill = if (p != null) uiText("LIVE") to Color(0xFF0284C7) else uiText("CH %1\$d", entry.channel.number) to Color(0xFF334155)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
@@ -531,7 +532,7 @@ private fun HomeCard(
             }
             if (!compact && showNext && next != null) {
                 LiveText(
-                    "Next: ${formatClock(next.startMs, use24h)} ${next.title}",
+                    uiText("Next: %1\$s %2\$s", formatClock(next.startMs, use24h), next.title),
                     color = NuvioTheme.colors.TextSecondary,
                     size = 12.sp,
                     marquee = focused

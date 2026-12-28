@@ -23,7 +23,7 @@ class LiveLookTest {
         val look = LiveLook(
             accent = "OCEAN", highlight = "OUTLINE", categories = "TINT", topSize = "LARGE", previewRight = true, halfHours = 8,
             columnWidth = "WIDE", logoStyle = "TILE", logoSize = "LARGE", stripAlways = true, flat = true, shade = "SOLID",
-            soften = true, hints = false, mine = "x"
+            soften = true, hints = false, showLine = false, mine = "x"
         ).stripMoved("options", -2).stripToggled("search").withGroupIcon("a::News", "star").withGroupColor("a::News", "red")
         assertEquals(look, LiveLook.decode(look.encode()))
     }

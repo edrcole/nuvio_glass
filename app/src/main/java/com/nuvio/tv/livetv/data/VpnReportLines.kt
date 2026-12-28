@@ -11,7 +11,9 @@ import java.util.concurrent.TimeUnit
  */
 object VpnReportLines {
     private var started = false
-    private var last: String? = null
+    /** The line written last (read from disk, so kept for others to use). */
+    @Volatile var last: String? = null
+        private set
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "vpn-report").apply { isDaemon = true } }
 
     fun start() {

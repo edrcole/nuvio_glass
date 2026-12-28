@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -47,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -61,10 +63,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -76,7 +81,7 @@ private val sideEase = CubicBezierEasing(.16f, 1f, .3f, 1f)
 internal fun RoadBuilder(vm: RoadBuilderViewModel) {
     val d = vm.draft
     val accent = Color(d.accent)
-    val wide = vm.side == RoadSide.ADD || vm.side == RoadSide.LOOK || vm.side == RoadSide.ICONS
+    val wide = vm.side == RoadSide.ADD || vm.side == RoadSide.LOOK || vm.side == RoadSide.ICONS || vm.side == RoadSide.LOGOS || vm.side == RoadSide.CAST
     val out by animateFloatAsState(if (wide) 1f else 0f, tween(380, easing = sideEase), label = "side")
     val spots = LocalRoadSpots.current
     val okDown = remember { booleanArrayOf(false) }
@@ -116,6 +121,8 @@ internal fun RoadBuilder(vm: RoadBuilderViewModel) {
                         RoadSide.ADD -> AddTitles(vm, d, accent)
                         RoadSide.LOOK -> Look(vm, d, accent)
                         RoadSide.ICONS -> MoreIcons(vm, d, accent)
+                        RoadSide.LOGOS -> Logos(vm, d, accent)
+                        RoadSide.CAST -> Cast(vm, d, accent)
                         RoadSide.CHAPTER_NAME -> ChapterName(vm)
                         RoadSide.SEASONS -> Seasons(vm, accent)
                         RoadSide.SPLIT -> Split(vm, accent)
@@ -179,6 +186,7 @@ private fun Lines(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.u), Arrangement.spacedBy(14.u)) {
                     Tool(RoadBuilderViewModel.ADD, R.string.road_add_titles, vm) { vm.openAdd() }
                     Tool("t:look", R.string.road_look, vm) { vm.openLook() }
+                    Tool(RoadBuilderViewModel.CAST, R.string.road_cast, vm, vm.hasCast) { vm.openCast() }
                     Tool("t:sort", R.string.road_sort, vm, d.stops.size > 1) { vm.sortByYear() }
                 }
             }
@@ -245,6 +253,7 @@ private fun About(vm: RoadBuilderViewModel, d: RoadMap) = Column(Modifier.fillMa
                 Title(stringResource(R.string.road_look), stringResource(R.string.road_help_look))
                 Box(Modifier.size(COVER_W.u, COVER_H.u).clip(RoundedCornerShape(6.u))) { DraftCover(vm, d) }
             }
+            RoadBuilderViewModel.CAST -> Title(stringResource(R.string.franchise_introducing), stringResource(R.string.road_help_cast))
             "t:sort" -> Title(stringResource(R.string.road_sort), stringResource(R.string.road_help_sort))
             "t:pv" -> Title(stringResource(R.string.road_preview), stringResource(R.string.road_help_preview))
             "t:save" -> Title(stringResource(R.string.road_save), stringResource(if (vm.canShare) R.string.road_help_save else R.string.road_help_save_only))
@@ -284,8 +293,9 @@ private fun About(vm: RoadBuilderViewModel, d: RoadMap) = Column(Modifier.fillMa
 }
 
 @Composable
-private fun BoxScope.DraftCover(vm: RoadBuilderViewModel, d: RoadMap) =
-    RoadCover(d.name.ifBlank { stringResource(R.string.road_no_name) }, d.accent, vm.repository.emblem(d.emblem), titlesText(d.stops.size))
+private fun BoxScope.DraftCover(vm: RoadBuilderViewModel, d: RoadMap, emblem: String = vm.repository.emblem(d.emblem)) = RoadLogo.ofRoad(d).let { logo ->
+    RoadCover(d.name.ifBlank { stringResource(R.string.road_no_name) }, d.accent, emblem, titlesText(d.stops.size), RoadLogo.url(logo), packId = RoadLogo.packId(logo), made = true)
+}
 
 @Composable
 private fun ChapterName(vm: RoadBuilderViewModel) = Column {
@@ -391,17 +401,27 @@ private fun Look(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Row(Modi
     Column(Modifier.weight(1f)) {
         Title(stringResource(R.string.road_look), stringResource(if (vm.needName && d.name.isBlank()) R.string.road_need_name else R.string.road_look_line), vm.needName && d.name.isBlank())
         RoadField("name", d.name, stringResource(R.string.road_name_hint), vm::rename, typeNow = vm.needName, onDone = { vm.nameDone() })
-        RoadLabel(stringResource(R.string.road_color), Modifier.padding(top = 20.u, bottom = 10.u))
+        RoadLabel(stringResource(R.string.road_color), Modifier.padding(top = 14.u, bottom = 8.u))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.u)) {
-            RoadBuilderViewModel.COLORS.forEachIndexed { i, c -> Swatch("k:$i", stringResource(RoadBuilderViewModel.COLOR_NAMES[i]), Color(c), d.accent == c, Color(c), Modifier.weight(1f)) { vm.color(c) } }
+            RoadBuilderViewModel.COLORS.forEachIndexed { i, c -> Swatch("k:$i", stringResource(RoadBuilderViewModel.COLOR_NAMES[i]), Color(c), d.accent == c, Color(c), Modifier.weight(1f), height = 46) { vm.color(c) } }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 14.u, bottom = 10.u), Arrangement.spacedBy(16.u), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.u), Arrangement.spacedBy(16.u), Alignment.CenterVertically) {
+            RoadLabel(stringResource(R.string.road_logo), Modifier.weight(1f))
+            BodyText(
+                if (d.stops.isEmpty()) stringResource(R.string.road_logo_first) else when (val l = RoadLogo.ofRoad(d)) {
+                    RoadLogo.NAME -> stringResource(R.string.road_logo_name)
+                    else -> logoName(vm, d, l).let { if (d.logo == null) stringResource(R.string.road_logo_auto_now, it) else it }
+                }, 17, Modifier.widthIn(max = 360.u), color = RoadColors.Soft
+            )
+            RoadPress(RoadBuilderViewModel.LOGO, stringResource(R.string.road_logo_choose), enabled = d.stops.isNotEmpty()) { vm.openLogos() }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.u, bottom = 8.u), Arrangement.spacedBy(16.u), Alignment.CenterVertically) {
             RoadLabel(stringResource(R.string.road_icon), Modifier.weight(1f))
             // One picked from the rest of them isn't below, so it stands here.
             if (d.emblem !in RoadBuilderViewModel.ICONS) Icon(vm, d, d.emblem, accent, Modifier.width(57.u))
             RoadPress(RoadBuilderViewModel.MORE, stringResource(R.string.road_more_icons)) { vm.openIcons() }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(9.u)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.u)) {
             RoadBuilderViewModel.ICONS.chunked(12).forEach { line ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.u)) { line.forEach { e -> Icon(vm, d, e, accent, Modifier.weight(1f)) } }
             }
@@ -416,6 +436,121 @@ private fun Look(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Row(Modi
 @Composable
 private fun Icon(vm: RoadBuilderViewModel, d: RoadMap, e: String, accent: Color, modifier: Modifier) =
     Swatch("e:$e", RoadIcon(e, "", emptySet()).name, RoadColors.Ink3, d.emblem == e, accent, modifier, { Emblem(vm.repository.emblem(e), 34f, SolidColor(RoadColors.Text)) }, 52) { vm.icon(e) }
+
+@Composable
+private fun logoName(vm: RoadBuilderViewModel, d: RoadMap, logo: String): String =
+    RoadLogo.packId(logo).ifEmpty { null }?.let(vm::packName) ?: d.stops.firstOrNull { it.imdb == logo }?.title.orEmpty()
+
+/** What can stand in the name's place: automatic, the franchise's own logo, every title's, or the name after all. */
+@Composable
+private fun Logos(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Row(Modifier.fillMaxSize(), Arrangement.spacedBy(44.u)) {
+    val spots = LocalRoadSpots.current
+    val titles = d.stops.filter { it.imdb != null }.distinctBy { it.imdb }.filter { RoadLogo.has(it.imdb!!) }
+    val auto = RoadLogo.of(null, d.stops.mapNotNull { it.imdb }.distinct())
+    val own = vm.ownLogo?.takeIf { o -> RoadLogo.has(o) && titles.none { it.imdb == o } }
+    val current = RoadBuilderViewModel.logoCode(d.logo)
+    // One that turns out not to exist leaves the page, and may take the highlight with it.
+    LaunchedEffect(titles.size) { if (vm.want == null && spots.current == null) vm.focusOn(RoadBuilderViewModel.logoCode(if (auto.isEmpty()) RoadLogo.NAME else null)) }
+    Column(Modifier.weight(1f).fillMaxHeight()) {
+        Title(stringResource(R.string.road_logo_choose), stringResource(R.string.road_logo_line))
+        RoadScroll(90) {
+            LazyVerticalGrid(
+                GridCells.Fixed(3), Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 8.u, end = 8.u, top = 10.u, bottom = 60.u),
+                verticalArrangement = Arrangement.spacedBy(18.u), horizontalArrangement = Arrangement.spacedBy(18.u)
+            ) {
+                if (auto.isNotEmpty()) item("auto") { LogoTile(vm, d, null, auto, stringResource(R.string.road_logo_auto), stringResource(R.string.road_logo_auto_line), current, accent) }
+                if (own != null) item("own") { LogoTile(vm, d, own, own, logoName(vm, d, own), stringResource(R.string.road_logo_own), current, accent) }
+                items(titles, key = { it.imdb!! }) { LogoTile(vm, d, it.imdb, it.imdb!!, it.title, it.year.toString(), current, accent) }
+                item("name") { LogoTile(vm, d, RoadLogo.NAME, RoadLogo.NAME, stringResource(R.string.road_logo_name), stringResource(R.string.road_logo_none), current, accent) }
+            }
+        }
+    }
+    Column(Modifier.width(COVER_W.u)) {
+        val at = spots.current?.takeIf { it.startsWith("l:") } ?: current
+        RoadLabel(stringResource(if (at == current) R.string.road_your_poster else R.string.road_with_logo), Modifier.padding(bottom = 10.u))
+        Box(Modifier.size(COVER_W.u, COVER_H.u).clip(RoundedCornerShape(6.u))) { DraftCover(vm, d.copy(logo = RoadBuilderViewModel.logoOf(at))) }
+    }
+}
+
+@Composable
+private fun LogoTile(vm: RoadBuilderViewModel, d: RoadMap, choice: String?, logo: String, title: String, line: String, current: String, accent: Color) {
+    val code = RoadBuilderViewModel.logoCode(choice)
+    val chosen = code == current
+    val url = RoadLogo.url(logo)
+    RoadSpot(code, Modifier.fillMaxWidth(), label = "$title, $line", selected = chosen, onOk = { vm.pickLogo(choice) }) { on ->
+        val shape = RoundedCornerShape(8.u)
+        Column(
+            Modifier.fillMaxWidth().focusRing(on, 8f, gap = 1f).background(RoadColors.Ink3, shape).then(if (chosen && !on) Modifier.border(3.u, accent, shape) else Modifier).padding(bottom = 10.u),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(Modifier.fillMaxWidth().padding(3.u).height(112.u).background(RoadColors.Ink, RoundedCornerShape(topStart = 6.u, topEnd = 6.u)).padding(horizontal = 20.u, vertical = 14.u), contentAlignment = Alignment.Center) {
+                if (url == null) DisplayText(d.name.ifBlank { stringResource(R.string.road_no_name) }, 24, line = 1f, align = TextAlign.Center, maxLines = 3)
+                else RoadImage(url, Modifier.fillMaxSize(), scale = ContentScale.Fit, onGone = { RoadLogo.markGone(url) })
+            }
+            BodyText(title, 17, Modifier.padding(start = 12.u, end = 12.u, top = 8.u), color = RoadColors.Text, bold = true)
+            BodyText(line, 15, Modifier.padding(horizontal = 12.u))
+        }
+    }
+}
+
+/** Who each chapter introduces, to look over and change. */
+@Composable
+private fun Cast(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Column(Modifier.fillMaxSize()) {
+    val off = d.cast.off
+    val intros = vm.intros
+    val spots = LocalRoadSpots.current
+    val faces by vm.repository.faces.collectAsStateWithLifecycle()
+    LaunchedEffect(intros) { vm.wantFaces() }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(30.u), Alignment.Top) {
+        Column(Modifier.weight(1f)) { Title(stringResource(R.string.franchise_introducing), stringResource(R.string.road_cast_line, RoadCasting.MAX)) }
+        RoadPress("ca:ok", stringResource(if (vm.castSaving) R.string.road_cast_ok_save else R.string.road_cast_ok), fill = RoadRed, modifier = Modifier.focusProperties { down = spots.of("ca:off") }) { vm.castOk() }
+    }
+    RoadScroll(110) {
+        LazyVerticalGrid(
+            GridCells.Fixed(8), Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 8.u, end = 8.u, top = 6.u, bottom = 60.u),
+            verticalArrangement = Arrangement.spacedBy(14.u), horizontalArrangement = Arrangement.spacedBy(10.u)
+        ) {
+            item("off", { GridItemSpan(maxLineSpan) }) {
+                Box { RoadOption("ca:off", stringResource(R.string.road_cast_show), stringResource(if (off) R.string.road_off else R.string.road_on), modifier = Modifier.width(420.u)) { vm.toggleCast() } }
+            }
+            intros.forEachIndexed { i, c ->
+                if (c.faces.isEmpty()) return@forEachIndexed
+                item("h:$i", { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.padding(top = 10.u).graphicsLayer { alpha = if (off) .3f else 1f }, Arrangement.spacedBy(14.u), Alignment.Bottom) {
+                        DisplayText(c.title.ifEmpty { stringResource(if (intros.size > 1) R.string.road_cast_before else R.string.road_cast_road) }, 26)
+                        BodyText(stringResource(R.string.road_cast_count, c.chosen, RoadCasting.MAX), 16)
+                    }
+                }
+                items(c.faces, key = { "w:${it.key}" }) { f ->
+                    val path = f.who.image ?: faces[FranchiseRepository.faceKey(f.who.actor)]?.ifEmpty { null }
+                    RoadSpot("w:${f.key}", Modifier.fillMaxWidth(), enabled = !off, label = "${f.who.name}, ${f.node.title}", selected = f.on, onOk = { vm.toggleFace(c, f) }) { on ->
+                        CastFace(f, path, on, off, accent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CastFace(f: RoadFace, path: String?, on: Boolean, off: Boolean, accent: Color) {
+    val shape = RoundedCornerShape(8.u)
+    Column(
+        Modifier.fillMaxWidth().focusRing(on, 8f, gap = 0f).background(if (on) RoadColors.Ink3 else Color.Transparent, shape).graphicsLayer { alpha = if (off) .3f else 1f }.padding(start = 4.u, end = 4.u, top = 10.u, bottom = 8.u),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(88.u), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(88.u).background(if (f.on) accent else Color.White.copy(alpha = .14f), CircleShape))
+            Box(Modifier.size(82.u).clip(CircleShape).background(RoadColors.Ink3), contentAlignment = Alignment.Center) {
+                DisplayText(f.who.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }, 26, color = Color(0xFF7B7B76))
+                if (path != null) RoadImage(tmdbImage(path, "w185"), Modifier.fillMaxSize().graphicsLayer { alpha = if (f.on) 1f else .55f }, grey = !f.on, alignment = BiasAlignment(0f, -.6f))
+            }
+            if (f.on) Box(Modifier.align(Alignment.TopEnd).size(26.u).background(accent, CircleShape), contentAlignment = Alignment.Center) { Tick(14f, RoadColors.on(accent), 2.4f) }
+        }
+        BodyText(f.who.name, 15, Modifier.padding(top = 5.u), color = if (f.on) RoadColors.Text else RoadColors.Muted, bold = true, align = TextAlign.Center)
+        BodyText(f.node.title, 14, align = TextAlign.Center)
+    }
+}
 
 /** The whole collection: search it, or look through a group. The poster on the right wears the highlighted icon. */
 @Composable
@@ -489,7 +624,7 @@ private fun MoreIcons(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Row
     Column(Modifier.width(COVER_W.u)) {
         RoadLabel(stringResource(if (at == d.emblem) R.string.road_your_icon else R.string.road_with_icon), Modifier.padding(bottom = 10.u))
         Box(Modifier.size(COVER_W.u, COVER_H.u).clip(RoundedCornerShape(6.u))) {
-            RoadCover(d.name.ifBlank { stringResource(R.string.road_no_name) }, d.accent, iconUrl(vm, at), titlesText(d.stops.size))
+            DraftCover(vm, d, iconUrl(vm, at))
         }
         val x = vm.iconLibrary?.get(at) ?: RoadIcon(at, "", emptySet())
         BodyText(x.name.replaceFirstChar { it.uppercase() }, 19, Modifier.padding(top = 18.u), color = RoadColors.Text, bold = true, maxLines = 2)

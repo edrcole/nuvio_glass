@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_copy_all_label">النسخ إلى كل الملفات الشخصية</string>
+    <string name="profile_copy_all_title">نسخ %1$s إلى كل الملفات الشخصية</string>
+    <string name="profile_copy_all_subtitle">تحصل كل الملفات الشخصية الأخرى على إعدادات التلفاز المدعومة لهذا الملف بدلًا من إعداداتها.</string>
+    <string name="profile_copy_all_success">تم نسخ الإعدادات من %1$s إلى كل الملفات الشخصية.</string>
+    <string name="profile_copy_live_tv_what">ينسخ البث المباشر قوائم التشغيل والأدلة وقنوات 24/7 المخصصة والمفضلة والمجموعات وترتيب القنوات والقنوات المخفية وخيارات On Demand والرياضة ومسلسلات التقويم وصفحات القائمة الجانبية. تبقى قوائم التشغيل الموجودة في الملف الآخر. لا تُنسخ أرقام PIN والمجموعات المقفلة.</string>
+    <string name="profile_copy_profile_pin">أدخل رقم PIN للملف الشخصي %1$s</string>
+    <string name="profile_copy_live_tv_pin">أدخل رقم PIN للبث المباشر الخاص بـ %1$s</string>
+    <string name="profile_delete_hold">اضغط مطولًا على OK لحذف الملف الشخصي</string>
+    <string name="hold_keep_holding">استمر في الضغط…</string>
+    <string name="pin_forgot">هل نسيت رقم PIN؟</string>
+    <string name="pin_forgot_sub">اختر رقم PIN جديدًا باستخدام رمز الاسترداد</string>
+    <string name="pin_new_code">الحصول على رمز استرداد جديد</string>
+    <string name="pin_new_code_sub">يتيح لك اختيار رقم PIN جديد إذا نسيت رقمك. يتوقف الرمز الأقدم عن العمل.</string>
+    <string name="pin_code_none">غير معيّن</string>
+    <string name="pin_code_title">دوّن رمز الاسترداد</string>
+    <string name="pin_code_text">إذا نسيت رقم PIN، يتيح لك هذا الرمز اختيار رقم جديد. يظهر مرة واحدة فقط، فاحتفظ به في مكان آمن بعيدًا عمّن وُضع رقم PIN من أجلهم.</string>
+    <string name="pin_code_done">لقد دوّنته</string>
+    <string name="pin_code_enter">أدخل رمز الاسترداد المكوّن من 12 رقمًا</string>
+    <string name="pin_code_wrong">هذا الرمز غير صحيح. حاول مرة أخرى</string>
+    <string name="pin_code_hint">رمز الاسترداد</string>
+    <string name="pin_code_lost">ليس لدي الرمز</string>
+    <string name="pin_reset_title">هل تريد إعادة ضبط البث المباشر في هذا الملف الشخصي؟</string>
+    <string name="pin_reset_text">من دون رقم PIN أو رمز استرداده، الطريقة الوحيدة لإزالة رقم PIN هي مسح البث المباشر في هذا الملف الشخصي. يؤدي ذلك إلى حذف قوائم التشغيل والأدلة والمفضلة والمجموعات وقنوات 24/7 المخصصة والتذكيرات والأقفال.\n\nيبقى ملفك الشخصي وسجل المشاهدة والمكتبة والإضافات والتسجيلات، وكذلك ملفاتك الشخصية الأخرى. قد تعود قوائم التشغيل المحفوظة في حسابك أو في Google Drive عند مزامنة البث المباشر. وإلا فستحتاج إلى بيانات تسجيل الدخول لقائمة التشغيل لإضافتها مرة أخرى.</string>
+    <string name="pin_reset_hold">اضغط مطولًا على OK لمسح البث المباشر</string>
+</resources>

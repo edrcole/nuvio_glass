@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -126,10 +127,10 @@ internal fun HubIdlePanel(
     Column(modifier) {
         if (ev == null) {
             Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(16.dp)) {
-                LiveText("Pick a game to see it here", color = Color.White, size = 14.sp, weight = FontWeight.Bold)
+                LiveText(uiText("Pick a game to see it here"), color = Color.White, size = 14.sp, weight = FontWeight.Bold)
                 LiveText(
-                    if (settings.tapOpensGameInfo) "Hold OK on a game to watch it here while you browse. OK opens its game stats."
-                    else "OK on a game to watch it here while you browse. Hold OK opens its game stats.",
+                    if (settings.tapOpensGameInfo) uiText("Hold OK on a game to watch it here while you browse. OK opens its game stats.")
+                    else uiText("OK on a game to watch it here while you browse. Hold OK opens its game stats."),
                     color = SportsLook.Dim, size = 11.sp,
                 )
             }
@@ -145,13 +146,13 @@ internal fun HubIdlePanel(
         Spacer(Modifier.height(6.dp))
         LiveText(
             when {
-                !hasChannels -> "No playlist yet: add one in Settings › Live TV › Playlists & Guides to watch games here"
-                ms.isEmpty() && ev.state == GameState.POST -> "Finished  ·  OK: results, highlights and replays"
-                ms.isEmpty() -> "Not found on your channels yet  ·  OK: game page"
-                ms.size == 1 -> if (settings.tapOpensGameInfo) "On ${ms[0].channel.name}  ·  Hold OK to watch it here  ·  OK: game stats"
-                    else "On ${ms[0].channel.name}  ·  OK to watch it here  ·  Hold OK: game stats"
-                else -> if (settings.tapOpensGameInfo) "On ${ms.size} of your channels  ·  Hold OK to watch it here  ·  OK: game stats"
-                    else "On ${ms.size} of your channels  ·  OK to watch it here  ·  Hold OK: game stats"
+                !hasChannels -> uiText("No playlist yet: add one in Settings › Live TV › Playlists & Guides to watch games here")
+                ev.state == GameState.POST -> uiText("Finished  ·  OK: results, highlights and replays")
+                ms.isEmpty() -> uiText("Not found on your channels yet  ·  OK: game page")
+                ms.size == 1 -> if (settings.tapOpensGameInfo) uiText("On %1\$s  ·  Hold OK to watch it here  ·  OK: game stats", ms[0].channel.name)
+                    else uiText("On %1\$s  ·  OK to watch it here  ·  Hold OK: game stats", ms[0].channel.name)
+                else -> if (settings.tapOpensGameInfo) uiText("On %1\$d of your channels  ·  Hold OK to watch it here  ·  OK: game stats", ms.size)
+                    else uiText("On %1\$d of your channels  ·  OK to watch it here  ·  Hold OK: game stats", ms.size)
             },
             color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold, maxLines = 1,
             modifier = Modifier.padding(start = 4.dp)
@@ -191,7 +192,7 @@ internal fun GameTablePanel(
         when {
             settings.hideScores -> if (channelsWhenHidden) ChannelsList(ev, ms, viewModel, now, use24h)
             canHave && table != null -> MiniTable(table, ev.sides.map { it.team.id }.toSet(), league, Modifier.fillMaxWidth().weight(1f), rowH)
-            canHave && !failed -> LiveText("Getting the ${league?.name ?: ""} table…", color = SportsLook.Dim, size = 11.sp, modifier = Modifier.padding(start = 4.dp))
+            canHave && !failed -> LiveText(uiText("Getting the %1\$s table…", league?.name ?: ""), color = SportsLook.Dim, size = 11.sp, modifier = Modifier.padding(start = 4.dp))
             else -> ChannelsList(ev, ms, viewModel, now, use24h)
         }
     }
@@ -205,7 +206,7 @@ internal fun GameTablePanel(
 private fun ChannelsList(ev: SportsEvent, ms: List<ChannelMatch>, viewModel: SportsViewModel, now: Long, use24h: Boolean) {
     if (ms.isEmpty()) {
         LiveText(
-            if (ev.state == GameState.POST) "Finished  ·  OK: results, highlights and replays" else "Not found on your channels yet",
+            if (ev.state == GameState.POST) uiText("Finished  ·  OK: results, highlights and replays") else uiText("Not found on your channels yet"),
             color = SportsLook.Dim, size = 11.sp, modifier = Modifier.padding(start = 4.dp)
         )
         return
@@ -218,7 +219,7 @@ private fun ChannelsList(ev: SportsEvent, ms: List<ChannelMatch>, viewModel: Spo
         if (ev.state == GameState.POST || keys.isEmpty()) return@LaunchedEffect
         guideNow = runCatching { viewModel.repo.nowAndNext(keys).mapValues { it.value.first } }.getOrDefault(guideNow)
     }
-    LiveText("ON YOUR CHANNELS", color = SportsLook.Dim, size = 10.sp, weight = FontWeight.Black, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+    LiveText(uiText("ON YOUR CHANNELS"), color = SportsLook.Dim, size = 10.sp, weight = FontWeight.Black, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
     shown.forEach { m ->
         val line = if (ev.state == GameState.POST || m.channel.sourceId == SportsAddonSource.SOURCE_ID) null
         else guideLine(ev, m, guideNow[m.channel.key], clock, use24h)
@@ -264,14 +265,14 @@ private fun MiniTable(table: Standings, marked: Set<String>, league: League?, mo
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)) {
                 LiveText(
-                    (league?.name ?: "League") + if (table.kind == StandingsKind.RACING) " standings" else " table",
+                    uiText("%1\$s %2\$s", league?.name ?: uiText("League"), if (table.kind == StandingsKind.RACING) uiText("standings") else uiText("table")),
                     color = Color.White, size = 13.sp, weight = FontWeight.Black
                 )
             }
             Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(POS_W))
                 LiveText(
-                    if (table.kind == StandingsKind.RACING) "DRIVER" else "TEAM",
+                    if (table.kind == StandingsKind.RACING) uiText("DRIVER") else uiText("TEAM"),
                     color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black,
                     modifier = Modifier.weight(1f).padding(start = 28.dp)
                 )

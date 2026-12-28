@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 /**
@@ -54,34 +55,34 @@ internal fun BackupChannelMenu(
     val now by viewModel.now.collectAsStateWithLifecycle()
     when (step) {
         "rename" -> TextInputDialog(
-            title = "Rename channel",
+            title = uiText("Rename channel"),
             initial = channel.name,
-            hint = "Leave empty to use the playlist name",
-            confirmLabel = "Save",
+            hint = uiText("Leave empty to use the playlist name"),
+            confirmLabel = uiText("Save"),
             onDismiss = onDismiss,
             onConfirm = { viewModel.renameChannel(channel, it); onDismiss() }
         )
         "number" -> TextInputDialog(
-            title = "Channel number",
+            title = uiText("Channel number"),
             initial = channel.number.toString(),
-            hint = "Leave empty to use the playlist number",
-            confirmLabel = "Save",
+            hint = uiText("Leave empty to use the playlist number"),
+            confirmLabel = uiText("Save"),
             numeric = true,
             onDismiss = onDismiss,
             onConfirm = { viewModel.setChannelNumber(channel, it.trim().toIntOrNull()); onDismiss() }
         )
         "newgroup" -> TextInputDialog(
-            title = "New group",
+            title = uiText("New group"),
             initial = "",
-            hint = "Group name",
-            confirmLabel = "Save",
+            hint = uiText("Group name"),
+            confirmLabel = uiText("Save"),
             onDismiss = onDismiss,
             onConfirm = { name -> viewModel.createGroupWith(name, channel); onDismiss() }
         )
         "copy" -> GroupPickerDialog(
             channel = channel,
             groups = viewModel.copyTargets(channel),
-            title = "Copy \"${channel.name}\" to…",
+            title = uiText("Copy \"%1\$s\" to…", channel.name as Any?),
             onDismiss = onDismiss,
             onPick = { g -> viewModel.copyToGroup(g.id, channel); onDismiss() },
             onNewGroup = { step = "newgroup" }
@@ -112,39 +113,40 @@ internal fun BackupChannelMenu(
             }
             val canRestart = viewModel.canWatchFromStart(channel)
             val bell = com.nuvio.tv.livetv.calendar.rememberLiveBell(program, channel)
+            val hiddenNotice = uiText("%1\$s hidden. It still shows in Backups.", channel.name as Any?)
             val from = playlistNames[channel.sourceId] ?: channel.sourceName
             LiveDialog(onDismiss = onDismiss, width = 460.dp) {
                 LiveText("${channel.number}  ${channel.name}", size = 20.sp, weight = FontWeight.Bold)
                 LiveText(
-                    listOfNotNull(from.takeIf { it.isNotBlank() }, channel.group.takeIf { it.isNotBlank() }, if (playing) "Watching" else null)
+                    listOfNotNull(from.takeIf { it.isNotBlank() }, channel.group.takeIf { it.isNotBlank() }, if (playing) uiText("Watching") else null)
                         .joinToString(" · "),
                     color = NuvioTheme.colors.TextSecondary, size = 13.sp
                 )
-                program?.let { LiveText("Now: ${titleMarks(it.title).title}", color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 1) }
+                program?.let { LiveText(uiText("Now: %1\$s", titleMarks(it.title).title as Any?), color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 1) }
                 Spacer(Modifier.height(14.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!playing || canRestart) item { MenuHeader("Watch", first = true) }
-                    if (!playing) item { MenuItem("Switch to this copy", Modifier.focusRequester(first), onSwitch) }
+                    if (!playing || canRestart) item { MenuHeader(uiText("Watch"), first = true) }
+                    if (!playing) item { MenuItem(uiText("Switch to this copy"), Modifier.focusRequester(first), onSwitch) }
                     if (canRestart) item {
-                        MenuItem(viewModel.restartLabel(channel), if (playing) Modifier.focusRequester(first) else Modifier) {
+                        MenuItem(uiText(viewModel.restartLabel(channel)), if (playing) Modifier.focusRequester(first) else Modifier) {
                             if (viewModel.watchFromStart(channel)) onRestarted() else onDismiss()
                         }
                     }
                     if (otherSources.isNotEmpty()) {
-                        item { MenuHeader("Other sources", first = !playing && !canRestart) }
+                        item { MenuHeader(uiText("Other sources"), first = !playing && !canRestart) }
                         otherSources.forEach { src ->
                             item {
-                                MenuItem("Watch on ${playlistNames[src.sourceId] ?: src.sourceName}") { onSwitchTo(src) }
+                                MenuItem(uiText("Watch on %1\$s", (playlistNames[src.sourceId] ?: src.sourceName) as Any?)) { onSwitchTo(src) }
                             }
                         }
                     }
                     if (bell != null) {
-                        item { MenuHeader("This show") }
-                        item { MenuItem(bell.label, onClick = { bell.toggle(); onDismiss() }) }
+                        item { MenuHeader(uiText("This show")) }
+                        item { MenuItem(uiText(bell.label), onClick = { bell.toggle(); onDismiss() }) }
                     }
-                    item { MenuHeader("Record", first = playing && !canRestart) }
+                    item { MenuHeader(uiText("Record"), first = playing && !canRestart) }
                     item {
-                        MenuItem(recordLabel, if (playing && !canRestart) Modifier.focusRequester(first) else Modifier) {
+                        MenuItem(uiText(recordLabel), if (playing && !canRestart) Modifier.focusRequester(first) else Modifier) {
                             when {
                                 recordingNow -> viewModel.toggleRecording(channel)
                                 program != null -> viewModel.toggleScheduled(channel, program)
@@ -155,33 +157,33 @@ internal fun BackupChannelMenu(
                         }
                     }
                     if (program != null && seriesLabel != null) item {
-                        MenuItem(seriesLabel) {
+                        MenuItem(uiText(seriesLabel)) {
                             LiveTvNotice.show(viewModel.toggleSeries(channel, program))
                             onDismiss()
                         }
                     }
                     if (program != null && seriesLabel == "Record series") item {
-                        MenuItem("Record new episodes only") {
+                        MenuItem(uiText("Record new episodes only")) {
                             LiveTvNotice.show(viewModel.toggleSeries(channel, program, newOnly = true))
                             onDismiss()
                         }
                     }
-                    item { MenuItem("Schedule a recording…", onClick = { step = "manual" }) }
-                    item { MenuHeader("Favorites & groups") }
+                    item { MenuItem(uiText("Schedule a recording…"), onClick = { step = "manual" }) }
+                    item { MenuHeader(uiText("Favorites & groups")) }
                     item {
-                        MenuItem(if (isFavorite) "Remove from favorites" else "Add to favorites") {
+                        MenuItem(uiText(if (isFavorite) "Remove from favorites" else "Add to favorites")) {
                             viewModel.toggleFavorite(channel)
                             onDismiss()
                         }
                     }
-                    item { MenuItem("Copy to group…", onClick = { step = "copy" }) }
-                    item { MenuHeader("Edit channel") }
-                    item { MenuItem("Rename channel…", onClick = { step = "rename" }) }
-                    item { MenuItem("Change channel number…", onClick = { step = "number" }) }
+                    item { MenuItem(uiText("Copy to group…"), onClick = { step = "copy" }) }
+                    item { MenuHeader(uiText("Edit channel")) }
+                    item { MenuItem(uiText("Rename channel…"), onClick = { step = "rename" }) }
+                    item { MenuItem(uiText("Change channel number…"), onClick = { step = "number" }) }
                     item {
-                        MenuItem("Hide channel") {
+                        MenuItem(uiText("Hide channel")) {
                             viewModel.hideChannel(channel)
-                            LiveTvNotice.show("${channel.name} hidden. It still shows in Backups.")
+                            LiveTvNotice.show(hiddenNotice)
                             onDismiss()
                         }
                     }

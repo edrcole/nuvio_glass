@@ -1,8 +1,12 @@
 package com.nuvio.tv.livetv.sports
 
+import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.livetv.ui.formatClock
+import com.nuvio.tv.ui.util.uiText
 
 // ------------------------------------------------------------------ colors
 
@@ -53,6 +57,40 @@ internal fun cornerStatus(ev: SportsEvent, use24h: Boolean, hideScores: Boolean)
     GameState.OFF -> ev.status ?: "Postponed"
     GameState.PRE -> startLabel(ev, use24h)
 }
+
+internal fun startLabelText(context: Context, ev: SportsEvent, use24h: Boolean): String = when {
+    ev.hasTime -> formatClock(ev.startMs, use24h)
+    ev.endMs != null && ev.endMs - ev.startMs > 20 * 3_600_000L -> uiText(context, "Starts")
+    else -> uiText(context, "All day")
+}
+
+@Composable
+internal fun startLabelUi(ev: SportsEvent, use24h: Boolean): String = startLabelText(LocalContext.current, ev, use24h)
+
+internal fun untilLabelText(context: Context, startMs: Long, now: Long, dayEnd: Long): String {
+    val m = ((startMs - now) / 60_000L).toInt()
+    return when {
+        m <= 0 -> uiText(context, "Starting")
+        m < 60 -> uiText(context, "in %1\$d min", m)
+        m < 6 * 60 -> uiText(context, "in %1\$d h %2\$d", m / 60, m % 60)
+        startMs < dayEnd -> uiText(context, "Later today")
+        else -> ""
+    }
+}
+
+@Composable
+internal fun untilLabelUi(startMs: Long, now: Long, dayEnd: Long): String = untilLabelText(LocalContext.current, startMs, now, dayEnd)
+
+internal fun cornerStatusText(context: Context, ev: SportsEvent, use24h: Boolean, hideScores: Boolean): String = when (ev.state) {
+    GameState.LIVE -> if (!hideScores && ev.status != null && ev.source != EventSource.GUIDE && ev.hasScore) uiText(context, ev.status)
+    else uiText(context, "Started %1\$s", formatClock(ev.startMs, use24h))
+    GameState.POST -> if (ev.source == EventSource.GUIDE) uiText(context, "Ended") else ev.status?.let { uiText(context, it) } ?: uiText(context, "Final")
+    GameState.OFF -> ev.status?.let { uiText(context, it) } ?: uiText(context, "Postponed")
+    GameState.PRE -> startLabelText(context, ev, use24h)
+}
+
+@Composable
+internal fun cornerStatusUi(ev: SportsEvent, use24h: Boolean, hideScores: Boolean): String = cornerStatusText(LocalContext.current, ev, use24h, hideScores)
 
 /** Time bar: how far through, from the game clock when known, otherwise from the start time and usual length. */
 internal fun progressOf(ev: SportsEvent, now: Long): Float {

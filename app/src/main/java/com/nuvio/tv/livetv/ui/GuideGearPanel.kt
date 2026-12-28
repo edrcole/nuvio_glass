@@ -56,6 +56,7 @@ import com.nuvio.tv.livetv.model.LIVE_LAYOUT_CLASSIC
 import com.nuvio.tv.livetv.model.LIVE_LAYOUT_NEW
 import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.model.newLiveLayout
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 /**
@@ -225,7 +226,7 @@ internal fun GuideGearPanel(
                             LiveText(stringResource(R.string.iptv_gg_background_hint), size = 10.sp, color = gearText(focused, dim = true), maxLines = 4)
                         }
                         LiveText(
-                            GuideBackdrops.label(settings.guideBackdrop),
+                            uiText(GuideBackdrops.label(settings.guideBackdrop)),
                             size = 12.sp, color = gearText(focused, dim = true)
                         )
                     }
@@ -318,6 +319,7 @@ private fun StageGuideOptions(
         choice(LookRow.GUIDE_SIZE)
         choice(LookRow.BACKGROUND)
         toggle(stringResource(R.string.iptv_settings_24_hour_clock), settings.use24HourClock) { onChange { it.copy(use24HourClock = !it.use24HourClock) } }
+        toggle(stringResource(R.string.iptv_look_show_line), settings.look.showLine) { onChange { it.copy(look = it.look.copy(showLine = !it.look.showLine)) } }
         toggle(stringResource(R.string.iptv_look_hints), settings.look.hints) { onChange { it.copy(look = it.look.copy(hints = !it.look.hints)) } }
         choice(LookRow.LAYOUT)
         line(stringResource(R.string.iptv_gg_all_settings), "›", action = onSettings)

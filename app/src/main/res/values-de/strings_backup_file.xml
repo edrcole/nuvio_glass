@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_file_title">Sicherungsdatei</string>
+    <string name="backup_file_summary">Eine Kopie deiner gesamten Einrichtung auf deinem Handy aufbewahren</string>
+    <string name="backup_file_with_phone">Mit dem Handy sichern oder wiederherstellen</string>
+    <string name="backup_file_with_phone_help">Scanne einen Code, um alles als eine Datei auf deinem Handy zu speichern oder eine gespeicherte Datei an diesen TV zurückzuschicken</string>
+    <string name="backup_file_steps">1. Verbinde dein Handy mit demselben WLAN wie diesen TV.\n2. Scanne den Code mit der Kamera deines Handys.\n3. Speichere die Sicherungsdatei oder wähle eine aus, um sie hierher zu senden.</string>
+    <string name="backup_file_contents">In der Datei: jedes Profil mit seinen Einstellungen, Add-ons, Plug-ins, Sammlungen, Road Maps, Bibliothek und Wiedergabeverlauf sowie deine Live-TV-Einrichtung. Nicht darin: deine Konto- und Dienst-Anmeldungen und Profil-PINs.</string>
+    <string name="backup_file_private">Die Datei enthält deine Playlist-Logins. Halte sie privat.</string>
+    <string name="backup_file_sent_to_phone">Sicherung an dein Handy gesendet.</string>
+    <string name="backup_file_restore_title">Diese Sicherung wiederherstellen?</string>
+    <string name="backup_file_saved_on">Gespeichert am %1$s</string>
+    <string name="backup_file_saved_on_device">Gespeichert am %1$s auf %2$s</string>
+    <plurals name="backup_file_profiles">
+        <item quantity="one">%1$d Profil: %2$s</item>
+        <item quantity="other">%1$d Profile: %2$s</item>
+    </plurals>
+    <string name="backup_file_replaces">Einstellungen, Playlists, Add-ons, Plug-ins und Sammlungen auf diesem TV werden ersetzt. Bibliothek und Wiedergabeverlauf kommen zu dem hinzu, was schon da ist.</string>
+    <string name="backup_file_replaces_live_tv">Diese Datei enthält nur eine Live-TV-Einrichtung. Sie ersetzt die auf diesem TV.</string>
+    <string name="backup_file_other_tvs">Setup-Sync ist an, daher ändern sich auch deine anderen TVs.</string>
+    <string name="backup_file_restoring">Wird wiederhergestellt…</string>
+    <string name="backup_file_restoring_note">Das kann eine Minute dauern. Es läuft weiter, wenn du das hier schließt.</string>
+    <string name="backup_file_restored">Sicherung wiederhergestellt</string>
+    <string name="backup_file_done">Deine Einrichtung ist zurück. Sender und Guides werden noch geladen.</string>
+    <string name="backup_file_partly">Das Meiste ist zurück, aber einige Teile konnten nicht wiederhergestellt werden. Prüfe deine Internetverbindung und sende die Datei dann erneut.</string>
+    <string name="backup_file_not_a_backup">Das ist keine Sicherungsdatei aus dieser App.</string>
+    <string name="backup_file_too_new">Diese Datei wurde mit einer neueren Version der App gespeichert. Aktualisiere zuerst diesen TV.</string>
+    <string name="backup_file_too_large">Diese Datei ist zu groß.</string>
+    <string name="backup_file_phone_title">Nuvio-Sicherung</string>
+    <string name="backup_file_phone_save_heading">Sicherung speichern</string>
+    <string name="backup_file_phone_save_text">Speichert die gesamte Einrichtung dieses TVs als .json-Datei auf deinem Handy.</string>
+    <string name="backup_file_phone_save_button">Sicherungsdatei speichern</string>
+    <string name="backup_file_phone_restore_heading">Sicherung wiederherstellen</string>
+    <string name="backup_file_phone_restore_text">Wähle eine gespeicherte .json-Datei zum Senden an den TV. Erst nach deiner Bestätigung am TV ändert sich etwas.</string>
+    <string name="backup_file_phone_check_tv">Gesendet. Wähle an deinem TV Wiederherstellen, um fertig zu werden.</string>
+</resources>

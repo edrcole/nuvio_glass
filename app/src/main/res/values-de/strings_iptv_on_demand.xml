@@ -189,4 +189,7 @@
     <string name="iptv_od_moving_stop">Verschieben beenden</string>
     <string name="iptv_od_moving_keep">Weiter verschieben</string>
     <string name="iptv_od_not_connected">Nicht verbunden · %1$s anschließen</string>
+    <string name="iptv_od_err_link">Die Quelle hat HTTP %1$d zurückgegeben. Wähle die Quelle erneut, um einen neuen Link zu erhalten.</string>
+    <string name="iptv_od_err_transfer">Die Verbindung wurde unterbrochen. Wiederhole den Download oder wähle eine andere Quelle.</string>
+    <string name="iptv_od_err_write">Der Download konnte nicht gespeichert werden. Prüfe den freien Speicherplatz und verbinde das Laufwerk oder den Netzwerkordner erneut.</string>
 </resources>

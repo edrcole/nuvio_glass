@@ -1122,6 +1122,7 @@ class LiveTvPlaybackController @Inject constructor(
      */
     internal fun localRecordingSource(uri: android.net.Uri, offsetMs: Long = LOCAL_LIVE_OFFSET_MS): androidx.media3.exoplayer.source.MediaSource {
         adaptiveBuffer.sourceChanged()
+        pauses.stopped()
         val playUri = com.nuvio.tv.livetv.record.NetworkFolderStore.playUriFor(uri) ?: uri
         val generatedTs = uri.scheme == "file" && playUri == uri &&
             listOfNotNull(timeshift.session, replayCache.session).any {
@@ -1396,6 +1397,8 @@ class LiveTvPlaybackController @Inject constructor(
         triedBackups.clear()
         triedBackupUrls.clear()
         recentStalls.clear()
+        stablePlaybackSince = 0L
+        pauses.newChannel()
         fallbackUrls.clear()
         decoderFallback.reset()
         neverStartedCount = 0
@@ -2323,7 +2326,11 @@ class LiveTvPlaybackController @Inject constructor(
         // Something chosen to play (back from the background through a launcher row, say):
         // that wins over picking up what was on before.
         resumeAfterBackground = null
-        if (previousChannelKey != channel.key) recentStalls.clear()
+        if (previousChannelKey != channel.key) {
+            recentStalls.clear()
+            pauses.newChannel()
+        }
+        stablePlaybackSince = 0L
         shiftStartPending = false
         savedRecordingId = null
         savedRecordingPlaylist = null
@@ -2746,6 +2753,7 @@ class LiveTvPlaybackController @Inject constructor(
         if (ch == null || !p.playWhenReady || pausedForBackground || _state.value.error != null ||
             p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED
         ) {
+            stablePlaybackSince = 0L
             lastProgressAt = now
             lastPosition = p.currentPosition
             return
@@ -2760,11 +2768,16 @@ class LiveTvPlaybackController @Inject constructor(
         if ((lastBuffered >= 0 && buffered > lastBuffered) || moving) seriesDataAt = now
         lastBuffered = buffered
         if (moving) {
+            if (stablePlaybackSince == 0L) stablePlaybackSince = now
+            if (now - stablePlaybackSince >= STABLE_PLAYBACK_MS && _state.value.reconnectAttempt != 0) {
+                _state.value = _state.value.copy(reconnectAttempt = 0)
+            }
             lastProgressAt = now
             if (onSeries) noteSeriesPlaying(p, pos, now)
             if (_state.value.catchupTitle != null) { archiveStarted = true; catchupRestarts = 0 }
             return
         }
+        stablePlaybackSince = 0L
         // A Dispatcharr channel that's slow to load but still coming in gets extra time before
         // it's reloaded: a reload drops the connection, and Dispatcharr can then move to the
         // channel's next, lower-quality stream. Other channels reload on time, as before.
@@ -3665,6 +3678,7 @@ class LiveTvPlaybackController @Inject constructor(
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             _state.value = _state.value.copy(userPaused = !playWhenReady)
+            if (!playWhenReady) pauses.ignore()
         }
 
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -3778,6 +3792,11 @@ class LiveTvPlaybackController @Inject constructor(
             }
         }
 
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            // Loading after a skip is expected, not a stop.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) pauses.ignore()
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
             val p = _player ?: return
@@ -3793,8 +3812,12 @@ class LiveTvPlaybackController @Inject constructor(
             _state.value = _state.value.copy(
                 isBuffering = playbackState == Player.STATE_BUFFERING,
                 error = if (playbackState == Player.STATE_READY) null else _state.value.error,
-                reconnectAttempt = if (playbackState == Player.STATE_READY) 0 else _state.value.reconnectAttempt
+                // A live channel's failed tries are forgotten once it has played steadily (see
+                // checkStall): one that drops again after a few seconds would never stop trying.
+                reconnectAttempt = if (playbackState == Player.STATE_READY && !countsSteadyPlayback()) 0
+                    else _state.value.reconnectAttempt
             )
+            notePause(playbackState)
             if (playbackState == Player.STATE_ENDED && fastLive != null) {
                 // The analytics callback identifies the exact session that ended.
                 return
@@ -4197,6 +4220,47 @@ class LiveTvPlaybackController @Inject constructor(
     /** When the channel playing froze recently (not counting it never starting). */
     private val recentStalls = ArrayDeque<Long>()
 
+    /** Since when the picture has kept moving (0: it isn't, or it just stopped). */
+    private var stablePlaybackSince = 0L
+
+    /** Whether [checkStall] watches what's playing: a recording or a paused spot has its own checks. */
+    private fun countsSteadyPlayback(): Boolean =
+        savedRecordingId == null && _recordingPlayback.value == null && (_shiftStartedAt.value == null || fastLive != null)
+
+    /** Short stops to load, for the Start-Up Report. */
+    private val pauses = LivePauseReport(
+        { android.os.SystemClock.elapsedRealtime() }, com.nuvio.tv.livetv.model.LiveTvLoadReport::add
+    )
+
+    private fun notePause(playbackState: Int) {
+        val p = _player ?: return
+        when (playbackState) {
+            Player.STATE_READY -> pauses.ready()
+            Player.STATE_BUFFERING -> if (p.playWhenReady && !pausedForBackground && _state.value.catchupTitle == null) {
+                pauses.loading { pauseDetails(p) }
+            }
+            else -> pauses.stopped()
+        }
+    }
+
+    /** What could explain a stop: how much was loaded, the picture's size, memory and the settings that matter. */
+    private fun pauseDetails(p: ExoPlayer): LivePauseReport.Details {
+        val rt = Runtime.getRuntime()
+        val mb = 1024 * 1024
+        val size = p.videoSize
+        return LivePauseReport.Details(
+            channel = currentChannel?.name.orEmpty(),
+            now = "${p.totalBufferedDuration / 100 / 10.0}s loaded · app memory ${(rt.totalMemory() - rt.freeMemory()) / mb} of ${rt.maxMemory() / mb} MB",
+            setup = listOfNotNull(
+                "${size.width}x${size.height}".takeIf { size.width > 0 },
+                "Buffer Size $bufferSize",
+                "Rewind Anytime ${if (rewindAlways) "on" else "off"}" + if (alwaysBuffer) " (in use)" else "",
+                "Adaptive buffer ${if (adaptiveLiveBufferEnabled) "on" else "off"}",
+                com.nuvio.tv.livetv.data.VpnReportLines.last,
+            ).joinToString(" · "),
+        )
+    }
+
     private fun tryChannelBackup(ch: LiveChannel, why: String, allowStationBackup: Boolean = true): Boolean {
         // Station names are not episode identities. A series must retry its own sources.
         if (switchingToBackup || activeSeriesChannel?.key == ch.key) return false
@@ -4300,6 +4364,7 @@ class LiveTvPlaybackController @Inject constructor(
         subtitles: List<androidx.media3.common.MediaItem.SubtitleConfiguration> = emptyList()
     ): androidx.media3.exoplayer.source.MediaSource {
         adaptiveBuffer.sourceChanged()
+        pauses.stopped()
         val trackDirect = com.nuvio.tv.BuildConfig.FAST_TS_REWIND && isLive && !replayLocal &&
             savedRecordingId == null && savedRecordingPlaylist == null && _recordingPlayback.value == null &&
             timeshift.session == null && currentChannel?.let { fastTsCandidate(it, url, forcedMime ?: stalkerMimeType) } == true
@@ -4509,6 +4574,8 @@ class LiveTvPlaybackController @Inject constructor(
         private const val RECORDING_STALL_MS = 10_000L
         /** No progress for this long while it should be playing = stalled. */
         private const val STALL_MS = 15_000L
+        /** A live channel that plays this long without a break is working again: earlier failed tries are forgotten. */
+        private const val STABLE_PLAYBACK_MS = 30_000L
         /** How far a replay's own clock may be from the time asked for before it counts as a different show. */
         private const val WRONG_SHOW_SLACK_MS = 10 * 60_000L
         /** Two freezes within this long: the live feed counts as failing. */

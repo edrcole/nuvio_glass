@@ -58,4 +58,8 @@
     <string name="stream_list_filter_size_40">Bis 40 GB</string>
     <string name="stream_list_filter_debrid_first">Debrid zuerst</string>
     <string name="stream_list_filter_debrid_first_desc">Debrid-Links über HTTP-Links. Die Reihenfolge innerhalb jeder Gruppe bleibt gleich.</string>
+    <string name="stream_list_play">Abspielen</string>
+    <string name="stream_list_not_working_desc">Blendet ihn aus der Liste aus. Hol ihn jederzeit über Filter auf der Stream-Seite zurück.</string>
+    <string name="stream_list_restore">Als nicht funktionierend markierte Links anzeigen (%1$d)</string>
+    <string name="stream_list_restore_desc">Fügt sie wieder zur Liste dieses Titels hinzu</string>
 </resources>

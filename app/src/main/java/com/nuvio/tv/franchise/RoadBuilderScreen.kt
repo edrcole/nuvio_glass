@@ -79,6 +79,11 @@ fun RoadBuilderScreen(
 ) {
     val vm = viewModel
     BackHandler { if (!vm.back()) onLeave() }
+    LaunchedEffect(Unit) { com.nuvio.tv.livetv.community.CommunityLinks.takeRoad()?.let(vm::openAlone) }
+    // It gives way to a road map opened from it, and is back once that one is left.
+    if (vm.browsing && (vm.screen == RoadScreen.Hub || vm.screen == RoadScreen.Start)) com.nuvio.tv.livetv.community.Community(
+        com.nuvio.tv.livetv.community.CommunityStart(maps = true), onClose = { vm.browsing = false; vm.focusOn("comm") }, resumes = true, onRoad = vm::openShared
+    )
     LifecycleResumeEffect(Unit) { vm.resumed(); onPauseOrDispose { } }
     val signedIn by vm.signedIn.collectAsStateWithLifecycle(false)
     LaunchedEffect(signedIn) { vm.resumed() }
@@ -179,6 +184,7 @@ private fun Hub(vm: RoadBuilderViewModel, s: FranchiseState, my: List<RoadMap>, 
         wide("head") {
             Header(stringResource(R.string.franchise_row_title), stringResource(R.string.road_hub_title), 0) {
                 RoadPress("manage", stringResource(R.string.road_hub_manage)) { onManage() }
+                RoadPress("comm", stringResource(R.string.road_browse_community)) { vm.browsing = true }
                 RoadPress("build", stringResource(R.string.road_build), fill = RoadRed) { vm.openStart() }
             }
         }
@@ -187,12 +193,12 @@ private fun Hub(vm: RoadBuilderViewModel, s: FranchiseState, my: List<RoadMap>, 
             items(my, key = { "m:${it.id}" }) { x ->
                 val c = covers[x.id]
                 RoadCard(
-                    "m:${x.id}", x.name, x.accent, vm.repository.emblem(x.emblem), c?.let { progressLine(it) } ?: titlesText(x.stops.size), share = c?.share ?: 0f,
-                    tag = x.share?.let { tagOf(it.status) }
+                    "m:${x.id}", x.name, x.accent, vm.repository.emblem(x.emblem), c?.let { progressLine(it) } ?: titlesText(x.stops.size), RoadLogo.url(RoadLogo.ofRoad(x)), c?.share ?: 0f,
+                    tag = x.share?.let { tagOf(it.status) }, packId = RoadLogo.packId(RoadLogo.ofRoad(x)), made = true
                 ) { vm.openMine(x.id) }
             }
             items(theirs, key = { "c:${it.first.id}" }) { (x, c) ->
-                RoadCard("c:${x.id}", c.pack.name, c.pack.accent, vm.repository.emblem(c.pack.emblem), progressLine(c), share = c.share, by = stringResource(R.string.road_by, x.by)) { vm.openShared(x.id) }
+                RoadCard("c:${x.id}", c.pack.name, c.pack.accent, vm.repository.emblem(c.pack.emblem), progressLine(c), RoadLogo.url(RoadLogo.ofRoad(c.pack)), c.share, stringResource(R.string.road_by, x.by), packId = RoadLogo.packId(RoadLogo.ofRoad(c.pack)), made = true) { vm.openShared(x.id) }
             }
         }
         if (some.isNotEmpty()) {
@@ -233,7 +239,7 @@ private fun tagOf(s: ShareStatus): Pair<String, Color> = when (s) {
 
 @Composable
 private fun SharedPoster(vm: RoadBuilderViewModel, c: SharedCard) =
-    RoadCard("c:${c.id}", c.name, c.accent, vm.repository.emblem(c.emblem), stringResource(R.string.road_n_added, c.adds), by = stringResource(R.string.road_by, c.by)) { vm.openShared(c.id) }
+    RoadCard("c:${c.id}", c.name, c.accent, vm.repository.emblem(c.emblem), stringResource(R.string.road_n_added, c.adds), RoadLogo.url(c.logo)?.takeIf { RoadLogo.has(c.logo!!) }, by = stringResource(R.string.road_by, c.by), packId = RoadLogo.packId(c.logo), made = true) { vm.openShared(c.id) }
 
 @Composable
 private fun AllShared(vm: RoadBuilderViewModel) = RoadScroll(110) {
@@ -264,7 +270,12 @@ private fun Start(vm: RoadBuilderViewModel, s: FranchiseState) {
     val packs = remember(s.packs) { s.packs.filter { it.origin == RoadOrigin.APP } }
     PosterPage(vm, listOf("head", "empty", "h:copy") + packs.map { "copy:${it.id}" }) {
         wide("head") { Header(stringResource(R.string.road_build), stringResource(R.string.road_start_title), 0) }
-        wide("empty") { Row { RoadPress("empty", stringResource(R.string.road_start_empty), fill = RoadRed) { vm.startEmpty() } } }
+        wide("empty") {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.u)) {
+                RoadPress("empty", stringResource(R.string.road_start_empty), fill = RoadRed) { vm.startEmpty() }
+                RoadPress("comm", stringResource(R.string.road_browse_community)) { vm.browsing = true }
+            }
+        }
         wide("h:copy") { Heading(stringResource(R.string.road_start_copy)) }
         items(packs, key = { "copy:${it.id}" }) { p ->
             val name = stringResource(R.string.road_copy_name, p.shortName)
@@ -400,7 +411,7 @@ private fun ShareQuestion(vm: RoadBuilderViewModel, c: ShareCard, m: RoadMap, on
     val maker by vm.maker.collectAsStateWithLifecycle()
     val again = m.share != null && m.share.status != ShareStatus.DENIED
     Row(Modifier.width(820.u).background(RoadColors.Ink2, shape).border(1.u, RoadColors.LineStrong, shape).padding(34.u), horizontalArrangement = Arrangement.spacedBy(34.u), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(COVER_W.u, COVER_H.u).clip(RoundedCornerShape(6.u))) { RoadCover(m.name, m.accent, vm.repository.emblem(m.emblem), titlesText(m.stops.size)) }
+        Box(Modifier.size(COVER_W.u, COVER_H.u).clip(RoundedCornerShape(6.u))) { RoadCover(m.name, m.accent, vm.repository.emblem(m.emblem), titlesText(m.stops.size), RoadLogo.url(RoadLogo.ofRoad(m)), packId = RoadLogo.packId(RoadLogo.ofRoad(m)), made = true) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.u)) {
             @Composable fun Say(title: Int, line: Int) {
                 DisplayText(stringResource(title), 44, line = 1f, maxLines = 3)

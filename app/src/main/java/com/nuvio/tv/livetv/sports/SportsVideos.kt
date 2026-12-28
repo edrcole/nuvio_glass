@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.sports
 
+import android.content.Context
+import com.nuvio.tv.ui.util.uiText
+
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.player.TrailerVideoPolicy
 import com.nuvio.tv.data.trailer.InAppYouTubeExtractor
@@ -32,6 +35,19 @@ import java.util.concurrent.TimeUnit
  * ESPN's and MLB's videos are plain links. NHL's and YouTube's are worked out only when one
  * is picked (their links expire), see [playable].
  */
+/** A replay line for display: its leading kind ("Replay", "Full game"…) translated, the rest kept. */
+internal fun sportsHowDisplay(context: Context, detail: String): String {
+    val sep = " · "
+    val first = detail.substringBefore(sep, "")
+    if (first == "Full game" || first == "Replay" || first == "Condensed game" || first == "Condensed" ||
+        first == "Recap" || first == "Highlights" || first == "Play") {
+        val rest = detail.substringAfter(sep, "")
+        val translated = uiText(context, first)
+        return if (rest.isEmpty()) translated else translated + sep + rest
+    }
+    return detail
+}
+
 internal class SportsVideos(
     /** Reads one of our own data files (TheSportsDB's highlights list). */
     private val dataGet: (String) -> String,

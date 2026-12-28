@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 
 /**
  * Music → Integrations → Gemini. The key is write-only from the UI's point of view: once saved,
@@ -78,7 +79,7 @@ internal fun MusicGeminiCard(
                 )
                 SourcePill(
                     icon = Icons.Default.PlayArrow,
-                    label = if (state.enabled) "Suggestions on" else "Suggestions off",
+                    label = if (state.enabled) uiText("Suggestions on") else uiText("Suggestions off"),
                     primary = state.enabled,
                     onClick = { onSetEnabled(!state.enabled) },
                 )

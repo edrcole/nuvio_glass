@@ -196,4 +196,7 @@
     <string name="onetube_sheet_sign_in_sub">استخدم رمزًا. لا يطلب OneTube كلمة المرور أبدًا على التلفزيون.</string>
     <string name="onetube_sheet_account_sub">تأتي الاشتراكات والسجل وقوائم التشغيل من هذا الحساب.</string>
     <string name="onetube_go_to">الانتقال إلى</string>
+    <string name="onetube_multiview">العرض المتعدد</string>
+    <string name="onetube_open_in_multiview">فتح في العرض المتعدد</string>
+    <string name="onetube_add_to_multiview">إضافة إلى العرض المتعدد</string>
 </resources>

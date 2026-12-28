@@ -264,7 +264,7 @@ internal fun RecordedShowPage(
                     pluralStringResource(R.plurals.iptv_rec_episode_count, show.episodes.size, show.episodes.size) + " · " +
                         stringResource(R.string.iptv_rec_watched_of, watchedCount, show.episodes.size) + (if (freshCount > 0) " · " + stringResource(R.string.iptv_rec_fresh_new, freshCount) else "") +
                         "\n" + listOfNotNull(
-                            durationLabel(totalSec).takeIf { totalSec > 0 },
+                            durationLabel(context, totalSec).takeIf { totalSec > 0 },
                             sizeLabel(totalBytes).takeIf { totalBytes > 0 }
                         ).joinToString(" · "),
                     size = 14.sp, color = colors.TextSecondary, maxLines = 2
@@ -324,6 +324,7 @@ private fun EpisodeRow(
     onMenu: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val colors = NuvioTheme.colors
     val shape = RoundedCornerShape(liveCorner())
     val (bg, ring) = cardColors(focused)
@@ -376,8 +377,8 @@ private fun EpisodeRow(
             LiveText(
                 if (failed) rec.problem ?: stringResource(R.string.iptv_rec_couldnt_record)
                 else listOfNotNull(
-                    dateLabel(androidx.compose.ui.platform.LocalContext.current, airedMs(rec)),
-                    durationLabel(rec.durationSec).takeIf { rec.durationSec > 0 },
+                    dateLabel(context, airedMs(rec)),
+                    durationLabel(context, rec.durationSec).takeIf { rec.durationSec > 0 },
                     sizeLabel(rec.sizeBytes).takeIf { rec.sizeBytes > 0 }
                 ).joinToString(" · "),
                 size = 13.sp,

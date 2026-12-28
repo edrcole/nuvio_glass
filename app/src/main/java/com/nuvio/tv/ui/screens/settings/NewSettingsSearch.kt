@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.launch
 
 /** What the search opens: a page, one of its sections, or one setting. */
@@ -181,7 +182,12 @@ internal fun SettingsFind(
                     verticalArrangement = Arrangement.spacedBy(SettingsRowGap)
                 ) {
                     itemsIndexed(hits) { _, hit ->
-                        SettingsHostRow(title = hit.title, help = hit.help, value = hit.where, onClick = { onOpen(hit.found) })
+                        SettingsHostRow(
+                            title = uiText(hit.title),
+                            help = hit.help?.let { uiText(it) },
+                            value = uiText(hit.where),
+                            onClick = { onOpen(hit.found) }
+                        )
                     }
                 }
             }

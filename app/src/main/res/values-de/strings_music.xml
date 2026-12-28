@@ -593,4 +593,18 @@
     <string name="music_settings_pin_library_detail">"Behalte deine Playlists oben auf der Startseite"</string>
     <string name="music_settings_reset_rows">"Startseiten-Zeilen zurücksetzen"</string>
     <string name="music_settings_reset_rows_detail">"Setzt jede Zeile an ihren üblichen Platz zurück"</string>
+    <string name="music_settings_skip_failed">Songs überspringen, die nicht abgespielt werden können</string>
+    <string name="music_settings_skip_failed_detail">Zum nächsten Song wechseln, wenn einer nicht geladen werden kann. Nach drei Fehlern hintereinander stoppt die Wiedergabe mit der Fehlermeldung.</string>
+    <string name="music_error_format">Dieses Gerät kann das Format dieses Songs nicht abspielen.</string>
+    <string name="music_home_because_song">Weil du %1$s gehört hast</string>
+    <string name="music_home_more_like">Mehr wie deine Künstler</string>
+    <string name="music_home_more_like_artist">Mehr wie %1$s</string>
+    <string name="music_home_genres">Genres für dich</string>
+    <string name="music_home_genre_because">Weil du %1$s hörst</string>
+    <string name="music_home_genre_new">Neu für dich: %1$s</string>
+    <string name="music_home_videos">Musikvideos für dich</string>
+    <string name="music_settings_prefer_songs">Songversionen bevorzugen</string>
+    <string name="music_settings_prefer_songs_detail">Wenn ein Musikvideo auftaucht, stattdessen die Albumversion des Songs abspielen. Das Video bleibt im Player verfügbar.</string>
+    <string name="music_settings_hide_kids">Kindermusik ausblenden</string>
+    <string name="music_settings_hide_kids_detail">Kinderlieder und Kinderkanäle aus Startseite, Mixes und Vorschlägen heraushalten.</string>
 </resources>

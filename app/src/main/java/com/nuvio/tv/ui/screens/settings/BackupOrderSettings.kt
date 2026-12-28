@@ -26,6 +26,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.livetv.model.BackupOrder
 import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.model.PlaylistSource
@@ -182,7 +183,7 @@ internal fun BackupOrderDialog(
                 item(key = "h:qualities") { Heading(stringResource(R.string.iptv_backup_order_qualities), stringResource(R.string.iptv_backup_order_qualities_hint)) }
                 itemsIndexed(qualities, key = { _, q -> "q:$q" }) { i, q ->
                     OrderRow(
-                        title = backupQualityLabel(q),
+                        title = uiText(backupQualityLabel(q)),
                         subtitle = null,
                         canUp = i > 0, canDown = i < qualities.lastIndex,
                         onMove = { by -> moved(qualities, i, by)?.let { l -> onUpdate { BackupOrder.withQualities(it, l) } } }

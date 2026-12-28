@@ -71,9 +71,11 @@ class CatalogRepositoryImpl @Inject constructor(
         private const val CATALOG_CACHE_DIR = "catalog_cache"
         private const val CATALOG_CACHE_MAX_FILES = 400
         private const val CATALOG_CACHE_MAX_BYTES = 64L * 1024 * 1024
-        /** Cache file schema. Bump on any CatalogCacheEntry/CatalogRow shape change:
-         *  older files are discarded on read instead of being half-parsed. */
-        private const val CATALOG_CACHE_ENTRY_VERSION = 1
+        /** Cache file schema. Bump on any change to the fields of CatalogCacheEntry, CatalogRow,
+         *  MetaPreview or the types inside them: older files are discarded on read instead of
+         *  leaving a non-null field null. CatalogCacheSchemaTest fails when this is forgotten.
+         *  2: MetaPreview.trailerUrls. */
+        internal const val CATALOG_CACHE_ENTRY_VERSION = 2
     }
 
     private val catalogCacheGson = Gson()

@@ -304,6 +304,14 @@ class SportsWatchPolicyTest {
         assertFalse(SportsWatchPolicy.liveEvent(post, now))
     }
 
+    @Test fun `OK on a finished game opens its page even when it still has channels`() {
+        val on = listOf(match(channel("home")))
+        assertTrue(SportsWatchPolicy.okOpensInfo(event("ended", GameState.POST), on))
+        assertTrue(SportsWatchPolicy.okOpensInfo(event("ended", GameState.POST), emptyList()))
+        assertFalse(SportsWatchPolicy.okOpensInfo(event("live", GameState.LIVE), on))
+        assertTrue(SportsWatchPolicy.okOpensInfo(event("live", GameState.LIVE), emptyList()))
+    }
+
     @Test fun `ended game picker uses current allowed playlist records and only fresh live addon results`() {
         val home = channel("home").copy(url = "https://fixture.invalid/current")
         val other = channel("alternate")

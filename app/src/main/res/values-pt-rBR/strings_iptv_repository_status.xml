@@ -44,4 +44,5 @@
     </plurals>
     <string name="iptv_repository_status_reading_addon_channels">"Lendo canais dos seus complementos…"</string>
     <string name="iptv_repository_status_storage_full_short">"Espaço de armazenamento insuficiente neste dispositivo. O guia anterior foi mantido."</string>
+    <string name="iptv_repository_status_guide_too_large">O guia \"%1$s\" é grande demais para este dispositivo. Para ele caber, oculte os grupos que você não assiste em todos os perfis.</string>
 </resources>

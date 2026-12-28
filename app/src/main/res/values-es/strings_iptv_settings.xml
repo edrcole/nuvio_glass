@@ -837,4 +837,15 @@
     <string name="iptv_settings_adaptive_live_buffer_description">Aumenta hasta 20 segundos de video en búfer. La reproducción se ralentiza progresivamente por debajo de ese objetivo, hasta 0.90× con 10 segundos o menos. Las voces mantienen su tono. Activa los canales de respaldo para cambiar de señal si el búfer sigue bajo.</string>
     <string name="iptv_settings_clean_vod_group_names">Limpiar nombres de grupos bajo demanda</string>
     <string name="iptv_settings_clean_vod_group_names_description">Usa las mismas palabras de limpieza para los grupos de películas y series. Tus nombres personalizados se mantienen tal como los estableciste.</string>
+    <string name="iptv_settings_title_logos">Logos de series y películas</string>
+    <string name="iptv_settings_title_logos_hint">El logo oficial en lugar del nombre en la parte superior de la guía, cuando existe. Desactivado: siempre el nombre.</string>
+    <string name="iptv_settings_live_layout">Diseño de Live TV</string>
+    <string name="iptv_settings_live_layout_hint">Solo para Live TV. Original es el diseño de las versiones anteriores</string>
+    <string name="iptv_settings_live_layout_new">Nuevo</string>
+    <string name="iptv_settings_live_layout_new_hint">Filas más grandes, más espacio para la guía y grupos que entran deslizándose desde la izquierda</string>
+    <string name="iptv_settings_live_layout_classic">Original</string>
+    <string name="iptv_settings_sync_usenet">Sincronizar servidores e indexadores de Usenet</string>
+    <string name="iptv_settings_sync_usenet_description">Guarda sus accesos y claves API también en tu propio Google Drive. Actívalo en cada dispositivo</string>
+    <string name="iptv_settings_open_on_favorites">Abrir en Favoritos</string>
+    <string name="iptv_settings_open_on_favorites_line">La TV en vivo se abre en tus canales favoritos en lugar del último grupo</string>
 </resources>

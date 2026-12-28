@@ -22,9 +22,22 @@ internal enum class StudioScreen { MAIN, SEARCH, EPISODES }
 /** Which release is being picked: for a whole title, or for one [episode] of it. */
 internal data class StudioPick(val pinKey: String, val heading: String, val sample: CustomChannelEntry)
 
+/** Where the highlight is on a page made of the builder's parts, and where it should go. */
+@Stable
+internal open class StudioFocus {
+    /** The item to put the highlight on once it is on screen, and the one that has it now. */
+    var want by mutableStateOf<String?>(null)
+    /** The row whose value Left and Right are changing, opened with OK. */
+    var changing by mutableStateOf<String?>(null)
+    var focused by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null)
+
+    fun focusOn(id: String) { want = id }
+}
+
 /** Everything the advanced page holds while it is open. Nothing is saved until Save. */
 @Stable
-internal class ChannelStudioState(initial: CustomChannelDef, private val saved: CustomChannelDef?) {
+internal class ChannelStudioState(initial: CustomChannelDef, private val saved: CustomChannelDef?) : StudioFocus() {
     val isNew: Boolean get() = saved == null
     var def by mutableStateOf(initial)
     val changed: Boolean get() = def != saved
@@ -66,18 +79,13 @@ internal class ChannelStudioState(initial: CustomChannelDef, private val saved: 
 
     var saving by mutableStateOf(false)
     var loadingKey by mutableStateOf<String?>(null)
-    var notice by mutableStateOf<String?>(null)
+
+    /** The question about sharing that follows a save. */
+    var sharing by mutableStateOf<CustomChannelDef?>(null)
+    var community by mutableStateOf(false)
 
     val titles = mutableStateMapOf<String, StudioTitle>()
     val releases = mutableStateMapOf<String, List<StudioRelease>>()
-
-    /** The item to put the highlight on once it is on screen, and the one that has it now. */
-    var want by mutableStateOf<String?>(null)
-    /** The row whose value Left and Right are changing, opened with OK. */
-    var changing by mutableStateOf<String?>(null)
-    var focused by mutableStateOf<String?>(null)
-
-    fun focusOn(id: String) { want = id }
 
     /** Where the highlight goes when the wanted item is not there. */
     fun fallback(): String = when {

@@ -74,6 +74,7 @@ import com.nuvio.tv.data.local.NightMode
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.util.dpadRepeatThrottle
 import com.nuvio.tv.ui.util.languageCodeToName
+import com.nuvio.tv.ui.util.uiText
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -935,7 +936,7 @@ private fun AudioControlsContent(
             if (onOpenEqualizer != null) {
                 val equalizer by com.nuvio.tv.music.VideoEqualizerSettings.state.collectAsState()
                 PageRow(
-                    text = "Equalizer: ${equalizer.summary}",
+                    text = uiText("Equalizer: %1\$s", equalizer.summary),
                     onClick = onOpenEqualizer,
                     modifier = Modifier
                         .focusRequester(equalizerFocusRequester)

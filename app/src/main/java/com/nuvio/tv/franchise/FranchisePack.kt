@@ -26,7 +26,10 @@ data class FranchisePack(
     val finale: FranchiseFinale?,
     val origin: RoadOrigin = RoadOrigin.APP,
     /** Who made it, for one from the community. */
-    val by: String? = null
+    val by: String? = null,
+    /** For one somebody made: the logo they chose ([RoadLogo]), and what they changed about who it introduces. */
+    val logo: String? = null,
+    val cast: RoadCastChoice = RoadCastChoice()
 ) {
     private val byKey: Map<String, FranchiseNode> = nodes.associateBy { it.key }
 
@@ -170,7 +173,9 @@ object FranchisePackParser {
             emblem = emblem,
             nodes = nodes,
             routes = routes,
-            finale = o.optJSONObject("finale")?.let(::finale)
+            finale = o.optJSONObject("finale")?.let(::finale),
+            logo = if (o.has("logo") && !o.isNull("logo")) RoadLogo.parse(o.optString("logo")) else null,
+            cast = RoadCastChoice.of(o.optJSONObject("cast"))
         )
     }.getOrNull()
 

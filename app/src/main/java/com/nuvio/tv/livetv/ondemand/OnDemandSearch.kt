@@ -46,6 +46,7 @@ import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.livetv.ui.liveCorner
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -157,7 +158,7 @@ private fun OnDemandSearchCard(
     com.nuvio.tv.livetv.ui.SearchResultCard(
         title = OnDemandDatabase.displayTitle(item.name),
         lines = listOf(
-            listOfNotNull(if (item.kind == VodKind.SERIES) "Series" else "Movie", item.year?.toString()).joinToString(" · ")
+            listOfNotNull(if (item.kind == VodKind.SERIES) uiText("Series") else uiText("Movie"), item.year?.toString()).joinToString(" · ")
         ),
         poster = poster,
         logo = null,

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.downloads
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -52,6 +53,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.downloads.VodDownloads
 import com.nuvio.tv.livetv.record.RecordingStorage
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import java.io.File
 import java.util.Locale
 
@@ -275,6 +277,7 @@ private fun DownloadItemRow(
     onClear: () -> Unit
 ) {
     val downloading = item.status == VodDownloads.Status.DOWNLOADING
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -332,7 +335,7 @@ private fun DownloadItemRow(
                             }
                             item.remainingSeconds?.let {
                                 append(" · ")
-                                append(stringResource(R.string.vod_downloads_time_left, formatDuration(it)))
+                                append(stringResource(R.string.vod_downloads_time_left, formatDuration(it, context)))
                             }
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -431,10 +434,10 @@ private fun episodeLabel(item: VodDownloads.Item): String? {
     return "${season}E$number$name"
 }
 
-private fun formatDuration(seconds: Long): String {
+private fun formatDuration(seconds: Long, context: Context): String {
     val minutes = (seconds.coerceAtLeast(0L) + 59L) / 60L
     return when {
-        minutes < 60L -> "${minutes}m"
-        else -> "${minutes / 60L}h ${minutes % 60L}m"
+        minutes < 60L -> uiText(context, "%1\$dm", minutes)
+        else -> uiText(context, "%1\$dh %2\$dm", minutes / 60L, minutes % 60L)
     }
 }

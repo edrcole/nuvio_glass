@@ -90,6 +90,7 @@ import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.ui.util.computeAirDateBadgeText
 import com.nuvio.tv.ui.util.computeAirDateBadgeTextShort
 import com.nuvio.tv.ui.util.parseEpisodeReleaseDate
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1561,7 +1562,7 @@ fun ContinueWatchingOptionsDialog(
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Not today (back on Home tomorrow)")
+                Text(uiText("Not today (back on Home tomorrow)"))
             }
         }
 

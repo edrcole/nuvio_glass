@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 /**
@@ -147,7 +148,7 @@ internal fun RegionButton(choice: String, modifier: Modifier = Modifier, onClick
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     LiveText(
-        ChannelRegions.shortName(choice) + "  ▾",
+        uiText(ChannelRegions.shortName(choice)) + "  ▾",
         modifier = modifier
             .clip(shape)
             .background(if (choice.isNotBlank()) Color.White.copy(alpha = 0.14f) else SportsLook.Card)
@@ -178,21 +179,21 @@ internal fun RegionDialog(
     SportsDialog(onDismiss = onDismiss, width = 520.dp) {
         LiveText(stringResource(R.string.iptv_sports_channels_from), color = Color.White, size = 20.sp, weight = FontWeight.Bold)
         LiveText(
-            "Shows only that region's channels for every game (handy for commentary in your language). " +
-                "Reminders and Watch now use them first too. The others are one click away.",
+            uiText("Shows only that region's channels for every game (handy for commentary in your language). " +
+                "Reminders and Watch now use them first too. The others are one click away."),
             color = SportsLook.Dim, size = 12.sp, maxLines = 3
         )
         Spacer(Modifier.height(10.dp))
         SportsMenuRow(
-            (if (current.isBlank()) "✓  " else "     ") + "All regions",
+            (if (current.isBlank()) "✓  " else "     ") + uiText("All regions"),
             if (current.isBlank()) Modifier.focusRequester(selected) else Modifier,
-            detail = count(codes.size)
+            detail = if (codes.size == 1) uiText("1 channel") else uiText("%1\$d channels", codes.size)
         ) { onPick("") }
         choices.forEach { (code, n) ->
             SportsMenuRow(
-                (if (code == current) "✓  " else "     ") + ChannelRegions.name(code),
+                (if (code == current) "✓  " else "     ") + uiText(ChannelRegions.name(code)),
                 if (code == current) Modifier.focusRequester(selected) else Modifier,
-                detail = if (n == 0) "None for this game" else count(n)
+                detail = if (n == 0) uiText("None for this game") else if (n == 1) uiText("1 channel") else uiText("%1\$d channels", n)
             ) { onPick(code) }
         }
     }

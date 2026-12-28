@@ -103,6 +103,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /** The page's base colour, also the colour the Home hero fades into. */
 internal val CurioBase = Color(0xFF0D0D0D)
@@ -405,8 +406,9 @@ internal fun GlassChip(
 }
 
 /** A runtime as people say it: 45m, 2h, or 1h 19m. */
+@Composable
 internal fun curioRuntime(minutes: Int): String = when {
-    minutes < 60 -> "${minutes}m"
-    minutes % 60 == 0 -> "${minutes / 60}h"
-    else -> "${minutes / 60}h ${minutes % 60}m"
+    minutes < 60 -> uiText("%1\$dm", minutes)
+    minutes % 60 == 0 -> uiText("%1\$dh", minutes / 60)
+    else -> uiText("%1\$dh %2\$dm", minutes / 60, minutes % 60)
 }

@@ -91,6 +91,7 @@ import com.nuvio.tv.remote.RemoteAction
 import com.nuvio.tv.remote.RemoteScreen
 import com.nuvio.tv.remote.host.RemoteActionHost
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -621,8 +622,8 @@ private fun MultiviewScreenContent(
                         // Two video windows cannot be stacked reliably, so the covered one is put away.
                         hideVideo = fullPane != null && !isFull,
                         hint = when {
-                            isFull -> "Back: all panes"
-                            pane.channelKey != null || pane.error != null -> "Hold OK: full screen"
+                            isFull -> uiText("Back: all panes")
+                            pane.channelKey != null || pane.error != null -> uiText("Hold OK: full screen")
                             else -> null
                         },
                         audible = pane.id == state.focusedPane && state.hasAudioFocus,
@@ -632,9 +633,9 @@ private fun MultiviewScreenContent(
                         use24h = use24h,
                         errorHint = nextUp?.let {
                             when (it.size) {
-                                0 -> "OK: pick another game"
-                                1 -> "OK: try another stream · Next: ${it.first().channel.name}"
-                                else -> "OK: try another stream · Next: ${it.first().channel.name} · ${it.size - 1} more"
+                                0 -> uiText("OK: pick another game")
+                                1 -> uiText("OK: try another stream · Next: %1\$s", it.first().channel.name)
+                                else -> uiText("OK: try another stream · Next: %1\$s · %2\$d more", it.first().channel.name, it.size - 1)
                             }
                         },
                         emptyHint = if (sportsMode) stringResource(R.string.iptv_mv_pick_game) else stringResource(R.string.iptv_mv_pick_channel),
@@ -720,19 +721,19 @@ private fun MultiviewScreenContent(
                 LiveText(if (startOnSports) stringResource(R.string.iptv_mv_sports) else stringResource(R.string.iptv_settings_live_tv), size = 9.sp, color = NuvioTheme.colors.TextSecondary)
                 LiveText(stringResource(R.string.iptv_gg_multiview), size = 13.sp, weight = FontWeight.ExtraBold)
             }
-            MultiviewLayoutButton(multiviewLayoutTitle(state.layout), state.layout) { layoutOpen = true }
+            MultiviewLayoutButton(uiText(multiviewLayoutTitle(state.layout)), state.layout) { layoutOpen = true }
             MultiviewBarDivider()
-            MultiviewChip("Streams", Modifier.focusRequester(editFocus)) {
+            MultiviewChip(uiText("Streams"), Modifier.focusRequester(editFocus)) {
                 editedPane = state.focusedPane
                 editorOpen = true
             }
-            MultiviewChip(if (fullPane != null) "All panes" else "Full screen",
+            MultiviewChip(if (fullPane != null) uiText("All panes") else uiText("Full screen"),
                 enabled = fullPane != null || paneHasVideo(state.focusedPane)) {
                 showFullScreen(if (fullPane != null) null else state.focusedPane)
             }
-            MultiviewChip("Exit", onClick = ::exitMultiview)
+            MultiviewChip(uiText("Exit"), onClick = ::exitMultiview)
             MultiviewBarDivider()
-            LiveText(if (soundPaused) "Paused" else "Sound: P${state.focusedPane + 1}",
+            LiveText(if (soundPaused) uiText("Paused") else uiText("Sound: P%1\$d", state.focusedPane + 1),
                 size = 11.sp, color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(end = 6.dp))
         }
         if (soundPaused) {

@@ -3,6 +3,7 @@
 package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 import android.app.Activity
 import android.content.Context
@@ -252,8 +253,8 @@ fun ThemeSettingsContent(
                     )
                 }
                 SettingsToggleRow(
-                    title = "Classic subtitle and audio menus",
-                    subtitle = "Use the full-screen subtitle and audio pickers from before the side menus",
+                    title = uiText("Classic subtitle and audio menus"),
+                    subtitle = uiText("Use the full-screen subtitle and audio pickers from before the side menus"),
                     checked = uiState.legacyTrackMenus,
                     onToggle = {
                         viewModel.onEvent(ThemeSettingsEvent.ToggleLegacyTrackMenus(!uiState.legacyTrackMenus))

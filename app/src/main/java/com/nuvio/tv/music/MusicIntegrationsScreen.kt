@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Icon
@@ -149,7 +150,7 @@ internal fun MusicIntegrationsScreen(
         StageSheet(
             title = when (section) {
                 IntegrationSection.NAVIDROME -> stringResource(R.string.music_integrations_navidrome)
-                IntegrationSection.EMBY -> "Emby / Jellyfin"
+                IntegrationSection.EMBY -> uiText("Emby / Jellyfin")
                 IntegrationSection.WEBDAV -> stringResource(R.string.music_integrations_webdav)
                 IntegrationSection.SOURCES -> stringResource(R.string.music_integrations_sources)
                 IntegrationSection.LASTFM -> stringResource(R.string.music_integrations_lastfm)
@@ -184,7 +185,7 @@ internal fun MusicIntegrationsScreen(
                     onClick = { section = IntegrationSection.NAVIDROME }
                 )
                 StageSheetRow(
-                    title = "Emby / Jellyfin",
+                    title = uiText("Emby / Jellyfin"),
                     detail = if (emby.configured) {
                         stringResource(R.string.music_integrations_connected_to, emby.server)
                     } else {

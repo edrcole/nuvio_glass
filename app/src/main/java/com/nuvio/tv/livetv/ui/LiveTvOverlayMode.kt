@@ -56,6 +56,7 @@ import com.nuvio.tv.livetv.model.ChannelGroup
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -471,11 +472,11 @@ private fun OverlayModeContent(
             when (level) {
                 OverlayLevel.GROUPS -> {
                     GroupsPanel(groups, groupRows, groupIndex, headingAt, settings.showGroupCounts, playlistNames, collapsed)
-                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: "Channels",
+                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: uiText("Channels"),
                         channels, chIndex, focused = false, playingRow, programs, now, user.favorites, settings.showChannelNumbers, settings.showChannelLogos)
                 }
                 OverlayLevel.CHANNELS -> {
-                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: "Channels",
+                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: uiText("Channels"),
                         channels, chIndex, focused = true, playingRow, programs, now, user.favorites, settings.showChannelNumbers, settings.showChannelLogos)
                     if (settings.overlayShowDetails) settledChannel?.let { SchedulePreview(it, programs[it.key].orEmpty(), now, use24h) }
                 }
@@ -564,28 +565,28 @@ private fun OverlayModeContent(
             )
             Spacer(Modifier.height(14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MenuItem("Find & stream in Nuvio", Modifier.focusRequester(first)) {
+                MenuItem(uiText("Find & stream in Nuvio"), Modifier.focusRequester(first)) {
                     futurePrompt = null
                     onFindInNuvio(p, ch)
                 }
                 MenuItem(
-                    if (user.reminders.any { it.channelKey == ch.key && it.startMs == p.startMs }) "Cancel reminder" else "Remind me"
+                    uiText(if (user.reminders.any { it.channelKey == ch.key && it.startMs == p.startMs }) "Cancel reminder" else "Remind me")
                 ) {
                     viewModel.toggleReminder(ch, p)
                     futurePrompt = null
                     activity++
                 }
-                if (bell != null) MenuItem(bell.label) {
+                if (bell != null) MenuItem(uiText(bell.label)) {
                     bell.toggle()
                     futurePrompt = null
                     activity++
                 }
-                MenuItem("Watch this channel now") {
+                MenuItem(uiText("Watch this channel now")) {
                     futurePrompt = null
                     viewModel.preview(ch)
                     onClose()
                 }
-                MenuItem("Close") { futurePrompt = null; activity++ }
+                MenuItem(uiText("Close")) { futurePrompt = null; activity++ }
             }
         }
         LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
@@ -616,27 +617,27 @@ private fun OverlayModeContent(
             )
             Spacer(Modifier.height(14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (recordLabel != null) MenuItem(recordLabel, Modifier.focusRequester(first)) {
+                if (recordLabel != null) MenuItem(uiText(recordLabel), Modifier.focusRequester(first)) {
                     if (onNow && recordingNow) viewModel.toggleRecording(ch) else viewModel.toggleScheduled(ch, p)
                     recordMenu = null
                     activity++
                 }
-                if (seriesLabel != null) MenuItem(seriesLabel, if (recordLabel == null) Modifier.focusRequester(first) else Modifier) {
+                if (seriesLabel != null) MenuItem(uiText(seriesLabel), if (recordLabel == null) Modifier.focusRequester(first) else Modifier) {
                     com.nuvio.tv.livetv.record.LiveTvNotice.show(viewModel.toggleSeries(ch, p))
                     recordMenu = null
                     activity++
                 }
-                if (seriesLabel == "Record series") MenuItem("Record new episodes only") {
+                if (seriesLabel == "Record series") MenuItem(uiText("Record new episodes only")) {
                     com.nuvio.tv.livetv.record.LiveTvNotice.show(viewModel.toggleSeries(ch, p, newOnly = true))
                     recordMenu = null
                     activity++
                 }
-                MenuItem("Program info", Modifier.focusRequester(infoItem)) {
+                MenuItem(uiText("Program info"), Modifier.focusRequester(infoItem)) {
                     recordMenu = null
                     infoMenu = ch to p
                     activity++
                 }
-                MenuItem("Close", if (recordLabel == null && seriesLabel == null) Modifier.focusRequester(first) else Modifier) {
+                MenuItem(uiText("Close"), if (recordLabel == null && seriesLabel == null) Modifier.focusRequester(first) else Modifier) {
                     recordMenu = null
                     activity++
                 }
@@ -688,14 +689,14 @@ private fun OverlayModeContent(
                 LiveText(meta, color = NuvioTheme.colors.TextSecondary, size = osp(14f), maxLines = 2)
                 Spacer(Modifier.height(12.dp))
                 ReadableDescription(
-                    p.description?.takeIf { it.isNotBlank() } ?: "No description available.",
+                    p.description?.takeIf { it.isNotBlank() } ?: uiText("No description available."),
                     scroll,
                     size = lineSize,
                     maxLines = 12
                 )
                 Spacer(Modifier.height(16.dp))
                 LiveFocusRow(modifier = Modifier.focusRequester(close), onClick = back) { f ->
-                    LiveText("Close", color = focusedTextColor(f))
+                    LiveText(uiText("Close"), color = focusedTextColor(f))
                 }
             }
         }
@@ -834,12 +835,12 @@ internal fun ChannelsPanel(
                             LiveText(ch.name, color = colors.text, size = osp(15f), weight = if (stage) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false), marquee = isFocused && i == restingIndex)
                             if (ch.catchup != null) {
                                 Spacer(Modifier.width(4.dp))
-                                Icon(androidx.compose.material.icons.Icons.Default.History, contentDescription = "Catch-up", tint = if (onSolid) solidMark() else NuvioTheme.colors.TextSecondary, modifier = Modifier.size(odp(13f)))
+                                Icon(androidx.compose.material.icons.Icons.Default.History, contentDescription = uiText("Catch-up"), tint = if (onSolid) solidMark() else NuvioTheme.colors.TextSecondary, modifier = Modifier.size(odp(13f)))
                             }
                             if (ch.key in favorites) LiveText("  ★", color = if (onSolid) solidMark() else NuvioTheme.colors.Rating, size = osp(12f))
                         }
                         LiveText(
-                            p?.let { titleMarks(it.title).title + if (stage) "  ·  " + minutesLeftLabel(it.stopMs, now) else "" } ?: "No program information",
+                            p?.let { titleMarks(it.title).title + if (stage) "  ·  " + minutesLeftLabel(it.stopMs, now) else "" } ?: uiText("No program information"),
                             color = when {
                                 p == null -> if (onSolid) solidMark().copy(alpha = 0.8f) else NuvioTheme.colors.TextTertiary
                                 stage -> focusedSecondaryTextColor(isFocused && focused)
@@ -860,7 +861,7 @@ internal fun ChannelsPanel(
                         }
                     }
                     if (ch.key == playingKey) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Playing", tint = accent, modifier = Modifier.size(odp(20f)))
+                        Icon(Icons.Default.PlayArrow, contentDescription = uiText("Playing"), tint = accent, modifier = Modifier.size(odp(20f)))
                     }
                 }
             }
@@ -925,7 +926,7 @@ private fun GroupsPanel(
                     ) {
                         LiveText(if (isCollapsed) "▸" else "▾", color = colors.text, size = osp(13f), modifier = Modifier.width(18.dp))
                         LiveText(
-                            (playlistNames[src] ?: "Playlist").uppercase(),
+                            (playlistNames[src] ?: uiText("Playlist")).uppercase(),
                             color = colors.text, size = osp(12f), weight = FontWeight.Bold,
                             modifier = Modifier.weight(1f), marquee = focused
                         )
@@ -987,7 +988,7 @@ internal fun SchedulePreview(channel: LiveChannel, list: List<EpgProgram>, now: 
         }
         Spacer(Modifier.height(8.dp))
         if (shown.isEmpty()) {
-            LiveText("No program information", color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(18.dp))
+            LiveText(uiText("No program information"), color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(18.dp))
         }
         shown.forEach { p ->
             val live = now >= p.startMs && now < p.stopMs
@@ -1006,7 +1007,7 @@ internal fun SchedulePreview(channel: LiveChannel, list: List<EpgProgram>, now: 
                 if (live) {
                     Spacer(Modifier.width(6.dp))
                     LiveText(
-                        "LIVE",
+                        uiText("LIVE"),
                         modifier = Modifier
                             .border(1.dp, color.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -1045,7 +1046,7 @@ private fun SchedulePanel(
             }
         }
         if (rows.isEmpty()) {
-            LiveText("No program information for this channel", color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(18.dp))
+            LiveText(uiText("No program information for this channel"), color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(18.dp))
         }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             itemsIndexed(rows) { i, row ->
@@ -1093,7 +1094,7 @@ private fun SchedulePanel(
                             if (live) {
                                 Spacer(Modifier.width(6.dp))
                                 LiveText(
-                                    "LIVE",
+                                    uiText("LIVE"),
                                     modifier = Modifier
                                         .border(1.dp, colors.text.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -1317,7 +1318,7 @@ private fun BackupFlyoutContent(
         PanelHeader {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    LiveText("Backups", size = osp(17f), weight = FontWeight.SemiBold)
+                    LiveText(uiText("Backups"), size = osp(17f), weight = FontWeight.SemiBold)
                     if (gameTitle.isNotBlank() && gameChannels.isNotEmpty()) LiveText(
                         androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.livetv_backups_also_showing, gameTitle),
                         color = NuvioTheme.colors.TextSecondary, size = osp(11f), maxLines = 1
@@ -1430,7 +1431,7 @@ private fun FlyoutRow(
             LiveText(
                 listOfNotNull(
                     from.takeIf { it.isNotBlank() }, ch.group.takeIf { it.isNotBlank() },
-                    if (ch.key == playingKey) "Watching" else null,
+                    if (ch.key == playingKey) uiText("Watching") else null,
                     if (sameChannel) androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.livetv_backups_same_channel) else null
                 ).joinToString(" · "),
                 color = dim, size = osp(12f), maxLines = 1,
@@ -1450,7 +1451,7 @@ private fun FlyoutRow(
                     )
                 }
             } else LiveText(
-                p?.title?.let { titleMarks(it).title } ?: "No program information",
+                p?.title?.let { titleMarks(it).title } ?: uiText("No program information"),
                 color = if (p == null) (if (onSolid) solidMark().copy(alpha = 0.8f) else NuvioTheme.colors.TextTertiary) else accent,
                 size = osp(13f),
                 marquee = isFocused && resting
@@ -1466,7 +1467,7 @@ private fun FlyoutRow(
             }
         }
         if (ch.key == playingKey) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Playing", tint = accent, modifier = Modifier.size(odp(20f)))
+            Icon(Icons.Default.PlayArrow, contentDescription = uiText("Playing"), tint = accent, modifier = Modifier.size(odp(20f)))
         }
     }
 }

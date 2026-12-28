@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="franchise_row_title">خرائط طريق السلاسل</string>
+    <string name="franchise_row_type">خرائط الطريق</string>
+    <string name="franchise_row_desc">أفلام ومسلسلات كل سلسلة بترتيب المشاهدة</string>
+    <string name="franchise_new">جديد</string>
+    <string name="franchise_caught_up">لقد شاهدت كل ما صدر</string>
+    <string name="franchise_line_continue">المتابعة: %1$s</string>
+    <string name="franchise_line_next">التالي: %1$s</string>
+    <string name="franchise_line_start">يبدأ بـ: %1$s</string>
+    <string name="franchise_n_of_m_watched">شوهد %1$d من %2$d</string>
+    <plurals name="franchise_titles">
+        <item quantity="zero">%d عنوان</item>
+        <item quantity="one">عنوان واحد (%d)</item>
+        <item quantity="two">عنوانان (%d)</item>
+        <item quantity="few">%d عناوين</item>
+        <item quantity="many">%d عنوانًا</item>
+        <item quantity="other">%d عنوان</item>
+    </plurals>
+    <plurals name="franchise_routes">
+        <item quantity="zero">%d مسار</item>
+        <item quantity="one">مسار واحد (%d)</item>
+        <item quantity="two">مساران (%d)</item>
+        <item quantity="few">%d مسارات</item>
+        <item quantity="many">%d مسارًا</item>
+        <item quantity="other">%d مسار</item>
+    </plurals>
+    <plurals name="franchise_count">
+        <item quantity="zero">%d سلسلة</item>
+        <item quantity="one">سلسلة واحدة (%d)</item>
+        <item quantity="two">سلسلتان (%d)</item>
+        <item quantity="few">%d سلاسل</item>
+        <item quantity="many">%d سلسلة</item>
+        <item quantity="other">%d سلسلة</item>
+    </plurals>
+    <string name="franchise_tag_continue">متابعة المشاهدة</string>
+    <string name="franchise_tag_next">التالي</string>
+    <string name="franchise_continue_route">متابعة المسار</string>
+    <string name="franchise_continue_route_episode">متابعة المسار · %1$s</string>
+    <string name="franchise_details">التفاصيل</string>
+    <string name="franchise_episodes_progress">%1$d من %2$d حلقة</string>
+    <string name="franchise_characters_met">من %1$d شخصية تعرّفت عليها</string>
+    <string name="franchise_chapter">الفصل %1$s</string>
+    <string name="franchise_saga">الملحمة</string>
+    <string name="franchise_n_watched">شوهد %1$d</string>
+    <string name="franchise_introducing">تقديم</string>
+    <string name="franchise_ribbon_continue">متابعة</string>
+    <string name="franchise_crossover">كروس أوفر</string>
+    <string name="franchise_series">مسلسل</string>
+    <string name="franchise_status_watched">تمت المشاهدة</string>
+    <string name="franchise_status_progress">قيد المشاهدة</string>
+    <string name="franchise_offline_title">تعذّر التحقق من تحديثات المسار.</string>
+    <string name="franchise_offline_line">تشاهد النسخة المحفوظة %1$s.</string>
+    <string name="franchise_road_ends">ينتهي الطريق هنا</string>
+    <string name="franchise_out_now">متاح الآن</string>
+    <string name="franchise_finale_theaters">في دور السينما %1$s</string>
+    <string name="franchise_finale_streaming">متاح للبث %1$s</string>
+    <plurals name="franchise_finale_days">
+        <item quantity="zero">%d يوم</item>
+        <item quantity="one">يوم واحد (%d)</item>
+        <item quantity="two">يومان (%d)</item>
+        <item quantity="few">%d أيام</item>
+        <item quantity="many">%d يومًا</item>
+        <item quantity="other">%d يوم</item>
+    </plurals>
+    <string name="franchise_manage_eyebrow">اختر طرقك</string>
+    <string name="franchise_manage_title">ماذا تشاهد؟</string>
+    <string name="franchise_manage_hint">اختر السلاسل التي تظهر في الرئيسية. يمكنك تغيير هذا في أي وقت.</string>
+    <string name="franchise_cancel">إلغاء</string>
+    <string name="franchise_done">تم</string>
+    <string name="franchise_cat_superheroes">الأبطال الخارقون</string>
+    <string name="franchise_cat_scifi">خيال علمي وفضاء</string>
+    <string name="franchise_cat_fantasy">فانتازيا ومغامرات</string>
+    <string name="franchise_cat_horror">رعب</string>
+    <string name="franchise_cat_other">المزيد من السلاسل</string>
+    <string name="franchise_shown">يظهر في الرئيسية</string>
+    <string name="franchise_hidden">مخفي</string>
+</resources>

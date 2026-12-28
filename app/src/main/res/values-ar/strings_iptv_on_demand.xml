@@ -193,4 +193,7 @@
     <string name="iptv_od_moving_stop">إيقاف النقل</string>
     <string name="iptv_od_moving_keep">متابعة</string>
     <string name="iptv_od_not_connected">غير متصل · وصّل %1$s</string>
+    <string name="iptv_od_err_link">أعاد المصدر HTTP %1$d. اختر المصدر مرة أخرى للحصول على رابط جديد.</string>
+    <string name="iptv_od_err_transfer">انقطع الاتصال. أعد محاولة التنزيل أو اختر مصدرًا آخر.</string>
+    <string name="iptv_od_err_write">تعذّر حفظ التنزيل. تحقق من المساحة الحرة وأعد توصيل محرك الأقراص أو مجلد الشبكة.</string>
 </resources>

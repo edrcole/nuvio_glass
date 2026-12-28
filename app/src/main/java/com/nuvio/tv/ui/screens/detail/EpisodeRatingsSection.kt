@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.Video
+import com.nuvio.tv.ui.util.uiText
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -54,7 +55,7 @@ fun EpisodeRatingsSection(
     isLoading: Boolean,
     error: String?,
     modifier: Modifier = Modifier,
-    title: String = "Ratings",
+    title: String = uiText("Ratings"),
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     firstItemFocusRequester: FocusRequester? = null,

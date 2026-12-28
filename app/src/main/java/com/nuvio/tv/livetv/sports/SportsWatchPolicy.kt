@@ -65,6 +65,9 @@ internal object SportsWatchPolicy {
         GameState.POST, GameState.OFF -> false
     }
 
+    /** Whether OK on a game's card opens its page instead of a channel. */
+    fun okOpensInfo(event: SportsEvent, matches: List<ChannelMatch>) = event.state == GameState.POST || matches.isEmpty()
+
     fun needsEndedChannelPicker(event: SportsEvent, match: ChannelMatch?) =
         event.state == GameState.POST && match?.catchup != true
 

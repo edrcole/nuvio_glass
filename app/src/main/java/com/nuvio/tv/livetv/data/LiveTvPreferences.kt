@@ -23,6 +23,7 @@ import com.nuvio.tv.livetv.model.LiveUserState
 import com.nuvio.tv.livetv.model.PlaylistSource
 import com.nuvio.tv.livetv.model.Reminder
 import com.nuvio.tv.livetv.model.ZapMode
+import com.nuvio.tv.livetv.parental.RecoveryCode
 import com.nuvio.tv.livetv.sports.SportsSettings
 import com.nuvio.tv.remote.RemoteControlCodec
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -213,6 +214,7 @@ class LiveTvPreferences @Inject constructor(
         val zapMode = stringPreferencesKey("zap_mode")
         val autoPlayLast = booleanPreferencesKey("auto_play_last")
         val rememberGroup = booleanPreferencesKey("remember_group")
+        val openOnFavorites = booleanPreferencesKey("open_on_favorites")
         val fullscreenOnSelect = booleanPreferencesKey("fullscreen_on_select")
         val bannerSeconds = intPreferencesKey("banner_seconds")
         val playlistRefresh = intPreferencesKey("playlist_refresh_hours")
@@ -259,6 +261,8 @@ class LiveTvPreferences @Inject constructor(
         val recordFromCatchup = booleanPreferencesKey("record_from_catchup")
         val catchupShift = intPreferencesKey("catchup_shift_minutes")
         val parentalPin = stringPreferencesKey("parental_pin")
+        /** The sealed recovery code that goes with the PIN (see RecoveryCode). */
+        val parentalRecovery = stringPreferencesKey("parental_recovery")
         val lockAdultContent = booleanPreferencesKey("lock_adult_content")
         val lockLogins = booleanPreferencesKey("lock_logins")
         val showQualityBadges = booleanPreferencesKey("show_quality_badges")
@@ -586,19 +590,78 @@ class LiveTvPreferences @Inject constructor(
 
     /**
      * Profile [targetId] gets profile [sourceId]'s Live TV choices and home row, once. Watch history
-     * and reminders are kept. Playlists, guides and settings are already shared by every profile.
-     * A matched target changes its whole group's shared copy.
+     * and reminders are kept. It also gets the playlists, guides and 24/7 channels (see
+     * [copySources]). A matched target changes its whole group's shared copy.
      */
     suspend fun copyProfileChoices(sourceId: Int, targetId: Int) {
         if (sourceId == targetId) return
-        store.edit { p ->
-            val before = p.toPreferences()
+        copySources(sourceId) { p, before ->
             val g = groupsOf(before)
-            if (g.owner(sourceId) == g.owner(targetId)) return@edit
-            writeChoices(p, before, sourceId, g.owner(targetId))
-            followHomeRow(p, sourceId, g.groupOf(targetId) ?: setOf(targetId))
+            val targets = g.groupOf(targetId) ?: setOf(targetId)
+            if (g.owner(sourceId) != g.owner(targetId)) {
+                writeChoices(p, before, sourceId, g.owner(targetId))
+                followHomeRow(p, sourceId, targets)
+            }
+            targets - sourceId
         }
     }
+
+    /**
+     * Gives the profiles [choose] returns [sourceId]'s playlists, guides and 24/7 channels;
+     * what they already had stays. With [both], [sourceId] gets theirs as well. PINs and locks stay
+     * each profile's own: the caller has checked the PINs, and that is all they are for here. [choose] does its own changes in the same save.
+     */
+    private suspend fun copySources(
+        sourceId: Int, both: Boolean = false, choose: (MutablePreferences, Preferences) -> Set<Int>
+    ) = sourceMutations.withLock {
+        var profiles = emptySet<Int>()
+        val removed = HashMap<Int, Set<String>>()
+        val present = HashMap<Int, Set<String>>()
+        store.edit { p ->
+            val before = p.toPreferences()
+            val targets = choose(p, before)
+            var playlists = decodePlaylists(before[own(Keys.playlists, sourceId)])
+            var guides = decodeEpgs(before[own(Keys.epgs, sourceId)])
+            if (both) targets.forEach { t ->
+                playlists = ProfileSources.playlists(playlists, decodePlaylists(before[own(Keys.playlists, t)]))
+                guides = ProfileSources.guides(guides, decodeEpgs(before[own(Keys.epgs, t)]))
+            }
+            profiles = if (both) targets + sourceId else targets
+            removed.clear()
+            present.clear()
+            profiles.forEach { t ->
+                val hadPlaylists = decodePlaylists(before[own(Keys.playlists, t)])
+                val hadGuides = decodeEpgs(before[own(Keys.epgs, t)])
+                val nowPlaylists = ProfileSources.playlists(playlists, hadPlaylists)
+                val nowGuides = ProfileSources.guides(guides, hadGuides)
+                p[own(Keys.playlists, t)] = encodePlaylists(nowPlaylists)
+                p[own(Keys.epgs, t)] = encodeEpgs(nowGuides)
+                val ids = (nowPlaylists.map { it.id } + nowGuides.map { it.id }).toSet()
+                present[t] = ids
+                removed[t] = (hadPlaylists.map { it.id } + hadGuides.map { it.id }).toSet() - ids
+            }
+        }
+        removed.forEach { (id, ids) -> noteRemovedSources(ids, id) }
+        val custom = withAccountFiles(accountEpoch) {
+            withContext(Dispatchers.IO) {
+                val load = { id: Int -> CustomChannels.load(context.filesDir, id) }
+                val all = (if (both) listOf(sourceId) + (profiles - sourceId) else listOf(sourceId)).flatMap(load).distinctBy { it.id }
+                if (all.isNotEmpty()) profiles.forEach { t ->
+                    CustomChannels.save(context.filesDir, t, (all + load(t)).distinctBy { it.id })
+                }
+                all.map { it.id }
+            }
+        }.orEmpty()
+        present.forEach { (id, ids) -> clearRemovedSourcesLocked(id, ids + custom) }
+        if (custom.isNotEmpty()) noteCustomChannelsChanged()
+        if (currentProfile in profiles) _setupChanges.update { it + 1 }
+    }
+
+    private fun ownSwitch(key: Preferences.Key<Boolean>, id: Int): Preferences.Key<Boolean> =
+        if (id <= 1) key else booleanPreferencesKey("${key.name}_p$id")
+
+    /** The profiles kept matched with [id], without itself. */
+    internal suspend fun matchedWith(id: Int): Set<Int> = groupsOf(store.data.first()).groupOf(id).orEmpty() - id
 
     /** Groups of profiles kept matched (each set has two or more profiles). */
     val profileMatchGroups: Flow<List<Set<Int>>> = store.data
@@ -609,11 +672,11 @@ class LiveTvPreferences @Inject constructor(
      * [targetId] takes [sourceId]'s Live TV choices and stays matched with it (and with anyone
      * either was already matched with) from now on. The group keeps one copy of its choices;
      * the other members' old copies are removed. History and reminders stay each profile's own.
+     * Playlists and guides are put together, and later changes go to every member ([updatePlaylistsFor]).
      */
     suspend fun matchProfiles(sourceId: Int, targetId: Int) {
         if (sourceId == targetId) return
-        store.edit { p ->
-            val before = p.toPreferences()
+        copySources(sourceId, both = true) { p, before ->
             val g = groupsOf(before)
             val a = g.groupOf(sourceId) ?: setOf(sourceId)
             val b = g.groupOf(targetId) ?: setOf(targetId)
@@ -627,6 +690,7 @@ class LiveTvPreferences @Inject constructor(
             }
             followHomeRow(p, sourceId, merged)
             p[Keys.profileMatch] = encodeMatch(g.groups.filterNot { it == a || it == b } + listOf(merged))
+            merged - sourceId
         }
     }
 
@@ -954,6 +1018,7 @@ class LiveTvPreferences @Inject constructor(
             zapMode = p[Keys.zapMode]?.let { runCatching { ZapMode.valueOf(it) }.getOrNull() } ?: d.zapMode,
             autoPlayLastChannel = p[Keys.autoPlayLast] ?: d.autoPlayLastChannel,
             rememberLastGroup = p[Keys.rememberGroup] ?: d.rememberLastGroup,
+            openOnFavorites = p[Keys.openOnFavorites] ?: d.openOnFavorites,
             openFullscreenOnSelect = p[Keys.fullscreenOnSelect] ?: d.openFullscreenOnSelect,
             infoBannerSeconds = p[Keys.bannerSeconds] ?: d.infoBannerSeconds,
             playlistRefreshHours = p[Keys.playlistRefresh] ?: d.playlistRefreshHours,
@@ -1229,14 +1294,29 @@ class LiveTvPreferences @Inject constructor(
     ): List<PlaylistSource> = sourceMutations.withLock {
         var removed = emptySet<String>()
         var after = emptyList<PlaylistSource>()
+        var added = emptySet<String>()
+        var mates = emptySet<Int>()
+        val matesRemoved = HashMap<Int, Set<String>>()
         val key = own(Keys.playlists, profileId)
         store.edit { p ->
             val before = decodePlaylists(p[key])
             after = transform(before)
             removed = before.map { it.id }.toSet() - after.map { it.id }.toSet()
             p[key] = encodePlaylists(after)
+            // Matched profiles keep the same playlists.
+            matesRemoved.clear()
+            added = after.mapTo(HashSet()) { it.id } - before.mapTo(HashSet()) { it.id }
+            mates = if (before == after) emptySet() else groupsOf(p.toPreferences()).groupOf(profileId).orEmpty() - profileId
+            mates.forEach { m ->
+                val had = decodePlaylists(p[own(Keys.playlists, m)])
+                val now = ProfileSources.mirrorPlaylists(before, after, had, CustomChannels.load(context.filesDir, m).isNotEmpty())
+                if (now != had) p[own(Keys.playlists, m)] = encodePlaylists(now)
+                matesRemoved[m] = had.mapTo(HashSet()) { it.id } - now.mapTo(HashSet()) { it.id }
+            }
         }
         noteRemovedSources(removed, profileId)
+        matesRemoved.forEach { (m, ids) -> noteRemovedSources(ids, m) }
+        if (added.isNotEmpty()) mates.forEach { clearRemovedSourcesLocked(it, added) }
         val presentIds = after.mapTo(HashSet()) { it.id }
         val toClear = (clearRemoved + clearRemovedAfter(after))
             .filterTo(HashSet()) { it.isNotBlank() && it in presentIds }
@@ -1277,14 +1357,24 @@ class LiveTvPreferences @Inject constructor(
 
     suspend fun updateEpgSources(transform: (List<EpgSource>) -> List<EpgSource>) {
         var removed = emptySet<String>()
-        val key = own(Keys.epgs, currentProfile)
+        val matesRemoved = HashMap<Int, Set<String>>()
+        val me = currentProfile
+        val key = own(Keys.epgs, me)
         store.edit { p ->
             val before = decodeEpgs(p[key])
             val after = transform(before)
             removed = before.map { it.id }.toSet() - after.map { it.id }.toSet()
             p[key] = encodeEpgs(after)
+            matesRemoved.clear()
+            if (before != after) (groupsOf(p.toPreferences()).groupOf(me).orEmpty() - me).forEach { m ->
+                val had = decodeEpgs(p[own(Keys.epgs, m)])
+                val now = ProfileSources.mirrorGuides(before, after, had)
+                if (now != had) p[own(Keys.epgs, m)] = encodeEpgs(now)
+                matesRemoved[m] = had.mapTo(HashSet()) { it.id } - now.mapTo(HashSet()) { it.id }
+            }
         }
-        noteRemovedSources(removed)
+        noteRemovedSources(removed, me)
+        matesRemoved.forEach { (m, ids) -> noteRemovedSources(ids, m) }
     }
 
     /**
@@ -1380,6 +1470,86 @@ class LiveTvPreferences @Inject constructor(
         var removed = 0
         updatePlaylists { list -> AddonListDuplicates.collapse(list).also { removed = list.size - it.size } }
         return removed
+    }
+
+    // ---------- parental PIN: recovery and reset ----------
+
+    /** Whether the profile in use has a recovery code for its PIN. */
+    val hasRecoveryCode: Flow<Boolean> = combine(store.data, profileManager.activeProfileId) { p, id ->
+        !p[own(Keys.parentalRecovery, id)].isNullOrBlank()
+    }.distinctUntilChanged()
+
+    /**
+     * Sets the PIN of the profile in use. Returns a new recovery code to write down when it had
+     * none, or always with [freshCode] (the old one has been used).
+     */
+    suspend fun setParentalPin(pin: String, freshCode: Boolean = false): String? {
+        val id = currentProfile
+        val code = RecoveryCode.create()
+        val sealed = RecoveryCode.seal(code)
+        var given = false
+        store.edit { p ->
+            p[own(Keys.parentalPin, id)] = pin
+            given = freshCode || p[own(Keys.parentalRecovery, id)].isNullOrBlank()
+            if (given) p[own(Keys.parentalRecovery, id)] = sealed
+        }
+        com.nuvio.tv.livetv.parental.ParentalControls.clearUnlocked(id)
+        return code.takeIf { given }
+    }
+
+    /** A new recovery code for the profile in use; the old one stops working. */
+    suspend fun newRecoveryCode(): String {
+        val code = RecoveryCode.create()
+        val key = own(Keys.parentalRecovery, currentProfile)
+        store.edit { it[key] = RecoveryCode.seal(code) }
+        return code
+    }
+
+    suspend fun checkRecoveryCode(entered: String): Boolean =
+        RecoveryCode.matches(entered, store.data.first()[own(Keys.parentalRecovery, currentProfile)].orEmpty())
+
+    /**
+     * The way out when both the PIN and its recovery code are lost: erases Live TV on the profile
+     * in use, with the PIN. Playlists saved in the account or Google Drive may return with a sync.
+     * Other profiles, recordings, and everything outside Live TV stay.
+     */
+    suspend fun resetLiveTv() {
+        val id = currentProfile
+        stopMatching(id, keepCopy = false)
+        sourceMutations.withLock {
+            var gone = emptySet<String>()
+            store.edit { p ->
+                val playlists = decodePlaylists(p[own(Keys.playlists, id)]).mapTo(HashSet()) { it.id }
+                gone = playlists + decodeEpgs(p[own(Keys.epgs, id)]).map { it.id }
+                // Written as empty, not taken out: sync reads a missing list as "never had one".
+                p[own(Keys.playlists, id)] = encodePlaylists(emptyList())
+                p[own(Keys.epgs, id)] = encodeEpgs(emptyList())
+                personalStringKeys.forEach { p.remove(own(it, id)) }
+                personalSetKeys.forEach { p[own(it, id)] = emptySet() }
+                p[own(Keys.favorites, id)] = encodeStringList(emptyList())
+                p[own(Keys.favoriteStubs, id)] = encodeFavoriteStubs(emptyMap())
+                p[own(Keys.parentalPin, id)] = ""
+                p[own(Keys.parentalRecovery, id)] = ""
+                p[own(Keys.lockedGroups, id)] = emptySet()
+                p[ownSwitch(Keys.lockAdultContent, id)] = true
+                p[ownSwitch(Keys.lockLogins, id)] = false
+                if (id > 1) p[seededKey(id)] = true
+            }
+            val custom = accountFileMutex.withLock {
+                withContext(Dispatchers.IO) {
+                    val dir = context.filesDir
+                    val ids = CustomChannels.load(dir, id).map { it.id }
+                    if (ids.isNotEmpty()) CustomChannels.save(dir, id, emptyList())
+                    val cache = if (id <= 1) "channels_cache3" else "channels_cache3_p$id"
+                    File(dir, "livetv/$cache.bin").delete()
+                    ids
+                }
+            }
+            noteRemovedSources(gone + custom, id)
+            if (custom.isNotEmpty()) noteCustomChannelsChanged()
+        }
+        com.nuvio.tv.livetv.parental.ParentalControls.clearUnlocked(id)
+        _setupChanges.update { it + 1 }
     }
 
     /** Clears this profile's Live TV setup when the profile is deleted. */
@@ -1505,6 +1675,7 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.zapMode] = s.zapMode.name
         p[Keys.autoPlayLast] = s.autoPlayLastChannel
         p[Keys.rememberGroup] = s.rememberLastGroup
+        p[Keys.openOnFavorites] = s.openOnFavorites
         p[Keys.fullscreenOnSelect] = s.openFullscreenOnSelect
         p[Keys.bannerSeconds] = s.infoBannerSeconds
         p[Keys.playlistRefresh] = s.playlistRefreshHours
@@ -1551,6 +1722,8 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.recordFromCatchup] = s.recordFromCatchup
         p[Keys.catchupShift] = s.catchupShiftMinutes
         p[own(Keys.parentalPin, profileId)] = s.parentalPin
+        // The recovery code goes with the PIN: a later PIN gets its own.
+        if (s.parentalPin.isBlank() && !p[own(Keys.parentalRecovery, profileId)].isNullOrBlank()) p[own(Keys.parentalRecovery, profileId)] = ""
         p[if (profileId <= 1) Keys.lockAdultContent else booleanPreferencesKey("${Keys.lockAdultContent.name}_p$profileId")] = s.lockAdultContent
         p[if (profileId <= 1) Keys.lockLogins else booleanPreferencesKey("${Keys.lockLogins.name}_p$profileId")] = s.lockLogins
         p[Keys.showQualityBadges] = s.showQualityBadges

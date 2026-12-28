@@ -46,6 +46,7 @@ import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.LiveTextField
 import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 @Composable
@@ -80,10 +81,10 @@ internal fun TitlesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, action
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     StudioIcon(Icons.Default.Search, text)
-                    LiveText("Search for a show or movie to add", color = text, size = 14.sp)
+                    LiveText(uiText("Search for a show or movie to add"), color = text, size = 14.sp)
                 }
             }
-            StudioHint("Any time order", maxLines = 1)
+            StudioHint(uiText("Any time order"), maxLines = 1)
             StudioChoices(s, "order", listOf("Shuffle", "In order"), if (def.shuffle) "Shuffle" else "In order") {
                 s.def = s.def.copy(shuffle = it == "Shuffle")
             }
@@ -92,20 +93,22 @@ internal fun TitlesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, action
         StudioGrid(s, keys.map { "t-$it" }) { i ->
             val key = keys[i]
             LaunchedEffect(key) { actions.load(key) }
-            StudioTile(s, "t-$key", s.nameOf(key), def.statusOf(key, use24h), s.titles[key]?.poster ?: posters[key]) {
-                actions.open(key, s.nameOf(key)) { s.menu = it }
+            val titleName = studioTitleName(s, key)
+            StudioTile(s, "t-$key", titleName, def.statusOf(key, use24h), s.titles[key]?.poster ?: posters[key]) {
+                actions.open(key, titleName) { s.menu = it }
             }
         }
     }
 }
 
+@Composable
 private fun CustomChannelDef.statusOf(key: String, use24h: Boolean): String {
     val slots = plan.slots.filter { it.what == key }
     return when {
-        slots.isNotEmpty() -> "${minuteText(slots[0].atMinute, use24h)}, ${daysText(slots[0].days)}" +
+        slots.isNotEmpty() -> "${minuteText(slots[0].atMinute, use24h)}, ${daysDisplay(slots[0].days)}" +
             if (slots.size > 1) " +${slots.size - 1}" else ""
-        playsAnyTime(key) -> "Any time"
-        else -> "Not scheduled yet"
+        playsAnyTime(key) -> uiText("Any time")
+        else -> uiText("Not scheduled yet")
     }
 }
 
@@ -129,11 +132,11 @@ internal fun SearchPage(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
     val here = s.def.titleKeys.toSet()
 
     LiveText(
-        if (s.searchingForSlot) "What plays in this time slot" else "Add to ${s.def.name}",
+        if (s.searchingForSlot) uiText("What plays in this time slot") else uiText("Add to %1\$s", s.def.name),
         Modifier.padding(bottom = 10.dp), size = 22.sp, weight = FontWeight.SemiBold
     )
     Box(Modifier.downTo(s) { "kind-${s.kind}" }.studioFocus(s, "query")) {
-        LiveTextField(value = s.query, onValueChange = { s.query = it }, hint = "Search for a show or movie")
+        LiveTextField(value = s.query, onValueChange = { s.query = it }, hint = uiText("Search for a show or movie"))
     }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).focusGroup(),
@@ -142,10 +145,10 @@ internal fun SearchPage(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
         StudioChoices(s, "kind", listOf("All", "Shows", "Movies"), s.kind) { s.kind = it }
         StudioHint(
             when {
-                query.length < 2 -> "From your catalogs"
-                searching && shown.isEmpty() -> "Searching\u2026"
-                shown.isEmpty() -> "Nothing found for \u201C$query\u201D. Check the spelling or try fewer words."
-                else -> "${shown.size} result${if (shown.size == 1) "" else "s"}"
+                query.length < 2 -> uiText("From your catalogs")
+                searching && shown.isEmpty() -> uiText("Searching\u2026")
+                shown.isEmpty() -> uiText("Nothing found for \u201C%1\$s\u201D. Check the spelling or try fewer words.", query)
+                else -> if (shown.size == 1) uiText("%1\$d result", shown.size) else uiText("%1\$d results", shown.size)
             }
         )
     }
@@ -155,9 +158,9 @@ internal fun SearchPage(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
         StudioTile(
             s, "sr-$key", item.name,
             when {
-                s.loadingKey == key -> "Loading\u2026"
-                key in here -> "On this channel"
-                else -> listOfNotNull(if (item.isShow) "Show" else "Movie", item.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(", ")
+                s.loadingKey == key -> uiText("Loading\u2026")
+                key in here -> uiText("On this channel")
+                else -> listOfNotNull(if (item.isShow) uiText("Show") else uiText("Movie"), item.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(", ")
             },
             item.poster
         ) {
@@ -187,13 +190,13 @@ internal fun ColumnScope.EpisodesPage(s: ChannelStudioState, actions: StudioActi
         StudioPoster(title.poster, title.name, Modifier.width(28.dp), named = false)
         Column(Modifier.weight(1f)) {
             LiveText(title.name, size = 22.sp, weight = FontWeight.SemiBold)
-            StudioHint("${mine.size} of ${title.entries.size} episodes picked", maxLines = 1)
+            StudioHint(uiText("%1\$d of %2\$d episodes picked", mine.size, title.entries.size), maxLines = 1)
         }
-        StudioButton(s, "src", "Source") {
+        StudioButton(s, "src", uiText("Source")) {
             s.pick = StudioPick(key, title.name, mine.firstOrNull() ?: title.entries.first())
         }
-        if (def.titleKeys.size > 1) StudioButton(s, "rm", "Remove show") { s.removeTitle(key) }
-        StudioButton(s, "done", "Done") { s.back() }
+        if (def.titleKeys.size > 1) StudioButton(s, "rm", uiText("Remove show")) { s.removeTitle(key) }
+        StudioButton(s, "done", uiText("Done")) { s.back() }
     }
     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         StudioPanel(Modifier.width(if (s.watch.on) 190.dp else 230.dp).fillMaxHeight()) {
@@ -203,7 +206,7 @@ internal fun ColumnScope.EpisodesPage(s: ChannelStudioState, actions: StudioActi
                     val count = videos.count { it.videoId in picked }
                     val all = count == videos.size
                     StudioRow(
-                        s, "s-$season", "Season $season", value = if (all) "All" else if (count == 0) "None" else "$count",
+                        s, "s-$season", uiText("Season %1\$d", season), value = if (all) uiText("All") else if (count == 0) uiText("None") else "$count",
                         modifier = if (s.season == season) Modifier.focusRequester(openSeason) else Modifier,
                         selected = s.season == season, onFocus = { s.season = season },
                         lead = { StudioTick(if (all) true else if (count > 0) null else false, it) }
@@ -220,8 +223,8 @@ internal fun ColumnScope.EpisodesPage(s: ChannelStudioState, actions: StudioActi
                         val on = video.videoId in picked
                         val pinKey = ChannelSources.episodeKey(key, video.season, video.episode)
                         StudioRow(
-                            s, "e-${video.videoId}", video.title.ifBlank { "Episode ${video.episode}" },
-                            sub = def.sources.pins[pinKey]?.label, value = lengthText(video.durationMs),
+                            s, "e-${video.videoId}", if (video.title.isBlank()) uiText("Episode %1\$d", video.episode) else video.title,
+                            sub = def.sources.pins[pinKey]?.label, value = studioLengthText(video.durationMs),
                             onHold = { s.pick = StudioPick(pinKey, "${title.name}, S${video.season} E${video.episode}", video) },
                             lead = { focused ->
                                 StudioTick(on, focused)
@@ -234,7 +237,7 @@ internal fun ColumnScope.EpisodesPage(s: ChannelStudioState, actions: StudioActi
                     }
                 }
             }
-            StudioHint("OK picks an episode. Hold OK to choose its source.", Modifier.padding(start = 10.dp, top = 8.dp), maxLines = 1)
+            StudioHint(uiText("OK picks an episode. Hold OK to choose its source."), Modifier.padding(start = 10.dp, top = 8.dp), maxLines = 1)
         }
     }
 }
@@ -257,8 +260,8 @@ internal fun SourcesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
                     s.focusOn(if (whole) "r-auto" else "src-none")
                 }
                 StudioRow(
-                    s, "p-$key", if (whole) "Whole channel" else s.nameOf(key),
-                    if (whole) (if (def.sources.own) "My rules" else "Automatic") else def.sources.pins[key]?.label ?: "Follows the channel",
+                    s, "p-$key", if (whole) uiText("Whole channel") else studioTitleName(s, key),
+                    if (whole) uiText(if (def.sources.own) "My rules" else "Automatic") else (def.sources.pins[key]?.label ?: uiText("Follows the channel")),
                     modifier = if (open == key) Modifier.focusRequester(openRow) else Modifier,
                     selected = open == key, onFocus = { s.sourceKey = key },
                     lead = if (whole) null else { _ ->
@@ -271,14 +274,14 @@ internal fun SourcesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
         StudioPanel(Modifier.weight(1f).fillMaxHeight()) {
             if (open == ChannelStudioState.WHOLE_CHANNEL) ChannelRules(s, vm) else {
                 val show = open.startsWith("series:")
-                StudioHeading(s.nameOf(open))
+                StudioHeading(studioTitleName(s, open))
                 StudioHint(
-                    if (show) "Every episode looks for this kind of release first. If it's missing, the channel's rule decides."
-                    else "If this isn't there, the channel's rule decides.",
+                    uiText(if (show) "Every episode looks for this kind of release first. If it's missing, the channel's rule decides."
+                    else "If this isn't there, the channel's rule decides."),
                     Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
                 )
                 androidx.compose.runtime.key(open) {
-                    ReleaseList(s, vm, StudioPick(open, s.nameOf(open), def.entries.first { it.titleKey == open }), "src") {}
+                    ReleaseList(s, vm, StudioPick(open, studioTitleName(s, open), def.entries.first { it.titleKey == open }), "src") {}
                 }
             }
         }
@@ -297,28 +300,28 @@ private fun ColumnScope.ChannelRules(s: ChannelStudioState, vm: ChannelStudioVie
         if (other in saved) saved.flatMap { if (it == other) added + it else listOf(it) } else saved + added + other
     }
     fun set(change: ChannelSources.() -> ChannelSources) { s.def = s.def.copy(sources = s.def.sources.change()) }
-    StudioHeading("Where videos come from", Modifier.padding(bottom = 6.dp))
+    StudioHeading(uiText("Where videos come from"), Modifier.padding(bottom = 6.dp))
     val ids = listOf("r-auto", "r-own") + if (rules.own) listOf("lab") + order.map { "ao-$it" } + listOf("lab2", "r-q", "r-s", "r-n") else emptyList()
     StudioList(s, ids, Modifier.fillMaxWidth().weight(1f)) {
         item("r-auto") {
-            StudioRow(s, "r-auto", "Automatic", "Finds the best working source", lead = { StudioTick(!rules.own, it, round = true) }) {
+            StudioRow(s, "r-auto", uiText("Automatic"), uiText("Finds the best working source"), lead = { StudioTick(!rules.own, it, round = true) }) {
                 set { copy(own = false) }
             }
         }
         item("r-own") {
-            StudioRow(s, "r-own", "My rules", "Only sources you allow", lead = { StudioTick(rules.own, it, round = true) }) {
+            StudioRow(s, "r-own", uiText("My rules"), uiText("Only sources you allow"), lead = { StudioTick(rules.own, it, round = true) }) {
                 set { copy(own = true, order = order) }
             }
         }
         if (rules.own) {
-            item("lab") { StudioHint("Add-ons, first to last. Hold OK to move one up.", Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp)) }
+            item("lab") { StudioHint(uiText("Add-ons, first to last. Hold OK to move one up."), Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp)) }
             items(order, key = { "ao-$it" }) { name ->
                 val on = name !in rules.off
                 val place = order.filter { it !in rules.off }.indexOf(name) + 1
                 StudioRow(
-                    s, "ao-$name", if (name == other) "Everything else" else name,
-                    if (name == other) "Plugins, and add-ons you install later" else null,
-                    value = if (on) "$place" else "Off", lead = { StudioTick(on, it) },
+                    s, "ao-$name", if (name == other) uiText("Everything else") else name,
+                    if (name == other) uiText("Plugins, and add-ons you install later") else null,
+                    value = if (on) "$place" else uiText("Off"), lead = { StudioTick(on, it) },
                     onHold = {
                         val at = order.indexOf(name)
                         if (at > 0) {
@@ -328,21 +331,21 @@ private fun ColumnScope.ChannelRules(s: ChannelStudioState, vm: ChannelStudioVie
                     }
                 ) { set { copy(order = order, off = if (on) off + name else off - name) } }
             }
-            item("lab2") { StudioHint("Limits", Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp)) }
+            item("lab2") { StudioHint(uiText("Limits"), Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp)) }
             item("r-q") {
                 val steps = listOf(720, 1080, 0)
-                StudioRow(s, "r-q", "Best quality", value = if (rules.maxHeight == 0) "4K" else "${rules.maxHeight}p") {
+                StudioRow(s, "r-q", uiText("Best quality"), value = if (rules.maxHeight == 0) "4K" else "${rules.maxHeight}p") {
                     set { copy(maxHeight = steps[(steps.indexOf(maxHeight) + 1) % steps.size]) }
                 }
             }
             item("r-s") {
                 val steps = listOf(0, 2, 5, 10)
-                StudioRow(s, "r-s", "Largest file", value = if (rules.maxGb == 0) "No limit" else "${rules.maxGb} GB") {
+                StudioRow(s, "r-s", uiText("Largest file"), value = if (rules.maxGb == 0) uiText("No limit") else "${rules.maxGb} GB") {
                     set { copy(maxGb = steps[(steps.indexOf(maxGb) + 1) % steps.size]) }
                 }
             }
             item("r-n") {
-                StudioRow(s, "r-n", "If nothing fits", value = if (rules.skipWhenNone) "Skip to the next show" else "Pick automatically") {
+                StudioRow(s, "r-n", uiText("If nothing fits"), value = uiText(if (rules.skipWhenNone) "Skip to the next show" else "Pick automatically")) {
                     set { copy(skipWhenNone = !skipWhenNone) }
                 }
             }

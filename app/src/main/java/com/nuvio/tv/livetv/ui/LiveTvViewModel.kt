@@ -16,6 +16,7 @@ import com.nuvio.tv.livetv.model.LiveUserState
 import com.nuvio.tv.livetv.model.ZapMode
 import com.nuvio.tv.livetv.player.LivePlaybackState
 import com.nuvio.tv.livetv.player.LiveTvPlaybackController
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -527,7 +528,11 @@ class LiveTvViewModel @Inject constructor(
             val remembered = prefs.userState.first()
             if (session.currentGroupId.value == null) {
                 val s = prefs.currentSettings()
-                session.currentGroupId.value = if (s.rememberLastGroup) remembered.lastGroupId else null
+                session.currentGroupId.value = when {
+                    s.rememberLastGroup -> remembered.lastGroupId
+                    s.openOnFavorites && remembered.favorites.isNotEmpty() -> ChannelGroup.FAVORITES
+                    else -> null
+                }
             }
         }
     }
@@ -671,7 +676,7 @@ class LiveTvViewModel @Inject constructor(
             ?: channelByKey(failedKey) ?: return false
         val pick = backupsFor(failed).firstOrNull { it.key != failedKey && canTry(it) } ?: return false
         com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Channel ${failed.name} won't play: switched to ${pick.name} (${pick.group})")
-        com.nuvio.tv.livetv.record.LiveTvNotice.show("${failed.name} isn't working right now. Switched to ${pick.name} from ${pick.group}.")
+        com.nuvio.tv.livetv.record.LiveTvNotice.show(uiText(recorder.appContext, "%1\$s isn't working right now. Switched to %2\$s from %3\$s.", failed.name as Any?, pick.name as Any?, pick.group as Any?))
         preview(pick)
         return true
     }
@@ -752,7 +757,7 @@ class LiveTvViewModel @Inject constructor(
         }?.let { rec ->
             if (playback.playingChannel?.key != channel.key) {
                 com.nuvio.tv.livetv.record.LiveTvNotice.show(
-                    "Recording \"${rec.title}\" is using a connection to this provider. If this channel doesn't play, your account may allow only one at a time."
+                    uiText(recorder.appContext, "Recording \"%1\$s\" is using a connection to this provider. If this channel doesn't play, your account may allow only one at a time.", rec.title as Any?)
                 )
             }
         }
@@ -877,7 +882,7 @@ class LiveTvViewModel @Inject constructor(
 
     /** Every group that can go in Quick Channels (the same list Settings shows). */
     fun rowGroupOptions(): List<RowGroupOption> =
-        buildRowGroupOptions(userState.value, playlistList.value, repository.channels.value)
+        buildRowGroupOptions(userState.value, playlistList.value, repository.channels.value, uiText(recorder.appContext, "Playlist"))
 
     fun requestGroupsOnReturn() {
         session.openGroupsOnReturn = true
@@ -1127,7 +1132,7 @@ class LiveTvViewModel @Inject constructor(
         viewModelScope.launch {
             val name = prefs.currentPlaylists().firstOrNull { it.id == sourceId }?.name ?: return@launch
             com.nuvio.tv.livetv.record.LiveTvNotice.show(
-                "\"$name\" didn't say its time zone, so replays may start at the wrong time. Pick it under Catch-up time zone in the playlist's menu in Settings"
+                uiText(recorder.appContext, "\"%1\$s\" didn't say its time zone, so replays may start at the wrong time. Pick it under Catch-up time zone in the playlist's menu in Settings", name as Any?)
             )
         }
     }
@@ -1850,7 +1855,7 @@ class LiveTvViewModel @Inject constructor(
                 return@launch
             }
             val hint = com.nuvio.tv.livetv.data.LiveTvPosterResolver.typeHint(program, channel)
-            com.nuvio.tv.livetv.record.LiveTvNotice.show("Finding \"${titleMarks(program.title).title}\" in Nuvio…")
+            com.nuvio.tv.livetv.record.LiveTvNotice.show(uiText(recorder.appContext, "Finding \"%1\$s\" in Nuvio…", titleMarks(program.title).title as Any?))
             val looking = com.nuvio.tv.livetv.record.LiveTvNotice.current.value
             val hit = try {
                 withTimeoutOrNull(6_000) {
@@ -2099,7 +2104,7 @@ class LiveTvViewModel @Inject constructor(
     fun toggleScheduled(channel: LiveChannel, program: EpgProgram, onResult: (String) -> Unit = com.nuvio.tv.livetv.record.LiveTvNotice::show) {
         if (scheduler.isScheduled(channel.key, program)) {
             scheduler.cancel(channel.key, program.startMs)
-            onResult("Recording cancelled")
+            onResult(uiText(recorder.appContext, "Recording cancelled"))
             return
         }
         // On now, on a channel without catch-up: record it now (sharing the connection if you're
@@ -2137,7 +2142,7 @@ class LiveTvViewModel @Inject constructor(
     fun toggleRecording(channel: LiveChannel, onResult: (String) -> Unit = com.nuvio.tv.livetv.record.LiveTvNotice::show) {
         recorder.activeFor(channel.key)?.let { running ->
             recorder.stop(running.id)
-            onResult("Recording stopped. It's in Recordings.")
+            onResult(uiText(recorder.appContext, "Recording stopped. It's in Recordings."))
             return
         }
         startRecording(channel, showEndStopMs(channel) ?: (System.currentTimeMillis() + 60 * 60_000L), onResult)
@@ -2167,11 +2172,11 @@ class LiveTvViewModel @Inject constructor(
         // Custom 24/7 series channels play episodes from the add-ons: recording them is off
         // (the episode can be downloaded from its series page instead).
         if (com.nuvio.tv.livetv.data.SeriesChannels.is24Ref(channel.url)) {
-            onResult("Series channels can't be recorded. Download the episode from its series page instead.")
+            onResult(uiText(recorder.appContext, "Series channels can't be recorded. Download the episode from its series page instead."))
             return
         }
-        recorder.activeFor(channel.key)?.let { onResult("This channel is already recording"); return }
-        if (!startingRecordings.add(channel.key)) { onResult("This recording is starting"); return }
+        recorder.activeFor(channel.key)?.let { onResult(uiText(recorder.appContext, "This channel is already recording")); return }
+        if (!startingRecordings.add(channel.key)) { onResult(uiText(recorder.appContext, "This recording is starting")); return }
         val now = System.currentTimeMillis()
         val guideOffsetMs = settings.value.epgOffsetMinutes * 60_000L
         val untilStopped = stopAtMs == null
@@ -2179,7 +2184,7 @@ class LiveTvViewModel @Inject constructor(
         val title = show?.title?.let { titleMarks(it).title } ?: channel.name
         // Roughly 2 GB an hour in HD: say so if it may not fit (an hour's worth when it has no end).
         val needed = ((if (untilStopped) 60 * 60_000L else stopAt - now) / 3_600_000.0) * 2.0 * 1024 * 1024 * 1024
-        onResult("Starting recording \"$title\"")
+        onResult(uiText(recorder.appContext, "Starting recording \"%1\$s\"", title as Any?))
         viewModelScope.launch {
             val request = coroutineContext.job
             var handedOver = false
@@ -2207,11 +2212,11 @@ class LiveTvViewModel @Inject constructor(
                         if (rec.isRecording) playback.playFromRecording(recorder.playlistFile(rec))
                         else playback.resumeAfterRecordingFailure()
                     }
-                    val until = if (untilStopped) "you stop it" else formatClock(stopAt, settings.value.use24HourClock)
+                    val until = if (untilStopped) uiText(recorder.appContext, "you stop it") else formatClock(stopAt, settings.value.use24HourClock)
                     if (request.isActive) onResult(when {
-                        !rec.isRecording -> rec.problem ?: "The recording could not start"
-                        freeBytes < needed -> "Recording \"$title\" until $until. Storage is low, so it may stop early."
-                        else -> "Recording \"$title\" until $until"
+                        !rec.isRecording -> rec.problem ?: uiText(recorder.appContext, "The recording could not start")
+                        freeBytes < needed -> uiText(recorder.appContext, "Recording \"%1\$s\" until %2\$s. Storage is low, so it may stop early.", title as Any?, until as Any?)
+                        else -> uiText(recorder.appContext, "Recording \"%1\$s\" until %2\$s", title as Any?, until as Any?)
                     })
                 }
             } catch (cancelled: CancellationException) {
@@ -2219,7 +2224,7 @@ class LiveTvViewModel @Inject constructor(
             } catch (failure: Exception) {
                 if (request.isActive) {
                     if (handedOver && recorder.activeFor(channel.key) == null && playback.playingChannel?.key == channel.key) playback.resumeAfterRecordingFailure()
-                    onResult("Couldn't start recording \"$title\": ${failure.message ?: "storage unavailable"}")
+                    onResult(uiText(recorder.appContext, "Couldn't start recording \"%1\$s\": %2\$s", title as Any?, (failure.message ?: uiText(recorder.appContext, "storage unavailable")) as Any?))
                 }
             } finally {
                 startingRecordings.remove(channel.key)
@@ -2358,9 +2363,10 @@ class LiveTvViewModel @Inject constructor(
     private fun skipCrashed(key: String): Boolean {
         if (playback.crashedWhileStarting != key || session.crashNoticeShown) return false
         session.crashNoticeShown = true
-        val name = displayChannels.value.firstOrNull { it.key == key }?.name ?: "the last channel"
-        com.nuvio.tv.livetv.record.LiveTvNotice.show("Live TV closed while $name was starting last time, so it wasn't started again. Pick it to try again.")
-        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Start-up: the app closed while $name was starting last time; not starting it by itself")
+        val channelName = displayChannels.value.firstOrNull { it.key == key }?.name
+        val shownName: Any? = channelName ?: uiText(recorder.appContext, "the last channel")
+        com.nuvio.tv.livetv.record.LiveTvNotice.show(uiText(recorder.appContext, "Live TV closed while %1\$s was starting last time, so it wasn't started again. Pick it to try again.", shownName))
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Start-up: the app closed while ${channelName ?: "the last channel"} was starting last time; not starting it by itself")
         return true
     }
 
@@ -2772,3 +2778,7 @@ internal fun channelInGroup(channel: LiveChannel, groupId: String, user: LiveUse
         user.customGroups.firstOrNull { it.id == groupId }?.channelKeys?.contains(channel.key) == true
     else -> channel.groupId == groupId || channel.key in user.channelCopies[groupId].orEmpty()
 }
+
+/** Where Live TV opens when it doesn't go back to the last group: Favorites when chosen and there are any, otherwise the main group. */
+internal fun openingGroup(settings: LiveTvSettings, ui: LiveTvUiState): String =
+    if (settings.openOnFavorites && ui.groups.any { it.id == ChannelGroup.FAVORITES && it.count > 0 }) ChannelGroup.FAVORITES else ui.defaultGroupId

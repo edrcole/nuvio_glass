@@ -193,4 +193,7 @@
     <string name="iptv_od_moving_stop">Parar de mover</string>
     <string name="iptv_od_moving_keep">Continuar</string>
     <string name="iptv_od_not_connected">Não conectado · conecte %1$s</string>
+    <string name="iptv_od_err_link">A fonte retornou HTTP %1$d. Escolha a fonte novamente para obter um novo link.</string>
+    <string name="iptv_od_err_transfer">A conexão foi interrompida. Tente baixar novamente ou escolha outra fonte.</string>
+    <string name="iptv_od_err_write">Não foi possível salvar o download. Verifique o espaço livre e reconecte a unidade ou a pasta de rede.</string>
 </resources>

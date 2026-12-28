@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
+import com.nuvio.tv.livetv.data.ChannelSlot
 import com.nuvio.tv.livetv.ui.GuideGlassEdge
 import com.nuvio.tv.livetv.ui.LiveFocusRow
 import com.nuvio.tv.livetv.ui.LivePosterImage
@@ -65,17 +66,19 @@ import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import java.time.LocalDate
 import java.time.ZoneId
 
 /** Lets the page put the highlight on this item by [id], and remembers when it has it. */
 @Composable
-internal fun Modifier.studioFocus(s: ChannelStudioState, id: String, onFocus: (() -> Unit)? = null): Modifier {
+internal fun Modifier.studioFocus(s: StudioFocus, id: String, onFocus: (() -> Unit)? = null): Modifier {
     val requester = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     if (s.want == id) LaunchedEffect(id) {
         repeat(20) {
-            if (has) { s.want = null; return@LaunchedEffect }
+            // It may have had it all along, from before [s] was looking.
+            if (has) { s.focused = id; s.want = null; return@LaunchedEffect }
             runCatching { requester.requestFocus() }
             withFrameNanos { }
         }
@@ -97,7 +100,7 @@ internal fun Modifier.entersOn(picked: FocusRequester): Modifier = this
     .focusGroup()
 
 /** Down goes to item [id], also where something else is closer. */
-internal fun Modifier.downTo(s: ChannelStudioState, id: () -> String): Modifier = onPreviewKeyEvent { e ->
+internal fun Modifier.downTo(s: StudioFocus, id: () -> String): Modifier = onPreviewKeyEvent { e ->
     val down = e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
     if (down && e.type == KeyEventType.KeyDown) s.focusOn(id())
     down
@@ -129,7 +132,7 @@ internal val StudioButtonShape: Shape = RoundedCornerShape(14.dp)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StudioItem(
-    s: ChannelStudioState,
+    s: StudioFocus,
     id: String,
     modifier: Modifier = Modifier,
     idle: Color = Color.Transparent,
@@ -162,7 +165,7 @@ internal fun StudioItem(
 
 @Composable
 internal fun StudioButton(
-    s: ChannelStudioState,
+    s: StudioFocus,
     id: String,
     label: String,
     modifier: Modifier = Modifier,
@@ -181,7 +184,7 @@ internal fun StudioButton(
 
 /** A few choices side by side, the picked one filled in. */
 @Composable
-internal fun StudioChoices(s: ChannelStudioState, prefix: String, options: List<String>, picked: String, onPick: (String) -> Unit) {
+internal fun StudioChoices(s: StudioFocus, prefix: String, options: List<String>, picked: String, onPick: (String) -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(17.dp)).background(guideSurface()).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -189,7 +192,7 @@ internal fun StudioChoices(s: ChannelStudioState, prefix: String, options: List<
         options.forEach { option ->
             val on = option == picked
             StudioButton(
-                s, "$prefix-$option", option,
+                s, "$prefix-$option", uiText(option),
                 idle = if (on) guideSurfaceVariant() else Color.Transparent,
                 idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
                 edge = on, onClick = { onPick(option) }
@@ -204,7 +207,7 @@ internal fun StudioChoices(s: ChannelStudioState, prefix: String, options: List<
  */
 @Composable
 internal fun StudioRow(
-    s: ChannelStudioState,
+    s: StudioFocus,
     id: String,
     title: String,
     sub: String? = null,
@@ -240,7 +243,7 @@ internal fun StudioRow(
         Column(Modifier.weight(1f)) {
             if (tags.isEmpty()) LiveText(title, color = focusedTextColor(focused), size = 14.sp)
             else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { tags.forEach { StudioTag(it, focused) } }
-            val line = if (changing) "Left or Right to change, OK when done" else sub
+            val line = if (changing) uiText("Left or Right to change, OK when done") else sub
             if (line != null) LiveText(line, color = focusedSecondaryTextColor(focused), size = 12.sp)
         }
         if (value != null || opens) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +289,7 @@ internal fun StudioTick(on: Boolean?, focused: Boolean, round: Boolean = false) 
 
 /** A list that brings the item the page wants highlighted on screen. [ids] are its rows in order. */
 @Composable
-internal fun StudioList(s: ChannelStudioState, ids: List<String>, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+internal fun StudioList(s: StudioFocus, ids: List<String>, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     val state = rememberLazyListState((ids.indexOf(s.want) - 2).coerceAtLeast(0))
     LaunchedEffect(s.want, ids) {
         val index = ids.indexOf(s.want)
@@ -324,7 +327,7 @@ internal fun StudioPoster(url: String?, name: String, modifier: Modifier = Modif
 
 @Composable
 internal fun StudioTile(
-    s: ChannelStudioState, id: String, name: String, sub: String, poster: String?, onClick: () -> Unit
+    s: StudioFocus, id: String, name: String, sub: String, poster: String?, onClick: () -> Unit
 ) = StudioItem(s, id, Modifier.fillMaxWidth(), shape = StudioButtonShape, onClick = onClick) { focused, text ->
     Column(Modifier.padding(6.dp)) {
         StudioPoster(poster, name, Modifier.fillMaxWidth())
@@ -332,6 +335,34 @@ internal fun StudioTile(
         LiveText(sub, color = focusedSecondaryTextColor(focused), size = 12.sp)
     }
 }
+
+@Composable
+internal fun daysDisplay(days: Set<Int>): String = when (days) {
+    emptySet<Int>() -> uiText("No days")
+    (0..6).toSet() -> uiText("Every day")
+    (0..4).toSet() -> uiText("Weekdays")
+    setOf(5, 6) -> uiText("Weekends")
+    else -> {
+        val names = ArrayList<String>()
+        days.sorted().forEach { day -> names.add(uiText(DAY_SHORT[day])) }
+        names.joinToString(", ")
+    }
+}
+
+@Composable
+internal fun studioLengthText(ms: Long): String {
+    val minutes = ms / 60_000L
+    val hours = minutes / 60
+    return when {
+        hours == 0L -> uiText("%1\$dm", minutes)
+        minutes % 60 == 0L -> uiText("%1\$dh", hours)
+        else -> uiText("%1\$dh %2\$dm", hours, minutes % 60)
+    }
+}
+
+@Composable
+internal fun studioTitleName(s: ChannelStudioState, what: String): String =
+    if (what == ChannelSlot.MOVIES) uiText("Movie night") else s.nameOf(what)
 
 /** A time of day written the way the guide's clock setting asks. */
 internal fun minuteText(minute: Int, use24h: Boolean): String = formatClock(

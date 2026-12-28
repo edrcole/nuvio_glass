@@ -65,6 +65,7 @@ import com.nuvio.tv.ui.screens.home.ModernHomePresentationInput
 import com.nuvio.tv.ui.screens.home.ModernHomePresentationState
 import com.nuvio.tv.ui.screens.home.buildModernHomePresentation
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -549,8 +550,8 @@ fun OnDemandHomeScreen(
             TidySwitch(on = tidyOn) { viewModel.setTidy(!tidyOn) }
             Spacer(Modifier.size(6.dp))
             if (hasMovies && hasSeries && !tidyOn) {
-                KindTab("Movies", selected = shownKind == VodKind.MOVIE) { switchTo(VodKind.MOVIE) }
-                KindTab("Series", selected = shownKind == VodKind.SERIES) { switchTo(VodKind.SERIES) }
+                KindTab(uiText("Movies"), selected = shownKind == VodKind.MOVIE) { switchTo(VodKind.MOVIE) }
+                KindTab(uiText("Series"), selected = shownKind == VodKind.SERIES) { switchTo(VodKind.SERIES) }
                 Spacer(Modifier.size(6.dp))
             }
             TopButton(Icons.Default.Search, onClick = onOpenSearch)
@@ -561,13 +562,10 @@ fun OnDemandHomeScreen(
     }
 
     if (adultPin) {
-        com.nuvio.tv.livetv.ui.TextInputDialog(
+        com.nuvio.tv.livetv.ui.ParentalPinDialog(
             title = if (adultPinWrong) stringResource(R.string.account_error_incorrect_pin)
                 else stringResource(R.string.profile_pin_unlock_title, stringResource(R.string.iptv_od_adult)),
-            initial = "",
-            hint = stringResource(R.string.iptv_od_pin),
             confirmLabel = stringResource(R.string.iptv_od_unlock),
-            numeric = true,
             onDismiss = { adultPin = false },
             onConfirm = { pin ->
                 if (viewModel.unlockAdult(pin)) {
@@ -609,7 +607,7 @@ fun OnDemandHomeScreen(
             title = stringResource(R.string.iptv_od_fix_poster),
             initial = OnDemandDatabase.displayTitle(item.name) + (item.year?.let { " ($it)" } ?: ""),
             hint = stringResource(R.string.iptv_od_fix_poster_hint),
-            confirmLabel = "Save",
+            confirmLabel = uiText("Save"),
             onDismiss = { fixFor = null },
             onConfirm = { text ->
                 fixFor = null

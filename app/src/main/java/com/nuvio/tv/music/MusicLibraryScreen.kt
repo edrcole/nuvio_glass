@@ -70,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -290,7 +291,7 @@ internal fun MusicLibraryScreen(
                                 " · " + formatDownloadBytes(downloadedBytes)
                         filter == LibraryFilter.DOWNLOADS &&
                             activeDownloads.size + startingDownloads > 0 ->
-                            "${activeDownloads.size + startingDownloads} downloading"
+                            uiText("%1\$d downloading", activeDownloads.size + startingDownloads)
                         signedIn -> accountName
                         else -> null
                     }

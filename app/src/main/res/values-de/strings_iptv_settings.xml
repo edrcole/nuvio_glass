@@ -837,4 +837,15 @@
     <string name="iptv_settings_adaptive_live_buffer_description">Strebt 20 Sekunden gepuffertes Video an. Die Wiedergabe wird unterhalb dieses Ziels schrittweise langsamer, bis auf 0,90× bei 10 Sekunden oder weniger. Stimmen behalten ihre Tonhöhe. Aktiviere Ersatzkänäle, um den Feed zu wechseln, wenn der Puffer niedrig bleibt.</string>
     <string name="iptv_settings_clean_vod_group_names">On-Demand-Gruppennamen bereinigen</string>
     <string name="iptv_settings_clean_vod_group_names_description">Dieselben Bereinigungswörter für Film- und Seriengruppen verwenden. Deine eigenen Namen bleiben wie eingestellt.</string>
+    <string name="iptv_settings_title_logos">Serien- &amp; Film-Logos</string>
+    <string name="iptv_settings_title_logos_hint">Das offizielle Logo statt des Namens oben im Programmführer, wenn es eines gibt. Aus: immer der Name.</string>
+    <string name="iptv_settings_live_layout">Live-TV-Layout</string>
+    <string name="iptv_settings_live_layout_hint">Nur für Live-TV. Original ist das Layout früherer Versionen</string>
+    <string name="iptv_settings_live_layout_new">Neu</string>
+    <string name="iptv_settings_live_layout_new_hint">Größere Reihen, mehr Platz für den Programmführer und Gruppen, die von links hereinfahren</string>
+    <string name="iptv_settings_live_layout_classic">Original</string>
+    <string name="iptv_settings_sync_usenet">Usenet-Server und Indexer synchronisieren</string>
+    <string name="iptv_settings_sync_usenet_description">Speichert ihre Logins und API-Schlüssel auch in deinem eigenen Google Drive. Schalte es auf jedem Gerät ein</string>
+    <string name="iptv_settings_open_on_favorites">Mit Favoriten öffnen</string>
+    <string name="iptv_settings_open_on_favorites_line">Live TV öffnet mit deinen Lieblingssendern statt mit der letzten Gruppe</string>
 </resources>

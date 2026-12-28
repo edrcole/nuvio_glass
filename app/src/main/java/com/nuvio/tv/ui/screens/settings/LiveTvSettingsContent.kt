@@ -109,10 +109,12 @@ import com.nuvio.tv.livetv.ui.LookRow
 import com.nuvio.tv.livetv.ui.choice
 import com.nuvio.tv.livetv.ui.addonCatalogList
 import com.nuvio.tv.livetv.ui.TextInputDialog
+import com.nuvio.tv.livetv.ui.ParentalPinDialog
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.livetv.model.effectiveGuideSize
 import com.nuvio.tv.ui.screens.collection.NuvioTextField
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.brandWordmarkResource
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -280,6 +282,9 @@ private sealed interface LiveDialog {
     data object PinCheck : LiveDialog
     data object PinNew : LiveDialog
     data object PinRemove : LiveDialog
+    data object PinForCode : LiveDialog
+    data object ForgotPin : LiveDialog
+    data class RecoveryCode(val code: String) : LiveDialog
     /** The PIN before playlist logins are shown or handed out; [then] runs once it is right. */
     data class LoginPin(val then: () -> Unit) : LiveDialog
     data object Reminders : LiveDialog
@@ -775,7 +780,7 @@ internal fun LiveTvSettingsContent(
                             onClick = {}
                         )
                     }
-                    SubHeading("Custom 24/7")
+                    SubHeading(uiText(context, "Custom 24/7"))
                     // Series channels made with the 24/7 option on a series page. They are
                     // generated on this device and never refreshed with the playlists above.
                     val customSeries = buildList {
@@ -788,8 +793,8 @@ internal fun LiveTvSettingsContent(
                     }
                     if (customSeries.isEmpty()) {
                         LiveActionRow(
-                            title = "None yet",
-                            subtitle = "Add one from a series page with the 24/7 channel option.",
+                            title = uiText(context, "None yet"),
+                            subtitle = uiText(context, "Add one from a series page with the 24/7 channel option."),
                             leadingIcon = Icons.Default.LiveTv,
                             enabled = false,
                             onClick = {}
@@ -798,15 +803,15 @@ internal fun LiveTvSettingsContent(
                     customSeries.forEach { (seriesId, name) ->
                         LiveActionRow(
                             title = name.ifBlank { seriesId },
-                            subtitle = "Custom 24/7 channel",
-                            value = "Remove",
+                            subtitle = uiText(context, "Custom 24/7 channel"),
+                            value = uiText(context, "Remove"),
                             leadingIcon = Icons.Default.LiveTv,
                             trailingIcon = Icons.Default.Delete,
                             onClick = {
                                 confirm(
-                                    "Remove this 24/7 channel?",
-                                    "\"${name.ifBlank { seriesId }}\" will be taken out of Live TV. Its recordings stay.",
-                                    "Remove"
+                                    uiText(context, "Remove this 24/7 channel?"),
+                                    uiText(context, "\"%1\$s\" will be taken out of Live TV. Its recordings stay.", name.ifBlank { seriesId } as Any?),
+                                    uiText(context, "Remove")
                                 ) { viewModel.removeSeriesChannel(seriesId) }
                             }
                         )
@@ -828,15 +833,15 @@ internal fun LiveTvSettingsContent(
                     customChannels.forEach { def ->
                         LiveActionRow(
                             title = def.name,
-                            subtitle = "Custom 24/7 channel · ${def.entries.size} items · ${if (def.shuffle) "Shuffle" else "In order"}",
-                            value = "Edit",
+                            subtitle = uiText(context, "Custom 24/7 channel · %1\$d items · %2\$s", def.entries.size, uiText(context, if (def.shuffle) "Shuffle" else "In order") as Any?),
+                            value = uiText(context, "Edit"),
                             leadingIcon = Icons.Default.LiveTv,
                             onClick = { editChannel = def },
                         )
                     }
                     LiveActionRow(
-                        title = "+ New custom channel",
-                        subtitle = "Build a channel from shows and films",
+                        title = uiText(context, "+ New custom channel"),
+                        subtitle = uiText(context, "Build a channel from shows and films"),
                         leadingIcon = Icons.Default.Add,
                         onClick = { catalogTargetId = null; showCatalog = true },
                     )
@@ -875,9 +880,9 @@ internal fun LiveTvSettingsContent(
                             onSave = { viewModel.updateCustomChannel(it); editChannel = null },
                             onRemoveChannel = {
                                 confirm(
-                                    "Remove this 24/7 channel?",
-                                    "\"${def.name}\" will be taken out of Live TV. Its recordings stay.",
-                                    "Remove"
+                                    uiText(context, "Remove this 24/7 channel?"),
+                                    uiText(context, "\"%1\$s\" will be taken out of Live TV. Its recordings stay.", def.name as Any?),
+                                    uiText(context, "Remove")
                                 ) { viewModel.removeCustomChannel(def.id); editChannel = null }
                             },
                         )
@@ -894,20 +899,20 @@ internal fun LiveTvSettingsContent(
                         leadingIcon = Icons.Default.Add,
                         onClick = { dialog = LiveDialog.AddXtream }
                     )
-                    SubHeading("Add-on Channels")
+                    SubHeading(uiText(context, "Add-on Channels"))
                     // A count only (not clickable): the lists are seen and changed in the row below.
                     val addonListsOn = playlists.count { it.isAddon && it.enabled }
                     LiveActionRow(
-                        title = "Add-on channel lists",
-                        subtitle = "Lists currently in the guide. Change them with Add Live TV from Add-ons.",
+                        title = uiText(context, "Add-on channel lists"),
+                        subtitle = uiText(context, "Lists currently in the guide. Change them with Add Live TV from Add-ons."),
                         value = addonListsOn.toString(),
                         leadingIcon = Icons.Default.LiveTv,
                         enabled = false,
                         onClick = {}
                     )
                     LiveActionRow(
-                        title = "Add Live TV from Add-ons",
-                        subtitle = "Use the Live TV catalogs your installed addons provide. A channel's stream is looked up when you open it.",
+                        title = uiText(context, "Add Live TV from Add-ons"),
+                        subtitle = uiText(context, "Use the Live TV catalogs your installed addons provide. A channel's stream is looked up when you open it."),
                         leadingIcon = Icons.Default.Add,
                         onClick = { dialog = LiveDialog.AddonChannels }
                     )
@@ -1097,9 +1102,9 @@ internal fun LiveTvSettingsContent(
                     )
                     SubHeading(context.getString(R.string.iptv_settings_the_list))
                     LiveActionRow(
-                        title = "Playlist style",
+                        title = uiText(context, "Playlist style"),
                         subtitle = context.getString(R.string.iptv_settings_with_more_than_one_playlist_each_playlist_s),
-                        value = if (s.groupPlaylistHeadings) "Collapsed headings" else "Separate column",
+                        value = uiText(context, if (s.groupPlaylistHeadings) "Collapsed headings" else "Separate column"),
                         onClick = { dialog = LiveDialog.PlaylistStyleChoice }
                     )
                     LiveToggleRow(
@@ -1555,7 +1560,13 @@ internal fun LiveTvSettingsContent(
                         context.getString(R.string.iptv_settings_open_on_last_group),
                         context.getString(R.string.iptv_settings_live_tv_opens_on_the_group_you_last),
                         s.rememberLastGroup,
-                        { update { it.copy(rememberLastGroup = !it.rememberLastGroup) } }
+                        { update { it.copy(rememberLastGroup = !it.rememberLastGroup, openOnFavorites = false) } }
+                    )
+                    LiveToggleRow(
+                        context.getString(R.string.iptv_settings_open_on_favorites),
+                        context.getString(R.string.iptv_settings_open_on_favorites_line),
+                        s.openOnFavorites,
+                        { update { it.copy(openOnFavorites = !it.openOnFavorites, rememberLastGroup = it.openOnFavorites) } }
                     )
                     LiveToggleRow(
                         context.getString(R.string.iptv_settings_play_last_channel_in_the_preview),
@@ -1753,12 +1764,12 @@ internal fun LiveTvSettingsContent(
                         hoursLabel(context, s.epgPastHours), onClick = { dialog = LiveDialog.PastHours }
                     )
                     LiveActionRow(
-                        "Catch-up limit", "How many days back catch-up and restart stay available (channels that offer less keep their own amount)",
-                        when (s.catchupDaysCap) {
+                        uiText(context, "Catch-up limit"), uiText(context, "How many days back catch-up and restart stay available (channels that offer less keep their own amount)"),
+                        uiText(context, when (s.catchupDaysCap) {
                             0 -> "Provider default"
                             1 -> "1 day"
-                            else -> "${s.catchupDaysCap} days"
-                        },
+                            else -> "%1\$d days"
+                        }, s.catchupDaysCap),
                         onClick = { dialog = LiveDialog.CatchupLimitChoice }
                     )
                     val fallbackSelected by viewModel.fallbackSelected.collectAsStateWithLifecycle()
@@ -2008,6 +2019,16 @@ internal fun LiveTvSettingsContent(
                         onClick = { pinWrong = false; dialog = if (hasPin) LiveDialog.PinCheck else LiveDialog.PinNew }
                     )
                     if (hasPin) {
+                        val hasCode by viewModel.hasRecoveryCode.collectAsStateWithLifecycle(initialValue = true)
+                        LiveActionRow(
+                            context.getString(R.string.pin_new_code), context.getString(R.string.pin_new_code_sub),
+                            value = if (hasCode) "" else context.getString(R.string.pin_code_none),
+                            onClick = { pinWrong = false; dialog = LiveDialog.PinForCode }
+                        )
+                        LiveActionRow(
+                            context.getString(R.string.pin_forgot), context.getString(R.string.pin_forgot_sub),
+                            onClick = { dialog = LiveDialog.ForgotPin }
+                        )
                         LiveToggleRow(
                             context.getString(R.string.iptv_settings_lock_adult_content_automatically),
                             context.getString(R.string.iptv_settings_locks_groups_and_categories_with_names_like_adult),
@@ -2413,9 +2434,20 @@ internal fun LiveTvSettingsContent(
             ),
             onDismiss = close
         )
-        LiveDialog.PinCheck -> TextInputDialog(
+        LiveDialog.PinForCode -> ParentalPinDialog(
             title = if (pinWrong) context.getString(R.string.iptv_settings_wrong_pin_try_again) else context.getString(R.string.iptv_settings_enter_your_current_pin),
-            initial = "", hint = context.getString(R.string.iptv_settings_current_pin), confirmLabel = context.getString(R.string.iptv_settings_next), numeric = true,
+            confirmLabel = context.getString(R.string.iptv_settings_next),
+            onDismiss = close,
+            onConfirm = {
+                if (it.trim() == s.parentalPin) { close(); pageScope.launch { dialog = LiveDialog.RecoveryCode(viewModel.newRecoveryCode()) } }
+                else pinWrong = true
+            }
+        )
+        LiveDialog.ForgotPin -> com.nuvio.tv.livetv.ui.ForgotPinDialog(onDismiss = close)
+        is LiveDialog.RecoveryCode -> com.nuvio.tv.livetv.ui.RecoveryCodeDialog(d.code, onDismiss = close)
+        LiveDialog.PinCheck -> ParentalPinDialog(
+            title = if (pinWrong) context.getString(R.string.iptv_settings_wrong_pin_try_again) else context.getString(R.string.iptv_settings_enter_your_current_pin),
+            confirmLabel = context.getString(R.string.iptv_settings_next),
             onDismiss = close,
             onConfirm = { if (it.trim() == s.parentalPin) { pinWrong = false; dialog = LiveDialog.PinNew } else pinWrong = true }
         )
@@ -2425,12 +2457,15 @@ internal fun LiveTvSettingsContent(
             onDismiss = close,
             onConfirm = { pin ->
                 val p = pin.trim()
-                if (p.length in 4..8 && p.all { it.isDigit() }) { update { it.copy(parentalPin = p) }; close() } else pinWrong = true
+                if (p.length in 4..8 && p.all { it.isDigit() }) {
+                    close()
+                    pageScope.launch { viewModel.setParentalPin(p)?.let { code -> dialog = LiveDialog.RecoveryCode(code) } }
+                } else pinWrong = true
             }
         )
-        LiveDialog.PinRemove -> TextInputDialog(
+        LiveDialog.PinRemove -> ParentalPinDialog(
             title = if (pinWrong) context.getString(R.string.iptv_settings_wrong_pin_try_again) else context.getString(R.string.iptv_settings_enter_your_pin_to_turn_parental_controls_off),
-            initial = "", hint = "PIN", confirmLabel = context.getString(R.string.iptv_settings_turn_off), numeric = true,
+            confirmLabel = context.getString(R.string.iptv_settings_turn_off),
             onDismiss = close,
             onConfirm = { if (it.trim() == s.parentalPin) { update { st -> st.copy(parentalPin = "") }; close() } else pinWrong = true }
         )
@@ -2750,21 +2785,21 @@ internal fun LiveTvSettingsContent(
             onDismiss = close
         )
         LiveDialog.GroupSortChoice -> SettingsSingleChoiceDialog(
-            title = "Group order",
+            title = uiText(context, "Group order"),
             options = listOf(
-                SettingsPickerOption("custom", "Your order", "Follows Reorder Groups; anything you haven't moved stays in playlist order"),
-                SettingsPickerOption("playlist", "Playlist order", "The groups in the order the playlist lists them"),
-                SettingsPickerOption("name", "Name (A–Z)")
+                SettingsPickerOption("custom", uiText(context, "Your order"), uiText(context, "Follows Reorder Groups; anything you haven't moved stays in playlist order")),
+                SettingsPickerOption("playlist", uiText(context, "Playlist order"), uiText(context, "The groups in the order the playlist lists them")),
+                SettingsPickerOption("name", uiText(context, "Name (A–Z)"))
             ),
             selectedValue = s.groupSort.takeIf { it == "playlist" || it == "name" } ?: "custom",
             onOptionSelected = { v -> update { it.copy(groupSort = v) }; close() },
             onDismiss = close
         )
         LiveDialog.PlaylistStyleChoice -> SettingsSingleChoiceDialog(
-            title = "Playlist style",
+            title = uiText(context, "Playlist style"),
             options = listOf(
-                SettingsPickerOption(true, "Collapsed headings", "Each playlist folds away under its own heading in the group list"),
-                SettingsPickerOption(false, "Separate column", "Playlists in their own column left of the groups")
+                SettingsPickerOption(true, uiText(context, "Collapsed headings"), uiText(context, "Each playlist folds away under its own heading in the group list")),
+                SettingsPickerOption(false, uiText(context, "Separate column"), uiText(context, "Playlists in their own column left of the groups"))
             ),
             selectedValue = s.groupPlaylistHeadings,
             onOptionSelected = { v -> update { it.copy(groupPlaylistHeadings = v) }; close() },
@@ -2848,15 +2883,15 @@ internal fun LiveTvSettingsContent(
             onDismiss = close
         )
         LiveDialog.CatchupLimitChoice -> SettingsSingleChoiceDialog(
-            title = "Catch-up limit",
+            title = uiText(context, "Catch-up limit"),
             options = (0..7).map { days ->
                 SettingsPickerOption(
                     days,
-                    when (days) {
+                    uiText(context, when (days) {
                         0 -> "Provider default"
                         1 -> "1 day"
-                        else -> "$days days"
-                    },
+                        else -> "%1\$d days"
+                    }, days),
                 )
             },
             selectedValue = s.catchupDaysCap,
@@ -3482,8 +3517,8 @@ internal fun SmbFindDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     NuvioDialog(onDismiss = onDismiss, title = context.getString(R.string.iptv_rec_smb_find_title), width = 620.dp) {
         Text(
             text = when {
-                state.noNetwork -> context.getString(R.string.iptv_rec_smb_failed, "the TV isn't on a home network")
-                state.vpnInTheWay -> context.getString(R.string.iptv_rec_smb_find_none) + " (a VPN is on)"
+                state.noNetwork -> context.getString(R.string.iptv_rec_smb_failed, uiText(context, "the TV isn't on a home network"))
+                state.vpnInTheWay -> uiText(context, "%1\$s (a VPN is on)", context.getString(R.string.iptv_rec_smb_find_none) as Any?)
                 state.found.isEmpty() -> context.getString(R.string.iptv_rec_smb_find_none)
                 else -> context.getString(R.string.iptv_rec_smb_find_searching)
             },
@@ -3695,9 +3730,9 @@ internal fun LoginPinDialog(
 ) {
     val context = LocalContext.current
     var wrong by remember { mutableStateOf(false) }
-    TextInputDialog(
+    ParentalPinDialog(
         title = if (wrong) context.getString(R.string.iptv_settings_wrong_pin_try_again) else context.getString(R.string.iptv_settings_enter_pin_for_logins),
-        initial = "", hint = "PIN", confirmLabel = context.getString(R.string.iptv_settings_next), numeric = true,
+        confirmLabel = context.getString(R.string.iptv_settings_next),
         onDismiss = onDismiss,
         onConfirm = {
             if (com.nuvio.tv.livetv.parental.ParentalControls.unlockLogins(it, settings)) onUnlocked() else wrong = true
@@ -3927,7 +3962,7 @@ internal fun SourceFormDialog(
             onTest?.let { test ->
                 // A test reads the fields the way Save would, but saves nothing.
                 SettingsDialogActionButton(
-                    text = if (testing) "Testing…" else context.getString(R.string.iptv_rec_smb_test),
+                    text = uiText(context, if (testing) "Testing…" else context.getString(R.string.iptv_rec_smb_test)),
                     onClick = {
                         if (!testing) {
                             val v = readValues()
@@ -3974,6 +4009,7 @@ private fun AddonChannelsDialog(
     onToggle: (Addon, CatalogDescriptor, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val first = remember { FocusRequester() }
     val options = addons.flatMap { addon ->
         addon.catalogs
@@ -3986,13 +4022,13 @@ private fun AddonChannelsDialog(
     }
     NuvioDialog(
         onDismiss = onDismiss,
-        title = "Add-on channels",
-        subtitle = "Pick the Live TV and sports catalogs to show in the guide. A channel's stream is looked up when you open it.",
+        title = uiText(context, "Add-on channels"),
+        subtitle = uiText(context, "Pick the Live TV and sports catalogs to show in the guide. A channel's stream is looked up when you open it."),
         width = 620.dp
     ) {
         if (options.isEmpty()) {
             Text(
-                "No installed add-on has a Live TV catalog.",
+                uiText(context, "No installed add-on has a Live TV catalog."),
                 color = NuvioTheme.colors.TextSecondary
             )
         } else {
@@ -4009,7 +4045,7 @@ private fun AddonChannelsDialog(
                         subtitle = buildString {
                             append(addon.displayName)
                             val count = list?.channelCount ?: 0
-                            if (count > 0) append(" · ").append(count).append(" channels")
+                            if (count > 0) append(" · ").append(uiText(context, "%1\$d channels", count))
                             if (error != null) append(" · ").append(error)
                         },
                         checked = list?.enabled == true,
@@ -4020,7 +4056,7 @@ private fun AddonChannelsDialog(
             }
         }
         SettingsDialogActionRow {
-            SettingsDialogActionButton(text = "Done", onClick = onDismiss, primary = true)
+            SettingsDialogActionButton(text = uiText(context, "Done"), onClick = onDismiss, primary = true)
         }
     }
 }
@@ -4394,6 +4430,10 @@ internal fun LookSettings(s: LiveTvSettings, update: ((LiveTvSettings) -> LiveTv
     LiveToggleRow(
         context.getString(R.string.iptv_look_soften), context.getString(R.string.iptv_look_soften_hint), s.look.soften,
         { update { it.copy(look = it.look.copy(soften = !it.look.soften)) } }
+    )
+    LiveToggleRow(
+        context.getString(R.string.iptv_look_show_line), context.getString(R.string.iptv_look_show_line_hint), s.look.showLine,
+        { update { it.copy(look = it.look.copy(showLine = !it.look.showLine)) } }
     )
     LiveToggleRow(
         context.getString(R.string.iptv_look_hints), context.getString(R.string.iptv_look_hints_hint), s.look.hints,

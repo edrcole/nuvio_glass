@@ -42,6 +42,9 @@ data class CustomChannelEntry(
     fun key(): String = listOf(parentType, parentId, videoId, season, episode).joinToString("|")
 }
 
+/** Where a channel this account shared is kept. [sent] tells whether it changed since. */
+data class ChannelShare(val id: String, val account: String, val sent: String)
+
 data class CustomChannelDef(
     val id: String,
     val name: String,
@@ -51,7 +54,10 @@ data class CustomChannelDef(
     val language: String = "",
     val entries: List<CustomChannelEntry>,
     val plan: ChannelPlan = ChannelPlan.NONE,
-    val sources: ChannelSources = ChannelSources.NONE
+    val sources: ChannelSources = ChannelSources.NONE,
+    /** The shared channel this is a copy of. */
+    val from: String = "",
+    val share: ChannelShare? = null
 ) {
     /** Distinct titles in the pool, as "series:<id>" / "movie:<id>" keys. */
     val titleKeys: List<String> get() = entries.map { "${it.parentType}:${it.parentId}" }.distinct()
@@ -149,6 +155,8 @@ object CustomChannels {
                 .put("lang", def.language).put("items", items)
             if (def.plan != ChannelPlan.NONE) channel.put("plan", def.plan.toJson())
             if (!def.sources.isDefault) channel.put("sources", def.sources.toJson())
+            if (def.from.isNotEmpty()) channel.put("from", def.from)
+            def.share?.let { channel.put("share", JSONObject().put("id", it.id).put("acc", it.account).put("sent", it.sent)) }
             arr.put(channel)
         }
         return arr.toString()
@@ -188,7 +196,9 @@ object CustomChannels {
                     language = o.optString("lang").trim(),
                     entries = entries,
                     plan = ChannelPlan.fromJson(o.optJSONObject("plan")),
-                    sources = ChannelSources.fromJson(o.optJSONObject("sources"))
+                    sources = ChannelSources.fromJson(o.optJSONObject("sources")),
+                    from = o.optString("from"),
+                    share = o.optJSONObject("share")?.let { ChannelShare(it.optString("id"), it.optString("acc"), it.optString("sent")) }?.takeIf { it.id.isNotEmpty() }
                 )
             }
         }.getOrDefault(emptyList())

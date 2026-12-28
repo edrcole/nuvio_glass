@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -137,15 +138,16 @@ internal fun MusicDownloadsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(2.dp))
+                    val trackCountLabel = if (completed.size == 1) uiText("%1\$d track", completed.size) else uiText("%1\$d tracks", completed.size)
+                    val freeLabel = if (freeBytes > 0) uiText("%1\$s free", formatDownloadBytes(freeBytes)) else null
                     Text(
                         text = buildString {
-                            append("${completed.size} track")
-                            if (completed.size != 1) append("s")
+                            append(trackCountLabel)
                             if (completedBytes > 0) {
                                 append(" · ${formatDownloadBytes(completedBytes)}")
                             }
-                            if (freeBytes > 0) {
-                                append(" · ${formatDownloadBytes(freeBytes)} free")
+                            if (freeLabel != null) {
+                                append(" · $freeLabel")
                             }
                         },
                         color = MusicPalette.textMuted,

@@ -130,6 +130,29 @@ class LiveTvEndedRecoveryTest {
         }
     }
 
+    @Test fun `failed tries are only forgotten after thirty seconds of steady playback`() = runTest {
+        val channel = channel("drops", extension = "m3u8")
+        seed(channel)
+        mockkStatic(SystemClock::class) {
+            every { SystemClock.elapsedRealtime() } returns 2_000L
+            ended()
+            advanceTimeBy(2_000)
+            runCurrent()
+            every { player.playWhenReady } returns true
+            every { player.playbackState } returns Player.STATE_READY
+            every { player.isPlaying } returns true
+            (field(controller, "listener") as Player.Listener).onPlaybackStateChanged(Player.STATE_READY)
+            assertEquals(1, controller.state.value.reconnectAttempt)
+
+            fun playedTo(ms: Long) { every { player.currentPosition } returns ms; checkStallAt(ms) }
+            playedTo(10_000L)
+            playedTo(39_000L)
+            assertEquals(1, controller.state.value.reconnectAttempt)
+            playedTo(40_000L)
+            assertEquals(0, controller.state.value.reconnectAttempt)
+        }
+    }
+
     @Test fun `live HLS with unknown duration reopens after clean EOF`() = runTest {
         val channel = channel("hls", extension = "m3u8")
         seed(channel, durationMs = C.TIME_UNSET)

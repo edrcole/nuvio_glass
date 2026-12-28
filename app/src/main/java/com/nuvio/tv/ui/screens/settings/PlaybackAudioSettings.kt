@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.data.local.AVAILABLE_SUBTITLE_LANGUAGES
 import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.data.local.AudioOutputChannels
@@ -151,8 +152,8 @@ private fun VideoEqualizerRow() {
     val equalizer by VideoEqualizerSettings.state.collectAsState()
     var open by remember { mutableStateOf(false) }
     SettingsActionRow(
-        title = "Movies and shows equalizer",
-        subtitle = "Set it for your TV, soundbar or speakers, or tune it by ear. While it's on, the app decodes the sound itself, so Dolby and DTS don't go to a receiver untouched.",
+        title = uiText("Movies and shows equalizer"),
+        subtitle = uiText("Set it for your TV, soundbar or speakers, or tune it by ear. While it's on, the app decodes the sound itself, so Dolby and DTS don't go to a receiver untouched."),
         value = equalizer.summary,
         onClick = { open = true }
     )

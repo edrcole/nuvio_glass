@@ -234,13 +234,13 @@ internal const val CARD_H = 258f
 /** A road map's poster, to press. */
 @Composable
 internal fun RoadCard(
-    code: String, name: String, accent: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", onOk: () -> Unit
+    code: String, name: String, accent: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", made: Boolean = false, onOk: () -> Unit
 ) = RoadSpot(code, label = listOfNotNull(name, tag?.first, by, line).joinToString(", "), onOk = onOk) { on ->
     Box(Modifier.size(CARD_W.u, CARD_H.u).graphicsLayer { val s = if (on) 1.04f else 1f; scaleX = s; scaleY = s }.focusRing(on, 6f)) {
         // The same poster as everywhere else, drawn a little smaller so a row holds more.
         val density = LocalDensity.current
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.u)).background(RoadColors.Ink3)) {
-            CompositionLocalProvider(LocalDensity provides Density(density.density * CARD_W / COVER_W, density.fontScale)) { RoadCover(name, accent, emblem, line, logo, share, by, tag, packId) }
+            CompositionLocalProvider(LocalDensity provides Density(density.density * CARD_W / COVER_W, density.fontScale)) { RoadCover(name, accent, emblem, line, logo, share, by, tag, packId, made) }
         }
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -117,7 +118,7 @@ internal fun MusicSidebar(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "MUSIC",
+                    text = uiText("MUSIC"),
                     color = MusicPalette.accentTeal,
                     fontSize = 8.sp,
                     letterSpacing = 2.2.sp,

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.tv.livetv.data.TitleMatchFixes
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 /**
@@ -89,7 +90,7 @@ internal fun FixMatchDialog(
     }
 
     LiveDialog(onDismiss = onDismiss, width = 960.dp) {
-        LiveText("Fix match", size = 22.sp, weight = FontWeight.Bold)
+        LiveText(uiText("Fix match"), size = 22.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
         LiveText(title + "  ·  " + scopeNote, size = 13.sp, color = colors.TextSecondary, maxLines = 2)
         Spacer(Modifier.height(12.dp))
@@ -97,32 +98,32 @@ internal fun FixMatchDialog(
             Box(Modifier.weight(1f)) {
                 LiveTextField(
                     value = query, onValueChange = { query = it },
-                    hint = "Name, IMDb ID (tt…) or TMDB link",
+                    hint = uiText("Name, IMDb ID (tt…) or TMDB link"),
                     focusRequester = fieldFocus,
                     onDone = { searchTick++ }
                 )
             }
             Box(Modifier.width(110.dp)) {
-                LiveTextField(value = yearText, onValueChange = { v -> yearText = v.filter { it.isDigit() }.take(4) }, hint = "Year", numeric = true, onDone = { searchTick++ })
+                LiveTextField(value = yearText, onValueChange = { v -> yearText = v.filter { it.isDigit() }.take(4) }, hint = uiText("Year"), numeric = true, onDone = { searchTick++ })
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf<Pair<String, Boolean?>>("All" to null, "Shows" to true, "Movies" to false).forEach { (label, value) ->
                 LiveFocusRow(selected = series == value, onClick = { series = value }, verticalPadding = 8.dp) { f ->
-                    LiveText((if (series == value) "✓ " else "") + label, color = focusedTextColor(f), size = 15.sp)
+                    LiveText((if (series == value) "✓ " else "") + uiText(label), color = focusedTextColor(f), size = 15.sp)
                 }
             }
             Spacer(Modifier.width(8.dp))
             LiveFocusRow(onClick = { searchTick++ }, verticalPadding = 8.dp) { f ->
-                LiveText("Search", color = focusedTextColor(f), size = 15.sp, weight = FontWeight.SemiBold)
+                LiveText(uiText("Search"), color = focusedTextColor(f), size = 15.sp, weight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(14.dp))
         when {
-            searching && results.isEmpty() -> LiveText("Searching…", color = colors.TextSecondary, modifier = Modifier.height(250.dp))
+            searching && results.isEmpty() -> LiveText(uiText("Searching…"), color = colors.TextSecondary, modifier = Modifier.height(250.dp))
             results.isEmpty() && searched -> LiveText(
-                "Nothing found. Try a shorter name, change All / Shows / Movies, clear the year, or paste the IMDb ID.",
+                uiText("Nothing found. Try a shorter name, change All / Shows / Movies, clear the year, or paste the IMDb ID."),
                 color = colors.TextSecondary, maxLines = 3, modifier = Modifier.height(250.dp)
             )
             results.isEmpty() -> Spacer(Modifier.height(250.dp))
@@ -144,7 +145,7 @@ internal fun FixMatchDialog(
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (hasFix) LiveFocusRow(onClick = onReset) { f -> LiveText("Back to Automatic", color = focusedTextColor(f)) }
+            if (hasFix) LiveFocusRow(onClick = onReset) { f -> LiveText(uiText("Back to Automatic"), color = focusedTextColor(f)) }
             LiveFocusRow(onClick = onDismiss) { f -> LiveText(androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.action_cancel), color = focusedTextColor(f)) }
         }
     }
@@ -179,12 +180,12 @@ private fun MatchCard(c: TitleMatchFixes.Candidate, current: Boolean, modifier: 
             if (current) Box(
                 Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(5.dp))
                     .background(colors.Secondary).padding(horizontal = 6.dp, vertical = 1.dp)
-            ) { LiveText("Current", size = 11.sp, color = colors.OnSecondary, weight = FontWeight.Bold) }
+            ) { LiveText(uiText("Current"), size = 11.sp, color = colors.OnSecondary, weight = FontWeight.Bold) }
         }
         Spacer(Modifier.height(6.dp))
         LiveText(c.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 2, color = if (focused) colors.TextPrimary else colors.TextPrimary.copy(alpha = 0.9f))
         LiveText(
-            listOfNotNull(if (c.series) "Show" else "Movie", c.year?.toString(), c.countries.take(2).joinToString("/").ifBlank { null }).joinToString(" · "),
+            listOfNotNull(uiText(if (c.series) "Show" else "Movie"), c.year?.toString(), c.countries.take(2).joinToString("/").ifBlank { null }).joinToString(" · "),
             size = 12.sp, color = colors.TextSecondary
         )
     }

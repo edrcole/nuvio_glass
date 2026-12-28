@@ -13,6 +13,7 @@ import com.nuvio.tv.domain.model.resolveContentLanguage
 import com.nuvio.tv.domain.model.normalizeLanguageCode
 import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.livetv.ondemand.VodHomeIds
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
@@ -564,7 +565,7 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
     _uiState.update {
         it.copy(
             showStreamSourceIndicator = true,
-            streamSourceIndicatorText = "Source: $chosenSource"
+            streamSourceIndicatorText = uiText(context, "Source: %1\$s", chosenSource)
         )
     }
     hideStreamSourceIndicatorJob = scope.launch {

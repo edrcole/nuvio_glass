@@ -172,6 +172,8 @@ internal fun ProfileSettingsSourceDialog(
 internal fun CopyProfileSettingsDialog(
     profiles: List<UserProfile>,
     targetProfile: UserProfile,
+    /** Copies [targetProfile] to every other profile instead of another profile to it. */
+    toAll: Boolean = false,
     isCopying: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
@@ -180,7 +182,7 @@ internal fun CopyProfileSettingsDialog(
     val sourceProfiles = remember(profiles, targetProfile.id) {
         profiles.filterNot { it.id == targetProfile.id }
     }
-    val defaultSourceId = remember(sourceProfiles, targetProfile.id) {
+    val defaultSourceId = if (toAll) targetProfile.id else remember(sourceProfiles, targetProfile.id) {
         sourceProfiles.firstOrNull { it.isPrimary }?.id ?: sourceProfiles.firstOrNull()?.id
     }
     var selectedSourceId by remember(sourceProfiles, targetProfile.id) {
@@ -198,16 +200,17 @@ internal fun CopyProfileSettingsDialog(
 
     NuvioDialog(
         onDismiss = { if (!isCopying) onDismiss() },
-        title = stringResource(R.string.profile_copy_settings_title, targetProfile.name),
-        subtitle = stringResource(R.string.profile_copy_settings_subtitle),
+        title = stringResource(if (toAll) R.string.profile_copy_all_title else R.string.profile_copy_settings_title, targetProfile.name),
+        subtitle = stringResource(if (toAll) R.string.profile_copy_all_subtitle else R.string.profile_copy_settings_subtitle),
+        scrollContent = true,
         width = 560.dp
     ) {
-        Text(
+        if (!toAll) Text(
             text = stringResource(R.string.profile_copy_settings_from),
             color = NuvioTheme.colors.TextSecondary,
             fontWeight = FontWeight.SemiBold
         )
-        LazyColumn(
+        if (!toAll) LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(
@@ -238,6 +241,7 @@ internal fun CopyProfileSettingsDialog(
             },
             selected = copyProviderCredentials,
             enabled = !isCopying,
+            modifier = if (toAll) Modifier.focusRequester(focusRequester) else Modifier,
             onClick = { copyProviderCredentials = !copyProviderCredentials }
         )
         SourceProfileButton(
@@ -269,7 +273,7 @@ internal fun CopyProfileSettingsDialog(
             )
         }
         Text(
-            text = stringResource(R.string.profile_copy_settings_live_tv_details),
+            text = stringResource(R.string.profile_copy_live_tv_what),
             color = NuvioTheme.colors.TextTertiary,
             style = MaterialTheme.typography.bodySmall
         )
@@ -366,5 +370,42 @@ private fun UserProfile.copySourceLabel(): String {
         stringResource(R.string.profile_copy_settings_primary_source, name)
     } else {
         name
+    }
+}
+
+/** Asks for each of [pins] in turn, then goes on. */
+@Composable
+internal fun CopyPinDialogs(
+    pins: List<CopyPin>,
+    viewModel: ProfileSelectionViewModel,
+    onDismiss: () -> Unit,
+    onVerified: () -> Unit
+) {
+    var at by remember(pins) { mutableStateOf(0) }
+    var error by remember(pins, at) { mutableStateOf<String?>(null) }
+    val pin = pins.getOrNull(at) ?: return
+    val wrong = stringResource(R.string.iptv_settings_wrong_pin_try_again)
+    val offline = stringResource(R.string.profile_pin_verify_error)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val right = { if (at == pins.lastIndex) onVerified() else at += 1 }
+    androidx.compose.runtime.key(at) {
+        com.nuvio.tv.livetv.ui.TextInputDialog(
+            title = error ?: stringResource(if (pin.liveTv) R.string.profile_copy_live_tv_pin else R.string.profile_copy_profile_pin, pin.profile.name),
+            initial = "", hint = "PIN", confirmLabel = stringResource(R.string.iptv_settings_next),
+            numeric = true, secret = true,
+            onDismiss = onDismiss,
+            onConfirm = { entered ->
+                if (pin.liveTv) viewModel.checkLiveTvPin(pin.profile.id, entered) { ok -> if (ok) right() else error = wrong }
+                else viewModel.verifyProfilePin(pin.profile.id, entered.trim()) { result ->
+                    val verify = result.getOrNull()
+                    when {
+                        verify == null -> error = offline
+                        verify.unlocked -> right()
+                        verify.retryAfterSeconds > 0 -> error = context.getString(R.string.profile_pin_locked, verify.retryAfterSeconds)
+                        else -> error = wrong
+                    }
+                }
+            }
+        )
     }
 }

@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.core.util.withAppLocale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -594,7 +595,7 @@ private fun MusicLibraryContent(
                         MusicNavidrome.config.value,
                         album.coverArt
                     ),
-                    trailing = "${album.songCount} tracks",
+                    trailing = uiText("%1\$d tracks", album.songCount),
                     onClick = { onAlbum(album) }
                 )
             }
@@ -612,7 +613,7 @@ private fun MusicLibraryContent(
                         MusicNavidrome.config.value,
                         playlist.coverArt
                     ),
-                    trailing = "${playlist.songCount} tracks",
+                    trailing = uiText("%1\$d tracks", playlist.songCount),
                     onClick = { onPlaylist(playlist) }
                 )
             }
@@ -662,7 +663,7 @@ private fun AlbumDetailContent(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${songs.size} tracks",
+                text = uiText("%1\$d tracks", songs.size),
                 color = MusicPalette.textMuted,
                 fontSize = 10.sp
             )
@@ -731,7 +732,7 @@ private fun PlaylistDetailContent(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${songs.size} tracks",
+                text = uiText("%1\$d tracks", songs.size),
                 color = MusicPalette.textMuted,
                 fontSize = 10.sp
             )

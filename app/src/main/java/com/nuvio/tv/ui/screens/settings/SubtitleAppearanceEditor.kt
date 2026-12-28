@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
@@ -253,8 +254,8 @@ private fun SubtitleAppearanceControls(
             }
             item(key = "override_file_colors") {
                 SettingsToggleRow(
-                    title = "Use my text colour for all subtitles",
-                    subtitle = "Ignore colours that subtitle files set themselves",
+                    title = uiText("Use my text colour for all subtitles"),
+                    subtitle = uiText("Ignore colours that subtitle files set themselves"),
                     checked = style.overrideFileColors,
                     onToggle = { onUpdate { setSubtitleOverrideFileColors(!style.overrideFileColors) } }
                 )

@@ -10,6 +10,7 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tmdb.TmdbImages
 import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
+import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbRecommendationResult
 import com.nuvio.tv.domain.repository.WatchProgressRepository
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -377,6 +380,110 @@ class FranchiseRepository @Inject constructor(
         }
     }
 
+    // ------------------------------------------------------------------ who a road map somebody made introduces
+
+    private val castFile = File(dir, "casts.json")
+    private val castLock = Mutex()
+    /** Main casts by movie, show ("t:1") or season ("t:1:2"), with when they were looked up. Null until read from this TV. */
+    @Volatile private var billed: ConcurrentHashMap<String, Pair<Long, List<FranchiseCharacter>>>? = null
+
+    private suspend fun billed(): ConcurrentHashMap<String, Pair<Long, List<FranchiseCharacter>>> = billed ?: castLock.withLock {
+        billed ?: withContext(Dispatchers.IO) {
+            val m = ConcurrentHashMap<String, Pair<Long, List<FranchiseCharacter>>>()
+            runCatching {
+                val o = JSONObject(castFile.readText())
+                o.keys().forEach { k ->
+                    val e = o.getJSONObject(k)
+                    val a = e.getJSONArray("cast")
+                    m[k] = e.getLong("at") to (0 until a.length()).map { a.getJSONArray(it) }.map { FranchiseCharacter(it.getString(0), it.getString(1), it.optString(2).ifEmpty { null }) }
+                }
+            }
+            m
+        }.also { billed = it }
+    }
+
+    private suspend fun saveBilled() = castLock.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                replace(castFile, JSONObject().apply {
+                    billed.orEmpty().forEach { (k, v) ->
+                        put(k, JSONObject().put("at", v.first).put("cast", JSONArray(v.second.map { JSONArray(listOf(it.name, it.actor, it.image.orEmpty())) })))
+                    }
+                }.toString())
+            }
+        }
+    }
+
+    /** One main cast, from this TV or TMDB; an old one does when TMDB can't be reached. The second says it is new. */
+    private suspend fun billed(key: String, load: suspend () -> List<FranchiseCharacter?>?): Pair<List<FranchiseCharacter>?, Boolean> {
+        val known = billed()[key]
+        if (known != null && System.currentTimeMillis() - known.first in 0 until CAST_KEPT_MS) return known.second to false
+        val l = attempt { load() } ?: return known?.second to false
+        val list = l.filterNotNull().distinctBy(RoadCasting::key).take(RoadCasting.BILLED)
+        billed()[key] = System.currentTimeMillis() to list
+        return list to true
+    }
+
+    /** The cast of [n]; null when nothing is known about it now. The second says something new was looked up. */
+    private suspend fun castOf(n: FranchiseNode, packs: List<FranchisePack>): Pair<TitleCast?, Boolean> {
+        val id = n.tmdb ?: n.imdb?.let { attempt { tmdb.imdbToTmdb(it, n.contentType) } }
+        var fresh = false
+        val parts: List<List<FranchiseCharacter>?> = when {
+            id == null -> listOf(null)
+            !n.tv -> listOf(billed("m:$id") {
+                tmdbApi.getMovieCredits(id, tmdb.apiKey()).body()?.cast?.map { RoadCasting.character(it.character, it.name, it.profilePath) }
+            }.also { fresh = it.second }.first)
+            // A long run of seasons is the whole show's cast.
+            n.seasons.isEmpty() || n.seasons.size > MAX_SEASON_CASTS -> listOf(billed("t:$id") {
+                shown(tmdbApi.getTvAggregateCredits(id, tmdb.apiKey()).body())
+            }.also { fresh = it.second }.first)
+            else -> n.seasons.map { s ->
+                billed("t:$id:$s") { shown(tmdbApi.getTvSeasonAggregateCredits(id, s, tmdb.apiKey()).body()) }.also { fresh = fresh || it.second }.first
+            }
+        }
+        val list = ArrayList<FranchiseCharacter>()
+        parts.forEach { p -> p.orEmpty().forEach { c -> if (list.none { RoadCasting.same(it, c) }) list += c } }
+        val cast = RoadCasting.titleCast(n, packs, list)
+        return cast.takeIf { parts.all { it != null } || it.auto.isNotEmpty() } to fresh
+    }
+
+    /** A show's cast, each by the part they played most. */
+    private fun shown(r: TmdbAggregateCreditsResponse?): List<FranchiseCharacter?>? = r?.cast?.map { m ->
+        RoadCasting.character(m.roles.orEmpty().maxByOrNull { it.episodeCount ?: 0 }?.character, m.name, m.profilePath)
+    }
+
+    /** Looks up the casts of [nodes], telling [onSome] what is known each time more of them are. Titles that can't be looked up are left out. */
+    suspend fun casts(nodes: List<FranchiseNode>, onSome: (Map<String, TitleCast>) -> Unit = {}): Map<String, TitleCast> = withContext(Dispatchers.Default) {
+        val packs = loaded.value?.packs.orEmpty()
+        val out = LinkedHashMap<String, TitleCast>()
+        var fresh = false
+        try {
+            nodes.distinctBy(RoadCasting::castKey).chunked(6).forEach { group ->
+                coroutineScope { group.map { n -> async { n to castOf(n, packs) } }.awaitAll() }.forEach { (n, r) ->
+                    r.first?.let { out[RoadCasting.castKey(n)] = it }
+                    fresh = fresh || r.second
+                }
+                onSome(out.toMap())
+            }
+        } finally {
+            if (fresh) withContext(NonCancellable) { saveBilled() }
+        }
+        out
+    }
+
+    /** [pack] with the people it introduces, for one somebody made; the app's own have theirs already. */
+    suspend fun withCast(pack: FranchisePack): FranchisePack {
+        if (pack.origin == RoadOrigin.APP || pack.cast.off) return pack
+        val order = pack.nodesOf(pack.routes.first())
+        val filled = RoadCasting.fill(order, casts(order), pack.cast).associateBy { it.key }
+        return pack.copy(nodes = pack.nodes.map { filled[it.key] ?: it })
+    }
+
+    /** The names each chapter of [map] introduces, for whoever approves it. */
+    suspend fun introducing(map: RoadMap): List<List<String>> = if (map.cast.off) emptyList() else map.nodes().let { n ->
+        RoadCasting.intros(n, casts(n), map.cast).map { c -> c.faces.filter { it.on }.map { it.who.name } }
+    }
+
     private suspend fun <T> attempt(block: suspend () -> T?): T? = try {
         block()
     } catch (e: CancellationException) {
@@ -485,6 +592,8 @@ class FranchiseRepository @Inject constructor(
         private val MAKER = stringPreferencesKey("maker_name")
         private const val DAY_MS = 24 * 60 * 60_000L
         private const val UPDATE_EVERY_MS = DAY_MS
+        private const val CAST_KEPT_MS = 30 * DAY_MS
+        private const val MAX_SEASON_CASTS = 8
         private const val COUNTS_KEPT_MS = 7 * DAY_MS
         internal val ownLogos = setOf("mcu", "harry-potter", "middle-earth", "indiana-jones", "james-bond", "monsterverse",
             "dceu", "arrowverse", "dcau")

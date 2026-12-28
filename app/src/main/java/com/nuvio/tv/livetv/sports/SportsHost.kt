@@ -44,6 +44,7 @@ import androidx.navigation.NavController
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -99,6 +100,7 @@ private fun SportsHostActive(
     entry: SportsEntryPoint,
     settings: SportsSettings
 ) {
+    val context = LocalContext.current
     val repo = remember { entry.sportsRepository() }
     LaunchedEffect(repo) { repo.start() }
     // Only update while the app is in front (TV boxes keep apps alive in the background for days).
@@ -173,9 +175,9 @@ private fun SportsHostActive(
                 if (best != null && repo.switchesFor(next)) armed = next to best
                 val mins = ((next.startMs - now) / 60_000L).toInt()
                 due = next to when {
-                    mins <= 0 -> "Starting now"
-                    mins == 1 -> "Starting in a minute"
-                    else -> "Starting in $mins minutes"
+                    mins <= 0 -> uiText(context, "Starting now")
+                    mins == 1 -> uiText(context, "Starting in a minute")
+                    else -> uiText(context, "Starting in %1\$d minutes", mins)
                 }
             }
             runCatching {
@@ -280,16 +282,16 @@ private fun ReminderDialog(
         if (switchingTo != null && switchAt != null) {
             Spacer(Modifier.height(6.dp))
             LiveText(
-                "Switches to ${switchingTo.channel.name} by itself at ${com.nuvio.tv.livetv.ui.formatClock(switchAt, use24h)}.",
+                uiText("Switches to %1\$s by itself at %2\$s.", switchingTo.channel.name, com.nuvio.tv.livetv.ui.formatClock(switchAt, use24h)),
                 color = Color.White, size = 13.sp
             )
         }
         Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (best != null) SportsMenuRow("Watch on ${best.channel.name}" + if (switchingTo != null) " now" else "", Modifier.focusRequester(first)) { onWatch(best) }
-            if (switchingTo != null) SportsMenuRow("Don't switch to it") { onDontSwitch(); onDismiss() }
-            SportsMenuRow("Open in Sports", if (best == null) Modifier.focusRequester(first) else Modifier) { onOpen() }
-            SportsMenuRow(if (switchingTo != null) "Close (it still switches)" else "Dismiss") { onDismiss() }
+            if (best != null) SportsMenuRow(uiText("Watch on %1\$s", best.channel.name) + if (switchingTo != null) uiText(" now") else "", Modifier.focusRequester(first)) { onWatch(best) }
+            if (switchingTo != null) SportsMenuRow(uiText("Don't switch to it")) { onDontSwitch(); onDismiss() }
+            SportsMenuRow(uiText("Open in Sports"), if (best == null) Modifier.focusRequester(first) else Modifier) { onOpen() }
+            SportsMenuRow(if (switchingTo != null) uiText("Close (it still switches)") else uiText("Dismiss")) { onDismiss() }
         }
     }
     LaunchedEffect(ev.id) { delay(80); runCatching { first.requestFocus() } }
@@ -306,14 +308,14 @@ private fun SwitchCountdown(ev: SportsEvent, match: ChannelMatch, onSwitch: () -
     }
     SportsDialog(onDismiss = onCancel, width = 480.dp, header = { GameHeaderBands(ev, hideScores = true) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SportsBadge("SWITCHING IN $left", NuvioTheme.colors.Secondary, NuvioTheme.colors.OnSecondary)
+            SportsBadge(uiText("SWITCHING IN %1\$d", left), NuvioTheme.colors.Secondary, NuvioTheme.colors.OnSecondary)
             Spacer(Modifier.width(8.dp))
             LiveText(match.channel.name, color = SportsLook.Dim, size = 12.sp)
         }
         Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SportsMenuRow("Switch now", Modifier.focusRequester(first)) { onSwitch() }
-            SportsMenuRow("Cancel") { onCancel() }
+            SportsMenuRow(uiText("Switch now"), Modifier.focusRequester(first)) { onSwitch() }
+            SportsMenuRow(uiText("Cancel")) { onCancel() }
         }
     }
     LaunchedEffect(ev.id) { delay(80); runCatching { first.requestFocus() } }
@@ -331,8 +333,8 @@ private fun ScoringAlertCard(a: SportsAlert) {
             .sportsFrame(focused = false, playing = true, accent = SportsLook.Flash)
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (a.final) SportsBadge(if (a.league.sport == Sport.FOOTBALL || a.league.sport == Sport.HANDBALL) "FULL TIME" else "FINAL", Color.White, SportsLook.Ink)
-            else SportsBadge("${a.team.name.uppercase()} SCORE!", SportsLook.Flash, SportsLook.Ink)
+            if (a.final) SportsBadge(if (a.league.sport == Sport.FOOTBALL || a.league.sport == Sport.HANDBALL) uiText("FULL TIME") else uiText("FINAL"), Color.White, SportsLook.Ink)
+            else SportsBadge(uiText("%1\$s SCORE!", a.team.name.uppercase()), SportsLook.Flash, SportsLook.Ink)
             Spacer(Modifier.weight(1f))
             if (!a.final) ev.status?.let { LiveText(it, color = Color.White, size = 11.sp, weight = FontWeight.Black) }
         }
@@ -494,7 +496,7 @@ fun SportsPosterCard(ev: SportsEvent, modifier: Modifier = Modifier) {
                         LiveText(b, color = Color.White.copy(alpha = if (dimB) 0.6f else 1f), size = size, weight = FontWeight.Black, shadow = true)
                     }
                 } else {
-                    LiveText("vs", color = Color.White, size = (h.value * 0.10f).sp, weight = FontWeight.Black, maxLines = 1, shadow = true)
+                    LiveText(uiText("vs"), color = Color.White, size = (h.value * 0.10f).sp, weight = FontWeight.Black, maxLines = 1, shadow = true)
                 }
                 if (!tiny) {
                     val status = ev.status?.takeIf { it.isNotBlank() }
@@ -503,7 +505,7 @@ fun SportsPosterCard(ev: SportsEvent, modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(2.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (live) {
-                                com.nuvio.tv.livetv.ui.LiveTag("● LIVE", SportsLook.Live, Color.White)
+                                com.nuvio.tv.livetv.ui.LiveTag(uiText("● LIVE"), SportsLook.Live, Color.White)
                                 if (status != null) Spacer(Modifier.width(6.dp))
                             }
                             status?.let {

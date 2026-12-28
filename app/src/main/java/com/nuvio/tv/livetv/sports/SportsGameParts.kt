@@ -44,6 +44,9 @@ import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 
 /*
  * Pieces of the game page: the row of the day's other games across the top, the tabs, and what
@@ -94,6 +97,26 @@ internal fun guideLine(ev: SportsEvent, m: ChannelMatch, onNow: EpgProgram?, now
     }
 }
 
+/** [guideLine]'s text for display: the same wording, translated. */
+internal fun guideTextDisplay(context: Context, text: String): String = when {
+    text == "Showing it now" || text == "Something else on now" || text == "Its listing has ended" ||
+        text == "Not in this channel's guide" || text == "No guide info" || text == "Add-on stream" -> uiText(context, text)
+    text.startsWith("Shows it at ") -> uiText(context, "Shows it at %1\$s", text.removePrefix("Shows it at "))
+    else -> text
+}
+
+/** [guideLine]'s detail for display: the same wording, translated. */
+internal fun guideDetailDisplay(context: Context, detail: String): String {
+    if (detail.startsWith("On now: ")) {
+        val rest = detail.removePrefix("On now: ")
+        val sep = " · the game is listed at "
+        val idx = rest.indexOf(sep)
+        if (idx >= 0) return uiText(context, "On now: %1\$s · the game is listed at %2\$s", rest.substring(0, idx), rest.substring(idx + sep.length))
+        return uiText(context, "On now: %1\$s", rest)
+    }
+    return detail
+}
+
 /** A coloured dot and the guide's words, on one line. */
 @Composable
 internal fun GuideLineText(
@@ -103,11 +126,12 @@ internal fun GuideLineText(
     /** The words in another colour (the dot keeps the guide's colour). */
     textColor: Color? = null,
 ) {
+    val context = LocalContext.current
     val color = guideColor(line.kind, NuvioTheme.colors.Secondary)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(5.dp))
-        LiveText(line.text, color = textColor ?: color, size = size, weight = FontWeight.Bold, maxLines = 1)
+        LiveText(guideTextDisplay(context, line.text), color = textColor ?: color, size = size, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -185,9 +209,9 @@ private fun StripCard(ev: SportsEvent, open: Boolean, hideScores: Boolean, use24
         Row(verticalAlignment = Alignment.CenterVertically) {
             LiveText(league?.name ?: "", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
             val live = ev.state == GameState.LIVE
-            val status = cornerStatus(ev, use24h, hideScores)
+            val status = cornerStatusUi(ev, use24h, hideScores)
             LiveText(
-                if (live) "● $status" else status,
+                if (live) uiText("● %1\$s", status) else status,
                 color = if (live) SportsLook.Live else Color(0xFFC9CCD6), size = 9.sp, weight = FontWeight.Black
             )
         }
@@ -197,7 +221,7 @@ private fun StripCard(ev: SportsEvent, open: Boolean, hideScores: Boolean, use24
                 Spacer(Modifier.width(4.dp))
                 LiveText(teamShort(sides[0].team), color = Color.White, size = 11.sp, weight = FontWeight.ExtraBold)
                 if (showScore) LiveText(" ${sides[0].score.orEmpty()}–${sides[1].score.orEmpty()} ", color = Color.White, size = 11.sp, weight = FontWeight.Black)
-                else LiveText("  v  ", color = SportsLook.Dim, size = 10.sp)
+                else LiveText(uiText("  v  "), color = SportsLook.Dim, size = 10.sp)
                 LiveText(teamShort(sides[1].team), color = Color.White, size = 11.sp, weight = FontWeight.ExtraBold)
                 Spacer(Modifier.width(4.dp))
                 TeamLogo(sides[1].team, 15.dp)
@@ -219,7 +243,7 @@ internal fun GameTabButton(text: String, selected: Boolean, modifier: Modifier =
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     LiveText(
-        text,
+        uiText(text),
         modifier = modifier
             .height(SportsSpace.Control)
             .clip(shape)
@@ -284,16 +308,16 @@ internal fun GameChannelsDialog(
     }
     SportsDialog(onDismiss = onDismiss, width = 600.dp) {
         LiveText(
-            if (sides.size == 2) sides.joinToString(" v ") { it.team.name } else ev.title,
+            if (sides.size == 2) sides.joinToString(uiText(" v ")) { it.team.name } else ev.title,
             size = 18.sp, weight = FontWeight.Bold
         )
         LiveText(
-            listOfNotNull(league?.name, cornerStatus(ev, use24h, hideScores = true), "choose a channel").joinToString("  ·  "),
+            listOfNotNull(league?.name, cornerStatusUi(ev, use24h, hideScores = true), uiText("choose a channel")).joinToString("  ·  "),
             color = SportsLook.Dim, size = 12.sp
         )
         Spacer(Modifier.height(10.dp))
         if (rows.isEmpty()) {
-            LiveText("None of your channels or add-ons show this game right now.", color = SportsLook.Dim, size = 13.sp)
+            LiveText(uiText("None of your channels or add-ons show this game right now."), color = SportsLook.Dim, size = 13.sp)
             return@SportsDialog
         }
         androidx.compose.foundation.lazy.LazyColumn(
@@ -332,13 +356,13 @@ internal fun GameChannelsDialog(
                             }
                         }
                         if (guide != null) GuideLineText(guide, modifier = Modifier.padding(top = 2.dp))
-                        else if (m.channel.sourceId == SportsAddonSource.SOURCE_ID) LiveText("Add-on stream · ${m.channel.sourceName}", color = SportsLook.Dim, size = 10.sp)
-                        else if (!m.sure) LiveText("Might be showing it", color = SportsLook.Dim, size = 10.sp)
+                        else if (m.channel.sourceId == SportsAddonSource.SOURCE_ID) LiveText(uiText("Add-on stream · %1\$s", m.channel.sourceName), color = SportsLook.Dim, size = 10.sp)
+                        else if (!m.sure) LiveText(uiText("Might be showing it"), color = SportsLook.Dim, size = 10.sp)
                     }
                     Spacer(Modifier.width(8.dp))
-                    SportsAction("▶  Watch", modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) { onWatch(m) }
+                    SportsAction(uiText("▶  Watch"), modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) { onWatch(m) }
                     Spacer(Modifier.width(6.dp))
-                    SportsAction("▦  Multiview") { onMultiview(m) }
+                    SportsAction(uiText("▦  Multiview")) { onMultiview(m) }
                 }
                 }
             }

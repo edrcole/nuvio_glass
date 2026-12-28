@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_copy_all_label">Kopiuj do wszystkich profili</string>
+    <string name="profile_copy_all_title">Kopiuj %1$s do wszystkich profili</string>
+    <string name="profile_copy_all_subtitle">Każdy inny profil otrzyma obsługiwane ustawienia TV tego profilu zamiast własnych.</string>
+    <string name="profile_copy_all_success">Skopiowano ustawienia z %1$s do wszystkich profili.</string>
+    <string name="profile_copy_live_tv_what">Telewizja na żywo kopiuje playlisty, przewodniki, własne kanały 24/7, ulubione, grupy, kolejność kanałów, ukryte kanały, wybory On Demand i Sportu, seriale z Kalendarza oraz strony menu bocznego. Playlisty, które drugi profil już ma, pozostają. Kody PIN i zablokowane grupy nie są kopiowane.</string>
+    <string name="profile_copy_profile_pin">Wprowadź PIN profilu %1$s</string>
+    <string name="profile_copy_live_tv_pin">Wprowadź PIN telewizji na żywo dla %1$s</string>
+    <string name="profile_delete_hold">Przytrzymaj OK, aby usunąć profil</string>
+    <string name="hold_keep_holding">Trzymaj dalej…</string>
+    <string name="pin_forgot">Nie pamiętasz kodu PIN?</string>
+    <string name="pin_forgot_sub">Wybierz nowy PIN za pomocą kodu odzyskiwania</string>
+    <string name="pin_new_code">Uzyskaj nowy kod odzyskiwania</string>
+    <string name="pin_new_code_sub">Pozwala wybrać nowy PIN, jeśli zapomnisz swojego. Starszy kod przestaje działać.</string>
+    <string name="pin_code_none">Nie ustawiono</string>
+    <string name="pin_code_title">Zapisz swój kod odzyskiwania</string>
+    <string name="pin_code_text">Jeśli zapomnisz kodu PIN, ten kod pozwoli wybrać nowy. Jest pokazywany tylko raz, więc przechowuj go w bezpiecznym miejscu, z dala od osób, przed którymi chroni PIN.</string>
+    <string name="pin_code_done">Kod zapisany</string>
+    <string name="pin_code_enter">Wprowadź 12-cyfrowy kod odzyskiwania</string>
+    <string name="pin_code_wrong">Ten kod jest nieprawidłowy. Spróbuj ponownie</string>
+    <string name="pin_code_hint">Kod odzyskiwania</string>
+    <string name="pin_code_lost">Nie mam kodu</string>
+    <string name="pin_reset_title">Zresetować telewizję na żywo w tym profilu?</string>
+    <string name="pin_reset_text">Bez kodu PIN lub kodu odzyskiwania jedynym sposobem usunięcia kodu PIN jest wymazanie telewizji na żywo w tym profilu. Usunie to jego playlisty, przewodniki, ulubione, grupy, własne kanały 24/7, przypomnienia i blokady.\n\nTwój profil, historia oglądania, biblioteka, dodatki i nagrania pozostaną, podobnie jak inne profile. Playlisty zapisane na koncie lub na Dysku Google mogą wrócić po synchronizacji telewizji na żywo. W przeciwnym razie do ponownego dodania będą potrzebne dane logowania do playlisty.</string>
+    <string name="pin_reset_hold">Przytrzymaj OK, aby wymazać telewizję na żywo</string>
+</resources>

@@ -7,6 +7,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.livetv.sports.SportsLook
 import com.nuvio.tv.livetv.ui.LiveText
+import com.nuvio.tv.ui.util.uiText
+import android.content.Context
 
 /** Stream health remains separate from the guide's statement about the programme. */
 @Composable
@@ -18,24 +20,24 @@ internal fun SportsProbeStatusLine(result: SportsProbeResult?, now: Long, modifi
         else -> SportsLook.Dim
     }
     val status = when (result?.status) {
-        SportsProbeStatus.QUEUED -> "Waiting"
-        SportsProbeStatus.CHECKING -> "Checking…"
-        SportsProbeStatus.WORKING -> if (result?.playbackVerified == true) "Playing" else "Working"
-        SportsProbeStatus.UNAVAILABLE -> "Unavailable"
-        SportsProbeStatus.UNVERIFIED -> "Unverified"
-        SportsProbeStatus.PROTECTED -> "Protected"
-        SportsProbeStatus.DEFERRED -> "On hold"
-        null -> "Not checked"
+        SportsProbeStatus.QUEUED -> uiText("Waiting")
+        SportsProbeStatus.CHECKING -> uiText("Checking…")
+        SportsProbeStatus.WORKING -> if (result?.playbackVerified == true) uiText("Playing") else uiText("Working")
+        SportsProbeStatus.UNAVAILABLE -> uiText("Unavailable")
+        SportsProbeStatus.UNVERIFIED -> uiText("Unverified")
+        SportsProbeStatus.PROTECTED -> uiText("Protected")
+        SportsProbeStatus.DEFERRED -> uiText("On hold")
+        null -> uiText("Not checked")
     }
-    val unknownSize = "Size unknown".takeIf { result?.status == SportsProbeStatus.WORKING && result.height <= 0 }
+    val unknownSize = uiText("Size unknown").takeIf { result?.status == SportsProbeStatus.WORKING && result.height <= 0 }
     val check = result?.takeUnless { it.playbackVerified }
     val detail = check?.detail?.takeIf(String::isNotBlank)
     val age = check?.checkedAtMs?.takeIf { it > 0 }?.let {
         val seconds = (now - it).coerceAtLeast(0) / 1_000
         when {
             seconds < 60 -> null
-            seconds < 3_600 -> "${seconds / 60}m ago"
-            else -> "${seconds / 3_600}h ago"
+            seconds < 3_600 -> uiText("%1\$dm ago", seconds / 60)
+            else -> uiText("%1\$dh ago", seconds / 3_600)
         }
     }
     LiveText(
@@ -76,6 +78,38 @@ internal fun checkSummary(results: List<SportsProbeResult?>, now: Long): Pair<St
         seconds < 60 -> "checked just now"
         seconds < 3_600 -> "checked ${seconds / 60}m ago"
         else -> "checked ${seconds / 3_600}h ago"
+    }
+    val color = if (broken == 0) Color(0xFF5FD38D) else Color(0xFFF0C36A)
+    val parts = listOfNotNull(count, unchecked, age)
+    return if (count == null && unchecked == null) null else parts.joinToString(" · ") to color
+}
+
+/** [checkSummary] for display: the same wording, translated. */
+internal fun checkSummaryText(context: Context, results: List<SportsProbeResult?>, now: Long): Pair<String, Color>? {
+    val done = results.filterNotNull()
+    if (done.isEmpty()) return null
+    val busy = done.any { it.status == SportsProbeStatus.QUEUED || it.status == SportsProbeStatus.CHECKING }
+    val working = done.count { it.status == SportsProbeStatus.WORKING }
+    val broken = done.count { it.status == SportsProbeStatus.UNAVAILABLE }
+    if (busy && working + broken == 0) return uiText(context, "Checking channels…") to SportsLook.Dim
+    val total = results.size
+    val notChecked = total - working - broken -
+        done.count { it.status == SportsProbeStatus.QUEUED || it.status == SportsProbeStatus.CHECKING }
+    val count = when {
+        working == total -> if (total == 1) uiText(context, "Working") else uiText(context, "All %1\$d working", total)
+        working + broken == 0 -> null
+        broken == 0 -> uiText(context, "%1\$d working", working)
+        else -> uiText(context, "%1\$d of %2\$d working", working, working + broken)
+    }
+    val unchecked = if (!busy && notChecked > 0) uiText(context, "%1\$d not checked", notChecked) else null
+    val newest = done.maxOf { it.checkedAtMs }
+    val seconds = if (newest > 0) (now - newest).coerceAtLeast(0) / 1_000 else -1
+    val age = when {
+        busy -> uiText(context, "checking…")
+        seconds < 0 -> null
+        seconds < 60 -> uiText(context, "checked just now")
+        seconds < 3_600 -> uiText(context, "checked %1\$dm ago", seconds / 60)
+        else -> uiText(context, "checked %1\$dh ago", seconds / 3_600)
     }
     val color = if (broken == 0) Color(0xFF5FD38D) else Color(0xFFF0C36A)
     val parts = listOfNotNull(count, unchecked, age)

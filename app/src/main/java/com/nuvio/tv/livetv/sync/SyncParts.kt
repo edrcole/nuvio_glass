@@ -144,7 +144,7 @@ internal class SyncParts(private val store: SharedPreferences) {
          * and where you got to in recordings (turning off favorites must not silently stop it).
          */
         private val ALWAYS_KEYS = setOf(
-            "parental_pin", "lock_adult_content", "lock_logins", "profile_seeded", "profile_match_groups",
+            "parental_pin", "parental_recovery", "lock_adult_content", "lock_logins", "profile_seeded", "profile_match_groups",
             "recording_watched", com.nuvio.tv.livetv.data.SyncManifest.KEY
         )
 

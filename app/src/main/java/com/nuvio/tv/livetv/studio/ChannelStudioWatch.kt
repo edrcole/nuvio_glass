@@ -95,6 +95,7 @@ import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.ui.scale.LocalSectionScales
 import com.nuvio.tv.ui.scale.SectionScaleHost
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -214,8 +215,9 @@ internal fun ChannelStudioState.watchFocus(): String = when (watch.card) {
     WatchCard.SOURCES -> "wr-none"
 }
 
+@Composable
 private fun CustomChannelEntry.placeName(): String =
-    if (season != null) listOf("S$season E$episode", title).filter { it.isNotBlank() }.joinToString(", ") else "Movie"
+    if (season != null) listOf("S$season E$episode", title).filter { it.isNotBlank() }.joinToString(", ") else uiText("Movie")
 
 /** Keeps the player going while the video is open, starts what was picked, and puts things back afterwards. */
 @Composable
@@ -283,7 +285,7 @@ internal fun StudioVideo(s: ChannelStudioState, vm: ChannelStudioViewModel, sett
     val failed = state.error != null && (w.title == null || w.title?.pin != null || w.attempt >= 3)
     val starting = rememberDelayedTrue(!failed && (state.isBuffering || state.channelKey == null), 1_200)
     if (failed || starting) Box(Modifier.overPicture(w).padding(14.dp), contentAlignment = Alignment.Center) {
-        LiveText(if (failed) state.error.orEmpty() else "Starting\u2026", color = Color.White, size = 13.sp, maxLines = 3)
+        LiveText(if (failed) state.error.orEmpty() else uiText("Starting\u2026"), color = Color.White, size = 13.sp, maxLines = 3)
     }
 }
 
@@ -378,21 +380,21 @@ private fun ChooseCard(s: ChannelStudioState, vm: ChannelStudioViewModel) {
     val hasTv by vm.hasTv.collectAsState()
     val state by vm.playback.collectAsState()
     Column {
-        StudioHeading("Watch while you build", Modifier.padding(top = 2.dp))
-        StudioHint("It plays in a small window beside your channel", Modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp))
+        StudioHeading(uiText("Watch while you build"), Modifier.padding(top = 2.dp))
+        StudioHint(uiText("It plays in a small window beside your channel"), Modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hasTv) BigChoice(s, "wt-tv", Icons.Default.LiveTv, "Live TV", "Your channels and guide", Modifier.weight(1f)) {
+            if (hasTv) BigChoice(s, "wt-tv", Icons.Default.LiveTv, uiText("Live TV"), uiText("Your channels and guide"), Modifier.weight(1f)) {
                 s.showWatchCard(WatchCard.CHANNELS)
             }
-            BigChoice(s, "wt-mv", Icons.Default.Movie, "Movies & series", "From your catalogs", Modifier.weight(1f)) {
+            BigChoice(s, "wt-mv", Icons.Default.Movie, uiText("Movies & series"), uiText("From your catalogs"), Modifier.weight(1f)) {
                 s.showWatchCard(WatchCard.TITLES)
             }
         }
         if (w.on) Column(Modifier.padding(top = 8.dp)) {
-            if (w.title != null) StudioRow(s, "wt-pl", if (state.userPaused) "Play" else "Pause", lead = {
+            if (w.title != null) StudioRow(s, "wt-pl", uiText(if (state.userPaused) "Play" else "Pause"), lead = {
                 StudioIcon(if (state.userPaused) Icons.Default.PlayArrow else Icons.Default.Pause, focusedTextColor(it))
             }) { vm.player.setPaused(!state.userPaused) }
-            StudioRow(s, "wt-x", "Close the video", lead = { StudioIcon(Icons.Default.Close, focusedTextColor(it)) }) {
+            StudioRow(s, "wt-x", uiText("Close the video"), lead = { StudioIcon(Icons.Default.Close, focusedTextColor(it)) }) {
                 w.close()
                 vm.player.stop()
                 s.showWatchCard(null)
@@ -448,9 +450,9 @@ private fun ChannelsCard(s: ChannelStudioState, live: LiveTvViewModel, settings:
     val sourceNames by live.playlistNames.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            StudioHeading("Channels", Modifier.weight(1f))
+            StudioHeading(uiText("Channels"), Modifier.weight(1f))
             Box(Modifier.width(300.dp).downTo(s) { channels?.firstOrNull()?.let { "c-${it.key}" } ?: "cg-${group?.id}" }.studioFocus(s, "cq")) {
-                LiveTextField(value = w.channelQuery, onValueChange = { w.channelQuery = it }, hint = "Search channels and shows")
+                LiveTextField(value = w.channelQuery, onValueChange = { w.channelQuery = it }, hint = uiText("Search channels and shows"))
             }
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -489,8 +491,8 @@ private fun ChannelsCard(s: ChannelStudioState, live: LiveTvViewModel, settings:
                     StudioHint(
                         when {
                             !finding -> group?.title.orEmpty()
-                            found == null -> "Searching\u2026"
-                            else -> "${found.size} result${if (found.size == 1) "" else "s"}"
+                            found == null -> uiText("Searching\u2026")
+                            else -> if (found.size == 1) uiText("%1\$d result", found.size) else uiText("%1\$d results", found.size)
                         },
                         Modifier.width(CHANNEL_WIDTH).padding(start = 8.dp), maxLines = 1
                     )
@@ -498,12 +500,12 @@ private fun ChannelsCard(s: ChannelStudioState, live: LiveTvViewModel, settings:
                 }
                 val shown = channels
                 when {
-                    shown == null -> StudioHint("Loading\u2026", Modifier.padding(10.dp))
+                    shown == null -> StudioHint(uiText("Loading\u2026"), Modifier.padding(10.dp))
                     shown.isEmpty() -> StudioHint(
                         when {
-                            finding -> "Nothing found for \u201C$query\u201D. Check the spelling or try fewer words."
-                            group?.locked == true -> "This group is locked. Open it in Live TV with your PIN first."
-                            else -> "No channels in this group."
+                            finding -> uiText("Nothing found for \u201C%1\$s\u201D. Check the spelling or try fewer words.", query)
+                            group?.locked == true -> uiText("This group is locked. Open it in Live TV with your PIN first.")
+                            else -> uiText("No channels in this group.")
                         },
                         Modifier.padding(10.dp)
                     )
@@ -600,17 +602,17 @@ private fun TitlesCard(s: ChannelStudioState, vm: ChannelStudioViewModel, action
             Modifier.fillMaxWidth().padding(bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StudioHeading("Movies & series", Modifier.weight(1f))
+            StudioHeading(uiText("Movies & series"), Modifier.weight(1f))
             StudioChoices(s, "wk", listOf("All", "Series", "Movies"), w.kind) { w.kind = it }
             Box(Modifier.width(280.dp).downTo(s) { shown.firstOrNull()?.let { "wm-${it.studioKey()}" } ?: "wk-${w.kind}" }.studioFocus(s, "wq")) {
-                LiveTextField(value = w.query, onValueChange = { w.query = it }, hint = "Search")
+                LiveTextField(value = w.query, onValueChange = { w.query = it }, hint = uiText("Search"))
             }
         }
         if (shown.isEmpty()) StudioHint(
             when {
-                query.length < 2 -> "Your catalogs are still loading. You can search meanwhile."
-                searching -> "Searching\u2026"
-                else -> "Nothing found for \u201C$query\u201D. Check the spelling or try fewer words."
+                query.length < 2 -> uiText("Your catalogs are still loading. You can search meanwhile.")
+                searching -> uiText("Searching\u2026")
+                else -> uiText("Nothing found for \u201C%1\$s\u201D. Check the spelling or try fewer words.", query)
             },
             Modifier.padding(10.dp)
         ) else StudioGrid(s, shown.map { "wm-${it.studioKey()}" }, columns = 6) { i ->
@@ -618,8 +620,8 @@ private fun TitlesCard(s: ChannelStudioState, vm: ChannelStudioViewModel, action
             val key = item.studioKey()
             StudioTile(
                 s, "wm-$key", item.name,
-                if (s.loadingKey == key) "Loading\u2026"
-                else listOfNotNull(if (item.isShow) "Series" else "Movie", item.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(", "),
+                if (s.loadingKey == key) uiText("Loading\u2026")
+                else listOfNotNull(if (item.isShow) uiText("Series") else uiText("Movie"), item.releaseInfo?.takeIf { it.isNotBlank() }).joinToString(", "),
                 item.poster
             ) {
                 actions.open(key, item.name) { title ->
@@ -658,12 +660,12 @@ private fun EpisodesCard(s: ChannelStudioState) {
     val title = w.picked ?: return
     val seasons = remember(title) { title.entries.groupBy { it.season ?: 0 }.toSortedMap() }
     val open = remember { FocusRequester() }
-    PosterCard(title, "Pick an episode") {
+    PosterCard(title, uiText("Pick an episode")) {
         LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp).entersOn(open), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             items(seasons.keys.toList(), key = { it }) { season ->
                 val on = season == w.season
                 StudioButton(
-                    s, "ws-$season", if (season == 0) "Specials" else "Season $season", if (on) Modifier.focusRequester(open) else Modifier,
+                    s, "ws-$season", if (season == 0) uiText("Specials") else uiText("Season %1\$d", season), if (on) Modifier.focusRequester(open) else Modifier,
                     idle = if (on) slotColor() else guideSurface(), idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary,
                     onFocus = { w.season = season }, onClick = { w.season = season }
                 )
@@ -674,7 +676,7 @@ private fun EpisodesCard(s: ChannelStudioState) {
             StudioList(s, videos.map { "we-${it.videoId}" }, Modifier.fillMaxWidth().weight(1f)) {
                 items(videos, key = { it.videoId }) { video ->
                     StudioRow(
-                        s, "we-${video.videoId}", video.title.ifBlank { "Episode ${video.episode}" }, value = lengthText(video.durationMs),
+                        s, "we-${video.videoId}", if (video.title.isBlank()) uiText("Episode %1\$d", video.episode) else video.title, value = studioLengthText(video.durationMs),
                         lead = { LiveText("E${video.episode}", Modifier.widthIn(min = 34.dp), color = focusedSecondaryTextColor(it), size = 13.sp) }
                     ) {
                         w.entry = video
@@ -691,7 +693,7 @@ private fun SourcesCard(s: ChannelStudioState, vm: ChannelStudioViewModel) {
     val w = s.watch
     val title = w.picked ?: return
     val entry = w.entry ?: return
-    PosterCard(title, "${entry.placeName()}, ${lengthText(entry.durationMs)}. Pick a source to play in the small player.") {
+    PosterCard(title, uiText("%1\$s, %2\$s. Pick a source to play in the small player.", entry.placeName(), studioLengthText(entry.durationMs))) {
         ReleaseList(s, vm, StudioPick(title.key, title.name, entry), "wr", onPlay = { pin ->
             w.watch(entry, pin)
             s.focusOn("watch")

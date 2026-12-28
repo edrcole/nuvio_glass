@@ -41,6 +41,7 @@ import com.nuvio.tv.data.local.TrailerSettingsDataStore
 import com.nuvio.tv.data.local.WatchedSeriesStateHolder
 import com.nuvio.tv.data.repository.TraktRelatedService
 import com.nuvio.tv.data.trailer.TrailerService
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
@@ -420,7 +421,7 @@ class PlayerViewModel @Inject constructor(
         val url = controller.getCurrentStreamUrl()
         if (com.nuvio.tv.core.player.isStalkerPlaybackAddress(url)) {
             android.widget.Toast.makeText(activityContext,
-                com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE,
+                uiText(activityContext, com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE),
                 android.widget.Toast.LENGTH_LONG).show()
             onResult(false)
             return

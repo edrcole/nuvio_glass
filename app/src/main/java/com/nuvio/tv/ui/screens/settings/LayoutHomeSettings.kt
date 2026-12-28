@@ -49,6 +49,7 @@ import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.ui.components.ClassicLayoutPreview
 import com.nuvio.tv.ui.components.GridLayoutPreview
 import com.nuvio.tv.ui.components.ModernLayoutPreview
+import com.nuvio.tv.ui.util.uiText
 
 @Composable
 internal fun LayoutHomeLayoutSection(
@@ -144,8 +145,8 @@ internal fun LayoutHomeLayoutSection(
     // Navigation sound. Home Layout is the one section Essential mode still shows, so the sound
     // options live here and stay reachable on both settings layouts.
     SettingsToggleRow(
-        title = "Sounds when moving around",
-        subtitle = "A short sound as the highlight moves between rows, cards and buttons",
+        title = uiText("Sounds when moving around"),
+        subtitle = uiText("A short sound as the highlight moves between rows, cards and buttons"),
         checked = uiState.uiSoundsEnabled,
         onToggle = { onEvent(LayoutSettingsEvent.SetUiSoundsEnabled(!uiState.uiSoundsEnabled)) }
     )
@@ -155,16 +156,18 @@ internal fun LayoutHomeLayoutSection(
         com.nuvio.tv.core.sound.UiSound.entries.forEach { sound ->
             val selected = sound.id == uiState.uiSoundChoice
             SettingsActionRow(
-                title = (if (selected) "✓  " else "     ") + sound.label,
-                subtitle = sound.description,
-                value = "Preview",
+                title = (if (selected) "✓  " else "     ") + uiText(sound.label),
+                subtitle = uiText(sound.description),
+                value = uiText("Preview"),
                 onClick = { onEvent(LayoutSettingsEvent.SetUiSoundChoice(sound.id)) }
             )
         }
         SettingsActionRow(
-            title = "Volume",
-            subtitle = "How loud the navigation sound is (does not change your TV's volume). " +
-                "OK steps it up; it starts again from 10% after 100%.",
+            title = uiText("Volume"),
+            subtitle = uiText(
+                "How loud the navigation sound is (does not change your TV's volume). " +
+                    "OK steps it up; it starts again from 10% after 100%."
+            ),
             value = "${uiState.uiSoundVolume}%",
             onClick = {
                 // Steps up in tens and wraps, so one button covers the range without a slider row

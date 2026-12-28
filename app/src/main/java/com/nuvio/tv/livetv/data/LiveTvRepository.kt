@@ -495,6 +495,7 @@ class LiveTvRepository @Inject constructor(
         var customRemoved = false
         var keptDefsResult: List<CustomChannelDef> = emptyList()
         val removedChannelIds = HashSet<String>()
+        val mates = prefs.matchedWith(profileId)
         val customResult = prefs.withAccountFiles(epoch) {
             withContext(Dispatchers.IO) {
                 val defs = CustomChannels.load(context.filesDir, profileId)
@@ -518,6 +519,11 @@ class LiveTvRepository @Inject constructor(
                     }
                 }
                 CustomChannels.save(context.filesDir, profileId, keptDefs)
+                val keptById = keptDefs.associateBy { it.id }
+                mates.forEach { m ->
+                    CustomChannels.save(context.filesDir, m, CustomChannels.load(context.filesDir, m)
+                        .filterNot { it.id in removedChannelIds }.map { keptById[it.id] ?: it })
+                }
                 for (def in scheduleUpdates) {
                     val key = SeriesChannels.playlistIdFor(def.id)
                     SeriesChannels.writeSchedule(seriesScheduleFile(key), CustomChannels.scheduleFor(def))
@@ -528,6 +534,7 @@ class LiveTvRepository @Inject constructor(
                     seriesScheduleFile(key).delete()
                     synchronized(seriesSchedules) { seriesSchedules.remove(key) }
                 }
+                noteCopiesRemoved(defs.filter { it.id in removedChannelIds })
                 keptDefsResult = keptDefs
                 true
             }
@@ -594,7 +601,10 @@ class LiveTvRepository @Inject constructor(
         entries: List<CustomChannelEntry>,
         plan: ChannelPlan = ChannelPlan.NONE,
         sources: ChannelSources = ChannelSources.NONE,
-        id: String = CustomChannels.newId()
+        id: String = CustomChannels.newId(),
+        language: String = "",
+        /** The shared channel it is a copy of. */
+        from: String = ""
     ): CustomChannelDef? {
         val clean = entries.distinctBy { it.key() }
             .filter { it.durationMs > 0L && it.videoId.isNotBlank() && it.parentId.isNotBlank() }
@@ -605,9 +615,11 @@ class LiveTvRepository @Inject constructor(
             poster = poster.orEmpty(),
             anchorMs = System.currentTimeMillis(),
             shuffle = shuffle,
+            language = language,
             entries = clean,
             plan = plan,
-            sources = sources
+            sources = sources,
+            from = from
         ).tidied()
         saveCustomChannel(def)
         return def
@@ -620,6 +632,20 @@ class LiveTvRepository @Inject constructor(
         if (clean.isEmpty()) return false
         saveCustomChannel(def.copy(entries = clean).edited(from = customChannel(def.id)))
         return true
+    }
+
+    /** Notes where a channel is shared, or that it no longer is. What it plays now goes on undisturbed. */
+    suspend fun linkCustomChannel(channelId: String, share: ChannelShare?) {
+        customChannel(channelId)?.takeIf { it.share != share }?.let { saveCustomChannel(it.copy(share = share)) }
+    }
+
+    /** Ids of shared channels whose last copy here was just removed. */
+    val sharedCopiesRemoved = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    private fun noteCopiesRemoved(removed: List<CustomChannelDef>) {
+        if (removed.none { it.from.isNotEmpty() }) return
+        val still = CustomChannels.loadAll(context.filesDir).mapTo(HashSet()) { it.from }
+        removed.map { it.from }.distinct().filter { it.isNotEmpty() && it !in still }.forEach(sharedCopiesRemoved::tryEmit)
     }
 
     /** Adds entries to a custom channel (deduplicated), restarting its loop from now. */
@@ -659,19 +685,24 @@ class LiveTvRepository @Inject constructor(
         val profileId = activeProfileId()
         val epoch = prefs.accountEpoch
         var remainingCount = 0
+        val mates = prefs.matchedWith(profileId)
         val saved = prefs.withAccountFiles(epoch) {
             withContext(Dispatchers.IO) {
                 val defs = CustomChannels.load(context.filesDir, profileId)
                 if (defs.none { it.id == channelId }) return@withContext false
                 remainingCount = defs.size - 1
                 CustomChannels.save(context.filesDir, profileId, defs.filterNot { it.id == channelId })
+                mates.forEach { m ->
+                    CustomChannels.save(context.filesDir, m, CustomChannels.load(context.filesDir, m).filterNot { it.id == channelId })
+                }
+                noteCopiesRemoved(defs.filter { it.id == channelId })
                 seriesScheduleFile(SeriesChannels.playlistIdFor(channelId)).delete()
                 synchronized(seriesSchedules) { seriesSchedules.remove(SeriesChannels.playlistIdFor(channelId)) }
                 true
             }
         }
         if (saved != true || prefs.accountEpoch != epoch) return false
-        prefs.noteRemovedCustomChannels(setOf(channelId), profileId)
+        (mates + profileId).forEach { prefs.noteRemovedCustomChannels(setOf(channelId), it) }
         prefs.noteCustomChannelsChanged()
         if (activeProfileId() != profileId) return true
         if (remainingCount <= 0) {
@@ -693,11 +724,13 @@ class LiveTvRepository @Inject constructor(
     private suspend fun saveCustomChannel(def: CustomChannelDef) {
         val profileId = activeProfileId()
         val epoch = prefs.accountEpoch
+        val mates = prefs.matchedWith(profileId)
         val saved = prefs.withAccountFiles(epoch) {
             withContext(Dispatchers.IO) {
-                val defs = CustomChannels.load(context.filesDir, profileId)
-                    .filterNot { it.id == def.id } + def
-                CustomChannels.save(context.filesDir, profileId, defs)
+                (mates + profileId).forEach { id ->
+                    val defs = CustomChannels.load(context.filesDir, id).filterNot { it.id == def.id } + def
+                    CustomChannels.save(context.filesDir, id, defs)
+                }
                 val key = SeriesChannels.playlistIdFor(def.id)
                 SeriesChannels.writeSchedule(seriesScheduleFile(key), CustomChannels.scheduleFor(def))
                 synchronized(seriesSchedules) { seriesSchedules.remove(key) }

@@ -837,4 +837,15 @@
     <string name="iptv_settings_group_tags_countries_only">"Tylko kraje"</string>
     <string name="iptv_settings_group_tags_countries_only_desc">"Pokazuj tagi krajów z nazw grup zamiast każdego słowa. Wyłącz, aby skanować wszystkie tagi."</string>
     <string name="iptv_settings_group_tags_empty_countries">"W nazwach grup nie znaleziono tagów krajów. Wyłącz opcję Tylko kraje, aby przeskanować wszystkie tagi."</string>
+    <string name="iptv_settings_title_logos">"Loga seriali i filmów"</string>
+    <string name="iptv_settings_title_logos_hint">"Oficjalne logo zamiast nazwy u góry przewodnika, gdy jest dostępne. Wyłączone: zawsze nazwa."</string>
+    <string name="iptv_settings_live_layout">"Układ Live TV"</string>
+    <string name="iptv_settings_live_layout_hint">"Tylko dla Live TV. Oryginalny to układ z wcześniejszych wersji"</string>
+    <string name="iptv_settings_live_layout_new">"Nowy"</string>
+    <string name="iptv_settings_live_layout_new_hint">"Większe rzędy, więcej miejsca na przewodnik i grupy wysuwane z lewej"</string>
+    <string name="iptv_settings_live_layout_classic">"Oryginalny"</string>
+    <string name="iptv_settings_sync_usenet">"Synchronizuj serwery Usenet i indeksery"</string>
+    <string name="iptv_settings_sync_usenet_description">"Zapisuje ich loginy i klucze API również na Twoim Dysku Google. Włącz to na każdym urządzeniu"</string>
+    <string name="iptv_settings_open_on_favorites">Otwieraj w Ulubionych</string>
+    <string name="iptv_settings_open_on_favorites_line">Telewizja na żywo otwiera się na ulubionych kanałach zamiast na ostatniej grupie</string>
 </resources>

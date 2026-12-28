@@ -131,6 +131,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 
 // The mockup's depth on text over the full-screen art: a soft dark shadow behind the title
 // (0 4px 34px at .65) and behind the artist line (0 2px 20px at .7), at half scale.
@@ -580,7 +581,7 @@ internal fun MusicNowPlayingScreen(
                                 SourcePill(
                                     source = source ?: "YouTube",
                                     videoId = song.videoId,
-                                    fallback = audioQuality.label,
+                                    fallback = uiText(audioQuality.label),
                                     modifier = Modifier
                                         .focusRequester(sourceFocus)
                                         .focusProperties { down = belowTitleFocus },
@@ -1358,7 +1359,7 @@ private fun NowInfoPanel(song: Song?, state: MusicPlayer.State, isLiked: Boolean
         stringResource(R.string.music_p2_artist) to (song?.artist ?: stringResource(R.string.music_p2_unknown_artist)),
         stringResource(R.string.music_p2_album) to (song?.albumName ?: stringResource(R.string.music_p2_single)),
         stringResource(R.string.music_p2_source) to if (song?.localUri != null) stringResource(R.string.music_p2_this_device) else stringResource(R.string.music_p2_streaming),
-        stringResource(R.string.music_np_audio) to "${MusicSettings.audioQuality.value.label} · ${MusicSettings.audioQuality.value.detail}",
+        stringResource(R.string.music_np_audio) to uiText("%1\$s · %2\$s", uiText(MusicSettings.audioQuality.value.label), uiText(MusicSettings.audioQuality.value.detail)),
         stringResource(R.string.music_p2_duration) to duration.ifBlank { "—" },
         stringResource(R.string.music_p2_format) to if (song?.isVideo == true) stringResource(R.string.music_p2_video_upload) else stringResource(R.string.music_p2_catalogue_track),
         stringResource(R.string.music_tab_library) to if (isLiked) stringResource(R.string.music_p2_liked) else stringResource(R.string.music_p2_not_liked)

@@ -23,7 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.nuvio.tv.livetv.model.newLiveLayout
@@ -39,16 +42,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.SectionScales
+import com.nuvio.tv.livetv.community.Community
+import com.nuvio.tv.livetv.community.CommunityStart
+import com.nuvio.tv.livetv.community.CommunityViewModel
+import com.nuvio.tv.livetv.community.ShareChannelWindow
 import com.nuvio.tv.livetv.data.ChannelPin
 import com.nuvio.tv.livetv.data.ChannelSources
 import com.nuvio.tv.livetv.data.CustomChannelDef
@@ -66,6 +79,7 @@ import com.nuvio.tv.ui.scale.LocalSectionScales
 import kotlin.math.roundToInt
 import com.nuvio.tv.ui.scale.SectionScaleHost
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,10 +90,15 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun ChannelStudio(initial: CustomChannelDef, saved: CustomChannelDef?, onClose: () -> Unit) =
-    ChannelStudio(initial, saved, hiltViewModel(), onClose)
+    ChannelStudio(initial, saved, hiltViewModel(), onClose = onClose)
 
 @Composable
-internal fun ChannelStudio(initial: CustomChannelDef, saved: CustomChannelDef?, vm: ChannelStudioViewModel, onClose: () -> Unit) {
+internal fun ChannelStudio(
+    initial: CustomChannelDef, saved: CustomChannelDef?, vm: ChannelStudioViewModel,
+    /** Off when the community itself opened this. */
+    browse: Boolean = true,
+    community: CommunityViewModel = hiltViewModel(), onClose: () -> Unit
+) {
     val settings by vm.settings.collectAsState()
     val s = remember(initial.id) {
         ChannelStudioState(initial, saved).apply {
@@ -88,7 +107,8 @@ internal fun ChannelStudio(initial: CustomChannelDef, saved: CustomChannelDef?, 
         }
     }
     val scope = rememberCoroutineScope()
-    val actions = remember(s, vm) { StudioActions(s, vm, scope, onClose) }
+    val context = LocalContext.current
+    val actions = remember(s, vm) { StudioActions(s, vm, scope, community, context, onClose) }
 
     Dialog(
         onDismissRequest = { if (!s.back()) onClose() },
@@ -104,7 +124,7 @@ internal fun ChannelStudio(initial: CustomChannelDef, saved: CustomChannelDef?, 
                 SectionScaleHost(SectionScales.LIVE_TV) {
                     Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 26.dp, bottom = 22.dp)) {
                         when (s.screen) {
-                            StudioScreen.MAIN -> MainPage(s, vm, actions, settings.use24HourClock)
+                            StudioScreen.MAIN -> MainPage(s, vm, actions, settings.use24HourClock, browse)
                             StudioScreen.SEARCH -> BesideVideo(s, vm, settings.use24HourClock) { SearchPage(s, vm, actions) }
                             StudioScreen.EPISODES -> BesideVideo(s, vm, settings.use24HourClock) { EpisodesPage(s, actions) }
                         }
@@ -119,12 +139,17 @@ internal fun ChannelStudio(initial: CustomChannelDef, saved: CustomChannelDef?, 
             s.pick?.let { ReleaseDialog(s, vm, it) }
             if (s.askToSave) SaveDialog(s, actions, onClose)
             if (s.renaming) TextInputDialog(
-                title = "Channel name", initial = s.def.name, hint = "Channel name", confirmLabel = "OK",
+                title = uiText("Channel name"), initial = s.def.name, hint = uiText("Channel name"), confirmLabel = uiText("OK"),
                 onDismiss = { s.renaming = false; s.focusOn("name") },
                 onConfirm = { s.rename(it); s.renaming = false; s.focusOn("name") }
             )
+            s.sharing?.let { ShareChannelWindow(it, saved = true, vm = community, onClose = onClose) }
         }
     }
+
+    if (s.community) Community(
+        CommunityStart(), onClose = { s.community = false; s.focusOn("community") }, onLeave = onClose, unsaved = { s.changed && s.def.entries.isNotEmpty() }, vm = community
+    )
 
     LaunchedEffect(s.want, s.watch.loading) {
         val wanted = s.want ?: return@LaunchedEffect
@@ -145,6 +170,8 @@ internal class StudioActions(
     private val s: ChannelStudioState,
     private val vm: ChannelStudioViewModel,
     private val scope: kotlinx.coroutines.CoroutineScope,
+    private val community: CommunityViewModel,
+    private val context: android.content.Context,
     private val onClose: () -> Unit
 ) {
     fun save() {
@@ -155,7 +182,8 @@ internal class StudioActions(
             val saved = vm.save(s.def, s.isNew)
             s.saving = false
             if (saved) {
-                LiveTvNotice.show("${s.def.name} saved")
+                if (community.asksAfterSave(s.def, s.isNew)) { s.sharing = s.def; return@launch }
+                LiveTvNotice.show(uiText(context, "%1\$s saved", s.def.name))
                 onClose()
             } else {
                 s.notice = "The channel could not be saved. Try again."
@@ -174,7 +202,7 @@ internal class StudioActions(
             if (s.loadingKey != key) return@launch
             s.loadingKey = null
             val known = title ?: s.titleOf(key).takeIf { it.entries.isNotEmpty() }
-            if (known != null) then(known) else s.notice = "Couldn't load $name. Try again."
+            if (known != null) then(known) else s.notice = uiText(context, "Couldn't load %1\$s. Try again.", name)
         }
     }
 
@@ -186,7 +214,7 @@ internal class StudioActions(
 }
 
 @Composable
-private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewModel, actions: StudioActions, use24h: Boolean) {
+private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewModel, actions: StudioActions, use24h: Boolean, browse: Boolean) {
     val titles = s.def.titleKeys.size
     val free = s.slot == null
     Row(
@@ -203,14 +231,14 @@ private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewMod
                     StudioIcon(Icons.Default.Edit, text)
                 }
             }
-            StudioHint("$titles title${if (titles == 1) "" else "s"}, ${s.def.entries.size} videos", Modifier.padding(horizontal = 8.dp), maxLines = 1)
+            StudioHint(if (titles == 1) uiText("%1\$d title, %2\$d videos", titles, s.def.entries.size) else uiText("%1\$d titles, %2\$d videos", titles, s.def.entries.size), Modifier.padding(horizontal = 8.dp), maxLines = 1)
         }
         val picked = remember { FocusRequester() }
         Row(Modifier.downTo(s, s::firstOfTab).entersOn(picked), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             StudioTab.entries.forEach { tab ->
                 val on = s.tab == tab
                 StudioButton(
-                    s, "tab-$tab", tab.label, if (on) Modifier.focusRequester(picked) else Modifier,
+                    s, "tab-$tab", uiText(tab.label), if (on) Modifier.focusRequester(picked) else Modifier,
                     idle = if (on) com.nuvio.tv.livetv.ui.guideSurfaceVariant() else Color.Transparent,
                     idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
                     edge = on, enabled = free, onFocus = { s.tab = tab }, onClick = { s.tab = tab }
@@ -218,8 +246,9 @@ private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewMod
             }
         }
         val hasTv by vm.hasTv.collectAsState()
-        StudioButton(s, "watch", "Watch while you build", onClick = { s.openWatch(hasTv) })
-        StudioButton(s, "save", if (s.saving) "Saving" else "Save", enabled = free, onClick = actions::save)
+        if (browse) SideButton(s, "community", stringResource(R.string.community_browse), Icons.Default.People) { s.community = true }
+        SideButton(s, "watch", uiText("Watch while you build"), Icons.Default.Tv) { s.openWatch(hasTv) }
+        StudioButton(s, "save", uiText(if (s.saving) "Saving" else "Save"), enabled = free, onClick = actions::save)
     }
     Row(
         Modifier.weight(1f).fillMaxWidth().onPlaced { s.watch.top = it.positionInParent().y.roundToInt() },
@@ -237,6 +266,20 @@ private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewMod
     }
 }
 
+/** An icon that opens up to show its name while it is highlighted, like the buttons beside the guide. */
+@Composable
+private fun SideButton(s: ChannelStudioState, id: String, label: String, icon: ImageVector, onClick: () -> Unit) {
+    StudioItem(
+        s, id, Modifier.height(34.dp).semantics { contentDescription = label }, idle = com.nuvio.tv.livetv.ui.guideSurfaceVariant(), edge = true,
+        shape = RoundedCornerShape(17.dp), onClick = onClick
+    ) { focused, text ->
+        Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StudioIcon(icon, text, 16.dp)
+            if (focused) LiveText(label, color = text, size = 13.sp, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
 /** A page of the builder, with the video kept where it is on the others. */
 @Composable
 private fun ColumnScope.BesideVideo(s: ChannelStudioState, vm: ChannelStudioViewModel, use24h: Boolean, page: @Composable ColumnScope.() -> Unit) {
@@ -247,11 +290,11 @@ private fun ColumnScope.BesideVideo(s: ChannelStudioState, vm: ChannelStudioView
 }
 
 @Composable
-private fun StudioNotice(text: String, modifier: Modifier) {
+internal fun StudioNotice(text: String, modifier: Modifier) {
     Box(
         modifier.padding(bottom = 24.dp).clip(StudioButtonShape).background(NuvioTheme.colors.TextPrimary)
             .padding(horizontal = 18.dp, vertical = 9.dp)
-    ) { LiveText(text, color = Color.Black, size = 14.sp, weight = FontWeight.SemiBold) }
+    ) { LiveText(uiText(text), color = Color.Black, size = 14.sp, weight = FontWeight.SemiBold) }
 }
 
 /** A small window over the page, in Live TV's sizes. */
@@ -273,10 +316,10 @@ internal fun StudioDialog(title: String, sub: String, onDismiss: () -> Unit, con
 @Composable
 private fun SaveDialog(s: ChannelStudioState, actions: StudioActions, onClose: () -> Unit) {
     fun stay() { s.askToSave = false }
-    StudioDialog(if (s.isNew) "Save this channel?" else "Save your changes?", s.def.name, ::stay) {
-        StudioRow(s, "ask-save", "Save") { stay(); actions.save() }
-        StudioRow(s, "ask-drop", "Close without saving") { stay(); onClose() }
-        StudioRow(s, "ask-stay", "Keep editing") { stay() }
+    StudioDialog(uiText(if (s.isNew) "Save this channel?" else "Save your changes?"), s.def.name, ::stay) {
+        StudioRow(s, "ask-save", uiText("Save")) { stay(); actions.save() }
+        StudioRow(s, "ask-drop", uiText("Close without saving")) { stay(); onClose() }
+        StudioRow(s, "ask-stay", uiText("Keep editing")) { stay() }
     }
     LaunchedEffect(Unit) { s.focusOn("ask-save") }
 }
@@ -291,45 +334,51 @@ private fun TitleMenu(s: ChannelStudioState, title: StudioTitle, use24h: Boolean
     val picked = s.def.entries.count { it.titleKey == key }
     val seasons = title.entries.mapNotNull { it.season }.distinct().size
     val opener = remember { s.focused }
+    val context = LocalContext.current
+    val slotLineList = ArrayList<String>()
+    slots.forEach { slot -> slotLineList.add("${minuteText(slot.atMinute, use24h)}, ${daysDisplay(slot.days)}") }
+    val titleSub = if (title.isMovie) uiText("Movie, %1\$s", studioLengthText(title.entries.sumOf { it.durationMs }))
+        else if (seasons == 1) uiText("Show, %1\$d season", seasons)
+        else uiText("Show, %1\$d seasons", seasons)
     fun close() { s.menu = null; opener?.let(s::focusOn) }
     StudioDialog(
         title.name,
-        if (title.isMovie) "Movie, ${lengthText(title.entries.sumOf { it.durationMs })}" else "Show, $seasons season${if (seasons == 1) "" else "s"}",
+        titleSub,
         ::close
     ) {
         StudioRow(
-            s, "m-slot", if (slots.isEmpty()) "Put in a time slot" else "Add another time slot",
-            sub = if (slots.isEmpty()) "Pick the time and days it plays"
-            else "Plays at " + slots.joinToString("; ") { "${minuteText(it.atMinute, use24h)}, ${daysText(it.days)}" },
+            s, "m-slot", uiText(if (slots.isEmpty()) "Put in a time slot" else "Add another time slot"),
+            sub = if (slots.isEmpty()) uiText("Pick the time and days it plays")
+            else uiText("Plays at %1\$s", slotLineList.joinToString("; ")),
             opens = true, lead = { StudioIcon(Icons.Default.Add, com.nuvio.tv.livetv.ui.focusedTextColor(it)) }
         ) { s.newSlot(title) }
         StudioRow(
-            s, "m-any", "Play any time", "Mixed in whenever no time slot is on",
+            s, "m-any", uiText("Play any time"), uiText("Mixed in whenever no time slot is on"),
             lead = { StudioTick(anyTime, it) }
         ) {
             if (here) s.def = s.def.withAnyTime(key, !anyTime)
             else {
                 s.def = s.def.withTitle(title, slotOnly = false)
                 s.titles[key] = title
-                s.notice = "${title.name} added"
+                s.notice = uiText(context, "%1\$s added", title.name)
                 close()
             }
         }
         if (!title.isMovie) StudioRow(
-            s, "m-eps", "Choose episodes",
-            value = if (here) "$picked of ${title.entries.size}" else "All ${title.entries.size}", opens = true
+            s, "m-eps", uiText("Choose episodes"),
+            value = if (here) uiText("%1\$d of %2\$d", picked, title.entries.size) else uiText("All %1\$d", title.entries.size), opens = true
         ) {
             if (!here) s.def = s.def.withTitle(title, slotOnly = false)
             s.focused = opener
             s.openEpisodes(title)
         }
         if (here) {
-            StudioRow(s, "m-src", "Source", value = s.def.sources.pins[key]?.label ?: "Follows the channel", opens = true) {
+            StudioRow(s, "m-src", uiText("Source"), value = s.def.sources.pins[key]?.label ?: uiText("Follows the channel"), opens = true) {
                 s.menu = null
                 s.focused = opener
                 s.pick = StudioPick(key, title.name, s.def.entries.first { it.titleKey == key })
             }
-            if (s.def.titleKeys.size > 1) StudioRow(s, "m-rm", "Remove from this channel") { s.removeTitle(key) }
+            if (s.def.titleKeys.size > 1) StudioRow(s, "m-rm", uiText("Remove from this channel")) { s.removeTitle(key) }
         }
     }
     LaunchedEffect(Unit) { s.focusOn("m-slot") }
@@ -339,7 +388,7 @@ private fun TitleMenu(s: ChannelStudioState, title: StudioTitle, use24h: Boolean
 private fun ReleaseDialog(s: ChannelStudioState, vm: ChannelStudioViewModel, pick: StudioPick) {
     val opener = remember { s.focused }
     fun close() { s.pick = null; opener?.let(s::focusOn) }
-    StudioDialog(pick.heading, "If this isn't there, the channel's rule decides.", ::close) {
+    StudioDialog(pick.heading, uiText("If this isn't there, the channel's rule decides."), ::close) {
         Box(Modifier.heightIn(max = 330.dp)) { ReleaseList(s, vm, pick, "k", onPicked = ::close) }
     }
     LaunchedEffect(Unit) { s.focusOn("k-none") }
@@ -380,7 +429,7 @@ internal fun ReleaseList(
         items(listOf<String?>(null) + addons, key = { it ?: "" }) { addon ->
             val on = addon == only
             StudioButton(
-                s, "$prefix-addon-${addon.orEmpty()}", addon ?: "All", if (on) Modifier.focusRequester(pickedAddon) else Modifier,
+                s, "$prefix-addon-${addon.orEmpty()}", addon ?: uiText("All"), if (on) Modifier.focusRequester(pickedAddon) else Modifier,
                 idle = if (on) slotColor() else guideSurface(),
                 idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary,
                 onClick = { chosen = addon }
@@ -389,10 +438,10 @@ internal fun ReleaseList(
     }
     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item("none") {
-            if (onPlay != null) StudioRow(s, "$prefix-none", "Play best", "Picks the best source that works", lead = {
+            if (onPlay != null) StudioRow(s, "$prefix-none", uiText("Play best"), uiText("Picks the best source that works"), lead = {
                 StudioIcon(Icons.Default.PlayArrow, com.nuvio.tv.livetv.ui.focusedTextColor(it))
             }) { onPlay(null) }
-            else StudioRow(s, "$prefix-none", "Follow the channel", "Uses the channel's own rule", lead = { StudioTick(current == null, it, round = true) }) {
+            else StudioRow(s, "$prefix-none", uiText("Follow the channel"), uiText("Uses the channel's own rule"), lead = { StudioTick(current == null, it, round = true) }) {
                 s.def = s.def.copy(sources = s.def.sources.copy(pins = s.def.sources.pins - pick.pinKey))
                 onPicked()
             }
@@ -413,7 +462,7 @@ internal fun ReleaseList(
         }
         if (searching.value || shown.isEmpty()) item("status") {
             StudioHint(
-                if (searching.value) "Looking for sources\u2026" else "No sources found for this right now.",
+                uiText(if (searching.value) "Looking for sources\u2026" else "No sources found for this right now."),
                 Modifier.padding(10.dp)
             )
         }

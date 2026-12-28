@@ -72,6 +72,7 @@ import com.nuvio.tv.livetv.ui.okTapOrHold
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.settings.SettingsActionRow
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -564,7 +565,7 @@ private fun DownloadingNowCard(entry: VodDownload, onCancel: () -> Unit, onMenu:
     ) {
         Box(
             Modifier.clip(RoundedCornerShape(5.dp)).background(colors.Secondary).padding(horizontal = 8.dp, vertical = 3.dp)
-        ) { LiveText("DL", size = 12.sp, weight = FontWeight.Bold, color = colors.Background) }
+        ) { LiveText(uiText("DL"), size = 12.sp, weight = FontWeight.Bold, color = colors.Background) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             LiveText(label, size = 16.sp, weight = FontWeight.Bold, marquee = focused)

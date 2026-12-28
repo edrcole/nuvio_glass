@@ -37,6 +37,7 @@ import com.nuvio.tv.data.simkl.SimklAnimeIdPreference
 import com.nuvio.tv.data.simkl.SimklConnectionMode
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
@@ -636,7 +637,7 @@ internal fun TrackingSettingsOverview(
                 sections = settingsParts(
                     "tracking_accounts" to SettingsPart(stringResource(R.string.tracking_accounts_title), stringResource(R.string.tracking_accounts_subtitle)),
                     "tracking_sources" to SettingsPart(stringResource(R.string.tracking_sources_title), stringResource(R.string.tracking_sources_subtitle)),
-                    "tracking_rating_prompt" to SettingsPart("Ratings"),
+                    "tracking_rating_prompt" to SettingsPart(uiText("Ratings")),
                     "tracking_trakt_features" to SettingsPart(stringResource(R.string.tracking_trakt_features_title), stringResource(R.string.tracking_trakt_features_subtitle)),
                     "tracking_simkl_features" to SettingsPart(stringResource(R.string.tracking_simkl_features_title), stringResource(R.string.tracking_simkl_features_subtitle)),
                     "tracking_mdblist_features" to SettingsPart(stringResource(R.string.tracking_mdblist_features_title))
@@ -767,10 +768,10 @@ internal fun TrackingSettingsOverview(
                 }
                 if (traktConnected || simklState.mode == SimklConnectionMode.CONNECTED || mdbListState.isConnected) {
                     item(key = "tracking_rating_prompt") {
-                        SettingsGroupCard(title = "Ratings") {
+                        SettingsGroupCard(title = uiText("Ratings")) {
                             SettingsToggleRow(
-                                title = "Prompt to rate after watching",
-                                subtitle = "Ask for a rating when a movie finishes. Uses your connected trackers.",
+                                title = uiText("Prompt to rate after watching"),
+                                subtitle = uiText("Ask for a rating when a movie finishes. Uses your connected trackers."),
                                 checked = traktState.promptToRateAfterWatching,
                                 enabled = true,
                                 onToggle = {

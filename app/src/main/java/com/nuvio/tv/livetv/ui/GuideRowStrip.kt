@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /**
  * One show (or a gap with nothing listed) in a guide row, as [GuideRowStrip] draws it: the same
@@ -92,6 +93,8 @@ internal fun GuideRowStrip(
     val replay = rememberVectorPainter(Icons.Default.History)
     val secondary = NuvioTheme.colors.Secondary
     val onSecondary = NuvioTheme.colors.OnSecondary
+    val liveTagText = uiText("LIVE")
+    val newTagText = uiText("NEW")
     val styles = remember(base, titleSize, smallSize, stage) {
         StripStyles(
             title = base.copy(fontSize = titleSize, fontWeight = if (stage) FontWeight.SemiBold else FontWeight.Normal),
@@ -119,7 +122,7 @@ internal fun GuideRowStrip(
             val inner = (w - pad * 2).toInt()
             if (inner > 8) drawContent(
                 item, left + pad, inner, h, measurer, styles, gap,
-                dotSize.toPx(), iconSize.toPx(), bell, replay, secondary, onSecondary, if (stage) 0.68f else 0.42f, ink
+                dotSize.toPx(), iconSize.toPx(), bell, replay, secondary, onSecondary, if (stage) 0.68f else 0.42f, ink, liveTagText, newTagText
             )
             item.progress?.let { f -> if (stage) drawInsetProgress(left, w, h, f, (bar ?: secondary).copy(alpha = ink)) else drawProgress(left, w, h, r, stroke, f, secondary) }
         }
@@ -191,7 +194,9 @@ private fun DrawScope.drawContent(
     secondary: Color,
     onSecondary: Color,
     subAlpha: Float,
-    ink: Float
+    ink: Float,
+    liveTagText: String,
+    newTagText: String
 ) {
     val main = item.text.copy(alpha = item.text.alpha * ink)
     val widthDp = item.width // the show's width, as ProgramBlock checks it
@@ -203,10 +208,10 @@ private fun DrawScope.drawContent(
 
     // What comes before and after the title, only where there's room (the same rules as ProgramBlock).
     val showDot = item.recording && widthDp > 40.dp
-    val live = if (item.liveTag && widthDp > 90.dp) measure("LIVE", styles.tag.copy(color = Color.White), innerW) else null
+    val live = if (item.liveTag && widthDp > 90.dp) measure(liveTagText, styles.tag.copy(color = Color.White), innerW) else null
     val wide = widthDp > 150.dp
     val episode = if (wide) item.episode?.let { e -> measure(e, styles.small.copy(color = item.text.copy(alpha = 0.6f * ink)), innerW) } else null
-    val new = if (wide && item.newTag) measure("NEW", styles.tag.copy(color = onSecondary), innerW) else null
+    val new = if (wide && item.newTag) measure(newTagText, styles.tag.copy(color = onSecondary), innerW) else null
     val showBell = item.reminder && widthDp > 60.dp
     val showReplay = item.catchup && widthDp > 60.dp
     val tagPadX = 6.dp.toPx()

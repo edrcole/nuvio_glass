@@ -52,4 +52,5 @@
     </plurals>
     <string name="iptv_repository_status_storage_full_short">"لا توجد مساحة تخزين كافية على هذا الجهاز. تم الاحتفاظ بالدليل السابق."</string>
     <string name="iptv_repository_status_reading_addon_channels">"جارٍ قراءة القنوات من إضافاتك…"</string>
+    <string name="iptv_repository_status_guide_too_large">الدليل \"%1$s\" كبير جدًا على هذا الجهاز. لجعله مناسبًا، أخفِ المجموعات التي لا تشاهدها في كل ملف شخصي.</string>
 </resources>

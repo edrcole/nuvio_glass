@@ -26,11 +26,11 @@ class RoadIconsTest {
     @get:Rule val folder = TemporaryFolder()
     private val list = """{"format":1,"by":["Lorc","Skoll"],"tags":["blade","space","weapon"],"icons":[
         ["broadsword",0,[0,2]],["cat",1,[]],["catapult",0,[2]],["bat-by-skoll",1,[]],["snowflake-1",0,[]],["../bad",0,[]],["ringed-planet",0,[1]],["sword-hilt",0,[0]]],"mix":[6,1,5,99]}"""
-    private var asked = 0
+    @Volatile private var asked = 0
     private var online = true
 
     private fun icons(body: (String) -> String?) = RoadIcons(folder.root, "https://icons.example/", { OkHttpClient.Builder().addInterceptor(Interceptor { c ->
-        asked++
+        synchronized(folder) { asked++ }
         if (!online) throw IOException("offline")
         val b = body(c.request().url.encodedPath)
         Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(if (b == null) 404 else 200).message("x").body(b.orEmpty().toResponseBody()).build()

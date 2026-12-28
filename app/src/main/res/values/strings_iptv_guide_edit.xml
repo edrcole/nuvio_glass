@@ -384,6 +384,8 @@
     <string name="iptv_tint_type">Type a color code</string>
     <string name="iptv_hold_left_no_catchup">This channel has no catch-up, so there are no earlier shows to watch.</string>
     <string name="iptv_subs_look">Subtitle look</string>
+    <string name="iptv_look_show_line">Time left under show names</string>
+    <string name="iptv_look_show_line_hint">The small line in the guide with the time left or when a show starts</string>
     <!-- Button hints: the button, then what it does -->
     <string name="iptv_look_hints">Button hints</string>
     <string name="iptv_look_hints_hint">What the remote\'s buttons do, in the guide and over the picture</string>

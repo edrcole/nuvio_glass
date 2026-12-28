@@ -597,4 +597,18 @@
     <string name="music_settings_pin_library_detail">"Playlisty pozostają na górze strony głównej"</string>
     <string name="music_settings_reset_rows">"Resetuj wiersze strony głównej"</string>
     <string name="music_settings_reset_rows_detail">"Przywraca każdy wiersz na jego zwykłe miejsce"</string>
+    <string name="music_settings_skip_failed">Pomijaj utwory, których nie można odtworzyć</string>
+    <string name="music_settings_skip_failed_detail">Przechodzi do następnego utworu, gdy nie można wczytać któregoś z nich. Po trzech niepowodzeniach z rzędu odtwarzanie zatrzymuje się z błędem.</string>
+    <string name="music_error_format">"To urządzenie nie może odtworzyć formatu tego utworu."</string>
+    <string name="music_home_because_song">"Bo słuchałeś utworu %1$s"</string>
+    <string name="music_home_more_like">"Podobne do Twoich wykonawców"</string>
+    <string name="music_home_more_like_artist">"Podobne do %1$s"</string>
+    <string name="music_home_genres">"Gatunki dla Ciebie"</string>
+    <string name="music_home_genre_because">"Bo słuchasz gatunku %1$s"</string>
+    <string name="music_home_genre_new">"Nowe dla Ciebie: %1$s"</string>
+    <string name="music_home_videos">"Teledyski dla Ciebie"</string>
+    <string name="music_settings_prefer_songs">"Preferuj wersje utworów"</string>
+    <string name="music_settings_prefer_songs_detail">"Gdy pojawi się teledysk, odtwórz zamiast niego wersję albumową utworu. Teledysk pozostaje dostępny w odtwarzaczu."</string>
+    <string name="music_settings_hide_kids">"Ukryj muzykę dla dzieci"</string>
+    <string name="music_settings_hide_kids_detail">"Ukrywaj kołysanki i kanały dla dzieci na ekranie głównym, w miksach i propozycjach."</string>
 </resources>

@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.music.mpx
 import com.nuvio.tv.music.msp
+import com.nuvio.tv.ui.util.uiText
 
 /** Chapters, up next and comments are three tabs of one card; playlists and replies take the same card. */
 private enum class PanelMode { CHAPTERS, HOME, COMMENTS, PLAYLISTS, REPLIES }
@@ -284,9 +285,9 @@ fun BoxScope.YouTubePlayerPanel(
                                 title = c.text,
                                 author = c.author,
                                 detail = listOfNotNull(
-                                    "Liked  ✓".takeIf { c.liked },
-                                    c.published, c.likes?.let { "$it likes" },
-                                    c.replyCount?.let { if (c.replyKey == null) null else if (it.any { ch -> ch.isLetter() }) it else "$it replies" }
+                                    uiText("Liked  ✓").takeIf { c.liked },
+                                    c.published, c.likes?.let { uiText("%1\$s likes", it) },
+                                    c.replyCount?.let { if (c.replyKey == null) null else if (it.any { ch -> ch.isLetter() }) it else uiText("%1\$s replies", it) }
                                 ).joinToString("  ·  "),
                                 titleLines = 6,
                                 // Hold OK to like a comment (or take the like back), the way SmartTube does.
@@ -309,7 +310,7 @@ fun BoxScope.YouTubePlayerPanel(
                     PanelEntry(
                         title = c.text,
                         author = c.author,
-                        detail = listOfNotNull(c.published, c.likes?.let { "$it likes" }).joinToString("  ·  "),
+                        detail = listOfNotNull(c.published, c.likes?.let { uiText("%1\$s likes", it) }).joinToString("  ·  "),
                         titleLines = 6
                     )
                 }

@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -125,7 +126,7 @@ fun FranchiseRoadmapScreen(
     var focusCode by rememberSaveable { mutableStateOf<String?>(null) }
     RoadStage {
         val s = state ?: return@RoadStage
-        val pack = s.pack(shown)
+        val pack = s.pack(shown)?.let { rememberCast(it, repo) }
         if (pack == null) {
             LaunchedEffect(Unit) { onBack() }
             return@RoadStage
@@ -145,6 +146,14 @@ fun FranchiseRoadmapScreen(
     }
 }
 
+/** [pack] as it is, and with the people it introduces once they are known, for one somebody made. */
+@Composable
+private fun rememberCast(pack: FranchisePack, repo: FranchiseRepository): FranchisePack {
+    var full by remember(pack) { mutableStateOf(pack) }
+    LaunchedEffect(pack) { full = repo.withCast(pack) }
+    return full
+}
+
 /** A road map that needn't be on this TV's list: a draft, or one from the community. The page around it handles Back. */
 @Composable
 internal fun FranchisePreview(pack: FranchisePack, repo: FranchiseRepository, onOpenTitle: (FranchiseStop) -> Unit, onContinue: (FranchiseStop) -> Unit) {
@@ -152,6 +161,7 @@ internal fun FranchisePreview(pack: FranchisePack, repo: FranchiseRepository, on
     var focusCode by rememberSaveable(pack.id) { mutableStateOf<String?>(null) }
     RoadStage {
         val s = state ?: return@RoadStage
+        @Suppress("NAME_SHADOWING") val pack = rememberCast(pack, repo)
         val route = pack.routes.first()
         val stops = remember(s, pack) { s.stops(pack, route) }
         Roadmap(
@@ -261,7 +271,7 @@ private fun statusText(s: StopStatus): String? = when (s) {
 }
 
 @Composable
-private fun partText(n: FranchiseNode): String? = n.partLabel ?: if (n.tv) stringResource(R.string.franchise_series) else null
+private fun partText(n: FranchiseNode): String? = n.partLabel?.let { uiText(it) } ?: if (n.tv) stringResource(R.string.franchise_series) else null
 
 @Composable
 /** Nothing for a title not started. */
@@ -632,7 +642,7 @@ private fun StopTile(
         Box(Modifier.fillMaxSize().clip(shape).background(Color(0xFF141416))) {
             RoadImage(artOf(n, "poster"), Modifier.fillMaxSize(), grey = locked, fallback = { repo.images(n)?.posterUrl })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.6f to Color.Transparent, 1f to Color.Black.copy(alpha = .6f))))
-            if (n.episodeFrom != null) n.partLabel?.let { EpisodeChip(it, n.isCrossover) }
+            if (n.episodeFrom != null) n.partLabel?.let { EpisodeChip(uiText(it), n.isCrossover) }
             if (stop.status == StopStatus.IN_PROGRESS) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.u).background(Color.Black)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(stop.fraction.coerceIn(.04f, 1f)).background(accent))
             }

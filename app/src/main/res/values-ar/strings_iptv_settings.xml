@@ -835,4 +835,15 @@
     <string name="iptv_settings_adaptive_live_buffer_description">يتراكم نحو 20 ثانية من الفيديو المخزّن مؤقتًا. يتباطأ التشغيل تدريجيًا دون هذا الهدف، ليصل إلى 0.90× عند 10 ثوانٍ أو أقل. تحافظ الأصوات على نبرتها. فعّل القنوات الاحتياطية للتبديل بين المصادر إذا بقي المخزن منخفضًا.</string>
     <string name="iptv_settings_clean_vod_group_names">تنظيف أسماء مجموعات المحتوى عند الطلب</string>
     <string name="iptv_settings_clean_vod_group_names_description">استخدم كلمات التنظيف نفسها لمجموعات الأفلام والمسلسلات. تبقى أسماؤك المخصصة كما ضبطتها.</string>
+    <string name="iptv_settings_title_logos">"شعارات البرامج والأفلام"</string>
+    <string name="iptv_settings_title_logos_hint">"الشعار الرسمي بدلًا من الاسم أعلى الدليل عند توفره. إيقاف: الاسم دائمًا."</string>
+    <string name="iptv_settings_live_layout">"تخطيط Live TV"</string>
+    <string name="iptv_settings_live_layout_hint">"لـ Live TV فقط. «الأصلي» هو التخطيط من الإصدارات السابقة"</string>
+    <string name="iptv_settings_live_layout_new">"جديد"</string>
+    <string name="iptv_settings_live_layout_new_hint">"صفوف أكبر ومساحة أوسع للدليل ومجموعات تنزلق من اليسار"</string>
+    <string name="iptv_settings_live_layout_classic">"الأصلي"</string>
+    <string name="iptv_settings_sync_usenet">"مزامنة خوادم Usenet والفهارس"</string>
+    <string name="iptv_settings_sync_usenet_description">"يحفظ بيانات دخولها ومفاتيح API الخاصة بها في Google Drive الخاص بك أيضًا. فعّله على كل جهاز"</string>
+    <string name="iptv_settings_open_on_favorites">الفتح على المفضلة</string>
+    <string name="iptv_settings_open_on_favorites_line">يُفتح البث المباشر على قنواتك المفضلة بدلًا من آخر مجموعة</string>
 </resources>

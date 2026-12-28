@@ -36,4 +36,5 @@
     <string name="iptv_backup_phone_restore_text">"اختر ملف .nptv لإرساله إلى التلفاز. لن يتغيّر شيء حتى تؤكد على التلفاز."</string>
     <string name="iptv_backup_phone_choose_file">"اختيار ملف"</string>
     <string name="iptv_backup_phone_restore_button">"إرسال إلى التلفاز"</string>
+    <string name="iptv_guide_fix_match_scope">يُستخدم في كل مكان يُعرض فيه هذا العنوان، على كل قناة، وفي تسجيلاته</string>
 </resources>

@@ -123,6 +123,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.SectionScales
 import com.nuvio.tv.ui.scale.LocalSectionScales
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.screens.settings.DebugReportDialog
 import java.util.Date
 import kotlin.math.abs
@@ -843,7 +844,7 @@ fun YouTubeScreen(
 
         // A failed sign-in used to be silent: the code screen closed and nothing said why.
         account.error?.let {
-            Text(it, color = YtRed, modifier = Modifier.padding(bottom = 8.dp))
+            Text(uiText(it), color = YtRed, modifier = Modifier.padding(bottom = 8.dp))
         }
 
         if (searchPageOpen) {
@@ -1311,7 +1312,8 @@ private fun Content(
                     OtPageHeader(
                         stringResource(state.tab.titleRes),
                         if (state.tab == YtTab.SUBSCRIPTIONS && shownGrid.isNotEmpty()) {
-                            "${shownGrid.size} videos from " + (subFilter ?: "${channelNames.size} channels")
+                            subFilter?.let { uiText("%1\$d videos from %2\$s", shownGrid.size, it) }
+                                ?: uiText("%1\$d videos from %2\$d channels", shownGrid.size, channelNames.size)
                         } else {
                             null
                         }
@@ -2220,7 +2222,7 @@ private fun HomeStageHero(item: YtItem, viewModel: YouTubeViewModel) {
             }
             if (previewsOn && item.kind == YtKind.VIDEO) {
                 Text(
-                    "PREVIEW",
+                    uiText("PREVIEW"),
                     color = Color.White,
                     fontSize = 20.msp,
                     fontWeight = FontWeight.Bold,
@@ -2241,7 +2243,7 @@ private fun HomeStageHero(item: YtItem, viewModel: YouTubeViewModel) {
                 OtAvatar(channel ?: item.author, 36.mpx)
                 if (item.isLive) {
                     Text(
-                        "LIVE",
+                        uiText("LIVE"),
                         color = Color.White,
                         fontSize = 21.msp,
                         fontWeight = FontWeight.Bold,
@@ -2403,7 +2405,7 @@ private fun ItemCard(item: YtItem, viewModel: YouTubeViewModel, modifier: Modifi
                     }
                 }
                 val badge = when {
-                    item.isLive -> "LIVE"
+                    item.isLive -> uiText("LIVE")
                     item.kind == YtKind.CHANNEL -> stringResource(R.string.onetube_channel_tag)
                     item.kind == YtKind.PLAYLIST -> stringResource(R.string.onetube_playlist_tag)
                     else -> item.badge

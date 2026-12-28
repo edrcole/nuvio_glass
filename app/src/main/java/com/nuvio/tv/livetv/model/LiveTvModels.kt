@@ -678,6 +678,8 @@ data class LiveTvSettings(
     val zapMode: ZapMode = ZapMode.GROUP,
     val autoPlayLastChannel: Boolean = false,
     val rememberLastGroup: Boolean = true,
+    /** Live TV opens on Favorites. Never on together with [rememberLastGroup]. */
+    val openOnFavorites: Boolean = false,
     val openFullscreenOnSelect: Boolean = false,
     val infoBannerSeconds: Int = 5,
     val playlistRefreshHours: Int = 24,
@@ -1406,7 +1408,7 @@ object ReportShortener {
     private val SAMPLE_READERS = Regex("""\bR\d+\{""")
     private val LOOKUP_TIMINGS = Regex("""\b\d+ms\b|(?<=add-on search #)\d+""")
     private val PROBLEM = Regex(
-        """(?i)\b(fail|failed|couldn'?t|could not|error|timed? ?out|refused|won'?t|denied|missing|out of date|froze|crash|exception|not found|invalid|unreachable|no space|expired|expires|blocked|http [45]\d\d|\b[45]\d\d\b)"""
+        """(?i)\b(live pause|fail|failed|couldn'?t|could not|error|timed? ?out|refused|won'?t|denied|missing|out of date|froze|crash|exception|not found|invalid|unreachable|no space|expired|expires|blocked|http [45]\d\d|\b[45]\d\d\b)"""
     )
     private val TIMING = Regex("""(?i)(\bin \d+(?:\.\d+)? ?(?:s|ms|min)\b|finished|ready|stored|searched|waited|read and set aside|took)""")
     private val NOISE = listOf(

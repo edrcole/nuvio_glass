@@ -22,6 +22,7 @@ import com.nuvio.tv.livetv.startup.LiveTvStartupEntryPoint
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.settings.SettingsActionRow
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
 
@@ -189,11 +190,11 @@ internal fun rememberCatalogDownloadAction(): (CatalogDownloadPick) -> Unit {
                         choosingFolder = true
                         return@LaunchedEffect
                     }
-                    notify(downloads.enqueue(profile, pick) ?: "Added to Downloads")
+                    notify(downloads.enqueue(profile, pick) ?: uiText(context, "Added to Downloads"))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    notify("Couldn't open the download folder.")
+                    notify(uiText(context, "Couldn't open the download folder."))
                 }
                 clear()
             }

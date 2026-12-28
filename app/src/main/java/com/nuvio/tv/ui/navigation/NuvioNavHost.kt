@@ -161,6 +161,7 @@ fun NuvioNavHost(
     com.nuvio.tv.livetv.sports.SportsHost(navController)
     // Live TV fork: pinned game scoreboards in the corner while something plays.
     com.nuvio.tv.livetv.sports.SportsPinsHost(navController)
+    com.nuvio.tv.livetv.community.CommunityHost(navController)
 }
 
 /** The per-section size a menu page belongs to; pages not listed here keep the normal size. */

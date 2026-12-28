@@ -196,4 +196,7 @@
     <string name="onetube_sheet_sign_in_sub">Utilisez un code. OneTube ne demande jamais votre mot de passe sur le téléviseur.</string>
     <string name="onetube_sheet_account_sub">Abonnements, Historique et Playlists proviennent de ce compte.</string>
     <string name="onetube_go_to">Aller à</string>
+    <string name="onetube_multiview">Multiview</string>
+    <string name="onetube_open_in_multiview">Ouvrir dans Multiview</string>
+    <string name="onetube_add_to_multiview">Ajouter à Multiview</string>
 </resources>

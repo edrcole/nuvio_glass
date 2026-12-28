@@ -593,4 +593,18 @@
     <string name="music_spotify_imported_tracks">"%1$d de %2$d faixas importadas de %3$d playlists do Spotify."</string>
     <string name="music_spotify_playlist_progress">"%1$s (%2$d de %3$d)?"</string>
     <string name="music_spotify_track_progress">"%1$s: %2$d de %3$d?"</string>
+    <string name="music_settings_skip_failed">Pular músicas que falham ao reproduzir</string>
+    <string name="music_settings_skip_failed_detail">Avança para a próxima música quando uma não pode ser carregada. A reprodução para com o erro após três seguidas.</string>
+    <string name="music_error_format">Este dispositivo não consegue reproduzir o formato desta música.</string>
+    <string name="music_home_because_song">Porque você ouviu %1$s</string>
+    <string name="music_home_more_like">Mais como seus artistas</string>
+    <string name="music_home_more_like_artist">Mais como %1$s</string>
+    <string name="music_home_genres">Gêneros para você</string>
+    <string name="music_home_genre_because">Porque você ouve %1$s</string>
+    <string name="music_home_genre_new">Novidade para você: %1$s</string>
+    <string name="music_home_videos">Videoclipes para você</string>
+    <string name="music_settings_prefer_songs">Preferir versões de música</string>
+    <string name="music_settings_prefer_songs_detail">Quando aparecer um videoclipe, reproduz a versão do álbum da música. O vídeo continua disponível no player.</string>
+    <string name="music_settings_hide_kids">Ocultar músicas infantis</string>
+    <string name="music_settings_hide_kids_detail">Mantém cantigas infantis e canais infantis fora do Início, das mixes e das sugestões.</string>
 </resources>

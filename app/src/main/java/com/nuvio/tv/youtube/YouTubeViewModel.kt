@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import com.nuvio.tv.core.util.withAppLocale
 import androidx.lifecycle.ViewModel
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.lifecycle.viewModelScope
 import com.liskovsoft.mediaserviceinterfaces.ContentService
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
@@ -1082,7 +1083,7 @@ class YouTubeViewModel @Inject constructor(
                 } else {
                     current.copy(
                         busy = false,
-                        message = if (ok) "Saved to $trimmed" else "Couldn't create the playlist."
+                        message = if (ok) uiText(context, "Saved to %1\$s", trimmed) else uiText(context, "Couldn't create the playlist.")
                     )
                 }
             }

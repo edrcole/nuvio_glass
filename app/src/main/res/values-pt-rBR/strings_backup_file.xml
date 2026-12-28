@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_file_title">Arquivo de backup</string>
+    <string name="backup_file_summary">Tenha uma cópia de toda a sua configuração no celular</string>
+    <string name="backup_file_with_phone">Fazer backup ou restaurar pelo celular</string>
+    <string name="backup_file_with_phone_help">Escaneie um código para salvar tudo em um único arquivo no celular ou para enviar um arquivo salvo de volta para esta TV</string>
+    <string name="backup_file_steps">1. Coloque o celular no mesmo Wi-Fi desta TV.\n2. Escaneie o código com a câmera do celular.\n3. Salve o arquivo de backup ou escolha um para enviar para cá.</string>
+    <string name="backup_file_contents">No arquivo: cada perfil com suas configurações, addons, plugins, coleções, mapas de rotas, biblioteca e histórico de assistidos, além da sua configuração de TV ao vivo. Fora dele: sua conta e logins de serviços, e PINs dos perfis.</string>
+    <string name="backup_file_private">O arquivo contém os logins das suas playlists. Mantenha-o privado.</string>
+    <string name="backup_file_sent_to_phone">Backup enviado para o seu celular.</string>
+    <string name="backup_file_restore_title">Restaurar este backup?</string>
+    <string name="backup_file_saved_on">Salvo %1$s</string>
+    <string name="backup_file_saved_on_device">Salvo %1$s em %2$s</string>
+    <plurals name="backup_file_profiles">
+        <item quantity="one">%1$d perfil: %2$s</item>
+        <item quantity="many">%1$d perfis: %2$s</item>
+        <item quantity="other">%1$d perfis: %2$s</item>
+    </plurals>
+    <string name="backup_file_replaces">Substitui as configurações, playlists, addons, plugins e coleções desta TV. A Biblioteca e o histórico de assistidos são adicionados ao que já existe aqui.</string>
+    <string name="backup_file_replaces_live_tv">Este arquivo contém apenas uma configuração de TV ao vivo. Ela substitui a desta TV.</string>
+    <string name="backup_file_other_tvs">A Sincronização de Configuração está ativada, então suas outras TVs também mudam.</string>
+    <string name="backup_file_restoring">Restaurando…</string>
+    <string name="backup_file_restoring_note">Isso pode levar um minuto. Continua mesmo se você fechar.</string>
+    <string name="backup_file_restored">Backup restaurado</string>
+    <string name="backup_file_done">Sua configuração voltou. Os canais e guias ainda estão carregando.</string>
+    <string name="backup_file_partly">A maior parte voltou, mas algumas partes não puderam ser restauradas. Verifique sua conexão com a internet e envie o arquivo novamente.</string>
+    <string name="backup_file_not_a_backup">Esse não é um arquivo de backup deste app.</string>
+    <string name="backup_file_too_new">Esse arquivo foi salvo por uma versão mais recente do app. Atualize esta TV primeiro.</string>
+    <string name="backup_file_too_large">Esse arquivo é grande demais.</string>
+    <string name="backup_file_phone_title">Backup do Nuvio</string>
+    <string name="backup_file_phone_save_heading">Salvar um backup</string>
+    <string name="backup_file_phone_save_text">Salva toda a configuração desta TV no seu celular como um arquivo .json.</string>
+    <string name="backup_file_phone_save_button">Salvar arquivo de backup</string>
+    <string name="backup_file_phone_restore_heading">Restaurar um backup</string>
+    <string name="backup_file_phone_restore_text">Escolha um arquivo .json salvo para enviar à TV. Nada muda até você confirmar na TV.</string>
+    <string name="backup_file_phone_check_tv">Enviado. Escolha Restaurar na sua TV para concluir.</string>
+</resources>

@@ -8,7 +8,6 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.QualityRules
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.DebridStreamEncode
-import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.enabledAddons
@@ -16,7 +15,6 @@ import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.CatalogRepository
-import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.StreamRepository
 import com.nuvio.tv.livetv.data.ChannelPin
 import com.nuvio.tv.livetv.data.ChannelSources
@@ -26,13 +24,10 @@ import com.nuvio.tv.livetv.data.CustomChannels
 import com.nuvio.tv.livetv.data.LiveTvPreferences
 import com.nuvio.tv.livetv.data.LiveTvRepository
 import com.nuvio.tv.livetv.data.SeriesChannels
-import com.nuvio.tv.livetv.data.toCustomEntry
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.player.LivePlaybackState
 import com.nuvio.tv.livetv.player.LiveTvPlaybackController
-import com.nuvio.tv.livetv.ui.metaMovieEntry
-import com.nuvio.tv.livetv.ui.metaSeasonOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +86,7 @@ class ChannelStudioViewModel @Inject constructor(
     preferences: LiveTvPreferences,
     private val addonRepository: AddonRepository,
     private val catalogRepository: CatalogRepository,
-    private val metaRepository: MetaRepository,
+    private val loader: StudioTitleLoader,
     private val streamRepository: StreamRepository,
     private val catalogFeed: CurioCatalogFeed,
     internal val player: LiveTvPlaybackController
@@ -142,35 +137,8 @@ class ChannelStudioViewModel @Inject constructor(
         .map { rows -> rows.flatMap { it.items }.filter { it.usable() }.distinctBy { it.studioKey() } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val titles = ConcurrentHashMap<String, StudioTitle>()
-    private val metaSlots = Semaphore(3)
-
     /** Full details of a title: every episode it has. Null when no add-on answers. */
-    suspend fun title(type: String, id: String): StudioTitle? {
-        titles["$type:$id"]?.let { return it }
-        val meta = metaSlots.withPermit { fetchMeta(type, id) } ?: return null
-        val movie = metaMovieEntry(meta)
-        val entries = (if (movie != null) listOf(movie) else metaSeasonOptions(meta).flatMap { it.episodes }).map { it.toCustomEntry() }
-        val key = entries.firstOrNull()?.titleKey ?: return null
-        return StudioTitle(key, meta.name, meta.poster, entries).also {
-            titles[key] = it
-            titles["$type:$id"] = it
-        }
-    }
-
-    private suspend fun fetchMeta(type: String, id: String): Meta? {
-        suspend fun ask(timeoutMs: Long, source: () -> Flow<NetworkResult<Meta>>): Meta? = try {
-            withTimeoutOrNull(timeoutMs) {
-                (source().first { it is NetworkResult.Success } as NetworkResult.Success).data
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-        return ask(15_000L) { metaRepository.getMetaFromPrimaryAddon(type, id) }
-            ?: ask(25_000L) { metaRepository.getMetaFromAllAddons(type, id) }
-    }
+    suspend fun title(type: String, id: String): StudioTitle? = loader.title(type, id)
 
     /** Titles matching [query] from every searchable catalog, growing as the add-ons answer. */
     fun search(query: String): Flow<List<MetaPreview>> = channelFlow {

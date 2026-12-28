@@ -75,10 +75,27 @@ data class RoadMap(
     val items: List<RoadItem>,
     /** The question whether to share it has been asked. */
     val asked: Boolean = false,
-    val share: RoadShare? = null
+    val share: RoadShare? = null,
+    /** The logo on its poster, as [RoadLogo] keeps it; null follows the first title. */
+    val logo: String? = null,
+    val cast: RoadCastChoice = RoadCastChoice(),
+    /** What the cast was last looked over for ([RoadCasting.checked]). Stays on this TV. */
+    val castChecked: String = ""
 ) {
     val stops: List<RoadItem.Stop> get() = items.filterIsInstance<RoadItem.Stop>()
     val chapters: Int get() = items.count { it is RoadItem.Chapter }
+
+    /** Its titles as the road shows them, each with its chapter's name. */
+    fun nodes(): List<FranchiseNode> {
+        var group = ""
+        var n = 0
+        return items.mapNotNull { x ->
+            when (x) {
+                is RoadItem.Chapter -> { group = x.title; null }
+                is RoadItem.Stop -> x.node("n${++n}", group)
+            }
+        }
+    }
 
     /** The pack format the road maps are read from, which is also what is shared. */
     fun packJson(): JSONObject {
@@ -101,6 +118,10 @@ data class RoadMap(
             .put("theme", JSONObject().put("accent", "#%06x".format(accent and 0xFFFFFF)).put("emblem", emblem))
             .put("nodes", nodes)
             .put("routes", JSONObject().put("order", JSONObject().put("name", ROUTE).put("keys", JSONArray((1..nodes.length()).map { "n$it" }))))
+            .apply {
+                logo?.let { put("logo", it) }
+                if (!cast.isDefault) put("cast", cast.toJson())
+            }
     }
 
     /** What others would see, as one line: two versions with the same one are the same road map. */
@@ -112,11 +133,15 @@ data class RoadMap(
                 is RoadItem.Stop -> append('|').append(x.tv).append(x.imdb ?: x.tmdb).append(x.seasons).append(x.episodeFrom).append('-').append(x.episodeTo)
             }
         }
+        // Only when chosen, so a road map shared before these existed hasn't changed.
+        logo?.let { append("|logo:").append(it) }
+        if (!cast.isDefault) append("|cast:").append(cast.off).append(cast.out.sorted()).append(cast.into.sorted())
     }.hashCode().toString(36)
 
     fun pack(): FranchisePack? = FranchisePackParser.parse(packJson(), id)?.copy(origin = RoadOrigin.MINE)
 
     fun toJson(): JSONObject = JSONObject().put("pack", packJson()).put("asked", asked).apply {
+        if (castChecked.isNotEmpty()) put("castChecked", castChecked)
         share?.let { s ->
             put("share", JSONObject().put("id", s.id).put("account", s.account).put("status", s.status.name).put("live", s.live)
                 .put("reason", s.reason.orEmpty()).put("adds", s.adds).put("sent", s.sent))
@@ -133,6 +158,7 @@ data class RoadMap(
             val pack = FranchisePackParser.parse(o.getJSONObject("pack")) ?: return null
             of(pack, pack.id, pack.name).copy(
                 asked = o.optBoolean("asked"),
+                castChecked = o.optString("castChecked"),
                 share = o.optJSONObject("share")?.let { s ->
                     RoadShare(
                         s.getString("id"), s.optString("account"), ShareStatus.valueOf(s.getString("status")), s.optBoolean("live"),
@@ -153,7 +179,7 @@ data class RoadMap(
                 }
                 items += RoadItem.Stop(n.imdb, n.tmdb, n.tv, n.title, n.year, n.seasons, n.episodeFrom, n.episodeTo)
             }
-            return RoadMap(id, name.take(MAX_NAME), pack.accent, pack.emblem, items)
+            return RoadMap(id, name.take(MAX_NAME), pack.accent, pack.emblem, items, logo = if (pack.origin == RoadOrigin.APP) pack.logo ?: RoadLogo.ofPack(pack.id) else pack.logo, cast = pack.cast)
         }
 
         fun newId(): String = "my-" + java.util.UUID.randomUUID().toString().take(12)

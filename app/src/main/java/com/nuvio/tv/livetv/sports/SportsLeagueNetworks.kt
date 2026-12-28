@@ -49,6 +49,9 @@ import com.nuvio.tv.livetv.sports.SportsCatalog.hasWord
 import com.nuvio.tv.livetv.ui.ChannelLogo
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -163,6 +166,21 @@ private fun tileLine(p: Pair<EpgProgram?, EpgProgram?>?, now: Long, use24h: Bool
     }
 }
 
+private fun tileLineText(context: Context, p: Pair<EpgProgram?, EpgProgram?>?, now: Long, use24h: Boolean): Pair<String, Boolean> {
+    val cur = p?.first
+    val next = p?.second
+    return when {
+        cur != null -> cur.title to true
+        next != null -> {
+            val dayKey = SimpleDateFormat("yyyyMMdd", Locale.US)
+            val today = dayKey.format(Date(now)) == dayKey.format(Date(next.startMs))
+            val day = if (today) "" else SimpleDateFormat("EEE", Locale.getDefault()).format(Date(next.startMs)) + " "
+            uiText(context, "Next: %1\$s%2\$s", day, clock(next.startMs, use24h)) to false
+        }
+        else -> uiText(context, "No guide info") to false
+    }
+}
+
 /**
  * League Networks: each league's own channel in one place. OK plays it in the video window (OK
  * again: full screen); hold OK for the other copies, a different channel, or back to automatic.
@@ -183,6 +201,7 @@ internal fun LeagueNetworksPage(
     header: @Composable () -> Unit,
     onWatchFull: (LiveChannel) -> Unit
 ) {
+    val context = LocalContext.current
     val found by viewModel.repo.leagueNetworks.collectAsStateWithLifecycle()
     val byKey = remember(found, settings.leagueNetworkChannels) {
         val wanted = settings.leagueNetworkChannels.values.toSet()
@@ -219,7 +238,7 @@ internal fun LeagueNetworksPage(
             viewModel = viewModel,
             onPick = { ch ->
                 viewModel.repo.pickLeagueNetwork(net.id, ch.key)
-                LiveTvNotice.show("Saved: ${net.name} uses ${ch.name}")
+                LiveTvNotice.show(uiText(context, "Saved: %1\$s uses %2\$s", net.name, ch.name))
                 pickFor = null
             },
             onDismiss = { pickFor = null }
@@ -262,7 +281,7 @@ internal fun LeagueNetworksPage(
                         NetworkCard(
                             name = sorted.joinToString(" · ") { it.network.name },
                             mark = sorted.first().network.mark, color = sorted.first().network.color,
-                            logo = null, others = 0, line = "Not found. OK to choose a channel", live = false,
+                            logo = null, others = 0, line = uiText("Not found. OK to choose a channel"), live = false,
                             found = false, playing = false, modifier = Modifier.fillMaxWidth(),
                             onClick = { chooseFrom = sorted.map { it.network } }, onLongClick = { chooseFrom = sorted.map { it.network } }
                         )
@@ -274,8 +293,8 @@ internal fun LeagueNetworksPage(
                                 row.forEach { t ->
                                     val lead = t.lead
                                     val info: Pair<String, Boolean> =
-                                        if (lead != null) tileLine(guide[lead.key], now, use24h)
-                                        else Pair("Not found. OK to choose a channel", false)
+                                        if (lead != null) tileLineText(context, guide[lead.key], now, use24h)
+                                        else Pair(uiText("Not found. OK to choose a channel"), false)
                                     NetworkCard(
                                         name = t.network.name, mark = t.network.mark, color = t.network.color,
                                         logo = lead?.logo, others = t.others.size, line = info.first, live = info.second,
@@ -305,7 +324,7 @@ internal fun LeagueNetworksPage(
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.width(470.dp).fillMaxHeight()) {
                         LiveText(
-                            "Each league's own channel, found in your playlists by name.",
+                            uiText("Each league's own channel, found in your playlists by name."),
                             color = SportsLook.Dim, size = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
                         )
                         list(Modifier.weight(1f))
@@ -328,14 +347,14 @@ internal fun LeagueNetworksPage(
                 header()
                 Spacer(Modifier.height(SportsSpace.RowGap))
                 LiveText(
-                    "Each league's own channel, found in your playlists by name.",
+                    uiText("Each league's own channel, found in your playlists by name."),
                     color = SportsLook.Dim, size = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
                 )
                 list(Modifier.weight(1f))
             }
         }
         LiveText(
-            if (videoOn) "OK: play here, OK again: full screen  ·  Hold OK: other copies, pick a channel" else "OK: watch  ·  Hold OK: other copies, pick a channel",
+            if (videoOn) uiText("OK: play here, OK again: full screen  ·  Hold OK: other copies, pick a channel") else uiText("OK: watch  ·  Hold OK: other copies, pick a channel"),
             color = NuvioTheme.colors.TextTertiary, size = 10.sp,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 60.dp, bottom = 8.dp)
         )
@@ -493,6 +512,7 @@ internal fun NetworkMenu(
     onWatchFull: (LiveChannel) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val net = tile.network
     val lead = tile.lead ?: return
     var mode by remember { mutableStateOf("menu") }
@@ -508,11 +528,11 @@ internal fun NetworkMenu(
                     itemsIndexed(list, key = { _, ch -> ch.key }) { i, ch ->
                         ChannelLine(
                             channel = ch,
-                            detail = (if (i == 0) "In use" else listOf(ch.sourceName, ch.group).filter { it.isNotBlank() }.joinToString(" · ")),
+                            detail = (if (i == 0) uiText("In use") else listOf(ch.sourceName, ch.group).filter { it.isNotBlank() }.joinToString(" · ")),
                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             onClick = {
                                 viewModel.repo.pickLeagueNetwork(net.id, ch.key)
-                                LiveTvNotice.show("Saved: ${net.name} uses ${ch.name}")
+                                LiveTvNotice.show(uiText(context, "Saved: %1\$s uses %2\$s", net.name, ch.name))
                                 onDismiss()
                             }
                         )
@@ -527,7 +547,7 @@ internal fun NetworkMenu(
             viewModel = viewModel,
             onPick = { ch ->
                 viewModel.repo.pickLeagueNetwork(net.id, ch.key)
-                LiveTvNotice.show("Saved: ${net.name} uses ${ch.name}")
+                LiveTvNotice.show(uiText(context, "Saved: %1\$s uses %2\$s", net.name, ch.name))
                 onDismiss()
             },
             onDismiss = { mode = "menu" }
@@ -537,12 +557,12 @@ internal fun NetworkMenu(
                 LiveText(net.name, size = 18.sp, weight = FontWeight.Bold, maxLines = 1)
                 LiveText(listOf(lead.name, lead.group).filter { it.isNotBlank() }.joinToString(" · "), color = SportsLook.Dim, size = 12.sp, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
-                SportsMenuRow("Watch full screen", Modifier.focusRequester(first)) { onDismiss(); onWatchFull(lead) }
-                if (tile.others.isNotEmpty()) SportsMenuRow("Other copies…", detail = "${tile.others.size}") { mode = "copies" }
-                SportsMenuRow("Pick a different channel…") { mode = "pick" }
-                if (tile.picked) SportsMenuRow("Reset to automatic") {
+                SportsMenuRow(uiText("Watch full screen"), Modifier.focusRequester(first)) { onDismiss(); onWatchFull(lead) }
+                if (tile.others.isNotEmpty()) SportsMenuRow(uiText("Other copies…"), detail = "${tile.others.size}") { mode = "copies" }
+                SportsMenuRow(uiText("Pick a different channel…")) { mode = "pick" }
+                if (tile.picked) SportsMenuRow(uiText("Reset to automatic")) {
                     viewModel.repo.resetLeagueNetwork(net.id)
-                    LiveTvNotice.show("${net.name} is automatic again")
+                    LiveTvNotice.show(uiText(context, "%1\$s is automatic again", net.name))
                     onDismiss()
                 }
             }

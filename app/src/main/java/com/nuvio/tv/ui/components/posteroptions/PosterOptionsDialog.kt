@@ -63,6 +63,7 @@ import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
@@ -355,7 +356,9 @@ fun PosterOptionsHost(
                 }
                 controller.dismiss()
             },
-            bellLabel = bell?.let { if (it.on) "Turn off the bell" else "Ring the bell (new episodes on your Calendar)" },
+            bellLabel = if (bell != null) {
+                if (bell.on) uiText("Turn off the bell") else uiText("Ring the bell (new episodes on your Calendar)")
+            } else null,
             onBell = {
                 bell?.toggle?.invoke()
                 controller.dismiss()
@@ -415,6 +418,7 @@ fun PosterOptionsHost(
             movie = remember(addMeta.id) { metaMovieEntry(addMeta) },
             existingChannels = customDefs,
             poster = addMeta.poster,
+            imdbId = com.nuvio.tv.livetv.data.SeriesChannels.canonicalId(addMeta.id, addMeta.imdbId),
             onDismiss = { controller.dismissAddToChannel() },
             onConfirm = { targetId, newName, shuffle, entries ->
                 controller.addToCustomChannel(targetId, newName, shuffle, entries)

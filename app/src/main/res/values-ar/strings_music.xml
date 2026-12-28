@@ -593,4 +593,18 @@
     <string name="music_settings_pin_library_detail">"أبقِ قوائم التشغيل في أعلى الصفحة الرئيسية"</string>
     <string name="music_settings_reset_rows">"إعادة ضبط صفوف الرئيسية"</string>
     <string name="music_settings_reset_rows_detail">"إعادة كل صف إلى مكانه المعتاد"</string>
+    <string name="music_settings_skip_failed">تخطي الأغاني التي يتعذّر تشغيلها</string>
+    <string name="music_settings_skip_failed_detail">الانتقال إلى الأغنية التالية عند تعذّر تحميل أغنية. يتوقف التشغيل مع الخطأ بعد ثلاث محاولات متتالية.</string>
+    <string name="music_error_format">"لا يستطيع هذا الجهاز تشغيل تنسيق هذه الأغنية."</string>
+    <string name="music_home_because_song">"لأنك استمعت إلى %1$s"</string>
+    <string name="music_home_more_like">"المزيد مثل فنّانيك"</string>
+    <string name="music_home_more_like_artist">"المزيد مثل %1$s"</string>
+    <string name="music_home_genres">"أنواع تناسبك"</string>
+    <string name="music_home_genre_because">"لأنك تستمع إلى %1$s"</string>
+    <string name="music_home_genre_new">"جديد لك: %1$s"</string>
+    <string name="music_home_videos">"فيديوهات موسيقية لك"</string>
+    <string name="music_settings_prefer_songs">"تفضيل نسخ الأغاني"</string>
+    <string name="music_settings_prefer_songs_detail">"عند ظهور فيديو موسيقي، شغّل نسخة الألبوم من الأغنية بدلًا منه. يبقى الفيديو متاحًا في المشغّل."</string>
+    <string name="music_settings_hide_kids">"إخفاء موسيقى الأطفال"</string>
+    <string name="music_settings_hide_kids_detail">"أبقِ أناشيد الأطفال وقنوات الأطفال خارج الرئيسية والخلطات والاقتراحات."</string>
 </resources>

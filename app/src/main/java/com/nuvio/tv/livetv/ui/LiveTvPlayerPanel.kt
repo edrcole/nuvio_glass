@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /** What the bottom panel is showing. */
 internal enum class PanelMode { LIVE, CATCHUP, SHIFT }
@@ -406,17 +407,17 @@ internal fun LiveTvPlayerPanel(
                             }
                             if (showTags) {
                                 when (mode) {
-                                    PanelMode.LIVE -> LiveTag("● LIVE", LIVE_RED, Color.White)
-                                    PanelMode.CATCHUP -> LiveTag("CATCH-UP", accent, colors.OnSecondary)
-                                    PanelMode.SHIFT -> LiveTag(timeline?.status?.uppercase() ?: "PAUSED LIVE", Color.White.copy(alpha = 0.22f), Color.White)
+                                    PanelMode.LIVE -> LiveTag(uiText("● LIVE"), LIVE_RED, Color.White)
+                                    PanelMode.CATCHUP -> LiveTag(uiText("CATCH-UP"), accent, colors.OnSecondary)
+                                    PanelMode.SHIFT -> LiveTag(timeline?.status?.uppercase() ?: uiText("PAUSED LIVE"), Color.White.copy(alpha = 0.22f), Color.White)
                                 }
                                 // The score first, so a long line of chips can't push it off the bar.
                                 if (mode == PanelMode.LIVE) com.nuvio.tv.livetv.sports.SportsScoreTag(channel.key)
                                 // A first showing: the guide's NEW mark as a tag, not left in the title.
-                                if (marks.isNew && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); GlassChip("NEW") }
+                                if (marks.isNew && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); GlassChip(uiText("NEW")) }
                                 resolution?.let { Spacer(Modifier.width(6.dp)); GlassChip(it.uppercase()) }
                                 audioBadge?.let { Spacer(Modifier.width(6.dp)); GlassChip(it) }
-                                if (catchupAvailable && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); GlassChip("CATCH-UP") }
+                                if (catchupAvailable && mode == PanelMode.LIVE) { Spacer(Modifier.width(6.dp)); GlassChip(uiText("CATCH-UP")) }
                             }
                         }
                         Spacer(Modifier.height(4.dp))
@@ -460,7 +461,7 @@ internal fun LiveTvPlayerPanel(
                             if (full) {
                                 Spacer(Modifier.width(10.dp))
                                 if (PanelControl.GAME in controls) {
-                                    PillButton(Icons.Default.Leaderboard, "Game", focused = focused == PanelControl.GAME && !inRow)
+                                    PillButton(Icons.Default.Leaderboard, uiText("Game"), focused = focused == PanelControl.GAME && !inRow)
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 if (PanelControl.PIN in controls) {
@@ -489,7 +490,7 @@ internal fun LiveTvPlayerPanel(
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 if (PanelControl.NEXT_EPISODE in controls) {
-                                    PillButton(Icons.Default.SkipNext, "Next episode", focused == PanelControl.NEXT_EPISODE && !inRow, onNextEpisode)
+                                    PillButton(Icons.Default.SkipNext, uiText("Next episode"), focused == PanelControl.NEXT_EPISODE && !inRow, onNextEpisode)
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 RoundButton(Icons.Default.Settings, focused = focused == PanelControl.MORE && !inRow, big = false)
@@ -508,7 +509,7 @@ internal fun LiveTvPlayerPanel(
                         if (showNext) {
                             if (showClock) Spacer(Modifier.height(4.dp))
                             LiveText(
-                                "UP NEXT" + (nextTime?.let { " · " + it.substringBefore(" –") } ?: ""),
+                                uiText("UP NEXT") + (nextTime?.let { " · " + it.substringBefore(" –") } ?: ""),
                                 size = 10.sp, weight = FontWeight.Bold, color = colors.TextTertiary
                             )
                             LiveText(nextTitle!!, size = 13.sp, weight = FontWeight.Bold, color = colors.TextPrimary, maxLines = 2)
@@ -632,16 +633,16 @@ private fun StagePlayerPanel(
                                 groupName?.let { GlassChip(it.take(28)) }
                                 if (showTags) {
                                     when (mode) {
-                                        PanelMode.LIVE -> LiveTag("LIVE", LIVE_RED, Color.White)
-                                        PanelMode.CATCHUP -> LiveTag("CATCH-UP", colors.Secondary, colors.OnSecondary)
-                                        PanelMode.SHIFT -> LiveTag(timeline?.status?.uppercase() ?: "PAUSED LIVE", Color.White.copy(alpha = 0.22f), Color.White)
+                                        PanelMode.LIVE -> LiveTag(uiText("LIVE"), LIVE_RED, Color.White)
+                                        PanelMode.CATCHUP -> LiveTag(uiText("CATCH-UP"), colors.Secondary, colors.OnSecondary)
+                                        PanelMode.SHIFT -> LiveTag(timeline?.status?.uppercase() ?: uiText("PAUSED LIVE"), Color.White.copy(alpha = 0.22f), Color.White)
                                     }
                                     // The score first, so a long line of chips can't push it off the bar.
                                     if (mode == PanelMode.LIVE) com.nuvio.tv.livetv.sports.SportsScoreTag(channel.key)
-                                    if (marks.isNew && mode == PanelMode.LIVE) GlassChip("NEW")
+                                    if (marks.isNew && mode == PanelMode.LIVE) GlassChip(uiText("NEW"))
                                     resolution?.let { GlassChip(it.uppercase()) }
                                     audioBadge?.let { GlassChip(it) }
-                                    if (catchupAvailable && mode == PanelMode.LIVE) GlassChip("CATCH-UP")
+                                    if (catchupAvailable && mode == PanelMode.LIVE) GlassChip(uiText("CATCH-UP"))
                                 }
                             }
                             val line = listOfNotNull(meta.takeIf { it.isNotBlank() }, desc).joinToString("  ·  ")
@@ -654,7 +655,7 @@ private fun StagePlayerPanel(
                             Column(Modifier.widthIn(max = 200.dp), horizontalAlignment = Alignment.End) {
                                 if (showClock) LiveText(clock, size = if (over) 15.sp else 17.sp, weight = FontWeight.Bold, color = colors.TextPrimary)
                                 if (showNext) {
-                                    LiveText("Next" + (nextTime?.let { ", " + it.substringBefore(" –") } ?: ""), size = 12.sp, color = colors.TextSecondary)
+                                    LiveText(uiText("Next") + (nextTime?.let { ", " + it.substringBefore(" –") } ?: ""), size = 12.sp, color = colors.TextSecondary)
                                     LiveText(nextTitle!!, size = if (over) 13.sp else 14.sp, weight = FontWeight.Bold, color = colors.TextPrimary)
                                 }
                             }
@@ -681,25 +682,25 @@ private fun StagePlayerPanel(
                                     modifier = Modifier.onGloballyPositioned { onButtonBounds(c, it.boundsInWindow()) })
                             }
                             // In the order Left and Right move through them (panelControls).
-                            button(PanelControl.BACK, Icons.Default.Replay30, "Back 30 seconds")
-                            button(PanelControl.PLAY, if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, if (paused) "Play" else "Pause", named = true)
-                            button(PanelControl.FORWARD, Icons.Default.Forward30, "Forward 30 seconds")
-                            button(PanelControl.LIVE, Icons.Default.Sensors, if (mode == PanelMode.CATCHUP) "Back to live" else "Go live", named = true)
-                            button(PanelControl.NEXT_EPISODE, Icons.Default.SkipNext, "Next episode", named = true, onClick = onNextEpisode)
-                            button(PanelControl.GAME, Icons.Default.Leaderboard, "Game", named = true)
+                            button(PanelControl.BACK, Icons.Default.Replay30, uiText("Back 30 seconds"))
+                            button(PanelControl.PLAY, if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, uiText(if (paused) "Play" else "Pause"), named = true)
+                            button(PanelControl.FORWARD, Icons.Default.Forward30, uiText("Forward 30 seconds"))
+                            button(PanelControl.LIVE, Icons.Default.Sensors, uiText(if (mode == PanelMode.CATCHUP) "Back to live" else "Go live"), named = true)
+                            button(PanelControl.NEXT_EPISODE, Icons.Default.SkipNext, uiText("Next episode"), named = true, onClick = onNextEpisode)
+                            button(PanelControl.GAME, Icons.Default.Leaderboard, uiText("Game"), named = true)
                             if (PanelControl.RECORD in controls || PanelControl.AUDIO in controls) Spacer(Modifier.weight(1f))
-                            button(PanelControl.RECORD, Icons.Default.FiberManualRecord, if (recording) "Stop recording" else "Record", tint = if (recording) LIVE_RED else null)
-                            button(PanelControl.AUDIO, Icons.AutoMirrored.Filled.VolumeUp, if (audioLabel.isBlank()) "Audio" else "Audio: $audioLabel")
-                            button(PanelControl.CC, Icons.Default.ClosedCaption, if (captionsOn) "Subtitles on" else "Subtitles")
-                            button(PanelControl.FAVORITE, if (favorite) Icons.Default.Star else Icons.Default.StarBorder, if (favorite) "Remove favorite" else "Favorite", tint = if (favorite) colors.Rating else null)
-                            button(PanelControl.SPORTS, Icons.Default.GridView, "Multiview", onClick = onMultiview)
-                            button(PanelControl.SLEEP, Icons.Default.Bedtime, sleepLabel ?: "Sleep timer")
-                            button(PanelControl.PIN, if (pinOn) Icons.Default.PushPin else Icons.Outlined.PushPin, if (pinOn) "Unpin score" else "Pin score")
-                            button(PanelControl.BELL, if (bellOn) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone, if (bellOn) "Following" else "Follow")
+                            button(PanelControl.RECORD, Icons.Default.FiberManualRecord, uiText(if (recording) "Stop recording" else "Record"), tint = if (recording) LIVE_RED else null)
+                            button(PanelControl.AUDIO, Icons.AutoMirrored.Filled.VolumeUp, if (audioLabel.isBlank()) uiText("Audio") else uiText("Audio: %1\$s", audioLabel as Any?))
+                            button(PanelControl.CC, Icons.Default.ClosedCaption, uiText(if (captionsOn) "Subtitles on" else "Subtitles"))
+                            button(PanelControl.FAVORITE, if (favorite) Icons.Default.Star else Icons.Default.StarBorder, uiText(if (favorite) "Remove favorite" else "Favorite"), tint = if (favorite) colors.Rating else null)
+                            button(PanelControl.SPORTS, Icons.Default.GridView, uiText("Multiview"), onClick = onMultiview)
+                            button(PanelControl.SLEEP, Icons.Default.Bedtime, sleepLabel ?: uiText("Sleep timer"))
+                            button(PanelControl.PIN, if (pinOn) Icons.Default.PushPin else Icons.Outlined.PushPin, uiText(if (pinOn) "Unpin score" else "Pin score"))
+                            button(PanelControl.BELL, if (bellOn) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone, uiText(if (bellOn) "Following" else "Follow"))
                             if (PanelControl.BACKUPS in controls) Box(Modifier.onGloballyPositioned { onBackupsBounds(it.boundsInWindow()) }) {
-                                button(PanelControl.BACKUPS, Icons.Default.FilterNone, "Backups")
+                                button(PanelControl.BACKUPS, Icons.Default.FilterNone, uiText("Backups"))
                             }
-                            button(PanelControl.MORE, Icons.Default.Settings, "Options", named = true)
+                            button(PanelControl.MORE, Icons.Default.Settings, uiText("Options"), named = true)
                         }
                         if (look.hints) StageHints(
                             LiveHints.controls(focused == PanelControl.TIMELINE, PanelControl.TIMELINE in controls, paused, withRow && selectedTab != null),
@@ -755,7 +756,7 @@ private fun GlassChip(text: String) {
 
 /** A named entry beside the normal playback controls, with the same bar highlight. */
 @Composable
-private fun MultiviewButton(focused: Boolean, onClick: () -> Unit) = PillButton(Icons.Default.GridView, "Multiview", focused, onClick)
+private fun MultiviewButton(focused: Boolean, onClick: () -> Unit) = PillButton(Icons.Default.GridView, uiText("Multiview"), focused, onClick)
 
 /** A small pill with an icon and a word (Game, Multiview): white when highlighted. */
 @Composable
@@ -814,7 +815,7 @@ private fun GlassTimeline(t: PanelTimeline, grabbed: Boolean, hint: Boolean = fa
             if (hint) {
                 // What the remote does with the bar: Up to select it, then ◀ ▶ (and OK) once selected.
                 LiveText(
-                    if (grabbed) "◀ ▶ seek · OK play/pause" else "▲ Up to seek",
+                    uiText(if (grabbed) "◀ ▶ seek · OK play/pause" else "▲ Up to seek"),
                     size = 11.sp, color = Color.White,
                     modifier = Modifier.align(Alignment.TopStart).offset(y = (-22).dp)
                         .wrapContentSize(unbounded = true)
@@ -909,8 +910,10 @@ private fun RowTab(tab: PanelRowTab, count: Int, lists: Int, index: Int, backgro
         Spacer(Modifier.width(5.dp))
         LiveText(tab.title, size = 11.sp, weight = FontWeight.SemiBold, color = colors.TextPrimary, modifier = Modifier.widthIn(max = 260.dp))
         LiveText(
-            "  ·  " + if (tab.kind == PanelRowTab.Kind.GAMES) (if (count == 1) "1 game" else "$count games")
-            else if (count == 1) "1 channel" else "$count channels",
+            "  ·  " + uiText(
+                if (tab.kind == PanelRowTab.Kind.GAMES) (if (count == 1) "1 game" else "%1\$d games")
+                else if (count == 1) "1 channel" else "%1\$d channels", count
+            ),
             size = 11.sp, color = colors.TextTertiary
         )
         if (lists > 1) {
@@ -1005,7 +1008,7 @@ private fun RowHeader(lists: List<PanelRowTab>, selected: PanelRowTab, pillsFocu
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp)
             )
             Spacer(Modifier.width(4.dp))
-            LiveText(what, size = 10.sp, color = colors.TextTertiary)
+            LiveText(uiText(what), size = 10.sp, color = colors.TextTertiary)
             Spacer(Modifier.width(10.dp))
         }
     }
@@ -1040,12 +1043,12 @@ private fun RecentRow(recent: List<PanelRecent>, focus: Int?, showClear: Boolean
             RecentTile(focused = f, width = if (LocalLiveStage.current) 76.dp else 64.dp) {
                 Icon(Icons.Default.GridView, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.height(3.dp))
-                LiveText("TV Guide", size = 10.sp, weight = FontWeight.SemiBold, color = fg)
+                LiveText(uiText("TV Guide"), size = 10.sp, weight = FontWeight.SemiBold, color = fg)
             }
         }
         if (recent.isEmpty()) item(key = "empty") {
             Box(Modifier.height(TILE_H).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                LiveText("No channels here yet", size = 11.sp, color = colors.TextTertiary)
+                LiveText(uiText("No channels here yet"), size = 11.sp, color = colors.TextTertiary)
             }
         }
         recent.forEachIndexed { i, r ->
@@ -1060,7 +1063,7 @@ private fun RecentRow(recent: List<PanelRecent>, focus: Int?, showClear: Boolean
                         {
                             if (showNumber) LiveText("${r.channel.number}", size = 9.sp, weight = FontWeight.Bold, color = fgDim)
                             Spacer(Modifier.weight(1f))
-                            if (watching) LiveText("WATCHING", size = 8.sp, weight = FontWeight.Bold, color = if (f) fg else LIVE_RED)
+                            if (watching) LiveText(uiText("WATCHING"), size = 8.sp, weight = FontWeight.Bold, color = if (f) fg else LIVE_RED)
                         }
                     } else null
                 ) {
@@ -1082,7 +1085,7 @@ private fun RecentRow(recent: List<PanelRecent>, focus: Int?, showClear: Boolean
             RecentTile(focused = f, width = if (LocalLiveStage.current) 76.dp else 64.dp) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.height(3.dp))
-                LiveText("Clear", size = 10.sp, weight = FontWeight.SemiBold, color = fg)
+                LiveText(uiText("Clear"), size = 10.sp, weight = FontWeight.SemiBold, color = fg)
             }
         }
     }
@@ -1105,7 +1108,7 @@ private fun OverTileContent(r: PanelRecent, showNumber: Boolean, watching: Boole
                 size = 11.sp, weight = FontWeight.Bold, color = focusedTextColor(focused), marquee = focused
             )
             LiveText(
-                if (watching) "Watching" else r.title?.let { titleMarks(it).title } ?: "No program information",
+                if (watching) uiText("Watching") else r.title?.let { titleMarks(it).title } ?: uiText("No program information"),
                 size = 10.sp, color = focusedSecondaryTextColor(focused), marquee = focused
             )
         }
@@ -1144,7 +1147,7 @@ private fun GamesRow(games: List<PanelGame>, focus: Int?, hideScores: Boolean, u
             RecentTile(focused = f, width = if (LocalLiveStage.current) 76.dp else 64.dp) {
                 Icon(Icons.Default.GridView, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.height(3.dp))
-                LiveText("TV Guide", size = 10.sp, weight = FontWeight.SemiBold, color = fg)
+                LiveText(uiText("TV Guide"), size = 10.sp, weight = FontWeight.SemiBold, color = fg)
             }
         }
         games.forEachIndexed { i, g ->
@@ -1165,7 +1168,7 @@ private fun GamesRow(games: List<PanelGame>, focus: Int?, hideScores: Boolean, u
                             size = 8.sp, weight = FontWeight.Bold, color = if (f) fg else if (live) LIVE_RED else fgDim
                         )
                         Spacer(Modifier.weight(1f))
-                        if (g.watching) LiveText("WATCHING", size = 8.sp, weight = FontWeight.Bold, color = if (f) fg else colors.Secondary)
+                        if (g.watching) LiveText(uiText("WATCHING"), size = 8.sp, weight = FontWeight.Bold, color = if (f) fg else colors.Secondary)
                     }
                 ) {
                     Spacer(Modifier.height(8.dp))

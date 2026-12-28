@@ -90,6 +90,7 @@ import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
@@ -678,9 +679,9 @@ private fun TmdbDiscoverForm(
             chips = listOf(
                 stringResource(R.string.collections_editor_country_us) to "US",
                 stringResource(R.string.collections_editor_country_uk) to "GB",
-                "Canada" to "CA",
-                "Australia" to "AU",
-                "Germany" to "DE"
+                uiText("Canada") to "CA",
+                uiText("Australia") to "AU",
+                uiText("Germany") to "DE"
             ),
             onSelect = { onFiltersChange(filters.copy(watchRegion = it)) }
         )

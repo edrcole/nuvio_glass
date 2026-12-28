@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.formatClock
+import com.nuvio.tv.ui.util.uiText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,7 +58,7 @@ private fun FormSquare(r: Char, size: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun PreLabel(text: String) = LiveText(text, color = Color.White.copy(alpha = 0.55f), size = 8.sp, weight = FontWeight.Bold)
+private fun PreLabel(text: String) = LiveText(uiText(text), color = Color.White.copy(alpha = 0.55f), size = 8.sp, weight = FontWeight.Bold)
 
 /**
  * In a team's band, where the score goes once it starts. [wide]: with labels, side by side
@@ -76,7 +77,7 @@ internal fun PreGameTeamStats(t: PreGameTeam, wide: Boolean) {
         }
     } else {
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 6.dp)) {
-            val top = listOfNotNull(t.place?.let { Standings.ordinal(it) }, t.win?.let { "${Math.round(it)}% win" }).joinToString("  ·  ")
+            val top = listOfNotNull(t.place?.let { Standings.ordinal(it) }, t.win?.let { uiText("%1\$d%% win", Math.round(it)) }).joinToString("  ·  ")
             if (top.isNotEmpty()) LiveText(top, color = Color.White, size = 11.sp, weight = FontWeight.ExtraBold, maxLines = 1)
             t.form?.takeIf { it.isNotEmpty() }?.let { f ->
                 Spacer(Modifier.height(3.dp))
@@ -100,6 +101,20 @@ internal fun countdownLabel(startMs: Long, now: Long): String {
     }
 }
 
+@Composable
+private fun countdownText(startMs: Long, now: Long): String {
+    val m = ((startMs - now) / 60_000L).toInt()
+    return when {
+        m <= 0 -> uiText("Starting")
+        m < 60 -> uiText("in %1\$d min", m)
+        m < 24 * 60 -> uiText("in %1\$d h %2\$d", m / 60, m % 60)
+        else -> {
+            val d = m / (24 * 60); val h = (m % (24 * 60)) / 60
+            (if (d == 1) uiText("in 1 day") else uiText("in %1\$d days", d)) + (if (h > 0) uiText(" %1\$d h", h) else "")
+        }
+    }
+}
+
 /** The right of the score strip before a game: the day, the time, how long until, the network, the last meeting. */
 @Composable
 /** [channel]: the channel of yours the game was found on, shown instead of the TV network when there is one. */
@@ -115,9 +130,9 @@ internal fun PreGameTimeColumn(ev: SportsEvent, sides: List<Side>, x: GameExtras
         if (ev.hasTime) {
             LiveText(synchronized(dayFmt) { dayFmt.format(Date(ev.startMs)) }.uppercase(), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Bold)
             LiveText(formatClock(ev.startMs, use24h), color = Color.White, size = 22.sp, weight = FontWeight.Black, maxLines = 1)
-            LiveText(countdownLabel(ev.startMs, now), color = SportsLook.Dim, size = 11.sp)
+            LiveText(countdownText(ev.startMs, now), color = SportsLook.Dim, size = 11.sp)
         } else {
-            LiveText(startLabel(ev, use24h), color = Color.White, size = 18.sp, weight = FontWeight.Black)
+            LiveText(uiText(startLabel(ev, use24h)), color = Color.White, size = 18.sp, weight = FontWeight.Black)
             ev.note?.let { LiveText(it, color = SportsLook.Dim, size = 11.sp, maxLines = 1) }
         }
         (channel?.takeIf { it.isNotBlank() } ?: ev.broadcasts.firstOrNull())?.let { b ->

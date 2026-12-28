@@ -29,6 +29,7 @@ import com.nuvio.tv.livetv.data.SeriesEpisode
 import com.nuvio.tv.livetv.data.SeriesSchedule
 import com.nuvio.tv.livetv.data.toCustomEntry
 import com.nuvio.tv.livetv.studio.ChannelStudio
+import com.nuvio.tv.ui.util.uiText
 
 /** One season offered in the picker: its number and the playout items it would add. */
 data class ChannelSeasonOption(val season: Int, val episodes: List<SeriesEpisode>)
@@ -101,6 +102,8 @@ fun AddToChannelDialog(
     existingChannels: List<CustomChannelDef>,
     initialChannelId: String? = null,
     poster: String? = null,
+    /** Offers the shared channels that have this title. */
+    imdbId: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (targetChannelId: String?, newName: String, shuffle: Boolean, entries: List<SeriesEpisode>) -> Unit,
 ) {
@@ -127,11 +130,19 @@ fun AddToChannelDialog(
         return
     }
 
+    var community by remember { mutableStateOf(false) }
+    if (community) {
+        com.nuvio.tv.livetv.community.Community(
+            com.nuvio.tv.livetv.community.CommunityStart(with = imdbId, title = title), onClose = { community = false }, onLeave = onDismiss
+        )
+        return
+    }
+
     LiveDialog(onDismiss = onDismiss, width = 460.dp, pad = 14.dp) {
         LiveText(title, size = 18.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         LiveText(
-            if (movie != null) "Add this film to a 24/7 channel" else "Pick seasons to add",
+            uiText(if (movie != null) "Add this film to a 24/7 channel" else "Pick seasons to add"),
             size = 13.sp,
         )
         Spacer(Modifier.height(12.dp))
@@ -163,7 +174,7 @@ fun AddToChannelDialog(
                         },
                     ) { focused ->
                         LiveText(
-                            "${if (checked) "✓" else "○"}  Season ${option.season} · ${option.episodes.size} episodes",
+                            "${if (checked) "✓" else "○"}  " + uiText("Season %1\$d · %2\$d episodes", option.season, option.episodes.size),
                             color = focusedTextColor(focused),
                             size = 16.sp,
                         )
@@ -172,7 +183,7 @@ fun AddToChannelDialog(
             }
         }
         Spacer(Modifier.height(14.dp))
-        LiveText("Add to", size = 14.sp, weight = FontWeight.Bold)
+        LiveText(uiText("Add to"), size = 14.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 90.dp),
@@ -185,7 +196,7 @@ fun AddToChannelDialog(
                     onClick = { targetIndex = 0 },
                 ) { focused ->
                     LiveText(
-                        "${if (isNewChannel) "●" else "○"}  + New channel",
+                        "${if (isNewChannel) "●" else "○"}  " + uiText("+ New channel"),
                         color = focusedTextColor(focused),
                         size = 16.sp,
                     )
@@ -199,7 +210,7 @@ fun AddToChannelDialog(
                     onClick = { targetIndex = index },
                 ) { focused ->
                     LiveText(
-                        "${if (targetIndex == index) "●" else "○"}  ${def.name} · ${def.entries.size} items",
+                        "${if (targetIndex == index) "●" else "○"}  " + uiText("%1\$s · %2\$d items", def.name as Any?, def.entries.size),
                         color = focusedTextColor(focused),
                         size = 16.sp,
                     )
@@ -214,14 +225,14 @@ fun AddToChannelDialog(
                 onClick = { shuffle = !shuffle },
             ) { focused ->
                 LiveText(
-                    "Shuffle: ${if (shuffle) "On" else "Off"}",
+                    uiText("Shuffle: %1\$s", uiText(if (shuffle) "On" else "Off") as Any?),
                     color = focusedTextColor(focused),
                     size = 16.sp,
                 )
             }
             LiveText(
-                if (shuffle) "Every episode once per pass, in a new order each pass."
-                else "Episodes play in the order shown, starting from centre now.",
+                uiText(if (shuffle) "Every episode once per pass, in a new order each pass."
+                else "Episodes play in the order shown, starting from centre now."),
                 size = 12.sp,
             )
             Spacer(Modifier.height(6.dp))
@@ -232,17 +243,17 @@ fun AddToChannelDialog(
                 onClick = { nameDialogVisible = true },
             ) { focused ->
                 LiveText(
-                    "Name: ${newName.ifBlank { title }}",
+                    uiText("Name: %1\$s", newName.ifBlank { title } as Any?),
                     color = focusedTextColor(focused),
                     size = 16.sp,
                 )
             }
             if (nameDialogVisible) {
                 TextInputDialog(
-                    title = "Channel name",
+                    title = uiText("Channel name"),
                     initial = newName,
-                    hint = "Channel name",
-                    confirmLabel = "OK",
+                    hint = uiText("Channel name"),
+                    confirmLabel = uiText("OK"),
                     onDismiss = { nameDialogVisible = false },
                     onConfirm = { value ->
                         newName = value.trim().ifBlank { title }
@@ -265,7 +276,7 @@ fun AddToChannelDialog(
                 },
             ) { focused ->
                 LiveText(
-                    "Add · ${entries.size} items · ${formatMinutes(totalMinutes)}",
+                    uiText("Add · %1\$d items · %2\$s", entries.size, formatMinutes(totalMinutes)),
                     color = focusedTextColor(focused),
                     size = 16.sp,
                 )
@@ -285,12 +296,13 @@ fun AddToChannelDialog(
                         )
                 },
             ) { focused ->
-                LiveText("Channel Builder", color = focusedTextColor(focused), size = 16.sp)
+                LiveText(uiText("Channel Builder"), color = focusedTextColor(focused), size = 16.sp)
             }
             LiveFocusRow(onClick = onDismiss) { focused ->
-                LiveText("Cancel", color = focusedTextColor(focused), size = 16.sp)
+                LiveText(uiText("Cancel"), color = focusedTextColor(focused), size = 16.sp)
             }
         }
+        if (imdbId != null) com.nuvio.tv.livetv.community.CommunityWithLine(imdbId, movie = movie != null, onOpen = { community = true })
     }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
 }
@@ -310,12 +322,12 @@ fun CatalogTitlePickerDialog(
         matches.take(60)
     }
     LiveDialog(onDismiss = onDismiss, width = 460.dp, pad = 14.dp) {
-        LiveText("Add a title", size = 18.sp, weight = FontWeight.Bold)
+        LiveText(uiText("Add a title"), size = 18.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         LiveTextField(
             value = query,
             onValueChange = { query = it },
-            hint = "Search titles",
+            hint = uiText("Search titles"),
             focusRequester = fieldFocus,
             onDone = {},
         )
@@ -368,14 +380,14 @@ fun EditCustomChannelDialog(
         .filter { it.first !in removedParents }
 
     LiveDialog(onDismiss = onDismiss, width = 460.dp, pad = 14.dp) {
-        LiveText("Edit channel", size = 18.sp, weight = FontWeight.Bold)
+        LiveText(uiText("Edit channel"), size = 18.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         LiveFocusRow(
             modifier = Modifier.fillMaxWidth().focusRequester(firstFocus),
             selected = shuffle,
             onClick = { shuffle = !shuffle },
         ) { focused ->
-            LiveText("Shuffle: ${if (shuffle) "On" else "Off"}", color = focusedTextColor(focused), size = 16.sp)
+            LiveText(uiText("Shuffle: %1\$s", uiText(if (shuffle) "On" else "Off") as Any?), color = focusedTextColor(focused), size = 16.sp)
         }
         Spacer(Modifier.height(6.dp))
         // Name is a button opening the text dialog on purpose (see AddToChannelDialog): an inline
@@ -384,14 +396,14 @@ fun EditCustomChannelDialog(
             modifier = Modifier.fillMaxWidth(),
             onClick = { nameDialogVisible = true },
         ) { focused ->
-            LiveText("Name: ${name.ifBlank { def.name }}", color = focusedTextColor(focused), size = 16.sp)
+            LiveText(uiText("Name: %1\$s", name.ifBlank { def.name } as Any?), color = focusedTextColor(focused), size = 16.sp)
         }
         if (nameDialogVisible) {
             TextInputDialog(
-                title = "Channel name",
+                title = uiText("Channel name"),
                 initial = name,
-                hint = "Channel name",
-                confirmLabel = "OK",
+                hint = uiText("Channel name"),
+                confirmLabel = uiText("OK"),
                 onDismiss = { nameDialogVisible = false },
                 onConfirm = { value ->
                     name = value.trim().ifBlank { def.name }
@@ -410,7 +422,7 @@ fun EditCustomChannelDialog(
                     onClick = { removedParents = removedParents + parentId },
                 ) { focused ->
                     LiveText(
-                        "$title · $count items — Remove",
+                        uiText("%1\$s · %2\$d items — Remove", title as Any?, count),
                         color = focusedTextColor(focused),
                         size = 16.sp,
                     )
@@ -419,13 +431,13 @@ fun EditCustomChannelDialog(
         }
         Spacer(Modifier.height(10.dp))
         LiveFocusRow(modifier = Modifier.fillMaxWidth(), onClick = onAddTitle) { focused ->
-            LiveText("+ Add a title…", color = focusedTextColor(focused), size = 16.sp)
+            LiveText(uiText("+ Add a title…"), color = focusedTextColor(focused), size = 16.sp)
         }
-        LiveText("Saving restarts the channel from the beginning of the new lineup.", size = 12.sp)
+        LiveText(uiText("Saving restarts the channel from the beginning of the new lineup."), size = 12.sp)
         if (onRemoveChannel != null) {
             Spacer(Modifier.height(10.dp))
             LiveFocusRow(modifier = Modifier.fillMaxWidth(), onClick = onRemoveChannel) { focused ->
-                LiveText("Remove this channel", color = focusedTextColor(focused), size = 16.sp)
+                LiveText(uiText("Remove this channel"), color = focusedTextColor(focused), size = 16.sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -434,13 +446,13 @@ fun EditCustomChannelDialog(
                 modifier = Modifier.weight(1f),
                 onClick = { onSave(edited) },
             ) { focused ->
-                LiveText("Save", color = focusedTextColor(focused), size = 16.sp)
+                LiveText(uiText("Save"), color = focusedTextColor(focused), size = 16.sp)
             }
             LiveFocusRow(onClick = { advanced = edited.tidied() }) { focused ->
-                LiveText("Channel Builder", color = focusedTextColor(focused), size = 16.sp)
+                LiveText(uiText("Channel Builder"), color = focusedTextColor(focused), size = 16.sp)
             }
             LiveFocusRow(onClick = onDismiss) { focused ->
-                LiveText("Cancel", color = focusedTextColor(focused), size = 16.sp)
+                LiveText(uiText("Cancel"), color = focusedTextColor(focused), size = 16.sp)
             }
         }
     }

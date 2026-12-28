@@ -189,4 +189,7 @@
     <string name="iptv_od_moving_stop">Zatrzymaj przenoszenie</string>
     <string name="iptv_od_moving_keep">Kontynuuj</string>
     <string name="iptv_od_not_connected">Niepodłączony · podłącz %1$s</string>
+    <string name="iptv_od_err_link">Źródło zwróciło HTTP %1$d. Wybierz źródło ponownie, aby uzyskać nowy link.</string>
+    <string name="iptv_od_err_transfer">Połączenie zostało przerwane. Ponów pobieranie lub wybierz inne źródło.</string>
+    <string name="iptv_od_err_write">Nie udało się zapisać pobierania. Sprawdź wolne miejsce i połącz ponownie dysk lub folder sieciowy.</string>
 </resources>

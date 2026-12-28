@@ -593,4 +593,18 @@
     <string name="music_settings_pin_library_detail">"Garder vos playlists en haut de l’accueil"</string>
     <string name="music_settings_reset_rows">"Réinitialiser les rangées de l’accueil"</string>
     <string name="music_settings_reset_rows_detail">"Remettre chaque rangée à sa place habituelle"</string>
+    <string name="music_settings_skip_failed">Passer les chansons qui ne se lisent pas</string>
+    <string name="music_settings_skip_failed_detail">Passe à la chanson suivante quand une ne peut pas être chargée. La lecture s\'arrête avec l\'erreur après trois échecs d\'affilée.</string>
+    <string name="music_error_format">Cet appareil ne peut pas lire le format de cette chanson.</string>
+    <string name="music_home_because_song">Parce que vous avez écouté %1$s</string>
+    <string name="music_home_more_like">Dans le style de vos artistes</string>
+    <string name="music_home_more_like_artist">Dans le style de %1$s</string>
+    <string name="music_home_genres">Genres pour vous</string>
+    <string name="music_home_genre_because">Parce que vous écoutez %1$s</string>
+    <string name="music_home_genre_new">À découvrir : %1$s</string>
+    <string name="music_home_videos">Clips pour vous</string>
+    <string name="music_settings_prefer_songs">Préférer les versions audio</string>
+    <string name="music_settings_prefer_songs_detail">Quand un clip vidéo apparaît, lire à la place la version album de la chanson. Le clip reste disponible dans le lecteur.</string>
+    <string name="music_settings_hide_kids">Masquer la musique pour enfants</string>
+    <string name="music_settings_hide_kids_detail">Exclut les comptines et les chaînes pour enfants de l\'accueil, des mix et des suggestions.</string>
 </resources>

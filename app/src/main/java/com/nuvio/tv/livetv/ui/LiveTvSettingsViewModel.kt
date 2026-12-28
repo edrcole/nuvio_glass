@@ -195,6 +195,13 @@ class LiveTvSettingsViewModel @Inject constructor(
         cloudSync.start()
     }
 
+    val hasRecoveryCode = prefs.hasRecoveryCode
+
+    /** Saves the PIN; a recovery code to show when it is a new one. */
+    suspend fun setParentalPin(pin: String): String? = prefs.setParentalPin(pin)
+
+    suspend fun newRecoveryCode(): String = prefs.newRecoveryCode()
+
     fun update(transform: (LiveTvSettings) -> LiveTvSettings) {
         viewModelScope.launch { prefs.updateSettings(transform) }
     }

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -112,7 +113,7 @@ internal fun MusicWebDavScreen(
         error = null
         MusicWebDav.list(context, browseUrl).fold(
             onSuccess = { entries = it },
-            onFailure = { error = it.message ?: "Couldn't read that folder." }
+            onFailure = { error = it.message ?: uiText(context, "Couldn't read that folder.") }
         )
         loading = false
     }
@@ -392,7 +393,7 @@ private fun WebDavBrowser(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${entries.count { it.isDirectory }} folders · ${audio.size} tracks",
+                text = uiText("%1\$d folders · %2\$d tracks", entries.count { it.isDirectory }, audio.size),
                 color = MusicPalette.textMuted,
                 fontSize = 11.sp
             )
@@ -449,9 +450,9 @@ private fun WebDavBrowser(
 private fun WebDavRow(entry: WebDavEntry, onClick: () -> Unit) {
     StageTrackRow(
         title = if (entry.isDirectory) entry.name else entry.name.substringBeforeLast('.'),
-        artist = if (entry.isDirectory) "Folder" else formatDownloadBytes(entry.size),
+        artist = if (entry.isDirectory) uiText("Folder") else formatDownloadBytes(entry.size),
         artUrl = null,
-        right = if (entry.isDirectory) "Open" else "Play",
+        right = if (entry.isDirectory) uiText("Open") else uiText("Play"),
         onClick = onClick
     )
 }
@@ -480,10 +481,11 @@ private fun webDavSong(entry: WebDavEntry): Song = Song(
     localUri = entry.url
 )
 
+@Composable
 private fun folderLabel(url: String, rootUrl: String): String {
-    if (url == rootUrl) return "Music library"
+    if (url == rootUrl) return uiText("Music library")
     val decoded = runCatching { java.net.URLDecoder.decode(url, "UTF-8") }.getOrDefault(url)
-    return decoded.trimEnd('/').substringAfterLast('/').ifBlank { "Folder" }
+    return decoded.trimEnd('/').substringAfterLast('/').ifBlank { uiText("Folder") }
 }
 
 private fun parentUrl(url: String): String {

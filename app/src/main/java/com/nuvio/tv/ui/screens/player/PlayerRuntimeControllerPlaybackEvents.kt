@@ -23,6 +23,7 @@ import com.nuvio.tv.data.repository.PlaybackIssuePlaybackSettingsInput
 import com.nuvio.tv.data.repository.PlaybackIssueReportInput
 import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.domain.model.WatchProgress
+import com.nuvio.tv.ui.util.uiText
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
@@ -935,7 +936,7 @@ internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
                         current.copy(
                             playbackIssueReportStatus = PlaybackIssueReportStatus.Failed,
                             playbackIssueReportId = null,
-                            playbackIssueReportError = error.message ?: "Unable to send report"
+                            playbackIssueReportError = error.message ?: uiText(context, "Unable to send report")
                         )
                     }
                 )

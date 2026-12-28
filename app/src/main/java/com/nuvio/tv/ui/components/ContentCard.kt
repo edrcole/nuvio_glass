@@ -78,6 +78,7 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.recompositionHighlighter
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import kotlinx.coroutines.delay
@@ -204,7 +205,11 @@ fun ContentCard(
                 if ((item.type == ContentType.SERIES || item.apiType.equals("series", ignoreCase = true)) &&
                     item.seasonCount != null
                 ) {
-                    add("${item.seasonCount} ${if (item.seasonCount == 1) "season" else "seasons"}")
+                    if (item.seasonCount == 1) {
+                        add(uiText(metaTokensContext, "%1\$d season", item.seasonCount))
+                    } else {
+                        add(uiText(metaTokensContext, "%1\$d seasons", item.seasonCount))
+                    }
                 }
                 item.releaseInfo
                     ?.let { info ->

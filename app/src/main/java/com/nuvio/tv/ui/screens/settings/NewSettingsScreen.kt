@@ -86,6 +86,7 @@ import com.nuvio.tv.domain.model.ExperienceMode
 import com.nuvio.tv.ui.screens.party.PartyViewModel
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -316,7 +317,7 @@ internal fun NewSettingsScreen(
                                 modifier = Modifier.padding(start = 14.dp, top = 7.dp, bottom = 3.dp).graphicsLayer { alpha = 1f - inside }
                             )
                             PageItem(
-                                title = spec.title, icon = spec.icon, rawIcon = spec.rawIconRes,
+                                title = uiText(spec.title), icon = spec.icon, rawIcon = spec.rawIconRes,
                                 current = !onSearch && page == spec.category, inside = { inside },
                                 modifier = Modifier.focusRequester(pageFocus.getValue(spec.category)),
                                 onFocused = { onSearch = false; page = spec.category },
@@ -356,7 +357,7 @@ internal fun NewSettingsScreen(
                     host.sections.forEach { section ->
                         key(section.id) {
                             SectionItem(
-                                title = section.title, current = section.id == host.sectionId,
+                                title = uiText(section.title), current = section.id == host.sectionId,
                                 modifier = Modifier.focusRequester(section.list),
                                 onFocused = { host.sectionId = section.id },
                                 onClick = { scope.launch { enterRows(section) } }
@@ -368,7 +369,7 @@ internal fun NewSettingsScreen(
                 // The settings of the page
                 Column(Modifier.offset(x = unit * 486f).width(unit * 810f).fillMaxHeight()) {
                     Text(
-                        specs.firstOrNull { it.category == shown }?.title.orEmpty(), color = ink(1f), fontSize = 23.sp, lineHeight = 28.sp,
+                        uiText(specs.firstOrNull { it.category == shown }?.title.orEmpty()), color = ink(1f), fontSize = 23.sp, lineHeight = 28.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 10.dp, top = 25.dp, bottom = 9.dp)
                     )
@@ -409,7 +410,7 @@ internal fun NewSettingsScreen(
                 val spec = specs.firstOrNull { it.category == page }
                 SettingsExplain(
                     host,
-                    if (onSearch && host.zone == SettingsZone.PAGES) stringResource(R.string.settings_search_title) else spec?.title.orEmpty(),
+                    if (onSearch && host.zone == SettingsZone.PAGES) stringResource(R.string.settings_search_title) else uiText(spec?.title.orEmpty()),
                     if (onSearch && host.zone == SettingsZone.PAGES) stringResource(R.string.settings_search_help) else settingsPageHelp(page),
                     Modifier.offset(x = unit * 1328f).width(unit * 536f).padding(top = 25.dp, bottom = 16.dp)
                 )

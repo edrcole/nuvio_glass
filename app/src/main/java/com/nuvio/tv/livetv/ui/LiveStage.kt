@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -377,6 +378,13 @@ internal fun StageBuilderMenu(load: suspend () -> List<CustomChannelDef>, onClos
         ChannelStudio(def, saved, onClose = onClose)
         return
     }
+    var community by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (community) {
+        com.nuvio.tv.livetv.community.Community(
+            com.nuvio.tv.livetv.community.CommunityStart(), onClose = { community = false }, onLeave = onClose, resumes = true
+        )
+        return
+    }
     val channels by produceState<List<CustomChannelDef>?>(null) { value = load() }
     val first = remember { FocusRequester() }
     val newName = stringResource(R.string.iptv_gg_builder_name)
@@ -391,6 +399,15 @@ internal fun StageBuilderMenu(load: suspend () -> List<CustomChannelDef>, onClos
                         id = CustomChannels.newId(), name = newName, poster = "",
                         anchorMs = System.currentTimeMillis(), shuffle = true, entries = emptyList()
                     ) to null
+                }
+            }
+            item(key = "community") {
+                LiveFocusRow(Modifier.fillMaxWidth(), onClick = { community = true }, horizontalPadding = 10.dp, verticalPadding = 7.dp) { f ->
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.People, contentDescription = null, tint = focusedTextColor(f), modifier = Modifier.size(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        LiveText(stringResource(R.string.community_browse_channels), color = focusedTextColor(f), size = 14.sp, weight = FontWeight.Medium)
+                        LiveText(stringResource(R.string.community_browse_line), color = focusedSecondaryTextColor(f), size = 12.sp)
+                    }
                 }
             }
             items(channels.orEmpty(), key = { it.id }) { def -> MenuItem(def.name) { opened = def to def } }

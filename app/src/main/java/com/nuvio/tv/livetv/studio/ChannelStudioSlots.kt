@@ -55,6 +55,7 @@ import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 @Composable
 private fun DayButtons(s: ChannelStudioState, enabled: Boolean) {
@@ -66,7 +67,7 @@ private fun DayButtons(s: ChannelStudioState, enabled: Boolean) {
         DAY_SHORT.forEachIndexed { i, label ->
             val on = s.day == i
             StudioButton(
-                s, "day-$i", label,
+                s, "day-$i", uiText(label),
                 Modifier.widthIn(min = 54.dp).then(if (on) Modifier.focusRequester(picked) else Modifier),
                 idle = if (on) slotColor() else guideSurface(),
                 idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary,
@@ -129,7 +130,7 @@ private fun DayBar(s: ChannelStudioState, def: CustomChannelDef, plan: StudioDay
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (width >= 48.dp * fontScale) LiveText(
-                    block.slotId?.let { id -> def.plan.slots.firstOrNull { it.id == id }?.let { s.nameOf(it.what) } } ?: "Any time",
+                    block.slotId?.let { id -> def.plan.slots.firstOrNull { it.id == id }?.let { studioTitleName(s, it.what) } } ?: uiText("Any time"),
                     Modifier.padding(horizontal = 6.dp),
                     color = if (on) onAccent() else if (slotted) Color.White else NuvioTheme.colors.TextSecondary,
                     size = 12.sp, lineHeight = 14.sp, maxLines = 2,
@@ -160,14 +161,17 @@ private fun SlotList(s: ChannelStudioState, use24h: Boolean, modifier: Modifier)
         items(slots, key = { it.id }) { slot ->
             val movie = !slot.what.startsWith("series:")
             val clash = def.clashOf(slot)
+            val daysLabel = daysDisplay(slot.days)
+            val lengthLabel = studioLengthText(def.slotLengthMs(slot))
+            val subText = if (movie) uiText("%1\$s, one movie, about %2\$s", daysLabel, lengthLabel)
+                else if (slot.episodes == 1) uiText("%1\$s, %2\$d episode, about %3\$s", daysLabel, slot.episodes, lengthLabel)
+                else uiText("%1\$s, %2\$d episodes, about %3\$s", daysLabel, slot.episodes, lengthLabel)
             StudioRow(
-                s, "sl-${slot.id}", s.nameOf(slot.what),
-                sub = "${daysText(slot.days)}, " +
-                    (if (movie) "one movie" else "${slot.episodes} episode${if (slot.episodes == 1) "" else "s"}") +
-                    ", about ${lengthText(def.slotLengthMs(slot))}",
+                s, "sl-${slot.id}", studioTitleName(s, slot.what),
+                sub = subText,
                 value = when {
-                    s.day !in slot.days -> "Not on ${DAY_LONG[s.day]}"
-                    clash?.second?.id == slot.id -> "Starts late"
+                    s.day !in slot.days -> uiText("Not on %1\$s", uiText(DAY_LONG[s.day]))
+                    clash?.second?.id == slot.id -> uiText("Starts late")
                     else -> null
                 },
                 lead = { TimeLead(minuteText(slot.atMinute, use24h), it) }
@@ -175,12 +179,12 @@ private fun SlotList(s: ChannelStudioState, use24h: Boolean, modifier: Modifier)
         }
         if (slots.isEmpty()) item("empty") {
             StudioHint(
-                "No time slots yet, so your shows and movies play all day. Add one to put something on at a set time.",
+                uiText("No time slots yet, so your shows and movies play all day. Add one to put something on at a set time."),
                 Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
             )
         }
         item("newslot") {
-            StudioRow(s, "newslot", "Add a time slot", lead = {
+            StudioRow(s, "newslot", uiText("Add a time slot"), lead = {
                 Box(Modifier.widthIn(min = 66.dp)) { StudioIcon(Icons.Default.Add, focusedTextColor(it), 20.dp) }
             }) { s.newSlot() }
         }
@@ -194,9 +198,9 @@ internal fun ColumnScope.DaySummary(s: ChannelStudioState, vm: ChannelStudioView
     val day = if (slot != null && s.day !in slot.days && slot.days.isNotEmpty()) slot.days.min() else s.day
     val other by produceState<StudioDay?>(null, def, day, s.day) { value = if (day == s.day) null else vm.day(def, day) }
     val shown = if (day == s.day) plan else other
-    StudioHeading(if (slot != null) s.nameOf(slot.what) else DAY_LONG[day])
+    StudioHeading(if (slot != null) studioTitleName(s, slot.what) else uiText(DAY_LONG[day]))
     StudioHint(
-        if (slot != null) "What plays on ${DAY_LONG[day]}" else "The day at a glance",
+        if (slot != null) uiText("What plays on %1\$s", uiText(DAY_LONG[day])) else uiText("The day at a glance"),
         Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp), maxLines = 1
     )
     Column(Modifier.weight(1f).clip(RoundedCornerShape(0.dp))) {
@@ -204,23 +208,30 @@ internal fun ColumnScope.DaySummary(s: ChannelStudioState, vm: ChannelStudioView
         if (slot != null) {
             current.shows.filter { it.slotId == slot.id && it.startMs >= current.startMs }.take(6).forEach { show ->
                 val entry = def.entries.getOrNull(show.index) ?: return@forEach
+                val entryTitle = if (entry.season != null) (if (entry.title.isBlank()) uiText("Episode %1\$d", entry.episode) else entry.title) else entry.parentTitle.ifBlank { entry.title }
+                val entrySub = if (entry.season != null) "S${entry.season} E${entry.episode}" else uiText("Movie, %1\$s", studioLengthText(entry.durationMs))
                 SummaryLine(
                     formatClock(show.startMs, use24h),
-                    if (entry.season != null) entry.title.ifBlank { "Episode ${entry.episode}" } else entry.parentTitle.ifBlank { entry.title },
-                    if (entry.season != null) "S${entry.season} E${entry.episode}" else "Movie, ${lengthText(entry.durationMs)}"
+                    entryTitle,
+                    entrySub
                 )
             }
         } else {
             current.blocks.filter { it.endMs - it.startMs > 15 * 60_000L }.take(6).forEach { block ->
                 val planned = def.plan.slots.firstOrNull { it.id == block.slotId }
+                val blockSub = when {
+                    planned == null -> {
+                        val order = uiText(if (def.shuffle) "Shuffled" else "In order")
+                        if (block.shows.size == 1) uiText("%1\$s, %2\$d video", order, block.shows.size)
+                        else uiText("%1\$s, %2\$d videos", order, block.shows.size)
+                    }
+                    block.shows.first().startMs < current.startMs -> uiText("Still on from the night before")
+                    else -> uiText("Until %1\$s", formatClock(block.endMs, use24h))
+                }
                 SummaryLine(
                     formatClock(block.startMs, use24h),
-                    planned?.let { s.nameOf(it.what) } ?: "Any time",
-                    when {
-                        planned == null -> "${if (def.shuffle) "Shuffled" else "In order"}, ${block.shows.size} video${if (block.shows.size == 1) "" else "s"}"
-                        block.shows.first().startMs < current.startMs -> "Still on from the night before"
-                        else -> "Until ${formatClock(block.endMs, use24h)}"
-                    }
+                    planned?.let { studioTitleName(s, it.what) } ?: uiText("Any time"),
+                    blockSub
                 )
             }
         }
@@ -245,34 +256,34 @@ private fun ColumnScope.SlotEditor(s: ChannelStudioState, def: CustomChannelDef,
     val series = slot.what.startsWith("series:")
     val length = def.slotLengthMs(slot)
     val clash = def.clashOf(slot)
-    StudioHeading(if (s.slotIsNew) "New time slot" else "Change time slot", Modifier.padding(bottom = 6.dp))
+    StudioHeading(uiText(if (s.slotIsNew) "New time slot" else "Change time slot"), Modifier.padding(bottom = 6.dp))
     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).focusGroup(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            StudioRow(s, "x-what", "Plays", value = if (slot.what.isBlank()) "Pick a title" else s.nameOf(slot.what), opens = true) {
+            StudioRow(s, "x-what", uiText("Plays"), value = if (slot.what.isBlank()) uiText("Pick a title") else studioTitleName(s, slot.what), opens = true) {
                 s.choosingTitle = true
                 s.focusOn(if (slot.what.isBlank()) "w-find" else "w-${slot.what}")
             }
-            StudioRow(s, "x-at", "Starts", value = minuteText(slot.atMinute, use24h), adjust = { step ->
+            StudioRow(s, "x-at", uiText("Starts"), value = minuteText(slot.atMinute, use24h), adjust = { step ->
                 s.slot?.let { s.slot = it.copy(atMinute = Math.floorMod(it.atMinute + step * 15, DAY_MINUTES)) }
             })
-            if (series) StudioRow(s, "x-eps", "Episodes", value = "${slot.episodes} (${lengthText(length)})", adjust = { step ->
+            if (series) StudioRow(s, "x-eps", uiText("Episodes"), value = uiText("%1\$d (%2\$s)", slot.episodes, studioLengthText(length)), adjust = { step ->
                 s.slot?.let { s.slot = it.copy(episodes = (it.episodes + step).coerceIn(1, ChannelSlot.MAX_EPISODES)) }
             })
             if (series || movies) {
                 val flip = { s.slot?.let { s.slot = it.copy(shuffled = !it.shuffled) }; Unit }
-                StudioRow(s, "x-order", "Order", value = if (slot.shuffled) "Shuffled" else "Next each time", onClick = flip)
+                StudioRow(s, "x-order", uiText("Order"), value = uiText(if (slot.shuffled) "Shuffled" else "Next each time"), onClick = flip)
             }
             val wait = { s.slot?.let { s.slot = it.copy(letFinish = !it.letFinish) }; Unit }
             StudioRow(
-                s, "x-busy", "If a show is on", value = if (slot.letFinish) "Let it finish" else "Start on time",
+                s, "x-busy", uiText("If a show is on"), value = uiText(if (slot.letFinish) "Let it finish" else "Start on time"),
                 onClick = wait
             )
         }
         Column(Modifier.width(if (s.watch.on) 292.dp else 390.dp).verticalScroll(rememberScrollState())) {
-            StudioHint("Days", Modifier.padding(bottom = 4.dp))
+            StudioHint(uiText("Days"), Modifier.padding(bottom = 4.dp))
             Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 DAY_SHORT.forEachIndexed { i, label ->
                     val on = i in slot.days
@@ -282,7 +293,7 @@ private fun ColumnScope.SlotEditor(s: ChannelStudioState, def: CustomChannelDef,
                         idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary, edge = true,
                         onClick = { s.toggleSlotDay(i) }
                     ) { _, text ->
-                        LiveText(label, Modifier.padding(vertical = 8.dp), color = text, size = 12.sp, weight = FontWeight.SemiBold, align = TextAlign.Center)
+                        LiveText(uiText(label), Modifier.padding(vertical = 8.dp), color = text, size = 12.sp, weight = FontWeight.SemiBold, align = TextAlign.Center)
                     }
                 }
             }
@@ -293,21 +304,21 @@ private fun ColumnScope.SlotEditor(s: ChannelStudioState, def: CustomChannelDef,
             ) {
                 StudioIcon(Icons.Default.Warning, NuvioTheme.colors.Warning)
                 LiveText(
-                    "${s.nameOf(clash.first.what)} runs past ${minuteText(clash.second.atMinute, use24h)}, so ${s.nameOf(clash.second.what)} will start late.",
+                    uiText("%1\$s runs past %2\$s, so %3\$s will start late.", studioTitleName(s, clash.first.what), minuteText(clash.second.atMinute, use24h), studioTitleName(s, clash.second.what)),
                     color = NuvioTheme.colors.Warning, size = 12.sp, maxLines = 3
                 )
             } else StudioHint(
                 when {
-                    slot.days.isEmpty() -> "Pick at least one day."
-                    slot.what.isBlank() -> "Pick what plays."
-                    else -> "Ends about ${minuteText(((slot.atMinute + length / 60_000L) % DAY_MINUTES).toInt(), use24h)}. Your any time titles carry on after that."
+                    slot.days.isEmpty() -> uiText("Pick at least one day.")
+                    slot.what.isBlank() -> uiText("Pick what plays.")
+                    else -> uiText("Ends about %1\$s. Your any time titles carry on after that.", minuteText(((slot.atMinute + length / 60_000L) % DAY_MINUTES).toInt(), use24h))
                 },
                 Modifier.padding(top = 8.dp)
             )
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StudioButton(s, "x-save", if (s.slotIsNew) "Add" else "Done", Modifier.weight(1f), onClick = s::keepSlot)
-                if (!s.slotIsNew) StudioButton(s, "x-del", "Remove", onClick = s::removeSlot)
-                StudioButton(s, "x-no", "Cancel", onClick = { s.back() })
+                StudioButton(s, "x-save", uiText(if (s.slotIsNew) "Add" else "Done"), Modifier.weight(1f), onClick = s::keepSlot)
+                if (!s.slotIsNew) StudioButton(s, "x-del", uiText("Remove"), onClick = s::removeSlot)
+                StudioButton(s, "x-no", uiText("Cancel"), onClick = { s.back() })
             }
         }
     }
@@ -318,21 +329,21 @@ private fun ColumnScope.TitleChooser(s: ChannelStudioState) {
     val def = s.def
     val movies = def.entriesOf(ChannelSlot.MOVIES).size
     val options = listOfNotNull(ChannelSlot.MOVIES.takeIf { movies > 0 }) + def.titleKeys
-    StudioHeading("What plays", Modifier.padding(bottom = 6.dp))
+    StudioHeading(uiText("What plays"), Modifier.padding(bottom = 6.dp))
     StudioList(s, listOf("w-find") + options.map { "w-$it" }, Modifier.fillMaxWidth().weight(1f)) {
         item("find") {
-            StudioRow(s, "w-find", "Search for a show or movie", opens = true, lead = {
+            StudioRow(s, "w-find", uiText("Search for a show or movie"), opens = true, lead = {
                 StudioIcon(Icons.Default.Search, focusedTextColor(it))
             }) { s.openSearch(forSlot = true) }
         }
         items(options, key = { it }) { what ->
             val entries = def.entriesOf(what)
             StudioRow(
-                s, "w-$what", s.nameOf(what),
+                s, "w-$what", studioTitleName(s, what),
                 when {
-                    what == ChannelSlot.MOVIES -> if (movies == 1) "The one movie on this channel" else "Any of the $movies movies on this channel"
-                    what.startsWith("movie:") -> "Movie, ${lengthText(entries.sumOf { it.durationMs })}"
-                    else -> "${entries.size} episode${if (entries.size == 1) "" else "s"}"
+                    what == ChannelSlot.MOVIES -> if (movies == 1) uiText("The one movie on this channel") else uiText("Any of the %1\$d movies on this channel", movies)
+                    what.startsWith("movie:") -> uiText("Movie, %1\$s", studioLengthText(entries.sumOf { it.durationMs }))
+                    else -> if (entries.size == 1) uiText("%1\$d episode", entries.size) else uiText("%1\$d episodes", entries.size)
                 },
                 lead = { StudioTick(s.slot?.what == what, it, round = true) }
             ) { s.slotPlays(what) }
@@ -348,18 +359,18 @@ internal fun PreviewTab(s: ChannelStudioState, vm: ChannelStudioViewModel, use24
     Column(Modifier.fillMaxSize()) {
         DayButtons(s, enabled = true)
         val day = plan ?: return@Column
-        if (day.shows.isEmpty()) StudioHint("Nothing plays yet. Add a show or movie first.", Modifier.padding(10.dp))
+        if (day.shows.isEmpty()) StudioHint(uiText("Nothing plays yet. Add a show or movie first."), Modifier.padding(10.dp))
         StudioList(s, day.shows.indices.map { "pv-$it" }, Modifier.fillMaxWidth().weight(1f)) {
             itemsIndexed(day.shows, key = { i, _ -> i }) { i, show ->
                 val entry = def.entries.getOrNull(show.index) ?: return@itemsIndexed
                 val sub = listOfNotNull(
-                    if (entry.season != null) "S${entry.season} E${entry.episode}" else "Movie",
+                    if (entry.season != null) "S${entry.season} E${entry.episode}" else uiText("Movie"),
                     entry.title.takeIf { it.isNotBlank() && it != entry.parentTitle },
-                    "cut short for the time slot".takeIf { show.cut }
+                    uiText("cut short for the time slot").takeIf { show.cut }
                 ).joinToString(", ")
                 StudioRow(
                     s, "pv-$i", entry.parentTitle.ifBlank { def.name }, sub,
-                    value = if (show.slotId != null) "Time slot" else lengthText(show.durationMs),
+                    value = if (show.slotId != null) uiText("Time slot") else studioLengthText(show.durationMs),
                     lead = { focused ->
                         TimeLead(formatClock(show.startMs, use24h), focused)
                         Box(

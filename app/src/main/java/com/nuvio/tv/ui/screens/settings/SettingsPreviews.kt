@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
@@ -50,6 +51,7 @@ import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.model.effectiveGuideSize
 import com.nuvio.tv.livetv.ui.LiveTvSettingsViewModel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /** Small pictures of what a setting changes, drawn from the settings as they are right now. */
 @Composable
@@ -192,6 +194,7 @@ private fun SketchPreview(draw: Sketch.() -> Unit) {
 @Composable
 private fun HomePreview(only: Boolean) {
     val model: LayoutSettingsViewModel = hiltViewModel()
+    val context = LocalContext.current
     val s by model.uiState.collectAsStateWithLifecycle()
     val colors = NuvioTheme.colors
     val ink = colors.TextPrimary
@@ -225,7 +228,7 @@ private fun HomePreview(only: Boolean) {
         }
         if (s.continueWatchingEnabled && !grid && !only) {
             val size = ((s.homeTileWidthDp ?: 126) / 126f).coerceIn(0.8f, 1.3f)
-            text(left, y, 13f, "Continue Watching", ink.copy(alpha = 0.85f))
+            text(left, y, 13f, uiText(context, "Continue Watching"), ink.copy(alpha = 0.85f))
             listOf(25, 150, 300, 95).forEachIndexed { i, hue ->
                 val x = left + i * (120f * size + 8f)
                 art(x, y + 22f, 120f * size, 64f * size, hue, corner, alpha = if (s.blurContinueWatchingNextUp && i > 1) 0.45f else 1f)
@@ -233,7 +236,7 @@ private fun HomePreview(only: Boolean) {
                 box(x + 8f, y + 12f + 64f * size, 30f + i * 20f, 4f, colors.Secondary, 2f)
                 if (s.showContinueWatchingEpisodeCount) {
                     box(x + 6f, y + 27f, 42f, 15f, Color.Black.copy(alpha = 0.6f), 6f)
-                    text(x + 11f, y + 28f, 10f, "${i + 2} left")
+                    text(x + 11f, y + 28f, 10f, uiText(context, "%1\$d left", i + 2))
                 }
             }
             y += 34f + 64f * size
@@ -244,9 +247,9 @@ private fun HomePreview(only: Boolean) {
             art(x, top, wide, high, hue + turn, corner)
             if (s.cardDepthStyle.enabled) shade(x, top, wide, high * 0.3f, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.3f), Color.Transparent), top * scope.size.width / 536f, (top + high * 0.3f) * scope.size.width / 536f), corner)
             if (i == 1 && turn == 0) ring(x, top, wide, high, colors.FocusRing, corner)
-            if (s.posterLabelsEnabled) text(x, top + high + 5f, 11f, "Title", ink.copy(alpha = 0.7f), wide)
+            if (s.posterLabelsEnabled) text(x, top + high + 5f, 11f, uiText(context, "Title"), ink.copy(alpha = 0.7f), wide)
         }
-        text(left, y, 13f, if (s.catalogTypeSuffixEnabled) "Popular - Movies" else "Popular", ink.copy(alpha = 0.85f))
+        text(left, y, 13f, if (s.catalogTypeSuffixEnabled) uiText(context, "Popular - Movies") else uiText(context, "Popular"), ink.copy(alpha = 0.85f))
         row(y + 24f, 0)
         if (grid) row(y + 36f + high + (if (s.posterLabelsEnabled) 18f else 0f), 60)
     }
@@ -255,6 +258,7 @@ private fun HomePreview(only: Boolean) {
 @Composable
 private fun DetailPreview() {
     val model: LayoutSettingsViewModel = hiltViewModel()
+    val context = LocalContext.current
     val s by model.uiState.collectAsStateWithLifecycle()
     val colors = NuvioTheme.colors
     val ink = colors.TextPrimary
@@ -265,13 +269,13 @@ private fun DetailPreview() {
         text(26f, 66f, 26f, "Salt and Signal", ink)
         text(26f, 104f, 13f, (if (s.showFullReleaseDate) "March 8, 2024" else "2024") + "   1 h 52 min", ink.copy(alpha = 0.75f))
         box(26f, 130f, 80f, 24f, Color(0xFFF5F5F7), 12f)
-        text(53f, 134f, 13f, "Play", Color.Black)
+        text(53f, 134f, 13f, uiText(context, "Play"), Color.Black)
         if (s.detailPageTrailerButtonEnabled) {
             box(114f, 130f, 80f, 24f, Color.White.copy(alpha = 0.2f), 12f)
-            text(132f, 134f, 13f, "Trailer")
+            text(132f, 134f, 13f, uiText(context, "Trailer"))
         }
         if (s.detailSeasonPostersEnabled) repeat(3) { art(26f + it * 40f, 170f, 32f, 48f, it * 70 + 20, 5f) }
-        else text(26f, 188f, 14f, "Season 1    Season 2", ink.copy(alpha = 0.8f))
+        else text(26f, 188f, 14f, uiText(context, "Season 1    Season 2"), ink.copy(alpha = 0.8f))
         repeat(4) {
             val hidden = s.blurUnwatchedEpisodes && it > 0
             art(26f + it * 128f, 230f, 120f, 60f, it * 60 + 30, 8f, alpha = if (hidden) 0.35f else 1f)
@@ -282,6 +286,7 @@ private fun DetailPreview() {
 @Composable
 private fun PlayerPreview(part: String) {
     val model: PlaybackSettingsViewModel = hiltViewModel()
+    val context = LocalContext.current
     val s by model.playerSettings.collectAsStateWithLifecycle(PlayerSettings())
     val colors = NuvioTheme.colors
     SketchPreview {
@@ -296,7 +301,7 @@ private fun PlayerPreview(part: String) {
         when (part) {
             "SKIP_SEGMENTS" -> if (s.skipIntroEnabled) {
                 box(424f, 180f, 88f, 28f, Color(0xFFF5F5F7), 14f)
-                text(438f, 185f, 13f, "Skip Intro", Color(0xFF0A0A0C))
+                text(438f, 185f, 13f, uiText(context, "Skip Intro"), Color(0xFF0A0A0C))
             }
             "SEEK_THUMBNAILS" -> {
                 art(170f, 150f, 128f, 72f, 30, 8f)
@@ -304,7 +309,7 @@ private fun PlayerPreview(part: String) {
             }
             "UP_NEXT" -> {
                 box(330f, 110f, 180f, 74f, Color(0xEB141418), 12f)
-                text(344f, 122f, 12f, "Next episode", Color.White.copy(alpha = 0.7f))
+                text(344f, 122f, 12f, uiText(context, "Next episode"), Color.White.copy(alpha = 0.7f))
                 text(344f, 142f, 15f, "The Long Tide")
             }
         }
@@ -345,6 +350,7 @@ private fun LiveClockPreview() {
 @Composable
 private fun GuidePreview() {
     val model: LiveTvSettingsViewModel = hiltViewModel()
+    val context = LocalContext.current
     val s: LiveTvSettings by model.settings.collectAsStateWithLifecycle()
     val colors = NuvioTheme.colors
     val ink = colors.TextPrimary
@@ -360,7 +366,7 @@ private fun GuidePreview() {
             val x = if (s.showPreview) 200f else 16f
             text(x, 14f, 20f, "The Evening Report", ink)
             text(x, 42f, 12f, if (s.use24HourClock) "20:00 - 21:00" else "8:00 PM - 9:00 PM", ink.copy(alpha = 0.75f))
-            text(x, 62f, 12f, "The day\u2019s main stories from the harbor desk.", ink.copy(alpha = 0.6f), 536f - x - 14f, bold = false)
+            text(x, 62f, 12f, uiText(context, "The day\u2019s main stories from the harbor desk."), ink.copy(alpha = 0.6f), 536f - x - 14f, bold = false)
             box(x, 90f, 150f, 4f, ink.copy(alpha = 0.2f), 2f)
             box(x, 90f, 104f, 4f, colors.Secondary, 2f)
         }
@@ -379,7 +385,7 @@ private fun GuidePreview() {
                 val solid = on && s.solidHighlight
                 box(at, y, w - 4f, high, if (solid) Color(0xFFF5F5F7) else if (on) colors.FocusBackground else colors.BackgroundCard, 5f)
                 if (on && !solid) ring(at + 3f, y + 3f, w - 10f, high - 6f, colors.FocusRing, 2f, 2f)
-                text(at + 8f, y + high / 2 - size * 0.62f, size, listOf("Now showing", "Next up", "Later")[k], if (solid) Color.Black else ink.copy(alpha = 0.9f), w - 18f)
+                text(at + 8f, y + high / 2 - size * 0.62f, size, uiText(context, listOf("Now showing", "Next up", "Later")[k]), if (solid) Color.Black else ink.copy(alpha = 0.9f), w - 18f)
                 at += w
             }
         }

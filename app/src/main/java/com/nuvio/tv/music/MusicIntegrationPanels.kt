@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -222,7 +223,7 @@ internal fun EmbySheetPanel(onOpenLibrary: () -> Unit) {
             subtitle = stringResource(R.string.music_integrations_connected_to, config.server)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.mpx)) {
-                StagePill(Icons.Default.Cloud, "Open", primary = true) { onOpenLibrary() }
+                StagePill(Icons.Default.Cloud, uiText("Open"), primary = true) { onOpenLibrary() }
                 StagePill(Icons.Default.Edit, stringResource(R.string.music_server)) { editing = true }
             }
             Spacer(Modifier.height(12.mpx))
@@ -234,9 +235,8 @@ internal fun EmbySheetPanel(onOpenLibrary: () -> Unit) {
         StagePanelCard(
             icon = Icons.Default.Cloud,
             tint = MusicPalette.accentTeal,
-            title = "Emby / Jellyfin",
-            subtitle = "Signs in to your server and lists its folders and audio files. Your password is used once " +
-                "and is not saved; only the access token is kept."
+            title = uiText("Emby / Jellyfin"),
+            subtitle = uiText("Signs in to your server and lists its folders and audio files. Your password is used once and is not saved; only the access token is kept.")
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.mpx)) {
                 MusicTextField(
@@ -284,7 +284,7 @@ internal fun EmbySheetPanel(onOpenLibrary: () -> Unit) {
                                     password = ""
                                     editing = false
                                 },
-                                onFailure = { error = it.message ?: "Couldn't connect." }
+                                onFailure = { error = it.message ?: uiText(context, "Couldn't connect.") }
                             )
                         }
                     }
@@ -404,7 +404,7 @@ internal fun SheetPhoneLink(target: MusicPhoneTarget, onClose: () -> Unit) {
     StagePanelCard(
         icon = Icons.Default.QrCode2,
         tint = MusicPalette.accent,
-        title = stringResource(R.string.music_phone_link_target, target.label),
+        title = stringResource(R.string.music_phone_link_target, uiText(target.label)),
         subtitle = stringResource(R.string.music_phone_scan_help)
     ) {
         SheetQr(state.url)

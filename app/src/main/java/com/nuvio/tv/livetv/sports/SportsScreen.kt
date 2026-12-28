@@ -104,6 +104,7 @@ import com.nuvio.tv.ui.screens.settings.BackupOrderDialog
 import com.nuvio.tv.livetv.sports.probe.sportsGameChannelRows
 import com.nuvio.tv.livetv.sports.probe.bestChannelKey
 import com.nuvio.tv.livetv.sports.probe.checkSummary
+import com.nuvio.tv.livetv.sports.probe.checkSummaryText
 import com.nuvio.tv.livetv.sports.probe.needsRecheck
 import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.livetv.ui.ChannelLogo
@@ -119,6 +120,8 @@ import com.nuvio.tv.remote.host.RemoteActionHost
 import com.nuvio.tv.livetv.ui.drawThemeGlow
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
@@ -244,6 +247,7 @@ fun SportsScreen(
     viewModel: SportsViewModel = hiltViewModel(),
     onOpenMultiview: (String?) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val events = viewModel.events.collectAsStateWithLifecycle()
     val known by viewModel.known.collectAsStateWithLifecycle()
     val matches by viewModel.matches.collectAsStateWithLifecycle()
@@ -261,7 +265,7 @@ fun SportsScreen(
     // Scores refresh quietly. Only when they haven't been updated for a while (no connection, or
     // the scores service is down) does the corner say how old they are.
     val updateNote: String? =
-        if (!loading && updatedAt > 0L && now - updatedAt > 10 * 60_000L) "Scores updated " + SportsStale.ageText(now - updatedAt) + " ago"
+        if (!loading && updatedAt > 0L && now - updatedAt > 10 * 60_000L) uiText("Scores updated %1\$s ago", SportsStale.ageTextUi(now - updatedAt))
         else null
     val hasChannels by viewModel.hasChannels.collectAsStateWithLifecycle()
     val playingKey by viewModel.playingKey.collectAsStateWithLifecycle()
@@ -492,9 +496,9 @@ fun SportsScreen(
             return
         }
         if (m == null) {
-            if (!hasChannels) LiveTvNotice.show("No playlist yet. Go to Settings › Live TV › Playlists & Guides and add an Xtream login or M3U link.")
+            if (!hasChannels) LiveTvNotice.show(uiText(context, "No playlist yet. Go to Settings › Live TV › Playlists & Guides and add an Xtream login or M3U link."))
             else {
-                LiveTvNotice.show("Looking for a channel for ${ev.title}…")
+                LiveTvNotice.show(uiText(context, "Looking for a channel for %1\$s…", ev.title))
                 pendingPlay = ev
                 viewModel.repo.findChannelsNow(ev)
             }
@@ -508,7 +512,7 @@ fun SportsScreen(
     fun fromStart(ev: SportsEvent, m: ChannelMatch) {
         SportsLaunch.openedFromSports(ev.id)
         if (viewModel.watchFromStart(ev, m)) onOpenLive()
-        else LiveTvNotice.show("${m.channel.name} can't replay this from the start")
+        else LiveTvNotice.show(uiText(context, "%1\$s can't replay this from the start", m.channel.name))
     }
     /** A channel picked on the game page: in the window (again: full screen), or full screen. */
     fun choose(ev: SportsEvent, m: ChannelMatch) {
@@ -531,10 +535,10 @@ fun SportsScreen(
             return
         }
         when {
-            m == null && !hasChannels -> LiveTvNotice.show("No playlist yet. Go to Settings › Live TV › Playlists & Guides and add an Xtream login or M3U link.")
+            m == null && !hasChannels -> LiveTvNotice.show(uiText(context, "No playlist yet. Go to Settings › Live TV › Playlists & Guides and add an Xtream login or M3U link."))
             m == null -> {
                 // Don't just say so: start looking for it now, and play it when it's found.
-                LiveTvNotice.show("Looking for a channel for ${ev.title}…")
+                LiveTvNotice.show(uiText(context, "Looking for a channel for %1\$s…", ev.title))
                 pendingPlay = ev
                 viewModel.repo.findChannelsNow(ev)
             }
@@ -547,7 +551,7 @@ fun SportsScreen(
         val ev = pendingPlay ?: return@LaunchedEffect
         val m = matches[ev.id]?.firstOrNull() ?: return@LaunchedEffect
         pendingPlay = null
-        LiveTvNotice.show("Found ${m.channel.name} for ${ev.title}")
+        LiveTvNotice.show(uiText(context, "Found %1\$s for %2\$s", m.channel.name, ev.title))
         if (videoOn && ev.state != GameState.POST) { SportsLaunch.pickGame(ev.id, m.channel.key); viewModel.playHere(m) } else watch(ev, m)
     }
     // Gives up on a request that finds nothing (the search itself stops after about ten minutes).
@@ -558,11 +562,12 @@ fun SportsScreen(
     }
     /**
      * OK on a game: its first channel, straight away. A game with no channel found yet (or one
-     * not on for a while) opens its page instead, which is where a channel is chosen. Hold OK
+     * not on for a while) opens its page instead, which is where a channel is chosen. So does a
+     * finished one: its channels have moved on, and its page has the result and replays. Hold OK
      * is the reverse: the page, with every channel listed.
      */
     fun playOrOpen(ev: SportsEvent) {
-        if (matches[ev.id].isNullOrEmpty()) {
+        if (SportsWatchPolicy.okOpensInfo(ev, matches[ev.id].orEmpty())) {
             fromRoute = null; fromLabel = null; openId = ev.id
         } else quickWatch(ev)
     }
@@ -613,7 +618,7 @@ fun SportsScreen(
                 true
             }
             RemoteAction.ACTIVATE -> {
-                if (focusedGame == null) unavailable() else quickWatch(focusedGame)
+                if (focusedGame == null) unavailable() else if (focusedGame.state == GameState.POST) playOrOpen(focusedGame) else quickWatch(focusedGame)
                 true
             }
             RemoteAction.NONE -> true
@@ -688,9 +693,9 @@ fun SportsScreen(
                     videoSlot = videoSlot,
                     header = {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
-                            LiveText("‹  " + (opened?.title ?: "Sports"), color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                            LiveText("‹  " + (opened?.title ?: uiText("Sports")), color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(10.dp))
-                            LiveText("Tables", size = 22.sp, weight = FontWeight.Black)
+                            LiveText(uiText("Tables"), size = 22.sp, weight = FontWeight.Black)
                         }
                     },
                     request = tableReq,
@@ -739,7 +744,7 @@ fun SportsScreen(
                 onTable = { tableReq = TableRequest(opened.leagueId, opened.sides.map { it.team.id }.toSet()) },
                 onOpenGame = ::openGame,
                 onQuickWatch = ::quickWatch,
-                backLabel = fromLabel ?: "Sports",
+                backLabel = fromLabel ?: uiText("Sports"),
                 others = remember(known, opened.id, opened.startMs) {
                     val day = java.util.Calendar.getInstance().apply {
                         timeInMillis = opened.startMs
@@ -943,8 +948,8 @@ private fun VideoLayer(
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
                 LiveText("▶", color = SportsLook.Dim, size = 26.sp)
                 Spacer(Modifier.height(6.dp))
-                LiveText("Pick a game to watch here", color = Color.White, size = 14.sp, weight = FontWeight.Bold)
-                LiveText("Hold OK on a game, or open it and pick a channel", color = SportsLook.Dim, size = 11.sp)
+                LiveText(uiText("Pick a game to watch here"), color = Color.White, size = 14.sp, weight = FontWeight.Bold)
+                LiveText(uiText("Hold OK on a game, or open it and pick a channel"), color = SportsLook.Dim, size = 11.sp)
             }
         }
     }
@@ -1025,6 +1030,7 @@ private fun SportsHub(
     onOpenMultiview: () -> Unit,
     onWatchChannel: (LiveChannel) -> Unit
 ) {
+    val context = LocalContext.current
     // Back opens the side menu first, like the guide and On Demand (it used to go straight to
     // Home). With the menu open, Back is left to the app. A game page, Pick Your Teams and the
     // pop-ups handle Back themselves first.
@@ -1137,7 +1143,7 @@ private fun SportsHub(
     fun playNetwork(t: NetworkTile) {
         val lead = t.lead
         when {
-            lead == null -> LiveTvNotice.show("No channel found for ${t.network.name}. Choose one under League Networks.")
+            lead == null -> LiveTvNotice.show(uiText(context, "No channel found for %1\$s. Choose one under League Networks.", t.network.name))
             !videoOn || playingKey == lead.key -> onWatchChannel(lead)
             else -> viewModel.playChannelHere(lead)
         }
@@ -1153,7 +1159,7 @@ private fun SportsHub(
         val region = SportsCatalog.regionOf(settings)
         val on = viewModel.repo.activeLeagues(settings, follows).size
         val off = SportsCatalog.all.count { region in it.regions && !SportsCatalog.shown(it, settings) && it.id !in mine }
-        (if (on == 1) "Showing 1 league" else "Showing $on leagues") + (if (off > 0) "  ·  $off hidden" else "")
+        (if (on == 1) uiText(context, "Showing 1 league") else uiText(context, "Showing %1\$d leagues", on)) + (if (off > 0) uiText(context, "  ·  %1\$d hidden", off) else "")
     }
     LaunchedEffect(leaguesClosed) {
         if (leaguesClosed == 0) return@LaunchedEffect
@@ -1191,7 +1197,7 @@ private fun SportsHub(
             ) {
                 com.nuvio.tv.livetv.ui.LoadingSpinner()
                 Spacer(Modifier.width(8.dp))
-                LiveText("Finding channels for today's games…", color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold)
+                LiveText(uiText("Finding channels for today's games…"), color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold)
             }
         }
         // Not while channels are being searched for (that line is in the same corner).
@@ -1211,7 +1217,7 @@ private fun SportsHub(
     val dayBar: @Composable (Modifier) -> Unit = { dm ->
         val lv = leagueView?.let { SportsCatalog.league(it) }
         if (lv != null) {
-            LiveText("${lv.name} · the next 7 days", color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = dm.padding(start = 4.dp, top = SportsSpace.RowPad, bottom = SportsSpace.RowPad))
+            LiveText(uiText("%1\$s · the next 7 days", lv.name), color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = dm.padding(start = 4.dp, top = SportsSpace.RowPad, bottom = SportsSpace.RowPad))
         } else {
             // A week back to a week ahead; opens on Yesterday and Today, and scrolls.
             val dayFmt = remember { SimpleDateFormat("EEE d", Locale.getDefault()) }
@@ -1230,9 +1236,9 @@ private fun SportsHub(
             ) {
                 items((-SportsRepository.DAYS_BACK..SportsRepository.DAYS_AHEAD).toList(), key = { it }) { offset ->
                     val label = when (offset) {
-                        -1 -> "Yesterday"
-                        0 -> "Today"
-                        1 -> "Tomorrow"
+                        -1 -> uiText("Yesterday")
+                        0 -> uiText("Today")
+                        1 -> uiText("Tomorrow")
                         else -> dayFmt.format(Date(viewModel.repo.dayStart(offset) + 12 * 3_600_000L))
                     }
                     DisposableEffect(offset) { composedDays += offset; onDispose { composedDays -= offset } }
@@ -1250,9 +1256,9 @@ private fun SportsHub(
                 verticalAlignment = Alignment.CenterVertically,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = SportsSpace.RowPad)
             ) {
-                item(key = "sport_all") { FilterIcon("▦", "All", allSport == null, withLabel = true) { onAllSportPick(null); contentJump++ } }
+                item(key = "sport_all") { FilterIcon("▦", uiText("All"), allSport == null, withLabel = true) { onAllSportPick(null); contentJump++ } }
                 items(allSports, key = { "sport_" + it.name }) { sp ->
-                    FilterIcon(sp.icon, sp.label, allSport == sp.name, withLabel = true) { onAllSportPick(sp.name); contentJump++ }
+                    FilterIcon(sp.icon, uiText(sp.label), allSport == sp.name, withLabel = true) { onAllSportPick(sp.name); contentJump++ }
                 }
             }
         }
@@ -1267,7 +1273,7 @@ private fun SportsHub(
                 verticalAlignment = Alignment.CenterVertically,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = SportsSpace.RowPad)
             ) {
-                item(key = "league_all") { LeagueChip(null, "All", picked == null) { onLeaguePick(null); contentJump++ } }
+                item(key = "league_all") { LeagueChip(null, uiText("All"), picked == null) { onLeaguePick(null); contentJump++ } }
                 items(leagueChoices, key = { "league_" + it.id }) { l ->
                     LeagueChip(l, l.name, picked == l.id) { onLeaguePick(l.id); contentJump++ }
                 }
@@ -1290,22 +1296,22 @@ private fun SportsHub(
         // each showing its name only while it has the highlight.
         Row(m.keepFocusWhileHeld(vertical = false).onFocusChanged { onTopBarFocus(it.hasFocus) }, verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), state = topBarState, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(horizontal = 4.dp, vertical = SportsSpace.RowPad)) {
-                item(key = CHIP_MINE) { FilterIcon("", "My Sports", effectiveChip == CHIP_MINE, Modifier.focusRequester(firstChip).then(on(CHIP_MINE)), withLabel = true, labelPadding = labelPadding, vector = Icons.Outlined.StarOutline) { pickChip(CHIP_MINE) } }
+                item(key = CHIP_MINE) { FilterIcon("", uiText("My Sports"), effectiveChip == CHIP_MINE, Modifier.focusRequester(firstChip).then(on(CHIP_MINE)), withLabel = true, labelPadding = labelPadding, vector = Icons.Outlined.StarOutline) { pickChip(CHIP_MINE) } }
                 // Everything on, day by day (live games first), with how many are on now.
                 item(key = CHIP_ALL) {
                     FilterIcon(
-                        "", "All Events", effectiveChip == CHIP_ALL, on(CHIP_ALL), withLabel = true, labelPadding = labelPadding,
+                        "", uiText("All Events"), effectiveChip == CHIP_ALL, on(CHIP_ALL), withLabel = true, labelPadding = labelPadding,
                         vector = Icons.Outlined.Event, badge = sections.liveCount
                     ) { pickChip(CHIP_ALL) }
                 }
                 // Your leagues' tables.
-                item(key = CHIP_TABLES) { FilterIcon("", "Tables", effectiveChip == CHIP_TABLES, on(CHIP_TABLES), withLabel = true, labelPadding = labelPadding, vector = Icons.Outlined.EmojiEvents) { pickChip(CHIP_TABLES) } }
+                item(key = CHIP_TABLES) { FilterIcon("", uiText("Tables"), effectiveChip == CHIP_TABLES, on(CHIP_TABLES), withLabel = true, labelPadding = labelPadding, vector = Icons.Outlined.EmojiEvents) { pickChip(CHIP_TABLES) } }
                 // Each league's own channel (NFL Network, NBA TV…).
-                item(key = CHIP_NETWORKS) { FilterIcon("", "League Networks", effectiveChip == CHIP_NETWORKS, on(CHIP_NETWORKS), withLabel = true, labelPadding = labelPadding, vector = Icons.Outlined.SettingsInputAntenna) { pickChip(CHIP_NETWORKS) } }
+                item(key = CHIP_NETWORKS) { FilterIcon("", uiText("League Networks"), effectiveChip == CHIP_NETWORKS, on(CHIP_NETWORKS), withLabel = true, labelPadding = labelPadding, vector = Icons.Outlined.SettingsInputAntenna) { pickChip(CHIP_NETWORKS) } }
                 // Sports you follow: My Teams for that sport only.
                 if (followedSports.size > 1) {
                     item(key = "sep1") { ChipGap() }
-                    items(followedSports, key = { CHIP_SPORT + it.name }) { s -> FilterIcon(s.icon, s.label, effectiveChip == CHIP_SPORT + s.name, on(CHIP_SPORT + s.name)) { pickChip(CHIP_SPORT + s.name) } }
+                    items(followedSports, key = { CHIP_SPORT + it.name }) { s -> FilterIcon(s.icon, uiText(s.label), effectiveChip == CHIP_SPORT + s.name, on(CHIP_SPORT + s.name)) { pickChip(CHIP_SPORT + s.name) } }
                 }
             }
             Spacer(Modifier.width(gap))
@@ -1313,9 +1319,9 @@ private fun SportsHub(
                 SportsScoresToggle(settings.hideScores, labelPadding = labelPadding) {
                     viewModel.repo.updateSettings { it.copy(hideScores = !it.hideScores) }
                 }
-                FilterIcon("", "Multiview", false, labelPadding = labelPadding, vector = Icons.Outlined.GridView, labelOnFocus = true, onClick = onOpenMultiview)
+                FilterIcon("", uiText("Multiview"), false, labelPadding = labelPadding, vector = Icons.Outlined.GridView, labelOnFocus = true, onClick = onOpenMultiview)
                 if (rowsPage) {
-                    FilterIcon("", "Follow Teams & Leagues", false, labelPadding = labelPadding, vector = Icons.Outlined.Edit, labelOnFocus = true, onClick = onPick)
+                    FilterIcon("", uiText("Follow Teams & Leagues"), false, labelPadding = labelPadding, vector = Icons.Outlined.Edit, labelOnFocus = true, onClick = onPick)
                 }
             }
         }
@@ -1325,15 +1331,15 @@ private fun SportsHub(
     val leagueNotice: Pair<String, String>? = pageData?.nextDay?.let { next ->
         val name = pickedLeague?.name ?: return@let null
         val whenWord = when (day) {
-            0 -> "today"
-            1 -> "tomorrow"
-            -1 -> "yesterday"
-            else -> "on " + SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(viewModel.repo.dayStart(day) + 12 * 3_600_000L))
+            0 -> uiText("today")
+            1 -> uiText("tomorrow")
+            -1 -> uiText("yesterday")
+            else -> uiText("on %1\$s", SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(viewModel.repo.dayStart(day) + 12 * 3_600_000L)))
         }
         val nextWord = SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(viewModel.repo.dayStart(next) + 12 * 3_600_000L))
-        "No $name games $whenWord" to "Showing the next match day: $nextWord"
+        uiText("No %1\$s games %2\$s", name, whenWord) to uiText("Showing the next match day: %1\$s", nextWord)
     }
-    val leagueEmpty: String? = pickedLeague?.let { "No ${it.name} games this day or in the week ahead." }
+    val leagueEmpty: String? = pickedLeague?.let { uiText("No %1\$s games this day or in the week ahead.", it.name) }
     val list: @Composable (Modifier) -> Unit = { m ->
         GameList(
             modifier = m,
@@ -1451,7 +1457,7 @@ private fun SportsHub(
                 onPick = onPick
             )
             LiveText(
-                sportsOkHint(videoOn, settings.tapOpensGameInfo, throughRow = true),
+                sportsOkHintUi(videoOn, settings.tapOpensGameInfo, throughRow = true),
                 color = NuvioTheme.colors.TextTertiary, size = 10.sp,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 60.dp, bottom = 8.dp)
             )
@@ -1509,7 +1515,7 @@ private fun SportsHub(
         }
     }
     LiveText(
-        sportsOkHint(videoOn, settings.tapOpensGameInfo, throughRow = false),
+        sportsOkHintUi(videoOn, settings.tapOpensGameInfo, throughRow = false),
         color = NuvioTheme.colors.TextTertiary, size = 10.sp,
         modifier = Modifier.align(Alignment.BottomStart).padding(start = 60.dp, bottom = 8.dp)
     )
@@ -1550,6 +1556,13 @@ private fun sportsOkHint(videoOn: Boolean, tapOpensInfo: Boolean, throughRow: Bo
     val watch = "watch it" + if (videoOn) " in the window" else ""
     val base = if (tapOpensInfo) "OK: game info  ·  Hold OK: $watch" else "OK: $watch  ·  Hold OK: game info"
     return if (throughRow) "$base  ·  ◀ ▶ through a row" else base
+}
+
+@Composable
+private fun sportsOkHintUi(videoOn: Boolean, tapOpensInfo: Boolean, throughRow: Boolean): String {
+    val watch = uiText("watch it") + if (videoOn) uiText(" in the window") else ""
+    val base = if (tapOpensInfo) uiText("OK: game info  ·  Hold OK: %1\$s", watch) else uiText("OK: %1\$s  ·  Hold OK: game info", watch)
+    return if (throughRow) uiText("%1\$s  ·  ◀ ▶ through a row", base) else base
 }
 
 /** The top bar of every Sports page: the pages and buttons ([filters]), then the time. */
@@ -1625,7 +1638,7 @@ private fun GameList(
             LeaguesBar(leaguesLine, if (leaguesBarReq != null) Modifier.focusRequester(leaguesBarReq) else Modifier, onClick = onChooseLeagues)
         }
         if (networkTiles.isNotEmpty()) {
-            item(key = "networks_label") { SectionHeader("CHANNELS", count = networkTiles.size, countNoun = "channel") }
+            item(key = "networks_label") { SectionHeader(uiText("CHANNELS"), count = networkTiles.size, countNoun = uiText("channel")) }
             // One full-width row per network, the shape of a Coming Up game: a whole row is the
             // target and the name reads at list size, not as a small card in a row of four.
             networkTiles.forEach { t ->
@@ -1633,7 +1646,7 @@ private fun GameList(
                     NetworkRow(
                         name = t.network.name, mark = t.network.mark, color = t.network.color,
                         logo = t.lead?.logo, others = t.others.size,
-                        line = t.lead?.name ?: "Not found. Choose one under League Networks",
+                        line = t.lead?.name ?: uiText("Not found. Choose one under League Networks"),
                         live = false, found = t.lead != null,
                         playing = playingKey != null && (t.lead?.key == playingKey || t.others.any { it.key == playingKey }),
                         onClick = { onPlayNetwork(t) },
@@ -1644,7 +1657,7 @@ private fun GameList(
         }
         if (!hasChannels) item(key = "nochannels") {
             LiveText(
-                "No playlist yet: add one in Settings › Live TV › Playlists & Guides to watch games from here. Scores and times still show.",
+                uiText("No playlist yet: add one in Settings › Live TV › Playlists & Guides to watch games from here. Scores and times still show."),
                 color = SportsLook.Dim, size = 12.sp, modifier = Modifier.padding(vertical = 4.dp)
             )
         }
@@ -1689,7 +1702,7 @@ private fun GameList(
                 if (byDate) sections.upcoming.groupBy { dayWord(it.startMs, now) }.toList()
                 else listOf((if (day == 0) "COMING UP" else if (day > 0) "SCHEDULE" else "DIDN'T START") to sections.upcoming)
             groups.forEach { (label, groupList) ->
-            item(key = "up_label_$label") { SectionHeader(label.uppercase(), count = groupList.size, bottom = 0.dp) }
+            item(key = "up_label_$label") { SectionHeader(uiText(label).uppercase(), count = groupList.size, bottom = 0.dp) }
             groupList.chunked(columns).forEachIndexed { ri, row ->
                 val rowFirst = if (ri == 0) firstMod() else Modifier
                 item(key = "up_" + row.first().id) {
@@ -1746,7 +1759,7 @@ private fun LeaguesBar(line: String, modifier: Modifier = Modifier, onClick: () 
         verticalAlignment = Alignment.CenterVertically
     ) {
         LiveText(line, color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        LiveText("Edit League List  ›", color = Color.White, size = 13.sp, weight = FontWeight.Bold)
+        LiveText(uiText("Edit League List  ›"), color = Color.White, size = 13.sp, weight = FontWeight.Bold)
     }
 }
 
@@ -1780,11 +1793,11 @@ private fun LeaguesPicker(
         if (hits.isEmpty()) null else s to hits
     }
     SportsDialog(onDismiss = onDismiss, width = 620.dp) {
-        LiveText("Edit League List", size = 18.sp, weight = FontWeight.Bold)
-        LiveText("Remove leagues you never want to see. They stay gone until you add them back. Leagues you follow always show. OK turns a league on or off or opens a sport; Right on a sport: Turn all on / off.", color = SportsLook.Dim, size = 12.sp, maxLines = 3)
+        LiveText(uiText("Edit League List"), size = 18.sp, weight = FontWeight.Bold)
+        LiveText(uiText("Remove leagues you never want to see. They stay gone until you add them back. Leagues you follow always show. OK turns a league on or off or opens a sport; Right on a sport: Turn all on / off."), color = SportsLook.Dim, size = 12.sp, maxLines = 3)
         Spacer(Modifier.height(8.dp))
         LiveTextField(
-            value = query, onValueChange = { query = it }, hint = "Search leagues", focusRequester = field,
+            value = query, onValueChange = { query = it }, hint = uiText("Search leagues"), focusRequester = field,
             onDone = { keyboard?.hide(); runCatching { first.requestFocus() } }
         )
         Spacer(Modifier.height(8.dp))
@@ -1793,12 +1806,12 @@ private fun LeaguesPicker(
         val switchable = scope.count { it.id !in followed }
         val kept = scope.size - switchable
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SportsAction(if (searching) "Turn these on" else "Turn all on", onClick = { onSetAll(scope, true) })
-            SportsAction(if (searching) "Turn these off" else "Turn all off", onClick = { onSetAll(scope, false) })
-            if (kept > 0) LiveText("$kept you follow stay on", color = SportsLook.Dim, size = 11.sp)
+            SportsAction(if (searching) uiText("Turn these on") else uiText("Turn all on"), onClick = { onSetAll(scope, true) })
+            SportsAction(if (searching) uiText("Turn these off") else uiText("Turn all off"), onClick = { onSetAll(scope, false) })
+            if (kept > 0) LiveText(uiText("%1\$d you follow stay on", kept), color = SportsLook.Dim, size = 11.sp)
         }
         Spacer(Modifier.height(8.dp))
-        if (searching && shown.isEmpty()) LiveText("No leagues match that search.", color = SportsLook.Dim, size = 12.sp)
+        if (searching && shown.isEmpty()) LiveText(uiText("No leagues match that search."), color = SportsLook.Dim, size = 12.sp)
         LazyColumn(Modifier.heightIn(max = 300.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             shown.forEachIndexed { gi, (sport, list) ->
                 val isOpen = searching || sport in open
@@ -1808,10 +1821,10 @@ private fun LeaguesPicker(
                     // Any league here that can be turned on and isn't: the button turns them on; otherwise it turns them off.
                     val someOff = list.any { it.id !in followed && !SportsCatalog.shown(it, settings) }
                     SportsMenuRow(
-                        label = (if (isOpen) "▾   " else "▸   ") + "${sport.icon}  ${sport.label}",
-                        detail = if (searching) "${list.size} found" else "$on of ${total.size} on",
+                        label = (if (isOpen) "▾   " else "▸   ") + "${sport.icon}  ${uiText(sport.label)}",
+                        detail = if (searching) uiText("%1\$d found", list.size) else uiText("%1\$d of %2\$d on", on, total.size),
                         modifier = if (gi == 0) Modifier.focusRequester(first) else Modifier,
-                        action = if (someOff) "Turn all on" else "Turn all off",
+                        action = if (someOff) uiText("Turn all on") else uiText("Turn all off"),
                         onAction = { onSetAll(list, someOff) },
                         onClick = { if (!searching) open = if (sport in open) open - sport else open + sport }
                     )
@@ -1823,8 +1836,8 @@ private fun LeaguesPicker(
                         SportsMenuRow(
                             label = (if (on) "✓   " else "      ") + l.name,
                             detail = when {
-                                mine -> "Following"
-                                l.guideOnly -> "From your guide"
+                                mine -> uiText("Following")
+                                l.guideOnly -> uiText("From your guide")
                                 else -> null
                             },
                             modifier = Modifier.padding(start = 22.dp),
@@ -1859,9 +1872,9 @@ private fun NowPlayingPanel(
         Box(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(14.dp)) {
             LiveText(
                 if (playingKey == null) {
-                    if (settings.tapOpensGameInfo) "Hold OK on a game to watch it here while you browse. OK opens the game info."
-                    else "OK on a game to watch it here while you browse. Hold OK opens the game info."
-                } else "Playing a channel that isn't showing a game from this page.",
+                    if (settings.tapOpensGameInfo) uiText("Hold OK on a game to watch it here while you browse. OK opens the game info.")
+                    else uiText("OK on a game to watch it here while you browse. Hold OK opens the game info.")
+                } else uiText("Playing a channel that isn't showing a game from this page."),
                 color = SportsLook.Dim, size = 12.sp, maxLines = 3
             )
         }
@@ -1873,9 +1886,9 @@ private fun NowPlayingPanel(
     val sport = SportsCatalog.league(ev.leagueId)?.sport ?: Sport.OTHER
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(horizontal = 11.dp, vertical = 9.dp)) {
-            LiveText("LATEST SCORING", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+            LiveText(uiText("LATEST SCORING"), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
             Spacer(Modifier.height(4.dp))
-            if (plays.isEmpty()) LiveText(if (settings.hideScores) "Scores are hidden" else "No scoring yet", color = SportsLook.Dim, size = 10.sp)
+            if (plays.isEmpty()) LiveText(if (settings.hideScores) uiText("Scores are hidden") else uiText("No scoring yet"), color = SportsLook.Dim, size = 10.sp)
             plays.takeLast(2).reversed().forEach { p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OneLine(listOfNotNull(p.clock, p.teamAbbr, p.text).joinToString(" · "), Color.White, 10.sp, modifier = Modifier.weight(1f))
@@ -1886,12 +1899,12 @@ private fun NowPlayingPanel(
             }
         }
         Column(Modifier.width(132.dp).sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(horizontal = 11.dp, vertical = 9.dp)) {
-            LiveText("WATCHING ON", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+            LiveText(uiText("WATCHING ON"), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
             Spacer(Modifier.height(4.dp))
             OneLine(match?.channel?.name.orEmpty(), Color.White, 11.sp, FontWeight.ExtraBold)
             match?.quality?.let { LiveText(it, color = NuvioTheme.colors.Secondary, size = 9.sp, weight = FontWeight.Black) }
             matches[ev.id]?.firstOrNull { it.channel.key != playingKey }?.let {
-                OneLine("Also on ${it.channel.name}", SportsLook.Dim, 9.sp)
+                OneLine(uiText("Also on %1\$s", it.channel.name), SportsLook.Dim, 9.sp)
             }
         }
     }
@@ -1936,7 +1949,7 @@ internal fun ScoreboardStrip(
                             .then(if (downTo != null && s == sides.last()) Modifier.focusProperties { down = downTo } else Modifier)
                             .then(if (onTeam != null) Modifier.teamSelectable { onTeam(s) } else Modifier),
                         logo = if (big) 44.dp else 30.dp, name = if (big) 19.sp else 13.sp, score = if (big) 34.sp else 22.sp,
-                        extra = listOfNotNull(s.record, if (s.home) "Home" else "Away").joinToString(" · "),
+                        extra = listOfNotNull(s.record, if (s.home) uiText("Home") else uiText("Away")).joinToString(" · "),
                         offenseSport = sport.takeIf { ev.state == GameState.LIVE && !hideScores },
                         trailing = preGame?.get(s.team.id)?.takeIf { pre }?.let { t -> @Composable { PreGameTeamStats(t, wide) } }
                     )
@@ -1956,18 +1969,18 @@ private fun EmptyDay(chip: String, loading: Boolean, anyToday: Boolean, followsE
     Column(Modifier.padding(top = 24.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LiveText(
             when {
-                text != null -> text
-                loading && !anyToday -> "Getting today's games…"
-                chip == CHIP_MINE && followsEmpty -> "You're not following any teams yet."
-                chip == CHIP_MINE -> "Nothing from your teams on this day."
-                chip == CHIP_LIVE -> "Nothing on right now."
-                else -> "Nothing on this day."
+                text != null -> uiText(text)
+                loading && !anyToday -> uiText("Getting today's games…")
+                chip == CHIP_MINE && followsEmpty -> uiText("You're not following any teams yet.")
+                chip == CHIP_MINE -> uiText("Nothing from your teams on this day.")
+                chip == CHIP_LIVE -> uiText("Nothing on right now.")
+                else -> uiText("Nothing on this day.")
             },
             size = 17.sp, weight = FontWeight.Bold, maxLines = 2
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (chip != CHIP_ALL && anyToday) SportsAction("See Everything", onClick = onShowAll)
-            if (chip == CHIP_MINE) SportsAction("✎  Follow Teams & Leagues", onClick = onPick)
+            if (chip != CHIP_ALL && anyToday) SportsAction(uiText("See Everything"), onClick = onShowAll)
+            if (chip == CHIP_MINE) SportsAction(uiText("✎  Follow Teams & Leagues"), onClick = onPick)
         }
     }
 }
@@ -2023,6 +2036,7 @@ private fun GamePage(
     onStripFocused: () -> Unit = {},
     onOpenFromStrip: (SportsEvent) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val playScope = androidx.compose.runtime.rememberCoroutineScope()
     val latestEventId = androidx.compose.runtime.rememberUpdatedState(ev.id)
@@ -2096,7 +2110,7 @@ private fun GamePage(
     val vodAddons = viewModel.repo.vodAddons.collectAsStateWithLifecycle().value[ev.id]
     val suggestNuvioSports by viewModel.repo.suggestNuvioSports.collectAsStateWithLifecycle()
     val nuvioSportsTip = if (suggestNuvioSports)
-        " Tip: ${SportsAddonSource.NUVIO_SPORTS_NAME} (${SportsAddonSource.NUVIO_SPORTS_SITE}) has replays of most games: add it in Add-ons." else ""
+        uiText(" Tip: %1\$s (%2\$s) has replays of most games: add it in Add-ons.", SportsAddonSource.NUVIO_SPORTS_NAME, SportsAddonSource.NUVIO_SPORTS_SITE) else ""
     // A finished game: once replays turn up, put the highlight on the first one (once per visit).
     val firstReplay = remember(ev.id) { FocusRequester() }
     // Back from watching one of them (or it finished): the highlight goes back on that one.
@@ -2277,7 +2291,7 @@ private fun GamePage(
     val stripReq = remember { FocusRequester() }
     val top: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
-            LiveText("‹  $backLabel", color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold)
+            LiveText(uiText("‹  %1\$s", uiText(backLabel)), color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             LiveText(listOfNotNull(league?.name, ev.subtitle?.takeIf { sides.size == 2 }).joinToString(" · "), color = SportsLook.Dim, size = 12.sp)
         }
@@ -2315,17 +2329,17 @@ private fun GamePage(
                         onClick = { playAfterChecks { onPlayReplay(m) } })
                 }
             }
-            vodLooked == null || official == null -> LiveText("Looking for replays and highlights…", color = SportsLook.Dim, size = 12.sp,
+            vodLooked == null || official == null -> LiveText(uiText("Looking for replays and highlights…"), color = SportsLook.Dim, size = 12.sp,
                 modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
             vodAddons != null && vodAddons.isEmpty() -> LiveText(
-                "Replays and highlights come from sports add-ons that offer them (HighFly Premium, StremVerse…). " +
-                    "None of your add-ons do yet: install one in Add-ons and they'll show here." + nuvioSportsTip,
+                uiText("Replays and highlights come from sports add-ons that offer them (HighFly Premium, StremVerse…). " +
+                    "None of your add-ons do yet: install one in Add-ons and they'll show here.%1\$s", nuvioSportsTip),
                 color = SportsLook.Dim, size = 12.sp, maxLines = 4, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
             )
             else -> LiveText(
-                (vodAddons?.takeIf { it.isNotEmpty() }?.let { "No replay of this game in ${it.joinToString(", ")} yet. " }
-                    ?: "No replay of this game in your sports add-ons yet. ") +
-                    "They're often added a few hours after the game ends." + nuvioSportsTip,
+                (vodAddons?.takeIf { it.isNotEmpty() }?.let { uiText("No replay of this game in %1\$s yet. ", it.joinToString(", ")) }
+                    ?: uiText("No replay of this game in your sports add-ons yet. ")) +
+                    uiText("They're often added a few hours after the game ends.") + nuvioSportsTip,
                 color = SportsLook.Dim, size = 12.sp, maxLines = 4, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
             )
         }
@@ -2341,7 +2355,7 @@ private fun GamePage(
                 // The heading always shows in full; the buttons take the room that's left (on a
                 // narrow window they slide along as you move through them, instead of squeezing
                 // the heading down to "YOUR CHAN…").
-                LiveText("YOUR CHANNELS", color = Color(0xFFC9CCD6), size = 11.sp, weight = FontWeight.Black, maxLines = 1)
+                LiveText(uiText("YOUR CHANNELS"), color = Color(0xFFC9CCD6), size = 11.sp, weight = FontWeight.Black, maxLines = 1)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     Row(
@@ -2385,7 +2399,7 @@ private fun GamePage(
                     stringResource(R.string.iptv_sports_recheck_paused) to SportsLook.Dim
                 } else {
                     val keys = if (manuallyChecked) probeChannels.map { it.key } else displayRows.map { it.first().channel.key }
-                    checkSummary(keys.map { channelChecks[it] }, now)
+                    checkSummaryText(context, keys.map { channelChecks[it] }, now)
                 }
                 summary?.let { (text, color) ->
                     Row(Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2396,7 +2410,7 @@ private fun GamePage(
                 }
             }
             if (noneInRegion) LiveText(
-                "None of your ${ChannelRegions.shortName(regionChoice)} channels list this game, so here are all of them.",
+                uiText("None of your %1\$s channels list this game, so here are all of them.", uiText(ChannelRegions.shortName(regionChoice))),
                 color = SportsLook.Dim, size = 11.sp, maxLines = 2, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
             )
             when {
@@ -2440,26 +2454,24 @@ private fun GamePage(
                     }
                     if (regionChoice.isNotBlank() && !noneInRegion && elsewhere > 0) item(key = "other-regions") {
                         SportsAction(
-                            if (otherRegions) "Only ${ChannelRegions.shortName(regionChoice)} channels"
-                            else "+ $elsewhere from other regions",
+                            if (otherRegions) uiText("Only %1\$s channels", uiText(ChannelRegions.shortName(regionChoice)))
+                            else uiText("+ %1\$d from other regions", elsewhere),
                             onClick = { otherRegions = !otherRegions }
                         )
                     }
                 }
-                matching -> LiveText("Looking through your channels…", color = SportsLook.Dim, size = 12.sp)
-                !hasChannels -> LiveText("No playlist yet. Add one in Settings › Live TV › Playlists & Guides.", color = SportsLook.Dim, size = 12.sp)
+                matching -> LiveText(uiText("Looking through your channels…"), color = SportsLook.Dim, size = 12.sp)
+                !hasChannels -> LiveText(uiText("No playlist yet. Add one in Settings › Live TV › Playlists & Guides."), color = SportsLook.Dim, size = 12.sp)
                 // Too far off to have been looked for yet: say when it will be.
                 ev.startMs - System.currentTimeMillis() > SportsMatcher.AHEAD_MS -> LiveText(
-                    "Your channels are checked for this game from " +
+                    uiText("Your channels are checked for this game from %1\$s. To search now, open Fix channel and choose Find Channels.",
                         java.text.SimpleDateFormat(if (use24h) "EEE HH:mm" else "EEE h:mm a", java.util.Locale.getDefault())
-                            .format(java.util.Date(ev.startMs - SportsMatcher.AHEAD_MS)) +
-                        ". To search now, open Fix channel and choose Find Channels.",
+                            .format(java.util.Date(ev.startMs - SportsMatcher.AHEAD_MS))),
                     color = SportsLook.Dim, size = 12.sp, maxLines = 3
                 )
                 else -> LiveText(
-                    (if (ev.state == GameState.LIVE) "No matching channels yet. It's checked again every minute while this page is open. "
-                    else "No matching channels yet. ") +
-                        "Open Fix channel to search your channels again or pick one by name.",
+                    if (ev.state == GameState.LIVE) uiText("No matching channels yet. It's checked again every minute while this page is open. Open Fix channel to search your channels again or pick one by name.")
+                    else uiText("No matching channels yet. Open Fix channel to search your channels again or pick one by name."),
                     color = SportsLook.Dim, size = 12.sp, maxLines = 3
                 )
             }
@@ -2476,29 +2488,29 @@ private fun GamePage(
             fun f(): Modifier = if (!firstSet) { firstSet = true; Modifier.focusRequester(firstAction) } else Modifier
             if (ev.state == GameState.POST) {
                 val m = f()
-                item { SportsAction("Watch live channel", modifier = m, onClick = onWatchLiveChannel) }
+                item { SportsAction(uiText("Watch live channel"), modifier = m, onClick = onWatchLiveChannel) }
             }
             val replay = matches.firstOrNull { it.catchup }
             if (replay != null && (ev.state == GameState.LIVE || ev.state == GameState.POST)) {
                 val m = f()
-                item { SportsAction("⏮  From start", modifier = m, onClick = { playAfterChecks { onFromStart(replay) } }) }
+                item { SportsAction(uiText("⏮  From start"), modifier = m, onClick = { playAfterChecks { onFromStart(replay) } }) }
             }
             if (ev.state == GameState.PRE && ev.hasTime) {
                 val m = f()
                 item {
                     val on = follows.reminders.any { it.eventId == ev.id }
-                    SportsAction(if (on) "🔔  Reminder set" else "🔔  Remind me", modifier = m, selected = on, onClick = {
+                    SportsAction(if (on) uiText("🔔  Reminder set") else uiText("🔔  Remind me"), modifier = m, selected = on, onClick = {
                         viewModel.repo.toggleReminder(ev)
-                        LiveTvNotice.show(if (on) "Reminder cancelled" else "We'll remind you before it starts")
+                        LiveTvNotice.show(if (on) uiText(context, "Reminder cancelled") else uiText(context, "We'll remind you before it starts"))
                     })
                 }
                 // With a reminder: switch to the game by itself just before it starts.
                 if (follows.reminders.any { it.eventId == ev.id }) {
                     item {
                         val auto = follows.reminders.firstOrNull { it.eventId == ev.id }?.autoSwitch ?: settings.autoSwitch
-                        SportsAction(if (auto) "⏩  Auto-switch on" else "⏩  Auto-switch", selected = auto, onClick = {
+                        SportsAction(if (auto) uiText("⏩  Auto-switch on") else uiText("⏩  Auto-switch"), selected = auto, onClick = {
                             viewModel.repo.setAutoSwitch(ev, !auto)
-                            LiveTvNotice.show(if (auto) "It'll ask before switching" else "It'll switch to the game a minute before it starts")
+                            LiveTvNotice.show(if (auto) uiText(context, "It'll ask before switching") else uiText(context, "It'll switch to the game a minute before it starts"))
                         })
                     }
                 }
@@ -2510,9 +2522,9 @@ private fun GamePage(
                 val m = f()
                 item {
                     val on = follows.alertGames.any { it.eventId == ev.id }
-                    SportsAction(if (on) "📣  Score alerts on" else "📣  Score alerts", modifier = m, selected = on, onClick = {
+                    SportsAction(if (on) uiText("📣  Score alerts on") else uiText("📣  Score alerts"), modifier = m, selected = on, onClick = {
                         viewModel.repo.toggleGameAlerts(ev)
-                        LiveTvNotice.show(if (on) "Score alerts off for this game" else "You'll see this game's scores and the final result wherever you are")
+                        LiveTvNotice.show(if (on) uiText(context, "Score alerts off for this game") else uiText(context, "You'll see this game's scores and the final result wherever you are"))
                     })
                 }
             }
@@ -2521,8 +2533,8 @@ private fun GamePage(
                 val m = f()
                 item {
                     val rec = isRecording(ev)
-                    SportsAction(if (rec) "Recording set" else "Record", modifier = m, selected = rec, dot = Color(0xFFE53935), onClick = {
-                        if (rec) { viewModel.cancelRecording(ev); LiveTvNotice.show("Recording cancelled") } else askRecord = true
+                    SportsAction(if (rec) uiText("Recording set") else uiText("Record"), modifier = m, selected = rec, dot = Color(0xFFE53935), onClick = {
+                        if (rec) { viewModel.cancelRecording(ev); LiveTvNotice.show(uiText(context, "Recording cancelled")) } else askRecord = true
                     })
                 }
             }
@@ -2531,9 +2543,9 @@ private fun GamePage(
                 val m = f()
                 item {
                     val pinned = SportsLive.pins.collectAsStateWithLifecycle().value.contains(ev.id)
-                    SportsAction(if (pinned) "📌  Pinned" else "📌  Pin score", modifier = m, selected = pinned, onClick = {
+                    SportsAction(if (pinned) uiText("📌  Pinned") else uiText("📌  Pin score"), modifier = m, selected = pinned, onClick = {
                         val now = SportsLive.togglePin(ev.id)
-                        LiveTvNotice.show(if (now) "Score pinned to the corner while you watch" else "Score unpinned")
+                        LiveTvNotice.show(if (now) uiText(context, "Score pinned to the corner while you watch") else uiText(context, "Score unpinned"))
                     })
                 }
             }
@@ -2542,7 +2554,7 @@ private fun GamePage(
                 item {
                     val following = follows.followsTeam(ev.leagueId, side.team.id)
                     SportsAction(
-                        if (following) "★  ${side.team.name}" else "☆  ${side.team.name}",
+                        if (following) uiText("★  %1\$s", side.team.name) else uiText("☆  %1\$s", side.team.name),
                         modifier = m, selected = following,
                         tint = bandColor(teamColor(side.team)),
                         onClick = { viewModel.repo.toggleTeam(side.team) }
@@ -2550,14 +2562,14 @@ private fun GamePage(
                 }
             }
             val m = f()
-            item { SportsAction("Fix channel", modifier = m, onClick = onFix) }
+            item { SportsAction(uiText("Fix channel"), modifier = m, onClick = onFix) }
         }
     }
     val details: @Composable (Boolean) -> Unit = { detailsFocused ->
         Column(Modifier.fillMaxWidth()) {
             if (sides.size == 2 && showScore && sides.any { it.periods.isNotEmpty() } && (sport != Sport.RUGBY || periodsAddUp(sides))) {
                 Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(horizontal = 12.dp, vertical = 9.dp)) {
-                    LiveText(periodHeading(sport), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+                    LiveText(uiText(periodHeading(sport)), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
                     Spacer(Modifier.height(4.dp))
                     PeriodTable(sides)
                 }
@@ -2572,11 +2584,11 @@ private fun GamePage(
                         // A race's finishing order (running order while it's on), a golf leaderboard.
                         LiveText(
                             when {
-                                sport == Sport.TENNIS -> "MATCHES"
-                                sport == Sport.FIGHTING -> if (ev.state == GameState.PRE) "FIGHT CARD" else "RESULTS"
-                                sport == Sport.GOLF -> if (ev.state == GameState.LIVE) "LEADERBOARD" else "FINAL LEADERBOARD"
-                                ev.state == GameState.LIVE -> "RUNNING ORDER"
-                                else -> "RESULTS"
+                                sport == Sport.TENNIS -> uiText("MATCHES")
+                                sport == Sport.FIGHTING -> if (ev.state == GameState.PRE) uiText("FIGHT CARD") else uiText("RESULTS")
+                                sport == Sport.GOLF -> if (ev.state == GameState.LIVE) uiText("LEADERBOARD") else uiText("FINAL LEADERBOARD")
+                                ev.state == GameState.LIVE -> uiText("RUNNING ORDER")
+                                else -> uiText("RESULTS")
                             },
                             color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black
                         )
@@ -2586,19 +2598,19 @@ private fun GamePage(
                         ev.standings.forEach { st -> StandingRow(st, posWidth) }
                     }
                     plays.isNotEmpty() -> {
-                        LiveText("LATEST SCORING", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+                        LiveText(uiText("LATEST SCORING"), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
                         Spacer(Modifier.height(2.dp))
                         plays.takeLast(4).reversed().forEach { p -> PlayRow(p, sport, sides) }
                     }
                     ev.state == GameState.PRE -> {
                         LiveText(
-                            SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(ev.startMs)) + " · " + startLabel(ev, use24h),
+                            SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date(ev.startMs)) + " · " + startLabelUi(ev, use24h),
                             size = 14.sp, weight = FontWeight.Bold
                         )
-                        if (ev.broadcasts.isNotEmpty()) LiveText("On TV: " + ev.broadcasts.joinToString(", "), color = SportsLook.Dim, size = 12.sp)
+                        if (ev.broadcasts.isNotEmpty()) LiveText(uiText("On TV: %1\$s", ev.broadcasts.joinToString(", ")), color = SportsLook.Dim, size = 12.sp)
                     }
                     ev.state == GameState.LIVE && !ev.hasScore -> LiveText(
-                        "No live score for this event. The time bar runs from the start time.",
+                        uiText("No live score for this event. The time bar runs from the start time."),
                         color = SportsLook.Dim, size = 12.sp, maxLines = 2
                     )
                     else -> LiveText(ev.note ?: ev.subtitle ?: league?.name.orEmpty(), color = SportsLook.Dim, size = 12.sp, maxLines = 3)
@@ -2632,7 +2644,7 @@ private fun GamePage(
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = SportsSpace.RowPad)
             ) {
                 item(key = "overview") {
-                    GameTabButton("Overview", tabKey == "overview", onSelect = { tab = "overview" }, onClick = {
+                    GameTabButton(uiText("Overview"), tabKey == "overview", onSelect = { tab = "overview" }, onClick = {
                         if (detailsScroll.maxValue > 0) runCatching { detailsReq.requestFocus() }
                     })
                 }
@@ -2802,7 +2814,7 @@ private fun GameScoreColumn(
                     LiveText(ev.title, color = Color.White, size = 13.sp, weight = FontWeight.ExtraBold, maxLines = 3)
                 }
                 LiveText(
-                    (if (live) "● " else "") + cornerStatus(ev, use24h, hideScores),
+                    (if (live) "● " else "") + cornerStatusUi(ev, use24h, hideScores),
                     color = if (live) SportsLook.Live else SportsLook.Dim, size = 11.sp, weight = FontWeight.Black, maxLines = 2
                 )
                 if (live) GameProgress(progressOf(ev, now))
@@ -2835,7 +2847,7 @@ private fun GameScoreColumn(
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LiveText(
-                    (if (live) "● " else "") + cornerStatus(ev, use24h, hideScores).uppercase(),
+                    (if (live) "● " else "") + cornerStatusUi(ev, use24h, hideScores).uppercase(),
                     color = Color.White, size = 10.sp, weight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(5.dp))
                         .background(if (live) SportsLook.Live else Color.Black.copy(alpha = 0.42f))
@@ -3004,6 +3016,7 @@ private fun PlayRow(p: ScoringPlay, sport: Sport, sides: List<Side> = emptyList(
 
 @Composable
 private fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hideScores: Boolean, viewModel: SportsViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     var picking by remember(ev.id) { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<LiveChannel?>(null) }
     val pick = chosen
@@ -3014,47 +3027,48 @@ private fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hideS
         if (networks.isEmpty() && teams.isEmpty() && league?.kind != LeagueKind.EVENT) {
             LaunchedEffect(pick.key) {
                 viewModel.repo.pickChannel(ev, pick.key)
-                LiveTvNotice.show("Saved: ${ev.title} on ${pick.name}")
+                LiveTvNotice.show(uiText(context, "Saved: %1\$s on %2\$s", ev.title, pick.name))
                 onDismiss()
             }
             return
         }
         val first = remember { FocusRequester() }
         SportsDialog(onDismiss = onDismiss, width = 520.dp, header = { GameHeaderBands(ev, hideScores) }) {
-            LiveText("Use ${pick.name} for more games?", size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
+            LiveText(uiText("Use %1\$s for more games?", pick.name), size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
+            val moreText = (if (networks.isNotEmpty()) uiText("%1\$s is on %2\$s. ", ev.title, networks.joinToString(", ")) else "") +
+                uiText("Pick a network or a team, and their games from now on use %1\$s too (a team's own channel, say).", pick.name)
             LiveText(
-                (if (networks.isNotEmpty()) "${ev.title} is on ${networks.joinToString(", ")}. " else "") +
-                    "Pick a network or a team, and their games from now on use ${pick.name} too (a team's own channel, say).",
+                moreText,
                 color = SportsLook.Dim, size = 12.sp, maxLines = 3
             )
             Spacer(Modifier.height(10.dp))
             var firstUsed = false
             fun firstMod(): Modifier = if (!firstUsed) { firstUsed = true; Modifier.focusRequester(first) } else Modifier
             networks.distinctBy { SportsMatcher.networkKey(it) }.take(6).forEach { n ->
-                SportsMenuRow("Yes, every $n game", firstMod()) {
+                SportsMenuRow(uiText("Yes, every %1\$s game", n), firstMod()) {
                     viewModel.repo.pickChannel(ev, pick.key, forNetwork = n)
-                    LiveTvNotice.show("Saved: $n games use ${pick.name}")
+                    LiveTvNotice.show(uiText(context, "Saved: %1\$s games use %2\$s", n, pick.name))
                     onDismiss()
                 }
             }
             // A race series, a golf tour, a fight promotion: every event of it on this channel.
             if (league?.kind == LeagueKind.EVENT) {
-                SportsMenuRow("Yes, every ${league.name} event", firstMod()) {
+                SportsMenuRow(uiText("Yes, every %1\$s event", league.name), firstMod()) {
                     viewModel.repo.pickChannel(ev, pick.key, forLeague = true)
-                    LiveTvNotice.show("Saved: ${league.name} events use ${pick.name}")
+                    LiveTvNotice.show(uiText(context, "Saved: %1\$s events use %2\$s", league.name, pick.name))
                     onDismiss()
                 }
             }
             teams.forEach { t ->
-                SportsMenuRow("Yes, every ${t.name} game", firstMod()) {
+                SportsMenuRow(uiText("Yes, every %1\$s game", t.name), firstMod()) {
                     viewModel.repo.pickChannel(ev, pick.key, forTeam = t)
-                    LiveTvNotice.show("Saved: ${t.name} games use ${pick.name}")
+                    LiveTvNotice.show(uiText(context, "Saved: %1\$s games use %2\$s", t.name, pick.name))
                     onDismiss()
                 }
             }
-            SportsMenuRow("Just this game", firstMod()) {
+            SportsMenuRow(uiText("Just this game"), firstMod()) {
                 viewModel.repo.pickChannel(ev, pick.key)
-                LiveTvNotice.show("Saved: ${ev.title} on ${pick.name}")
+                LiveTvNotice.show(uiText(context, "Saved: %1\$s on %2\$s", ev.title, pick.name))
                 onDismiss()
             }
         }
@@ -3063,7 +3077,7 @@ private fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hideS
     }
     if (picking) {
         ChannelPickerDialog(
-            title = "Pick the channel for ${ev.title}",
+            title = uiText("Pick the channel for %1\$s", ev.title),
             initial = "",
             viewModel = viewModel,
             onPick = { chosen = it },
@@ -3078,25 +3092,25 @@ private fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hideS
         if (searching) {
             try {
                 if (viewModel.repo.findChannelsForGame(ev) > 0) {
-                    LiveTvNotice.show("Channel list updated for ${ev.title}")
+                    LiveTvNotice.show(uiText(context, "Channel list updated for %1\$s", ev.title))
                     onDismiss()
                 } else {
-                    searchMessage = "No channels matched this game. You can still pick one by name."
+                    searchMessage = uiText(context, "No channels matched this game. You can still pick one by name.")
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                searchMessage = "Channel search failed. Try again."
+                searchMessage = uiText(context, "Channel search failed. Try again.")
             } finally {
                 searching = false
             }
         }
     }
     SportsDialog(onDismiss = onDismiss, width = 560.dp, header = { GameHeaderBands(ev, hideScores) }) {
-        LiveText("Fix the channel", size = 18.sp, weight = FontWeight.Bold)
-        LiveText(searchMessage ?: "Search your channels and TV guide for this game, or pick a channel by name.", color = SportsLook.Dim, size = 12.sp, maxLines = 2)
+        LiveText(uiText("Fix the channel"), size = 18.sp, weight = FontWeight.Bold)
+        LiveText(searchMessage ?: uiText("Search your channels and TV guide for this game, or pick a channel by name."), color = SportsLook.Dim, size = 12.sp, maxLines = 2)
         Spacer(Modifier.height(8.dp))
-        SportsMenuRow(if (searching) "Finding channels…" else "Find Channels", Modifier.focusRequester(first)) {
+        SportsMenuRow(if (searching) uiText("Finding channels…") else uiText("Find Channels"), Modifier.focusRequester(first)) {
             searchMessage = null
             searching = true
         }
@@ -3104,17 +3118,17 @@ private fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hideS
             items(matches.filter { it.channel.sourceId != SportsAddonSource.SOURCE_ID }, key = { it.channel.key }) { m ->
                 ChannelLine(
                     channel = m.channel,
-                    detail = "Not this channel",
+                    detail = uiText("Not this channel"),
                     onClick = {
                         viewModel.repo.blockChannel(ev, m.channel.key)
-                        LiveTvNotice.show("${m.channel.name} won't be used for this game")
+                        LiveTvNotice.show(uiText(context, "%1\$s won't be used for this game", m.channel.name))
                     }
                 )
             }
         }
         Spacer(Modifier.height(6.dp))
-        SportsMenuRow("Pick the right channel…") { picking = true }
-        SportsMenuRow("Done") { onDismiss() }
+        SportsMenuRow(uiText("Pick the right channel…")) { picking = true }
+        SportsMenuRow(uiText("Done")) { onDismiss() }
     }
     LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
 }
@@ -3129,6 +3143,7 @@ internal fun ChannelLine(
     teams: List<Color>? = null,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier
@@ -3156,7 +3171,7 @@ internal fun ChannelLine(
         // Long names scroll on the highlighted line so the whole thing can be read.
         LiveText(channel.name, color = Color.White, size = 14.sp, weight = FontWeight.SemiBold, marquee = focused, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        LiveText(detail, color = SportsLook.Dim, size = 11.sp)
+        LiveText(uiText(sportsHowDisplay(context, detail)), color = SportsLook.Dim, size = 11.sp)
     }
 }
 
@@ -3169,6 +3184,7 @@ private fun EndedGameChannelsDialog(
     onDismiss: () -> Unit,
     onTune: (LiveChannel) -> Unit,
 ) {
+    val context = LocalContext.current
     val access = hiltViewModel<SportsWatchViewModel>()
     val allowed by access.allowedChannels.collectAsStateWithLifecycle()
     var addons by remember(event.id) { mutableStateOf<List<LiveChannel>?>(null) }
@@ -3184,13 +3200,13 @@ private fun EndedGameChannelsDialog(
         }
     }
     val hint = when {
-        sources.suggested.isNotEmpty() -> "Tune the current broadcast. Coverage may have moved on."
-        addons == null -> "Looking for live broadcasts. You can also search your playlist channels."
-        sources.searchable.isEmpty() -> "No live channels available."
-        else -> "No matching broadcast found. Search for a channel to watch it live."
+        sources.suggested.isNotEmpty() -> uiText("Tune the current broadcast. Coverage may have moved on.")
+        addons == null -> uiText("Looking for live broadcasts. You can also search your playlist channels.")
+        sources.searchable.isEmpty() -> uiText("No live channels available.")
+        else -> uiText("No matching broadcast found. Search for a channel to watch it live.")
     }
     ChannelPickerDialog(
-        title = "Watch live channel",
+        title = uiText("Watch live channel"),
         initial = "",
         viewModel = viewModel,
         channels = sources.searchable,
@@ -3200,7 +3216,7 @@ private fun EndedGameChannelsDialog(
             val playable = if (channel.sourceId == SportsAddonSource.SOURCE_ID) {
                 channel in addons.orEmpty() && access.mayPlayEndedGameAddon(event, channel)
             } else access.mayPlay(channel)
-            if (playable) onTune(channel) else LiveTvNotice.show("That channel is no longer available")
+            if (playable) onTune(channel) else LiveTvNotice.show(uiText(context, "That channel is no longer available"))
         },
         onDismiss = onDismiss,
     )
@@ -3231,12 +3247,12 @@ internal fun ChannelPickerDialog(
     val firstResult = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     SportsDialog(onDismiss = onDismiss, width = 640.dp) {
-        LiveText(title, size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
-        if (hint != null) LiveText(hint, color = SportsLook.Dim, size = 12.sp, maxLines = 3)
+        LiveText(uiText(title), size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
+        if (hint != null) LiveText(uiText(hint), color = SportsLook.Dim, size = 12.sp, maxLines = 3)
         Spacer(Modifier.height(10.dp))
         // ✓ on the keyboard: down to the channels found (no need to press Back first).
         LiveTextField(
-            value = q, onValueChange = { q = it; focusResultsFor = null }, hint = "Type part of the channel's name", focusRequester = field,
+            value = q, onValueChange = { q = it; focusResultsFor = null }, hint = uiText("Type part of the channel's name"), focusRequester = field,
             onDone = {
                 keyboard?.hide()
                 if (list.isNotEmpty()) runCatching { firstResult.requestFocus() }
@@ -3245,7 +3261,7 @@ internal fun ChannelPickerDialog(
         )
         Spacer(Modifier.height(8.dp))
         if (q.trim().length >= 2 && list.isEmpty() && !searching) {
-            LiveText("No channel names match.", color = SportsLook.Dim, size = 12.sp)
+            LiveText(uiText("No channel names match."), color = SportsLook.Dim, size = 12.sp)
         }
         LazyColumn(Modifier.heightIn(max = 330.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(list, key = { _, ch -> ch.key }) { i, ch ->

@@ -54,6 +54,7 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import kotlin.math.roundToInt
 
 /**
@@ -358,8 +359,8 @@ private fun DetailHeader(
                     text = when (state.type) {
                         BrowseType.ALBUM -> stringResource(R.string.music_p2_album)
                         BrowseType.ARTIST -> stringResource(R.string.music_p2_artist)
-                        BrowseType.PLAYLIST -> "Playlist"
-                        BrowseType.OTHER -> "Music"
+                        BrowseType.PLAYLIST -> uiText("Playlist")
+                        BrowseType.OTHER -> uiText("Music")
                     }.uppercase(),
                     color = StageInk3,
                     fontSize = 24.msp,
@@ -379,7 +380,7 @@ private fun DetailHeader(
             )
             val subtitle = state.subtitle.withoutMusicServiceBrand()
             val count = if (state.songs.isNotEmpty()) {
-                "${state.songs.size} track" + if (state.songs.size == 1) "" else "s"
+                if (state.songs.size == 1) uiText("%1\$d track", state.songs.size) else uiText("%1\$d tracks", state.songs.size)
             } else {
                 null
             }
@@ -461,7 +462,7 @@ private fun DetailHeader(
                             allDownloaded -> stringResource(R.string.music_p2_downloaded)
                             downloadActive -> {
                                 val percent = (downloadProgress * 100).roundToInt()
-                                if (percent > 0) "Downloading $percent%" else stringResource(R.string.music_p2_preparing)
+                                if (percent > 0) uiText("Downloading %1\$d%%", percent) else stringResource(R.string.music_p2_preparing)
                             }
                             downloadedCount > 0 -> stringResource(R.string.music_p2_download_rest)
                             else -> stringResource(R.string.music_p2_download_all)

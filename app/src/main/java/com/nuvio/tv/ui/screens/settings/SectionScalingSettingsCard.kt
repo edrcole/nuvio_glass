@@ -43,6 +43,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.SectionScale
 import com.nuvio.tv.domain.model.SectionScales
 import com.nuvio.tv.ui.scale.SectionScalingViewModel
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
@@ -175,13 +176,13 @@ private fun sectionLabel(section: String): String = when (section) {
     SectionScales.DISCOVER -> stringResource(R.string.nav_discover)
     SectionScales.SEARCH -> stringResource(R.string.nav_search)
     SectionScales.LIBRARY -> stringResource(R.string.nav_library)
-    SectionScales.CALENDAR -> "Calendar"
-    SectionScales.LIVE_TV -> "Live TV"
-    SectionScales.SPORTS -> "Sports"
-    SectionScales.ON_DEMAND -> "On Demand"
-    SectionScales.RECORDINGS -> "Recordings"
+    SectionScales.CALENDAR -> uiText("Calendar")
+    SectionScales.LIVE_TV -> uiText("Live TV")
+    SectionScales.SPORTS -> uiText("Sports")
+    SectionScales.ON_DEMAND -> uiText("On Demand")
+    SectionScales.RECORDINGS -> uiText("Recordings")
     SectionScales.YOUTUBE -> "OneTube"
-    SectionScales.MUSIC -> "Music"
+    SectionScales.MUSIC -> uiText("Music")
     else -> section
 }
 
@@ -292,14 +293,14 @@ private fun ScalingPreviewPanel(
                         }
                     }
                     Text(
-                        text = "Your shows, your size",
+                        text = uiText("Your shows, your size"),
                         style = MaterialTheme.typography.titleSmall,
                         color = NuvioTheme.colors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "S2E4 · The Long Way Home",
+                        text = uiText("S2E4 · The Long Way Home"),
                         style = MaterialTheme.typography.bodySmall,
                         color = NuvioTheme.colors.TextSecondary,
                         maxLines = 1,

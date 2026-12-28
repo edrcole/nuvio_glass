@@ -111,6 +111,14 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbAggregateCreditsResponse>
 
+    @GET("tv/{tv_id}/season/{season_number}/aggregate_credits")
+    suspend fun getTvSeasonAggregateCredits(
+        @Path("tv_id") tvId: Int,
+        @Path("season_number") seasonNumber: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String? = null
+    ): Response<TmdbAggregateCreditsResponse>
+
     @GET("movie/{movie_id}/images")
     suspend fun getMovieImages(
         @Path("movie_id") movieId: Int,

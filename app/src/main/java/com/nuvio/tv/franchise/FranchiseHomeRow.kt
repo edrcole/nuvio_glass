@@ -68,6 +68,7 @@ import com.nuvio.tv.livetv.home.HomeRowScroll
 import com.nuvio.tv.livetv.home.LocalLiveTvHomeActions
 import com.nuvio.tv.livetv.home.RowTitle
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -246,7 +247,12 @@ private fun HomeTile(
 
 @Composable
 private fun BoxScope.Cover(c: FranchiseCover, emblem: String, logo: String?) {
-    RoadCover(c.pack.name, c.pack.accent, emblem, progressLine(c), logo, c.share, c.pack.by?.let { stringResource(R.string.road_by, it) }, packId = c.pack.id)
+    val made = c.pack.origin != RoadOrigin.APP
+    val choice = if (made) RoadLogo.ofRoad(c.pack) else null
+    RoadCover(
+        c.pack.name, c.pack.accent, emblem, progressLine(c), if (made) RoadLogo.url(choice) else logo, c.share, c.pack.by?.let { stringResource(R.string.road_by, it) },
+        packId = if (made) RoadLogo.packId(choice) else c.pack.id, made = made
+    )
     if (c.isNew) DisplayText(
         stringResource(R.string.franchise_new), 17, color = RoadColors.Ink, spacing = .14f,
         modifier = Modifier.align(Alignment.TopStart).background(Color.White, RoundedCornerShape(bottomEnd = 6.u)).padding(12.u, 5.u, 12.u, 3.u)
@@ -255,11 +261,12 @@ private fun BoxScope.Cover(c: FranchiseCover, emblem: String, logo: String?) {
 
 /**
  * A road map's poster: its emblem in the accent's light, its name, and its road lit as far as you've come.
- * [tag] is a strip across the top, [by] who made it.
+ * [tag] is a strip across the top, [by] who made it. One somebody [made] has their title above the icon when a logo
+ * takes the name's place.
  */
 @Composable
 internal fun BoxScope.RoadCover(
-    name: String, accentColor: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = ""
+    name: String, accentColor: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", made: Boolean = false
 ) {
     val accent = Color(accentColor)
     Box(
@@ -285,17 +292,21 @@ internal fun BoxScope.RoadCover(
             }
         }
     )
-    Column(Modifier.fillMaxSize().padding(start = 4.u, end = 4.u, top = if (tag != null) 38.u else 18.u), horizontalAlignment = Alignment.CenterHorizontally) {
-        Emblem(emblem, if (tag != null || by != null) 70f else 84f, Brush.linearGradient(listOf(Color(0xFFB9CAC6), Color(0xFF4A5F5B))))
+    var written by remember(logo) { mutableStateOf(logo == null) }
+    val titled = made && !written
+    Column(Modifier.fillMaxSize().padding(start = 4.u, end = 4.u, top = if (tag != null) 38.u else if (titled) 12.u else 18.u), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (titled) Box(Modifier.fillMaxWidth().padding(bottom = 6.u).height(38.u), contentAlignment = Alignment.Center) {
+            DisplayText(name, if (name.length > 22) 16 else 19, Modifier.padding(horizontal = 8.u), spacing = .02f, line = 1f, align = TextAlign.Center, maxLines = 2)
+        }
+        Emblem(emblem, if (titled) (if (tag != null) 48f else if (by != null) 56f else 72f) else if (tag != null || by != null) 70f else 84f, Brush.linearGradient(listOf(Color(0xFFB9CAC6), Color(0xFF4A5F5B))))
         val size = if (name.length > 18) 24 else 30
-        var written by remember(logo) { mutableStateOf(logo == null) }
-        Box(Modifier.padding(top = 6.u).height(if (tag != null || by != null) 84.u else 94.u), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(top = if (titled) 10.u else 6.u).height(if (titled) 58.u else if (tag != null || by != null) 84.u else 94.u), contentAlignment = Alignment.Center) {
             // DC's mark alone could be any of its worlds, so it is written out as well.
             if (written) DisplayText(name, size, Modifier.padding(horizontal = 8.u), line = 1f, align = TextAlign.Center, maxLines = 3)
             else if (packId == "dceu") Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                RoadImage(logo, Modifier.size(62.u), scale = ContentScale.Fit, onMissing = { written = true })
-                DisplayText("Extended Universe", 23, Modifier.padding(top = 5.u))
-            } else RoadImage(logo, Modifier.fillMaxSize(), scale = ContentScale.Fit, onMissing = { written = true })
+                RoadImage(logo, Modifier.size(if (titled) 34.u else 62.u), scale = ContentScale.Fit, onMissing = { written = true })
+                DisplayText(uiText("Extended Universe"), if (titled) 19 else 23, Modifier.padding(top = if (titled) 2.u else 5.u))
+            } else RoadImage(logo, Modifier.fillMaxSize().padding(horizontal = if (titled) 10.u else 0.u), scale = ContentScale.Fit, onGone = { if (made && logo != null) RoadLogo.markGone(logo) }, onMissing = { written = true })
         }
         Spacer(Modifier.height(6.u))
         Box(Modifier.size(38.u, 3.u).background(accent))

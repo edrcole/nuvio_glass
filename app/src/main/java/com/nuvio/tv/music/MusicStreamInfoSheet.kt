@@ -33,6 +33,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.Text
 import com.music.bitchord.data.model.Song
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -131,7 +132,7 @@ internal fun MusicStreamInfoSheet(song: Song, onDismiss: () -> Unit) {
             )
             InfoHeading(stringResource(R.string.music_info_sound))
             if (state.playbackSource == MusicProviderIds.YOUTUBE_LABEL) {
-                InfoLine(stringResource(R.string.music_info_quality), "${quality.label} · ${quality.detail}")
+                InfoLine(stringResource(R.string.music_info_quality), uiText("%1\$s · %2\$s", uiText(quality.label), uiText(quality.detail)))
             }
             InfoLine(stringResource(R.string.music_info_equalizer), equalizer.summary)
             InfoLine(stringResource(R.string.music_info_speed), String.format(Locale.US, "%.2f×", speed))
@@ -254,7 +255,7 @@ private fun outputOf(context: Context): Pair<String, Int?>? {
     } ?: return null
     val name = device.productName?.toString()?.takeIf { it.isNotBlank() }
     val rate = audio.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
-    return listOfNotNull(kind, name).joinToString(" · ") to rate
+    return listOfNotNull(uiText(context, kind), name).joinToString(" · ") to rate
 }
 
 @Composable

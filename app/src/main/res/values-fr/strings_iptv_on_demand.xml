@@ -189,4 +189,7 @@
     <string name="iptv_od_moving_stop">Arrêter le déplacement</string>
     <string name="iptv_od_moving_keep">Continuer</string>
     <string name="iptv_od_not_connected">Non connecté · branchez %1$s</string>
+    <string name="iptv_od_err_link">La source a renvoyé HTTP %1$d. Choisissez à nouveau la source pour obtenir un nouveau lien.</string>
+    <string name="iptv_od_err_transfer">La connexion a été interrompue. Relancez le téléchargement ou choisissez une autre source.</string>
+    <string name="iptv_od_err_write">Impossible d\'enregistrer le téléchargement. Vérifiez l\'espace libre et reconnectez le disque ou le dossier réseau.</string>
 </resources>

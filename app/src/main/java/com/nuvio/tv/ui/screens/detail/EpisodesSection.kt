@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
@@ -123,6 +124,7 @@ import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.SmoothDownscaleTransformation
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
+import com.nuvio.tv.ui.util.uiText
 
 private const val EPISODE_CARD_CONTENT_TYPE = "episode_card"
 private const val EPISODE_SCROLL_REPEAT_THROTTLE_MS = 80L
@@ -784,11 +786,11 @@ private fun EpisodeCard(
     val context = LocalContext.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
-    val formattedDate = remember(episode.released) {
-        episode.released?.let(::formatEpisodeCardDate).orEmpty()
+    val formattedDate = remember(episode.released, context) {
+        episode.released?.let { formatEpisodeCardDate(it, context) }.orEmpty()
     }
-    val runtimeLabel = remember(episode.runtime) {
-        episode.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime)
+    val runtimeLabel = remember(episode.runtime, context) {
+        episode.runtime?.takeIf { it > 0 }?.let { formatEpisodeRuntime(it, context) }
     }
     val ratingLabel = remember(imdbRating) {
         imdbRating?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) }
@@ -1453,24 +1455,24 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
     }
 }
 
-private fun formatEpisodeRuntime(runtimeMinutes: Int): String {
+private fun formatEpisodeRuntime(runtimeMinutes: Int, context: Context): String {
     if (runtimeMinutes <= 0) return ""
     val hours = runtimeMinutes / 60
     val minutes = runtimeMinutes % 60
     return when {
-        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h"
-        else -> "${minutes}m"
+        hours > 0 && minutes > 0 -> uiText(context, "%1\$dh %2\$dm", hours, minutes)
+        hours > 0 -> uiText(context, "%1\$dh", hours)
+        else -> uiText(context, "%1\$dm", minutes)
     }
 }
 
-private fun formatEpisodeCardDate(isoDate: String): String {
+private fun formatEpisodeCardDate(isoDate: String, context: Context): String {
     val locale = Locale.getDefault()
     val bestPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMy")
     val formatter = java.time.format.DateTimeFormatter.ofPattern(bestPattern, locale)
     val localDate = parseEpisodeReleaseLocalDate(isoDate) ?: return ""
     // Live TV fork: episodes not out yet say when they air (instead of looking like they're missing).
-    if (localDate.isAfter(java.time.LocalDate.now())) return "Airs " + formatter.format(localDate)
+    if (localDate.isAfter(java.time.LocalDate.now())) return uiText(context, "Airs %1\$s", formatter.format(localDate))
     return formatter.format(localDate)
 }
 

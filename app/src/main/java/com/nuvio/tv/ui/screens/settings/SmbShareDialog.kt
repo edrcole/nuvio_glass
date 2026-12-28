@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 
 /**
  * The network-share (SMB) setup form: server, share, folder and sign-in, with Find on network,
@@ -66,7 +67,7 @@ internal fun SmbShareDialog(
         // fill only that), then what was saved before.
         fields = listOf(
             FormField(context.getString(R.string.iptv_settings_server), "192.168.1.10", hostValue.value),
-            FormField(context.getString(R.string.iptv_rec_smb_share), "Recordings", phoneFields.value[1]),
+            FormField(context.getString(R.string.iptv_rec_smb_share), uiText("Recordings"), phoneFields.value[1]),
             FormField(context.getString(R.string.iptv_rec_smb_folder), "Nuvio", phoneFields.value[2]),
             FormField(context.getString(R.string.iptv_settings_username), "", phoneFields.value[3]),
             FormField(context.getString(R.string.iptv_settings_password), "", phoneFields.value[4], secret = hidePassword),
@@ -95,9 +96,9 @@ internal fun SmbShareDialog(
         },
         validate = { v ->
             when {
-                v[0].isBlank() -> "Enter the server name or IP address."
-                v[1].isBlank() -> "Enter the share name."
-                (v[5].toIntOrNull() ?: 0) !in 1..65535 -> "The port must be a number from 1 to 65535."
+                v[0].isBlank() -> uiText(context, "Enter the server name or IP address.")
+                v[1].isBlank() -> uiText(context, "Enter the share name.")
+                (v[5].toIntOrNull() ?: 0) !in 1..65535 -> uiText(context, "The port must be a number from 1 to 65535.")
                 else -> null
             }
         },

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.data.local.AutoSkipSegmentType
 import com.nuvio.tv.data.local.InternalPlayerEngine
 import com.nuvio.tv.data.local.PlayerPreference
@@ -424,7 +425,7 @@ internal fun PlayerButtonsDialog(
     onDismiss: () -> Unit
 ) {
     val options = PlayerControlButton.entries.map { control ->
-        SettingsPickerOption(control, playerControlLabel(control), playerControlDescription(control))
+        SettingsPickerOption(control, uiText(playerControlLabel(control)), uiText(playerControlDescription(control)))
     }
     SettingsMultiChoiceDialog(
         title = stringResource(R.string.playback_buttons_dialog_title),

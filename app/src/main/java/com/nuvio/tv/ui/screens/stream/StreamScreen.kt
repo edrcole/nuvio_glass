@@ -84,6 +84,7 @@ import com.nuvio.tv.core.party.matches
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.toAbsoluteAlignment
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
+import com.nuvio.tv.ui.util.uiText
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -885,9 +886,9 @@ private fun LeftContentSection(
                     val runtimeText = if (runtime >= 60) {
                         val hours = runtime / 60
                         val mins = runtime % 60
-                        if (mins > 0) "${hours}h ${mins}m" else "${hours}h"
+                        if (mins > 0) uiText("%1\$dh %2\$dm", hours, mins) else uiText("%1\$dh", hours)
                     } else {
-                        "${runtime}m"
+                        uiText("%1\$dm", runtime)
                     }
                     Text(
                         text = runtimeText,

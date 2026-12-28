@@ -58,4 +58,8 @@
     <string name="stream_list_filter_size_40">Jusqu\'à 40 GB</string>
     <string name="stream_list_filter_debrid_first">Debrid d\'abord</string>
     <string name="stream_list_filter_debrid_first_desc">Les liens Debrid avant les liens HTTP. L\'ordre au sein de chaque groupe reste identique.</string>
+    <string name="stream_list_play">Lire</string>
+    <string name="stream_list_not_working_desc">Le masque de la liste. Vous pouvez le rétablir à tout moment depuis Filtres sur la page des flux.</string>
+    <string name="stream_list_restore">Afficher les liens signalés comme non fonctionnels (%1$d)</string>
+    <string name="stream_list_restore_desc">Les remet dans la liste de ce titre</string>
 </resources>

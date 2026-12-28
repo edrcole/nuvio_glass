@@ -30,6 +30,7 @@ import com.nuvio.tv.core.curio.CurioStore
 import com.nuvio.tv.core.curio.CurioStoreEntryPoint
 import com.nuvio.tv.core.curio.curioRowHomeKey
 import com.nuvio.tv.ui.screens.curio.CurioHiddenTitlesCard
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.screens.curio.HiddenTitleItem
 import com.nuvio.tv.core.curio.homeRowTitle
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -68,13 +69,13 @@ fun CurioSettingsContent(initialFocusRequester: FocusRequester? = null) {
 
     val curioParts = CurioHomeType.entries.associate { "section-${it.storageKey}" to SettingsPart(it.homeRowTitle()) } + settingsParts(
         "ratings" to SettingsPart(stringResource(R.string.curio_settings_ratings)),
-        "trailers" to SettingsPart("Trailers")
+        "trailers" to SettingsPart(uiText("Trailers"))
     )
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         SettingsDetailHeader(
             title = "Curio",
-            subtitle = "Rows Curio puts on Home, ranked by what you watch and rate. Reorder Home Catalogs sets where they sit."
+            subtitle = uiText("Rows Curio puts on Home, ranked by what you watch and rate. Reorder Home Catalogs sets where they sit.")
         )
         SettingsPageList(
             sections = curioParts,
@@ -141,16 +142,16 @@ fun CurioSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 CurioHiddenTitlesSection(store = store, picksSource = picksSource, scope = scope)
             }
             item(key = "trailers") {
-                SettingsGroupCard(title = "Trailers") {
+                SettingsGroupCard(title = uiText("Trailers")) {
                     SettingsToggleRow(
-                        "Trailers on Curio",
-                        "Play a title's trailer while it's focused on the Curio page",
+                        uiText("Trailers on Curio"),
+                        uiText("Play a title's trailer while it's focused on the Curio page"),
                         trailersOn,
                         { scope.launch { store.setTrailersOn(!trailersOn) } },
                     )
                     SettingsToggleRow(
-                        "Play trailers muted",
-                        "Curio's trailers play without sound",
+                        uiText("Play trailers muted"),
+                        uiText("Curio's trailers play without sound"),
                         trailersMuted,
                         { scope.launch { store.setTrailersMuted(!trailersMuted) } },
                     )
@@ -212,8 +213,8 @@ private fun CurioSingleRowSection(
     val shown = curioRowHomeKey(section, CurioMood.ForYou) in homeRowKeys
     SettingsGroupCard(title = section.homeRowTitle()) {
         SettingsToggleRow(
-            "${section.homeRowTitle()} row",
-            "A row of ${section.homeRowTitle().lowercase()} picks on Home",
+            uiText("%1\$s row", section.homeRowTitle()),
+            uiText("A row of %1\$s picks on Home", section.homeRowTitle().lowercase()),
             shown,
             { scope.launch { store.setHomeRow(section, CurioMood.ForYou, !shown) } },
             modifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
@@ -234,7 +235,7 @@ private fun CurioKindSection(
     val onCount = CurioMood.entries.count { curioRowHomeKey(section, it) in homeRowKeys }
     SettingsCollapsibleSection(
         title = section.homeRowTitle(),
-        description = if (onCount == 0) "No rows on" else "$onCount row${if (onCount == 1) "" else "s"} on",
+        description = if (onCount == 0) uiText("No rows on") else if (onCount == 1) uiText("1 row on") else uiText("%1\$d rows on", onCount),
         expanded = open,
         onToggle = { open = !open },
         focusRequester = focusRequester,
@@ -243,7 +244,7 @@ private fun CurioKindSection(
             val shown = curioRowHomeKey(section, mood) in homeRowKeys
             SettingsToggleRow(
                 mood.homeRowTitle(),
-                "A ${section.homeRowTitle().lowercase()} row of ${mood.homeRowTitle().lowercase()} picks on Home",
+                uiText("A %1\$s row of %2\$s picks on Home", section.homeRowTitle().lowercase(), mood.homeRowTitle().lowercase()),
                 shown,
                 { scope.launch { store.setHomeRow(section, mood, !shown) } },
             )

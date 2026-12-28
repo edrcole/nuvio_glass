@@ -44,6 +44,7 @@ import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.livetv.sports.SportsEntryPoint
 import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.liveCellColors
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
@@ -102,7 +103,7 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 else "Continue Watching, new-episode cards and your rows. Off: Home leaves the menu, and anything that would go back to Home goes to the page the app opens on.",
                 !off) {
                 if (!off && startRoute == null) {
-                    LiveTvNotice.show("Pick another page in Open the App On first")
+                    LiveTvNotice.show(uiText(context, "Pick another page in Open the App On first"))
                     dialog = "start"
                 } else setHidden(id, !off)
             }
@@ -185,47 +186,47 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
     val first = initialFocusRequester ?: remember { FocusRequester() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         SettingsDetailHeader(
-            title = "Menu & Features",
-            subtitle = "What's in the app, its order in the side menu, and the page it opens on. A page that's off is off everywhere."
+            title = uiText("Menu & Features"),
+            subtitle = uiText("What's in the app, its order in the side menu, and the page it opens on. A page that's off is off everywhere.")
         )
         SettingsPageList(
             sections = settingsParts(
-                "start" to SettingsPart("When the App Starts"),
-                "pages" to SettingsPart("Pages", "OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom."),
-                "look" to SettingsPart("How the Menu Looks")
+                "start" to SettingsPart(uiText("When the App Starts")),
+                "pages" to SettingsPart(uiText("Pages"), uiText("OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom.")),
+                "look" to SettingsPart(uiText("How the Menu Looks"))
             ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             item(key = "start") {
-                SettingsGroupCard(title = "When the App Starts") {
+                SettingsGroupCard(title = uiText("When the App Starts")) {
                     SettingsActionRow(
-                        title = "Open the App On",
-                        subtitle = "The app opens straight on this page; Back opens the menu as usual. Takes effect the next time the app starts.",
-                        value = startLabel,
+                        title = uiText("Open the App On"),
+                        subtitle = uiText("The app opens straight on this page; Back opens the menu as usual. Takes effect the next time the app starts."),
+                        value = uiText(startLabel),
                         onClick = { dialog = "start" },
                         modifier = Modifier.focusRequester(first)
                     )
                 }
             }
             item(key = "pages") {
-                SettingsGroupCard(title = "Pages", subtitle = "OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom.") {
+                SettingsGroupCard(title = uiText("Pages"), subtitle = uiText("OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom.")) {
                     order.forEachIndexed { index, id ->
                         val r = rowFor(id)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (r.value != null) {
                                 SettingsActionRow(
-                                    title = r.title,
-                                    subtitle = r.subtitle,
-                                    value = r.value,
+                                    title = uiText(r.title),
+                                    subtitle = uiText(r.subtitle),
+                                    value = r.value?.let { uiText(it) },
                                     onClick = r.onClick,
                                     modifier = Modifier.weight(1f)
                                 )
                             } else {
                                 SettingsToggleRow(
-                                    title = r.title,
-                                    subtitle = r.subtitle,
+                                    title = uiText(r.title),
+                                    subtitle = uiText(r.subtitle),
                                     checked = r.on,
                                     onToggle = r.onClick,
                                     modifier = Modifier.weight(1f)
@@ -238,16 +239,16 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 }
             }
             item(key = "look") {
-                SettingsGroupCard(title = "How the Menu Looks") {
+                SettingsGroupCard(title = uiText("How the Menu Looks")) {
                     SettingsToggleRow(
-                        title = "Line Above Live TV",
-                        subtitle = "The thin line between Nuvio's pages and the Live TV pages. Off: the pages sit a little closer together.",
+                        title = uiText("Line Above Live TV"),
+                        subtitle = uiText("The thin line between Nuvio's pages and the Live TV pages. Off: the pages sit a little closer together."),
                         checked = s.sideMenuLine,
                         onToggle = { update { it.copy(sideMenuLine = !it.sideMenuLine) } }
                     )
                     SettingsToggleRow(
-                        title = "Shrink the Menu to Fit",
-                        subtitle = "When there are more pages than fit on screen, the menu gets a little smaller so everything shows without scrolling. Off: the menu scrolls.",
+                        title = uiText("Shrink the Menu to Fit"),
+                        subtitle = uiText("When there are more pages than fit on screen, the menu gets a little smaller so everything shows without scrolling. Off: the menu scrolls."),
                         checked = s.sideMenuFit,
                         onToggle = { update { it.copy(sideMenuFit = !it.sideMenuFit) } }
                     )
@@ -256,11 +257,11 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             item(key = "reset") {
                 SettingsGroupCard {
                     SettingsActionRow(
-                        title = "Put Back the Usual Order",
-                        subtitle = "Home, Discover, Search, Library, Calendar, Live TV, Sports, On Demand, Recordings",
+                        title = uiText("Put Back the Usual Order"),
+                        subtitle = uiText("Home, Discover, Search, Library, Calendar, Live TV, Sports, On Demand, Recordings"),
                         onClick = {
                             update { it.copy(sideMenuOrder = "") }
-                            LiveTvNotice.show("Menu order put back")
+                            LiveTvNotice.show(uiText(context, "Menu order put back"))
                         }
                     )
                 }
@@ -270,8 +271,8 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
 
     when (dialog) {
         "start" -> SettingsSingleChoiceDialog(
-            title = "Open the App On",
-            options = startChoices.map { SettingsPickerOption(it.first, it.second) },
+            title = uiText("Open the App On"),
+            options = startChoices.map { SettingsPickerOption(it.first, uiText(context, it.second)) },
             selectedValue = if (startRoute == null) "HOME" else s.openOn,
             onOptionSelected = { v ->
                 update {
@@ -284,22 +285,22 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             onDismiss = { dialog = null }
         )
         "discover" -> SettingsSingleChoiceDialog(
-            title = "Discover",
+            title = uiText("Discover"),
             options = listOf(
-                SettingsPickerOption(DiscoverLocation.IN_SIDEBAR, "In the menu", "Its own page in the side menu"),
-                SettingsPickerOption(DiscoverLocation.IN_SEARCH, "Inside Search", "A tab on the Search page"),
-                SettingsPickerOption(DiscoverLocation.OFF, "Off", null)
+                SettingsPickerOption(DiscoverLocation.IN_SIDEBAR, uiText("In the menu"), uiText("Its own page in the side menu")),
+                SettingsPickerOption(DiscoverLocation.IN_SEARCH, uiText("Inside Search"), uiText("A tab on the Search page")),
+                SettingsPickerOption(DiscoverLocation.OFF, uiText("Off"), null)
             ),
             selectedValue = discover,
             onOptionSelected = { v -> scope.launch { layout.setDiscoverLocation(v) }; dialog = null },
             onDismiss = { dialog = null }
         )
         "on_demand" -> SettingsSingleChoiceDialog(
-            title = "On Demand",
+            title = uiText("On Demand"),
             options = listOf(
-                SettingsPickerOption("ON", "On", "In the menu, in Search and in the stream list"),
-                SettingsPickerOption("NO_MENU", "Off the menu only", "No page in the menu; still in Search and in the stream list"),
-                SettingsPickerOption("OFF", "Off", "Nowhere: no page, no Search results, not in the stream list")
+                SettingsPickerOption("ON", uiText("On"), uiText("In the menu, in Search and in the stream list")),
+                SettingsPickerOption("NO_MENU", uiText("Off the menu only"), uiText("No page in the menu; still in Search and in the stream list")),
+                SettingsPickerOption("OFF", uiText("Off"), uiText("Nowhere: no page, no Search results, not in the stream list"))
             ),
             selectedValue = when { !s.onDemandEnabled -> "OFF"; s.onDemandInSidebar -> "ON"; else -> "NO_MENU" },
             onOptionSelected = { v ->
@@ -309,11 +310,11 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             onDismiss = { dialog = null }
         )
         "calendar" -> SettingsSingleChoiceDialog(
-            title = "Calendar",
+            title = uiText("Calendar"),
             options = listOf(
-                SettingsPickerOption("BELL", "Automatic", "In the menu once your shows have episodes coming"),
-                SettingsPickerOption("ALWAYS", "Always in the menu", "Including Airing Today, before you follow anything"),
-                SettingsPickerOption("OFF", "Off", "No Calendar, no bells, no new-episode cards on Home")
+                SettingsPickerOption("BELL", uiText("Automatic"), uiText("In the menu once your shows have episodes coming")),
+                SettingsPickerOption("ALWAYS", uiText("Always in the menu"), uiText("Including Airing Today, before you follow anything")),
+                SettingsPickerOption("OFF", uiText("Off"), uiText("No Calendar, no bells, no new-episode cards on Home"))
             ),
             selectedValue = when { SideMenuPages.CALENDAR in hidden -> "OFF"; s.calendarInMenu -> "ALWAYS"; else -> "BELL" },
             onOptionSelected = { v ->
@@ -383,71 +384,71 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
     val first = initialFocusRequester ?: remember { FocusRequester() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         SettingsDetailHeader(
-            title = "Calendar",
-            subtitle = "When your shows' new episodes and your movies come out (shows whose bell you rang, your Library, and what you're watching)"
+            title = uiText("Calendar"),
+            subtitle = uiText("When your shows' new episodes and your movies come out (shows whose bell you rang, your Library, and what you're watching)")
         )
         SettingsPageList(
             sections = settingsParts(
-                "home" to SettingsPart("On Home"),
-                "detail_pages" to SettingsPart("Show and Movie Pages"),
-                "page" to SettingsPart("The Calendar"),
-                "data" to SettingsPart("Your Shows")
+                "home" to SettingsPart(uiText("On Home")),
+                "detail_pages" to SettingsPart(uiText("Show and Movie Pages")),
+                "page" to SettingsPart(uiText("The Calendar")),
+                "data" to SettingsPart(uiText("Your Shows"))
             ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             item(key = "home") {
-                SettingsGroupCard(title = "On Home") {
+                SettingsGroupCard(title = uiText("On Home")) {
                     SettingsToggleRow(
-                        "New Episode Cards",
-                        "A card in Continue Watching when a new episode of a show whose bell you rang is out. OK finds its sources.",
+                        uiText("New Episode Cards"),
+                        uiText("A card in Continue Watching when a new episode of a show whose bell you rang is out. OK finds its sources."),
                         s.calendarNewEpisodeCards,
                         { update { it.copy(calendarNewEpisodeCards = !it.calendarNewEpisodeCards) } },
                         modifier = Modifier.focusRequester(first)
                     )
                     SettingsToggleRow(
-                        "Your Shows in the Upcoming Row",
-                        "The next episodes of your shows in the coming week, in Home's Upcoming row",
+                        uiText("Your Shows in the Upcoming Row"),
+                        uiText("The next episodes of your shows in the coming week, in Home's Upcoming row"),
                         s.calendarUpcomingRow,
                         { update { it.copy(calendarUpcomingRow = !it.calendarUpcomingRow) } }
                     )
                     SettingsToggleRow(
-                        "New Upcoming Row",
-                        "Wide schedule cards and every show with an episode in the next 7 days. Off: the previous cards and filtering.",
+                        uiText("New Upcoming Row"),
+                        uiText("Wide schedule cards and every show with an episode in the next 7 days. Off: the previous cards and filtering."),
                         s.calendarUpcomingNewRow,
                         { update { it.copy(calendarUpcomingNewRow = !it.calendarUpcomingNewRow) } }
                     )
                 }
             }
             item(key = "detail_pages") {
-                SettingsGroupCard(title = "Show and Movie Pages") {
+                SettingsGroupCard(title = uiText("Show and Movie Pages")) {
                     SettingsToggleRow(
-                        "Live TV Options Button",
-                        "The Live TV button under the buttons on a show or movie page (record, remind, channel). Off hides it; recordings and reminders you already set stay.",
+                        uiText("Live TV Options Button"),
+                        uiText("The Live TV button under the buttons on a show or movie page (record, remind, channel). Off hides it; recordings and reminders you already set stay."),
                         s.pageLiveTvOptions,
                         { update { it.copy(pageLiveTvOptions = !it.pageLiveTvOptions) } }
                     )
                 }
             }
             item(key = "page") {
-                SettingsGroupCard(title = "The Calendar") {
+                SettingsGroupCard(title = uiText("The Calendar")) {
                     SettingsToggleRow(
-                        "Games for Teams You Follow",
-                        "Your Sports teams' games, with the channel showing them (not whole leagues). Scores follow Hide Scores in Sports settings",
+                        uiText("Games for Teams You Follow"),
+                        uiText("Your Sports teams' games, with the channel showing them (not whole leagues). Scores follow Hide Scores in Sports settings"),
                         s.calendarSports,
                         { update { it.copy(calendarSports = !it.calendarSports) } }
                     )
                     SettingsToggleRow(
-                        "Hide Spoilers",
-                        "Episodes past the next one you'd watch don't show their titles or pictures",
+                        uiText("Hide Spoilers"),
+                        uiText("Episodes past the next one you'd watch don't show their titles or pictures"),
                         s.calendarHideSpoilers,
                         { update { it.copy(calendarHideSpoilers = !it.calendarHideSpoilers) } }
                     )
                     SettingsActionRow(
-                        title = "Opens In",
-                        subtitle = "The list by day, a week, or a month at a time",
-                        value = when (s.calendarView) { "MONTH" -> "Month"; "WEEK" -> "Week"; else -> "List" },
+                        title = uiText("Opens In"),
+                        subtitle = uiText("The list by day, a week, or a month at a time"),
+                        value = when (s.calendarView) { "MONTH" -> uiText("Month"); "WEEK" -> uiText("Week"); else -> uiText("List") },
                         onClick = {
                             update {
                                 it.copy(calendarView = when (it.calendarView) { "MONTH" -> "LIST"; "WEEK" -> "MONTH"; else -> "WEEK" })
@@ -455,53 +456,56 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
                         }
                     )
                     SettingsActionRow(
-                        title = "Picking an Episode in Your Guide",
-                        subtitle = "OK on an episode that's in your Live TV guide opens its Live TV options (watch, record, remind) or the show's page",
-                        value = if (s.calendarOkAction == "PAGE") "Show page" else "Live TV options",
+                        title = uiText("Picking an Episode in Your Guide"),
+                        subtitle = uiText("OK on an episode that's in your Live TV guide opens its Live TV options (watch, record, remind) or the show's page"),
+                        value = if (s.calendarOkAction == "PAGE") uiText("Show page") else uiText("Live TV options"),
                         onClick = { update { it.copy(calendarOkAction = if (it.calendarOkAction == "PAGE") "LIVE" else "PAGE") } }
                     )
                     var savedOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                     SettingsActionRow(
-                        title = "Saved Channels",
-                        subtitle = "Channels you told the Calendar to use, for a network or for one show: change or forget them",
-                        value = "Open",
+                        title = uiText("Saved Channels"),
+                        subtitle = uiText("Channels you told the Calendar to use, for a network or for one show: change or forget them"),
+                        value = uiText("Open"),
                         onClick = { savedOpen = true }
                     )
                     if (savedOpen) com.nuvio.tv.livetv.calendar.CalendarSavedChannelsDialog(onDismiss = { savedOpen = false })
                     SettingsActionRow(
-                        title = "Your Country",
-                        subtitle = "For Airing Today and movie release dates",
-                        value = countries.firstOrNull { it.first == s.calendarCountry }?.second ?: s.calendarCountry,
+                        title = uiText("Your Country"),
+                        subtitle = uiText("For Airing Today and movie release dates"),
+                        value = countries.firstOrNull { it.first == s.calendarCountry }?.second?.let { uiText(context, it) } ?: s.calendarCountry,
                         onClick = {
                             val i = countries.indexOfFirst { it.first == s.calendarCountry }
                             update { it.copy(calendarCountry = countries[(i + 1) % countries.size].first) }
                         }
                     )
                     SettingsToggleRow(
-                        "Airing Today: Leave Out News and Talk Shows",
-                        "Also sports and panel shows",
+                        uiText("Airing Today: Leave Out News and Talk Shows"),
+                        uiText("Also sports and panel shows"),
                         s.calendarSkipNewsTalk,
                         { update { it.copy(calendarSkipNewsTalk = !it.calendarSkipNewsTalk) } }
                     )
                     SettingsToggleRow(
-                        "Airing Today: Include Japanese Anime",
-                        "Anime that airs first in Japan is in neither the country list nor the " +
-                            "streaming list, so it never appears without this",
+                        uiText("Airing Today: Include Japanese Anime"),
+                        uiText(
+                            "Anime that airs first in Japan is in neither the country list nor the " +
+                                "streaming list, so it never appears without this"
+                        ),
                         s.calendarJapanAnime,
                         { update { it.copy(calendarJapanAnime = !it.calendarJapanAnime) } }
                     )
                 }
             }
             item(key = "data") {
-                SettingsGroupCard(title = "Your Shows") {
+                SettingsGroupCard(title = uiText("Your Shows")) {
                     SettingsActionRow(
-                        title = "Look Up All Shows Again",
-                        subtitle = if (state.loading) "Looking up…" else
-                            "${state.showCount} shows and movies on your Calendar · ${follows.size} bell${if (follows.size == 1) "" else "s"} rung" +
-                                if (hiddenShows.isNotEmpty()) " · ${hiddenShows.size} hidden" else "",
+                        title = uiText("Look Up All Shows Again"),
+                        subtitle = if (state.loading) uiText("Looking up…") else
+                            (if (follows.size == 1) uiText("%1\$d shows and movies on your Calendar · %2\$d bell rung", state.showCount, follows.size)
+                            else uiText("%1\$d shows and movies on your Calendar · %2\$d bells rung", state.showCount, follows.size)) +
+                                if (hiddenShows.isNotEmpty()) uiText(" · %1\$d hidden", hiddenShows.size) else "",
                         onClick = {
                             calendar.refresh(force = true)
-                            LiveTvNotice.show("Looking up your shows again")
+                            LiveTvNotice.show(uiText(context, "Looking up your shows again"))
                         }
                     )
                 }

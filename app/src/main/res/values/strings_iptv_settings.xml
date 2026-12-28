@@ -282,6 +282,8 @@
     <string name="iptv_settings_opening_live_tv">"Opening Live TV"</string>
     <string name="iptv_settings_open_on_last_group">"Open on Last Group"</string>
     <string name="iptv_settings_live_tv_opens_on_the_group_you_last">"Live TV opens on the group you last watched a channel in"</string>
+    <string name="iptv_settings_open_on_favorites">"Open on Favorites"</string>
+    <string name="iptv_settings_open_on_favorites_line">"Live TV opens on your favorite channels instead of the last group"</string>
     <string name="iptv_settings_play_last_channel_in_the_preview">"Play Last Channel in the Preview"</string>
     <string name="iptv_settings_opening_live_tv_starts_the_channel_you_watched">"Opening Live TV starts the channel you watched last in the preview window"</string>
     <string name="iptv_settings_start_in_full_screen">"Start in Full Screen"</string>

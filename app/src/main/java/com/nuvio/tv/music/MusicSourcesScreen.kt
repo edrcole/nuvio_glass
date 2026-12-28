@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,7 +116,7 @@ internal fun MusicSourcesPanel() {
     Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = lossless.label,
+                text = uiText(lossless.label),
                 color = if (lossless.capable) MusicPalette.accentTeal else MusicPalette.textMuted,
                 fontSize = 21.msp,
                 modifier = Modifier.padding(start = 4.dp)

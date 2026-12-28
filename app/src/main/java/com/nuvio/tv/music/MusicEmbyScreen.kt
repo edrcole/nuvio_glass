@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,7 +87,7 @@ internal fun MusicEmbyScreen(
         entries = emptyList()
         withContext(Dispatchers.IO) { MusicEmby.list(folderPath.lastOrNull()?.id) }.fold(
             onSuccess = { entries = it },
-            onFailure = { error = it.message ?: "Couldn't read this folder." },
+            onFailure = { error = it.message ?: uiText(context, "Couldn't read this folder.") },
         )
         loading = false
     }
@@ -124,14 +125,14 @@ internal fun MusicEmbyScreen(
                 ) {
                     androidx.compose.material3.Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Close",
+                        contentDescription = uiText("Close"),
                         tint = MusicPalette.text,
                         modifier = Modifier.size(20.dp),
                     )
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = folderPath.lastOrNull()?.name ?: "Emby music",
+                        text = folderPath.lastOrNull()?.name ?: uiText("Emby music"),
                         color = MusicPalette.text,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
@@ -139,17 +140,18 @@ internal fun MusicEmbyScreen(
                     Text(
                         text = when {
                             config.configured ->
-                                "Connected to ${config.server}" + if (config.isJellyfin) " (Jellyfin)" else " (Emby)"
-                            else -> "Not connected"
+                                if (config.isJellyfin) uiText("Connected to %1\$s (Jellyfin)", config.server)
+                                else uiText("Connected to %1\$s (Emby)", config.server)
+                            else -> uiText("Not connected")
                         },
                         color = MusicPalette.textMuted,
                         fontSize = 12.sp,
                     )
                 }
                 if (!config.configured) {
-                    PillButton("Connect") { showSetup = true }
+                    PillButton(uiText("Connect")) { showSetup = true }
                 } else if (folderPath.isEmpty()) {
-                    PillButton("Disconnect") {
+                    PillButton(uiText("Disconnect")) {
                         MusicEmby.disconnect(context)
                         entries = emptyList()
                     }
@@ -160,7 +162,7 @@ internal fun MusicEmbyScreen(
 
             when {
                 !config.configured && !showSetup -> Unit
-                loading -> CenteredMessage("Reading this folder…")
+                loading -> CenteredMessage(uiText("Reading this folder…"))
                 error != null -> Column(
                     Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.Center,
@@ -168,10 +170,10 @@ internal fun MusicEmbyScreen(
                 ) {
                     Text(error.orEmpty(), color = MusicPalette.error, fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
-                    PillButton("Try again") { reload++ }
+                    PillButton(uiText("Try again")) { reload++ }
                 }
                 visibleEntries.isEmpty() -> CenteredMessage(
-                    if (folderPath.isEmpty()) "No folders shared with this user." else "This folder is empty."
+                    if (folderPath.isEmpty()) uiText("No folders shared with this user.") else uiText("This folder is empty.")
                 )
                 else -> LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -210,9 +212,9 @@ private fun EmbyEntryRow(
 ) {
     StageTrackRow(
         title = entry.name,
-        artist = if (entry.isFolder) entry.detail ?: "Folder" else entry.detail.orEmpty(),
+        artist = if (entry.isFolder) entry.detail ?: uiText("Folder") else entry.detail.orEmpty(),
         artUrl = entry.imageUrl,
-        right = if (entry.isFolder) "Open" else entry.durationText ?: "Play",
+        right = if (entry.isFolder) uiText("Open") else entry.durationText ?: uiText("Play"),
         playing = playing,
         onClick = onClick,
     )

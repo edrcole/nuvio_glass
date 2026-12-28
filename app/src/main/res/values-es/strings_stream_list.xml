@@ -58,4 +58,8 @@
     <string name="stream_list_filter_size_40">Hasta 40 GB</string>
     <string name="stream_list_filter_debrid_first">Debrid primero</string>
     <string name="stream_list_filter_debrid_first_desc">Los enlaces de Debrid aparecen antes que los de HTTP. El orden dentro de cada grupo se mantiene.</string>
+    <string name="stream_list_play">Reproducir</string>
+    <string name="stream_list_not_working_desc">Lo oculta de la lista. Puedes recuperarlo cuando quieras desde Filtros en la página de transmisiones.</string>
+    <string name="stream_list_restore">Mostrar enlaces marcados como caídos (%1$d)</string>
+    <string name="stream_list_restore_desc">Los devuelve a la lista de este título</string>
 </resources>

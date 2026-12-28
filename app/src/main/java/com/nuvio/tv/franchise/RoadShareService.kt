@@ -25,7 +25,13 @@ import javax.inject.Singleton
 
 /** A shared road map as the community page lists it. */
 @Immutable
-data class SharedCard(val id: String, val name: String, val by: String, val accent: Int, val emblem: String, val count: Int, val adds: Int, val at: Long)
+data class SharedCard(val id: String, val name: String, val by: String, val accent: Int, val emblem: String, val count: Int, val adds: Int, val at: Long,
+    /** The logo on its poster ([RoadLogo]), when the service says. */
+    val logo: String? = null,
+    val likes: Int = 0,
+    /** Why it is in the spotlight: 0 is new, 1 worth finding, 2 popular. */
+    val why: Int? = null
+)
 
 /** A shared road map with everything on it. */
 @Immutable
@@ -48,7 +54,8 @@ internal object RoadShareJson {
             by = o.getString("by").take(MAX_BY),
             accent = 0xFF000000.toInt() or o.getString("accent").also { require(hex.matches(it)) }.drop(1).toInt(16),
             emblem = o.getString("emblem").also { require(FranchisePackParser.slug.matches(it)) },
-            count = o.getInt("count"), adds = o.optInt("adds"), at = o.getLong("at")
+            count = o.getInt("count"), adds = o.optInt("adds"), at = o.getLong("at"), logo = if (o.isNull("logo")) null else RoadLogo.parse(o.optString("logo")),
+            likes = o.optInt("likes"), why = if (o.has("why")) o.getInt("why") else null
         )
     }.getOrNull()
 
@@ -105,10 +112,11 @@ class RoadShareService @Inject constructor(
 
     suspend fun get(id: String): SharedRoad = RoadShareJson.road(call("GET", "/v1/maps/$id")) ?: throw RoadShareException(0, null)
 
-    /** Sends [map]. It keeps its place on the server when this account shared it before. */
-    suspend fun send(map: RoadMap, by: String): RoadShare {
+    /** Sends [map], with the names each chapter introduces for whoever approves it. It keeps its place on the server when this account shared it before. */
+    suspend fun send(map: RoadMap, by: String, introducing: List<List<String>> = emptyList()): RoadShare {
         val me = account ?: throw RoadShareException(401, null)
         val body = JSONObject().put("pack", map.packJson()).put("by", by)
+        if (introducing.any { it.isNotEmpty() }) body.put("introducing", JSONArray(introducing.map { JSONArray(it) }))
         val old = map.share?.takeIf { it.account == me }
         if (old != null) try {
             call("PUT", "/v1/maps/${old.id}", body, signed = true)
@@ -124,7 +132,8 @@ class RoadShareService @Inject constructor(
     suspend fun count(id: String, added: Boolean) { call(if (added) "POST" else "DELETE", "/v1/maps/$id/add", if (added) JSONObject() else null, signed = true) }
     suspend fun report(id: String, reason: Int) { call("POST", "/v1/maps/$id/report", JSONObject().put("reason", reason), signed = true) }
 
-    private suspend fun call(method: String, path: String, body: JSONObject? = null, signed: Boolean = false): JSONObject = try {
+    /** Also how shared channels are asked for. */
+    internal suspend fun call(method: String, path: String, body: JSONObject? = null, signed: Boolean = false): JSONObject = try {
         once(method, path, body, signed)
     } catch (e: RoadShareException) {
         if (signed && e.code == 401 && isSignedIn && authManager.refreshSessionIfJwtExpired(Exception("JWT expired"))) once(method, path, body, true) else throw e

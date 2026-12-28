@@ -42,6 +42,8 @@ data class LiveLook(
     val soften: Boolean = false,
     /** What the remote's buttons do, shown in the guide and over the picture. */
     val hints: Boolean = true,
+    /** The small line under a show's name in the guide: time left, "Ended", or when it starts. */
+    val showLine: Boolean = true,
     /** "My look", kept while another quick look is on ([LiveLooks]). */
     val mine: String = ""
 ) {
@@ -95,6 +97,7 @@ data class LiveLook(
         if (shade != d.shade) o.put("shade", shade)
         if (soften != d.soften) o.put("soften", soften)
         if (hints != d.hints) o.put("hints", hints)
+        if (showLine != d.showLine) o.put("show_line", showLine)
         if (mine != d.mine) o.put("mine", mine)
         return if (o.length() == 0) "" else o.toString()
     }
@@ -157,6 +160,7 @@ data class LiveLook(
                 shade = pick("shade", d.shade, "CLEAR", "LIGHT", "SOFT", "SOLID"),
                 soften = o.optBoolean("soften", d.soften),
                 hints = o.optBoolean("hints", d.hints),
+                showLine = o.optBoolean("show_line", d.showLine),
                 mine = o.optString("mine", d.mine)
             )
         }

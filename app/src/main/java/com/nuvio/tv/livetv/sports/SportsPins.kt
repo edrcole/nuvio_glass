@@ -35,6 +35,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.navigation.Screen
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
 
@@ -147,7 +148,7 @@ private fun PinStrip(ev: SportsEvent) {
                 }
             }
         }
-        val status = if (ev.state == GameState.POST) "Final" else ev.status
+        val status = if (ev.state == GameState.POST) uiText("Final") else ev.status
         if (!status.isNullOrBlank()) {
             LiveText(
                 status,

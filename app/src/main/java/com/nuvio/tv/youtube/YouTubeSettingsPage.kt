@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.music.mpx
 import com.nuvio.tv.music.msp
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -137,9 +138,9 @@ internal fun OtSettingsPage(
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Text(Categories[category].name, color = OtInk, fontSize = 46.msp, fontWeight = FontWeight.ExtraBold)
+            Text(uiText(Categories[category].name), color = OtInk, fontSize = 46.msp, fontWeight = FontWeight.ExtraBold)
             Text(
-                Categories[category].sub,
+                uiText(Categories[category].sub),
                 color = OtInk3,
                 fontSize = 23.msp,
                 modifier = Modifier.padding(top = 6.mpx, bottom = 22.mpx)
@@ -189,7 +190,7 @@ private fun OtCategoryItem(
     ) {
         Icon(cat.icon, contentDescription = null, tint = if (focused) OtFocusInk else OtInk2, modifier = Modifier.size(32.mpx))
         Text(
-            cat.name,
+            uiText(cat.name),
             color = if (focused) OtFocusInk else OtInk,
             fontSize = 27.msp,
             fontWeight = FontWeight.SemiBold,
@@ -216,7 +217,7 @@ private fun OtSettingsRow(row: SetRow, modifier: Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                row.title,
+                uiText(row.title),
                 color = if (focused) OtFocusInk else OtInk,
                 fontSize = 27.msp,
                 fontWeight = FontWeight.SemiBold,
@@ -225,7 +226,7 @@ private fun OtSettingsRow(row: SetRow, modifier: Modifier) {
             )
             if (row.sub.isNotBlank()) {
                 Text(
-                    row.sub,
+                    uiText(row.sub),
                     color = if (focused) OtFocusInk.copy(alpha = 0.72f) else OtInk3,
                     fontSize = 21.msp,
                     modifier = Modifier.padding(top = 2.mpx),
@@ -238,7 +239,7 @@ private fun OtSettingsRow(row: SetRow, modifier: Modifier) {
             RowKind.TOGGLE -> OtSwitch(row.on, focused)
             RowKind.CHOICE -> {
                 Text(
-                    row.value,
+                    uiText(row.value),
                     color = if (focused) OtFocusInk else OtInk2,
                     fontSize = 25.msp,
                     fontWeight = FontWeight.Bold,
@@ -253,7 +254,7 @@ private fun OtSettingsRow(row: SetRow, modifier: Modifier) {
             }
             RowKind.ACTION -> {
                 if (row.value.isNotBlank()) {
-                    Text(row.value, color = if (focused) OtFocusInk else OtInk2, fontSize = 24.msp, maxLines = 1)
+                    Text(uiText(row.value), color = if (focused) OtFocusInk else OtInk2, fontSize = 24.msp, maxLines = 1)
                 }
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -427,7 +428,7 @@ private fun settingsRows(
                     YouTubeSettings.setPreferredHeight(context, to)
                     YouTubeSettings.onUserSelectedQuality(context, to)
                     if (compat != "off" && YouTubeSettings.compatibilityMode(context) == "off") {
-                        Toast.makeText(context, "Compatibility mode off for higher quality", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, uiText(context, "Compatibility mode off for higher quality"), Toast.LENGTH_SHORT).show()
                     }
                 },
                 choice("Video format", "Auto prefers VP9, then H.264. Pick H.264 if video stutters.", YouTubeSettings.codecLabel(codec)) {
@@ -448,13 +449,15 @@ private fun settingsRows(
                 toggle("Preview pictures when you seek", "A thumbnail above the seek bar while you scrub.", YouTubeSettings.seekPreviewEnabled(context)) {
                     YouTubeSettings.setSeekPreviewEnabled(context, it)
                 },
-                choice("Seek step", "How far one press of left or right moves. Holding the button speeds up gently.", YouTubeSettings.seekStepLabel(YouTubeSettings.seekStepSeconds(context))) {
+                choice("Seek step", "How far one press of left or right moves. Holding the button speeds up gently.", uiText("%1\$d seconds", YouTubeSettings.seekStepSeconds(context))) {
                     YouTubeSettings.setSeekStepSeconds(context, next(YouTubeSettings.seekStepChoices, YouTubeSettings.seekStepSeconds(context)))
                 },
-                choice("Buffer length", "How far ahead videos load. Go longer if 4K keeps pausing. Uses more memory.", YouTubeSettings.bufferLabel(YouTubeSettings.bufferSeconds(context))) {
+                choice("Buffer length", "How far ahead videos load. Go longer if 4K keeps pausing. Uses more memory.", YouTubeSettings.bufferSeconds(context).let { seconds ->
+                    if (seconds <= 0) uiText("Automatic") else uiText("%1\$d seconds", seconds)
+                }) {
                     YouTubeSettings.setBufferSeconds(context, next(YouTubeSettings.bufferChoices, YouTubeSettings.bufferSeconds(context)))
                 },
-                choice("Volume offset", "Makes OneTube quieter or louder than the other sections.", YouTubeSettings.volumeOffsetLabel(offset)) {
+                choice("Volume offset", "Makes OneTube quieter or louder than the other sections.", if (offset > 0) uiText("+%1\$d dB", offset) else uiText("%1\$d dB", offset)) {
                     YouTubeSettings.setVolumeOffsetDb(context, next(YouTubeSettings.volumeOffsetChoices, offset))
                 }
             )

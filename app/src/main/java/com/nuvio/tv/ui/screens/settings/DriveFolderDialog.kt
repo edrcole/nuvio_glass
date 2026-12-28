@@ -22,6 +22,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.livetv.record.DriveFolders
 import com.nuvio.tv.livetv.record.RecordingStorage
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,7 +86,7 @@ internal fun DriveFolderDialog(
         }
     } else buildList<Pair<String, () -> Unit>> {
         val d = drive!!
-        val saveHere = if (forDownloads) "Save downloads here" else context.getString(R.string.iptv_drive_folder_save_here)
+        val saveHere = if (forDownloads) uiText(context, "Save downloads here") else context.getString(R.string.iptv_drive_folder_save_here)
         add(saveHere to {
             if (!busy) {
                 busy = true
@@ -118,7 +119,7 @@ internal fun DriveFolderDialog(
         ?: context.getString(R.string.iptv_drive_folder_title)
     val subtitle = problem ?: when {
         drive == null && drives.isEmpty() -> context.getString(R.string.iptv_drive_folder_no_drives)
-        drive == null && forDownloads -> "Choose a drive and folder for downloads."
+        drive == null && forDownloads -> uiText(context, "Choose a drive and folder for downloads.")
         drive == null -> context.getString(R.string.iptv_drive_folder_pick_drive)
         else -> {
             val path = here?.let { DriveFolders.pathOn(drive!!, it) }.orEmpty()

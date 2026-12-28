@@ -196,4 +196,7 @@
     <string name="onetube_sheet_sign_in_sub">Use um código. O OneTube nunca pede sua senha na TV.</string>
     <string name="onetube_sheet_account_sub">Inscrições, Histórico e Playlists vêm desta conta.</string>
     <string name="onetube_go_to">Ir para</string>
+    <string name="onetube_multiview">Multiview</string>
+    <string name="onetube_open_in_multiview">Abrir no Multiview</string>
+    <string name="onetube_add_to_multiview">Adicionar ao Multiview</string>
 </resources>

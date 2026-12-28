@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -46,7 +47,7 @@ sealed interface RoadScreen {
 }
 
 /** What the builder's right side shows. [NONE] is about the highlighted line. */
-enum class RoadSide { NONE, ADD, LOOK, CHAPTER_NAME, SEASONS, SPLIT, ICONS }
+enum class RoadSide { NONE, ADD, LOOK, CHAPTER_NAME, SEASONS, SPLIT, ICONS, LOGOS, CAST }
 
 /** A question on a road map's own page. */
 enum class RoadAsk { NONE, DELETE, STOP, REPORT }
@@ -191,6 +192,15 @@ class RoadBuilderViewModel @Inject constructor(
         loadShared(id)
     }
 
+    /** The community page is open over this one. */
+    var browsing by mutableStateOf(false)
+
+    /** Opened for just this road map: Back from it leaves. */
+    fun openAlone(id: String) {
+        openShared(id)
+        trail.clear()
+    }
+
     fun loadShared(id: String) {
         roadFailed = false
         viewModelScope.launch {
@@ -321,6 +331,11 @@ class RoadBuilderViewModel @Inject constructor(
     fun startEmpty() = edit(RoadMap(RoadMap.newId(), "", COLORS[0], ICONS[0], emptyList()))
     fun copyOf(pack: FranchisePack, route: FranchiseRoute, name: String) = edit(RoadMap.of(pack, RoadMap.newId(), name, route))
 
+    /** The franchise's own logo, for a road map copied from one of the app's. */
+    var ownLogo by mutableStateOf<String?>(null)
+        private set
+    fun packName(id: String): String? = repository.state.value?.pack(id)?.name
+
     fun edit(map: RoadMap) {
         draft = map
         before = map
@@ -332,10 +347,17 @@ class RoadBuilderViewModel @Inject constructor(
         leaving = false
         query = ""
         results = null
+        ownLogo = map.logo?.takeIf { l -> RoadLogo.packId(l).isNotEmpty() || l.isNotEmpty() && map.stops.none { it.imdb == l } }
+        casts = emptyMap()
+        castSaving = false
+        findCast()
         go(RoadScreen.Builder, ADD)
     }
 
-    private fun items(l: List<RoadItem>) { draft = draft.copy(items = l) }
+    private fun items(l: List<RoadItem>) {
+        draft = draft.copy(items = l)
+        findCast()
+    }
     private fun put(s: RoadItem) = items(draft.items.map { if (it.uid == s.uid) s else it })
 
     /** The highlight reached this line of the list. */
@@ -449,6 +471,59 @@ class RoadBuilderViewModel @Inject constructor(
     fun rename(s: String) { draft = draft.copy(name = s.replace('\n', ' ').take(RoadMap.MAX_NAME)) }
     fun color(c: Int) { draft = draft.copy(accent = c) }
     fun icon(e: String) { draft = draft.copy(emblem = e) }
+
+    // The logo in the name's place
+    fun openLogos() { side = RoadSide.LOGOS; want = logoCode(draft.logo).takeIf { draft.logo == null || RoadLogo.ofRoad(draft) == draft.logo } ?: logoCode(null) }
+    fun pickLogo(choice: String?) {
+        draft = draft.copy(logo = choice)
+        side = RoadSide.LOOK
+        want = LOGO
+    }
+
+    // Who the chapters introduce
+    private var casts by mutableStateOf<Map<String, TitleCast>>(emptyMap())
+    private var castJob: Job? = null
+    private val unnamed by lazy { text(R.string.road_chapter) }
+    private val castItems by derivedStateOf { RoadEdit.tidy(draft.items, unnamed) }
+    private val castNodes by derivedStateOf { draft.copy(items = castItems).nodes() }
+    /** Each chapter with the people it can introduce, as far as their casts are here. */
+    val intros: List<RoadIntro> by derivedStateOf { RoadCasting.intros(castNodes, casts, draft.cast) }
+    val hasCast: Boolean by derivedStateOf { intros.any { it.faces.isNotEmpty() } }
+    /** The cast is being looked over on the way to saving. */
+    var castSaving by mutableStateOf(false)
+        private set
+
+    /** Looks up the casts that aren't here yet, while the person carries on. */
+    private fun findCast() {
+        val missing = draft.nodes().filter { RoadCasting.castKey(it) !in casts }
+        if (missing.isEmpty()) return
+        castJob?.cancel()
+        castJob = viewModelScope.launch {
+            // Seasons and splits are often changed a few at a time.
+            delay(400)
+            repository.casts(missing) { some -> casts = casts + some }
+        }
+    }
+
+    fun wantFaces() = repository.wantFaces(intros.flatMap { c -> c.faces.filter { it.who.image == null } }.groupBy({ it.node }, { it.who }).map { (n, l) -> n.copy(introduces = l) })
+
+    fun openCast() {
+        side = RoadSide.CAST
+        inSide = true
+        want = if (castSaving) "ca:ok" else if (draft.cast.off) "ca:off" else intros.firstNotNullOfOrNull { it.faces.firstOrNull() }?.let { "w:${it.key}" } ?: "ca:off"
+    }
+    fun toggleCast() { draft = draft.copy(cast = draft.cast.copy(off = !draft.cast.off)) }
+    fun toggleFace(c: RoadIntro, f: RoadFace) {
+        if (!f.on && c.chosen >= RoadCasting.MAX) return say(R.string.road_cast_full, RoadCasting.MAX)
+        draft = draft.copy(cast = RoadCasting.toggle(draft.cast, f))
+    }
+    fun castOk() {
+        draft = draft.copy(castChecked = RoadCasting.checked(castItems))
+        val save = castSaving
+        castSaving = false
+        toList(row)
+        if (save) save()
+    }
 
     // The rest of the icons
     var iconLibrary by mutableStateOf<RoadIconLibrary?>(null)
@@ -611,6 +686,14 @@ class RoadBuilderViewModel @Inject constructor(
             try {
                 // Whatever can't be found quickly is saved without; it is only slower to open.
                 withTimeoutOrNull(6_000) { identify() }
+                if (!draft.cast.off && draft.castChecked != RoadCasting.checked(castItems)) {
+                    withTimeoutOrNull(6_000) { castJob?.join() }
+                    if (hasCast) {
+                        castSaving = true
+                        openCast()
+                        return@launch
+                    }
+                }
                 val map = tidied()
                 val s = map.share?.takeIf { it.account == share.account || !share.isSignedIn }
                 // A shared one is asked about when it changed; any other only the first time.
@@ -668,7 +751,7 @@ class RoadBuilderViewModel @Inject constructor(
         card = c.copy(view = ShareView.SENDING, error = null)
         viewModelScope.launch {
             val error = try {
-                repository.setShare(map.id, share.send(map, maker.value.ifBlank { ANONYMOUS }))
+                repository.setShare(map.id, share.send(map, maker.value.ifBlank { ANONYMOUS }, withTimeoutOrNull(10_000) { repository.introducing(map) }.orEmpty()))
                 null
             } catch (e: CancellationException) {
                 throw e
@@ -721,6 +804,8 @@ class RoadBuilderViewModel @Inject constructor(
                     RoadSide.CHAPTER_NAME -> { side = RoadSide.NONE; want = "o:rename" }
                     RoadSide.SEASONS -> { side = RoadSide.NONE; want = "o:seasons" }
                     RoadSide.ICONS -> { side = RoadSide.LOOK; want = MORE }
+                    RoadSide.LOGOS -> { side = RoadSide.LOOK; want = LOGO }
+                    RoadSide.CAST -> { castSaving = false; toList(row) }
                     RoadSide.SPLIT -> { side = RoadSide.NONE; want = "o:split" }
                     else -> toList(row)
                 }
@@ -753,6 +838,10 @@ class RoadBuilderViewModel @Inject constructor(
         private const val ANONYMOUS = "Anonymous"
         const val ADD = "t:add"
         const val MORE = "more-icons"
+        const val LOGO = "choose-logo"
+        const val CAST = "t:cast"
+        fun logoCode(choice: String?) = if (choice == null) "l:auto" else "l:$choice"
+        fun logoOf(code: String): String? = code.removePrefix("l:").takeIf { it != "auto" }
         fun groupCode(g: RoadIconGroup) = "g:${g.name}"
         fun code(uid: Int) = "i:$uid"
 

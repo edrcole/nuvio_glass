@@ -43,6 +43,7 @@ import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.livetv.ui.quietOn
 import com.nuvio.tv.livetv.ui.solidMark
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.youtube.YouTubeSettings
 import com.nuvio.tv.youtube.YouTubeViewModel
 import com.nuvio.tv.youtube.YtItem
@@ -108,11 +109,11 @@ internal fun MultiviewOneTubeRows(
     if (list.videos.isEmpty() || (searching && state.subTitle == null)) {
         LiveText(
             when {
-                searching && state.subTitle == null -> "Type what you want to watch."
-                state.loading -> "Loading…"
+                searching && state.subTitle == null -> uiText("Type what you want to watch.")
+                state.loading -> uiText("Loading…")
                 state.error != null -> state.error
-                searching -> "No videos found."
-                else -> "Nothing here right now. Pick another feed or search."
+                searching -> uiText("No videos found.")
+                else -> uiText("Nothing here right now. Pick another feed or search.")
             },
             Modifier.padding(18.dp), color = NuvioTheme.colors.TextSecondary, maxLines = 4
         )
@@ -142,7 +143,7 @@ private fun VideoRow(video: YtItem, selected: Boolean, active: Boolean, playingH
     ) {
         Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))) {
             AsyncImage(model = video.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            val badge = if (video.isLive) "LIVE" else video.badge?.takeIf { it.isNotBlank() }
+            val badge = if (video.isLive) uiText("LIVE") else video.badge?.takeIf { it.isNotBlank() }
             if (badge != null) LiveText(
                 badge,
                 Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp))
@@ -155,7 +156,7 @@ private fun VideoRow(video: YtItem, selected: Boolean, active: Boolean, playingH
             video.author?.takeIf { it.isNotBlank() }?.let { LiveText(it, color = quietOn(lit), size = 11.sp) }
         }
         when {
-            playingHere -> Icon(Icons.Default.PlayArrow, contentDescription = "Playing here", tint = accent, modifier = Modifier.size(20.dp))
+            playingHere -> Icon(Icons.Default.PlayArrow, contentDescription = uiText("Playing here"), tint = accent, modifier = Modifier.size(20.dp))
             otherPane != null -> SportsBadge("P${otherPane + 1}", MultiviewNeutralTag, NuvioTheme.colors.TextPrimary)
         }
     }

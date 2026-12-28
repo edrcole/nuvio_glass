@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -196,8 +197,8 @@ internal fun MusicEqualizerScreen(equalizer: EqualizerEngine = MusicEqualizer, o
     StageWashEffect("equalizer") { "equalizer" }
     Column(Modifier.fillMaxSize()) {
         StagePageHeader(
-            title = words.title,
-            subtitle = if (listening == MusicEqListening.ORIGINAL) "Playing the original" else state.summary
+            title = uiText(words.title),
+            subtitle = if (listening == MusicEqListening.ORIGINAL) uiText("Playing the original") else state.summary
         )
         Row(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = StageFrameX),
@@ -206,7 +207,7 @@ internal fun MusicEqualizerScreen(equalizer: EqualizerEngine = MusicEqualizer, o
             Column(Modifier.width(380.mpx), verticalArrangement = Arrangement.spacedBy(6.mpx)) {
                 EqSection.entries.forEach { entry ->
                     StageSideItem(
-                        label = entry.label,
+                        label = uiText(entry.label),
                         count = 0,
                         selected = section == entry,
                         modifier = Modifier
@@ -271,17 +272,17 @@ private fun EqText(text: String, modifier: Modifier = Modifier, color: Color = S
 @Composable
 private fun SetupPanel(equalizer: EqualizerEngine, words: EqWords, state: MusicEqState, panel: EqPanel) {
     StageSheetRow(
-        title = "Equalizer",
-        detail = words.about,
+        title = uiText("Equalizer"),
+        detail = uiText(words.about),
         switch = state.enabled,
         modifier = Modifier.focusRequester(panel.start).then(panel.edge()),
         onClick = { equalizer.settings.setEnabled(!state.enabled) }
     )
-    EqText("What are you listening on? Each one keeps its own sound.")
+    EqText(uiText("What are you listening on? Each one keeps its own sound."))
     MusicEqSetup.choices.forEach { setup ->
         StageSheetRow(
-            title = setup.label,
-            detail = if (setup == state.setup) "Chosen · ${state.sound.label}" else setup.detail,
+            title = uiText(setup.label),
+            detail = if (setup == state.setup) uiText("Chosen · %1\$s", state.sound.label) else uiText(setup.detail),
             icon = Icons.Default.Check.takeIf { setup == state.setup },
             modifier = panel.edge(),
             onClick = { equalizer.settings.chooseSetup(setup) }
@@ -296,9 +297,9 @@ private fun AdjustPanel(equalizer: EqualizerEngine, words: EqWords, state: Music
     val bands = remember { List(MusicEqBands.COUNT) { if (it == 0) panel.start else FocusRequester() } }
     EqSliders(equalizer, sound, state.enabled, panel, bands, onBand = { band = it })
     StageSheetRow(
-        title = "Hear the original",
-        detail = if (listening == MusicEqListening.ORIGINAL) "Playing the original, just as loud. Press OK for your sound."
-        else "Switches between your sound and the original, just as loud",
+        title = uiText("Hear the original"),
+        detail = if (listening == MusicEqListening.ORIGINAL) uiText("Playing the original, just as loud. Press OK for your sound.")
+        else uiText("Switches between your sound and the original, just as loud"),
         switch = listening == MusicEqListening.ORIGINAL,
         modifier = panel.edge().onPreviewKeyEvent { event ->
             // Up goes back to the slider that was left, not to whichever is closest.
@@ -308,14 +309,14 @@ private fun AdjustPanel(equalizer: EqualizerEngine, words: EqWords, state: Music
         onClick = { if (state.enabled) equalizer.compareWithOriginal(listening != MusicEqListening.ORIGINAL) }
     )
     StageSheetRow(
-        title = "Volume trim: ${trimLabel(sound.trimDb, sound.preampDb)}",
-        detail = "Turns the sound down to make room for boosts, so it doesn't distort. Automatic is best for most people.",
+        title = uiText("Volume trim: %1\$s", trimLabel(sound.trimDb, sound.preampDb)),
+        detail = uiText("Turns the sound down to make room for boosts, so it doesn't distort. Automatic is best for most people."),
         modifier = panel.edge(),
         onClick = { equalizer.settings.setTrim(MusicEqTrims[(MusicEqTrims.indexOf(sound.trimDb) + 1) % MusicEqTrims.size]) }
     )
     StageSheetRow(
-        title = "Start again",
-        detail = "Back to the starting sound for ${if (state.setup == MusicEqSetup.NONE) words.what else state.setup.label}",
+        title = uiText("Start again"),
+        detail = uiText("Back to the starting sound for %1\$s", if (state.setup == MusicEqSetup.NONE) uiText(words.what) else uiText(state.setup.label)),
         modifier = panel.edge(),
         onClick = equalizer.settings::startAgain
     )
@@ -398,6 +399,7 @@ private fun EqSliders(
             Row(Modifier.fillMaxSize()) {
                 sound.bands.forEachIndexed { index, gain ->
                     val isFocused = focused == index
+                    val bandDescription = uiText("%1\$d hertz, %2\$s, %3\$d decibels", MusicEqBands.frequenciesHz[index], uiText(MusicEqBands.meaning(index)), gain)
                     Box(
                         Modifier
                             .weight(1f)
@@ -414,7 +416,7 @@ private fun EqSliders(
                                 onKey(index, event.key, event.type == KeyEventType.KeyDown, event.nativeKeyEvent.repeatCount)
                             }
                             .semantics {
-                                contentDescription = "${MusicEqBands.frequenciesHz[index]} hertz, ${MusicEqBands.meaning(index)}, $gain decibels"
+                                contentDescription = bandDescription
                                 progressBarRangeInfo = ProgressBarRangeInfo(gain.toFloat(), -12f..12f)
                             }
                             .focusable()
@@ -463,9 +465,9 @@ private fun EqSliders(
         val at = focused
         EqText(
             when {
-                at == null -> "Ten sliders, from deep bass on the left to sparkle on the right."
-                adjusting -> "${MusicEqBands.meaning(at)}: Up and Down change it, Left and Right pick another. OK when you're done."
-                else -> "${MusicEqBands.meaning(at)}: press OK to change it, hold OK to set it to 0."
+                at == null -> uiText("Ten sliders, from deep bass on the left to sparkle on the right.")
+                adjusting -> uiText("%1\$s: Up and Down change it, Left and Right pick another. OK when you're done.", uiText(MusicEqBands.meaning(at)))
+                else -> uiText("%1\$s: press OK to change it, hold OK to set it to 0.", uiText(MusicEqBands.meaning(at)))
             },
             color = if (adjusting) StageInk else StageInk2
         )
@@ -504,17 +506,16 @@ private fun EarPanel(equalizer: EqualizerEngine, words: EqWords, listening: Musi
 
     if (now == null) {
         EqText(
-            words.earIntro + " You'll hear it two ways, A and B, eight times over, and pick what sounds better. " +
-                "It takes about a minute and works with any speaker or soundbar."
+            uiText("%1\$s You'll hear it two ways, A and B, eight times over, and pick what sounds better. It takes about a minute and works with any speaker or soundbar.", uiText(words.earIntro))
         )
         val heard = playing
         val ready = heard != null
         if (hasSample) StageSheetRow(
-            title = "Play the sample clip",
+            title = uiText("Play the sample clip"),
             detail = when {
-                sampleFailed -> "The clip couldn't be played on this device"
-                heard?.isPlaying == true -> "20 seconds of a film, over and over until you finish. ${heard.title} will pause."
-                else -> "20 seconds of a film with talking, music and deep bass, over and over until you finish"
+                sampleFailed -> uiText("The clip couldn't be played on this device")
+                heard?.isPlaying == true -> uiText("20 seconds of a film, over and over until you finish. %1\$s will pause.", heard.title)
+                else -> uiText("20 seconds of a film with talking, music and deep bass, over and over until you finish")
             },
             icon = Icons.Default.PlayArrow,
             modifier = Modifier.focusRequester(panel.start).then(panel.edge()),
@@ -528,11 +529,11 @@ private fun EarPanel(equalizer: EqualizerEngine, words: EqWords, listening: Musi
             }
         )
         if (!hasSample || ready) StageSheetRow(
-            title = if (hasSample) "Use what's playing" else if (ready) "Start" else words.nothingTitle,
+            title = if (hasSample) uiText("Use what's playing") else if (ready) uiText("Start") else uiText(words.nothingTitle),
             detail = when {
-                heard == null -> words.nothingDetail
-                heard.isPlaying -> "Playing ${heard.title}"
-                else -> words.paused
+                heard == null -> uiText(words.nothingDetail)
+                heard.isPlaying -> uiText("Playing %1\$s", heard.title)
+                else -> uiText(words.paused)
             },
             icon = Icons.Default.PlayArrow,
             modifier = (if (hasSample) Modifier else Modifier.focusRequester(panel.start)).then(panel.edge()),
@@ -548,8 +549,8 @@ private fun EarPanel(equalizer: EqualizerEngine, words: EqWords, listening: Musi
 
     val round = now.round
     EqText(
-        if (round != null) "Round ${round.number} of ${round.total}. Move between A and B and listen to ${round.topic}. Press OK on the one that sounds better."
-        else "That's your sound. Move between the two to compare, then keep it if you like it.",
+        if (round != null) uiText("Round %1\$d of %2\$d. Move between A and B and listen to %3\$s. Press OK on the one that sounds better.", round.number, round.total, uiText(round.topic))
+        else uiText("That's your sound. Move between the two to compare, then keep it if you like it."),
         color = StageInk
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.mpx)) {
@@ -559,15 +560,15 @@ private fun EarPanel(equalizer: EqualizerEngine, words: EqWords, listening: Musi
             EarCard("B", listening == MusicEqListening.EAR_B, { equalizer.listenTo(MusicEqListening.EAR_B) },
                 Modifier.weight(1f)) { equalizer.choose(MusicEarChoice.B) }
         } else {
-            EarCard("New sound", listening == MusicEqListening.EAR_RESULT, { equalizer.listenTo(MusicEqListening.EAR_RESULT) },
-                Modifier.weight(1f).focusRequester(panel.start).then(panel.edge()), "OK keeps it") { equalizer.finishTuning(keep = true) }
-            EarCard("Before", listening == MusicEqListening.ORIGINAL, { equalizer.listenTo(MusicEqListening.ORIGINAL) },
-                Modifier.weight(1f), "OK goes back to it") { equalizer.finishTuning(keep = false) }
+            EarCard(uiText("New sound"), listening == MusicEqListening.EAR_RESULT, { equalizer.listenTo(MusicEqListening.EAR_RESULT) },
+                Modifier.weight(1f).focusRequester(panel.start).then(panel.edge()), uiText("OK keeps it")) { equalizer.finishTuning(keep = true) }
+            EarCard(uiText("Before"), listening == MusicEqListening.ORIGINAL, { equalizer.listenTo(MusicEqListening.ORIGINAL) },
+                Modifier.weight(1f), uiText("OK goes back to it")) { equalizer.finishTuning(keep = false) }
         }
     }
     if (round != null) {
         StageSheetRow(
-            title = "They sound the same",
+            title = uiText("They sound the same"),
             detail = null,
             modifier = panel.edge(),
             onClick = { equalizer.choose(MusicEarChoice.SAME) }
@@ -575,7 +576,7 @@ private fun EarPanel(equalizer: EqualizerEngine, words: EqWords, listening: Musi
     }
     if (now.choices.isNotEmpty()) {
         StageSheetRow(
-            title = "Go back one round",
+            title = uiText("Go back one round"),
             detail = null,
             icon = Icons.Default.Refresh,
             modifier = panel.edge(),
@@ -616,7 +617,7 @@ private fun EarCard(
             maxLines = 1
         )
         Text(
-            text = if (focused) hint else if (playing) "Playing now" else "Move here to hear it",
+            text = if (focused) uiText(hint) else if (playing) uiText("Playing now") else uiText("Move here to hear it"),
             color = if (focused) StageFocusInk.copy(alpha = 0.7f) else StageInk2,
             fontSize = 24.msp,
             textAlign = TextAlign.Center
@@ -640,31 +641,30 @@ private fun ModelPanel(equalizer: EqualizerEngine, state: MusicEqState, panel: E
         message = null
         if (query.trim().length < 2) return@LaunchedEffect
         delay(350)
-        message = "Searching…"
+        message = uiText(context, "Searching…")
         val result = MusicEqCatalog.search(context, query)
         found = result
         message = when {
-            result.headphonesMissing -> "The headphone list couldn't be downloaded, so only speakers are shown."
-            result.models.isEmpty() -> "Nothing found. Try fewer words, or tune by ear instead."
+            result.headphonesMissing -> uiText(context, "The headphone list couldn't be downloaded, so only speakers are shown.")
+            result.models.isEmpty() -> uiText(context, "Nothing found. Try fewer words, or tune by ear instead.")
             else -> null
         }
     }
 
     MusicTextField(
-        label = "BRAND AND MODEL",
+        label = uiText("BRAND AND MODEL"),
         value = query,
-        placeholder = "For example Sennheiser HD 600",
+        placeholder = uiText("For example Sennheiser HD 600"),
         onValueChange = { query = it.take(80) },
         modifier = Modifier.focusRequester(panel.start).then(panel.edge())
     )
     EqText(
-        message ?: "Ready-made corrections for thousands of headphones and about 1,100 speakers. Few soundbars have been measured, " +
-            "so tune by ear if yours isn't here. Typing is easier under Use my phone."
+        message ?: uiText("Ready-made corrections for thousands of headphones and about 1,100 speakers. Few soundbars have been measured, so tune by ear if yours isn't here. Typing is easier under Use my phone.")
     )
     if (applied != null) {
         StageSheetRow(
             title = applied.name,
-            detail = "In use · ${applied.detail} · Press OK to remove it",
+            detail = uiText("In use · %1\$s · Press OK to remove it", applied.detail),
             icon = Icons.Default.Check,
             modifier = panel.edge(),
             onClick = { equalizer.settings.setCorrection(null) }
@@ -673,7 +673,7 @@ private fun ModelPanel(equalizer: EqualizerEngine, state: MusicEqState, panel: E
     found?.models?.forEach { model ->
         StageSheetRow(
             title = model.name,
-            detail = if (fetching == model.key) "Getting the correction…" else model.detail,
+            detail = if (fetching == model.key) uiText("Getting the correction…") else model.detail,
             modifier = panel.edge(),
             onClick = {
                 if (fetching == null) {
@@ -684,7 +684,7 @@ private fun ModelPanel(equalizer: EqualizerEngine, state: MusicEqState, panel: E
                                 equalizer.settings.setCorrection(it)
                                 query = ""
                             },
-                            onFailure = { message = "The correction for ${model.name} couldn't be downloaded. Try again, or pick another result." }
+                            onFailure = { message = uiText(context, "The correction for %1\$s couldn't be downloaded. Try again, or pick another result.", model.name) }
                         )
                         fetching = null
                     }
@@ -705,8 +705,8 @@ private fun PresetPanel(equalizer: EqualizerEngine, state: MusicEqState, panel: 
     }
     panel.KeepFocus(state.saved.size)
     StageSheetRow(
-        title = "Save this sound",
-        detail = "Give it a name of your own under Use my phone",
+        title = uiText("Save this sound"),
+        detail = uiText("Give it a name of your own under Use my phone"),
         modifier = Modifier.focusRequester(panel.start).then(panel.edge()),
         onClick = { equalizer.settings.save() }
     )
@@ -714,24 +714,24 @@ private fun PresetPanel(equalizer: EqualizerEngine, state: MusicEqState, panel: 
         Row(horizontalArrangement = Arrangement.spacedBy(12.mpx), verticalAlignment = Alignment.CenterVertically) {
             StageSheetRow(
                 title = saved.name,
-                detail = "Saved sound",
+                detail = uiText("Saved sound"),
                 icon = Icons.Default.Check.takeIf { saved.sound.sameSoundAs(state.sound) },
                 modifier = Modifier.weight(1f).then(panel.edge()),
                 onClick = { equalizer.settings.useSaved(saved.id) }
             )
             StagePill(
                 icon = Icons.Default.Delete,
-                label = if (sure == saved.id) "Sure?" else "Delete",
+                label = if (sure == saved.id) uiText("Sure?") else uiText("Delete"),
                 onClick = {
                     if (sure == saved.id) equalizer.settings.deleteSaved(saved.id) else sure = saved.id
                 }
             )
         }
     }
-    EqText("Presets change the sliders and leave your model's correction alone.")
+    EqText(uiText("Presets change the sliders and leave your model's correction alone."))
     MusicEqPreset.of(equalizer.settings.owner).forEach { preset ->
         StageSheetRow(
-            title = preset.label,
+            title = uiText(preset.label),
             detail = null,
             icon = Icons.Default.Check.takeIf { preset.bands == state.sound.bands },
             modifier = panel.edge(),
@@ -745,11 +745,11 @@ private fun PhonePanel(equalizer: EqualizerEngine, panel: EqPanel) {
     val context = LocalContext.current
     val phone by MusicEqualizerPhone.state.collectAsState()
     StageSheetRow(
-        title = if (phone.url == null) "Show the code" else "Close the phone page",
+        title = if (phone.url == null) uiText("Show the code") else uiText("Close the phone page"),
         detail = phone.error ?: when {
-            phone.connected -> "Your phone is connected. Every change is heard here right away."
-            phone.url != null -> "Point your phone's camera at the code. Phone and TV must be on the same network."
-            else -> "Move the sliders, search for your model and name your sounds from your phone"
+            phone.connected -> uiText("Your phone is connected. Every change is heard here right away.")
+            phone.url != null -> uiText("Point your phone's camera at the code. Phone and TV must be on the same network.")
+            else -> uiText("Move the sliders, search for your model and name your sounds from your phone")
         },
         icon = Icons.Default.QrCode2,
         modifier = Modifier.focusRequester(panel.start).then(panel.edge()),
@@ -766,14 +766,14 @@ private fun PhonePanel(equalizer: EqualizerEngine, panel: EqPanel) {
             Modifier.size(380.mpx).clip(RoundedCornerShape(24.mpx)).background(Color.White).padding(20.mpx),
             contentAlignment = Alignment.Center
         ) {
-            if (code != null) Image(code.asImageBitmap(), contentDescription = "Code for the phone page", modifier = Modifier.fillMaxSize())
+            if (code != null) Image(code.asImageBitmap(), contentDescription = uiText("Code for the phone page"), modifier = Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f)) {
-            Text(text = "Or type this address", color = StageInk2, fontSize = 25.msp)
+            Text(text = uiText("Or type this address"), color = StageInk2, fontSize = 25.msp)
             Spacer(Modifier.height(8.mpx))
             Text(text = url, color = StageInk, fontSize = 27.msp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(18.mpx))
-            Text(text = "The page closes when you leave the equalizer on the TV.", color = StageInk2, fontSize = 25.msp, lineHeight = 35.msp)
+            Text(text = uiText("The page closes when you leave the equalizer on the TV."), color = StageInk2, fontSize = 25.msp, lineHeight = 35.msp)
         }
     }
 }

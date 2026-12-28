@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +78,7 @@ import com.nuvio.tv.livetv.ui.LiveTvViewModel
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.livetv.ui.minutesLeftLabel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 /**
  * How a home layout draws its rows, so a Live TV or Sports row lines up with the rows around it:
@@ -494,11 +496,12 @@ private fun SportsRowContent(
     val use24h by viewModel.use24h.collectAsStateWithLifecycle()
     val playback by viewModel.playbackState.collectAsStateWithLifecycle()
     val actions = LocalLiveTvHomeActions.current
+    val context = LocalContext.current
     fun playBest(game: SportsWatchGame) {
         val m = sports.resolve(game.event.id)
         if (m == null) {
             com.nuvio.tv.livetv.record.LiveTvNotice.show(
-                "No channel found for ${game.event.title}. Open it on the Sports page and use Fix Channel to pick one."
+                uiText(context, "No channel found for %1\$s. Open it on the Sports page and use Fix Channel to pick one.", game.event.title)
             )
             return
         }
@@ -815,7 +818,7 @@ private fun TallGameCard(
             LiveText(channel?.name ?: ev.broadcasts.take(3).joinToString(" · "), color = NuvioTheme.colors.TextPrimary, size = 11.sp, weight = FontWeight.SemiBold, marquee = focused)
             if (others > 0) {
                 SportsBadge(
-                    if (others == 1) "+1 stream" else "+$others streams",
+                    if (others == 1) uiText("+1 stream") else uiText("+%1\$d streams", others),
                     Color.White.copy(alpha = 0.12f), NuvioTheme.colors.TextPrimary
                 )
             }

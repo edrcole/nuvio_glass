@@ -99,6 +99,7 @@ fun rememberSeriesChannelButton(meta: Meta): SeriesChannelButton? {
             movie = movie,
             existingChannels = customDefs,
             poster = meta.poster,
+            imdbId = SeriesChannels.canonicalId(meta.id, meta.imdbId),
             onDismiss = { dialogVisible = false },
             onConfirm = { targetId, newName, shuffle, entries ->
                 dialogVisible = false

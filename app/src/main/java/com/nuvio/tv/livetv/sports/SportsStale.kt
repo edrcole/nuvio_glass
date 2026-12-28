@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.sports
 
+import androidx.compose.runtime.Composable
+import com.nuvio.tv.ui.util.uiText
+
 /**
  * Saved games can outlive the moment they were saved in. A team's schedule saved at halftime
  * keeps saying "LIVE" (and a game saved before kick-off keeps saying "to come") until that file is
@@ -75,6 +78,16 @@ internal object SportsStale {
             minutes < 60 -> "$minutes min"
             minutes < 48 * 60 -> "${minutes / 60} h"
             else -> "${minutes / (24 * 60)} days"
+        }
+    }
+
+    @Composable
+    fun ageTextUi(ms: Long): String {
+        val minutes = ms / 60_000L
+        return when {
+            minutes < 60 -> uiText("%1\$d min", minutes)
+            minutes < 48 * 60 -> uiText("%1\$d h", minutes / 60)
+            else -> uiText("%1\$d days", minutes / (24 * 60))
         }
     }
 }

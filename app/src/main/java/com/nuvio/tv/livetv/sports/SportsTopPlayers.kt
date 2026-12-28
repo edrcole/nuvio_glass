@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 
 /*
@@ -130,7 +131,7 @@ internal fun TopPlayersPanel(
                 // Whose side is whose.
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     sides.getOrNull(0)?.let { TeamKey(it, colorOf(it.team.id), Modifier.weight(1f), end = false) } ?: Spacer(Modifier.weight(1f))
-                    LiveText("LEADERS", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+                    LiveText(uiText("LEADERS"), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
                     sides.getOrNull(1)?.let { TeamKey(it, colorOf(it.team.id), Modifier.weight(1f), end = true) } ?: Spacer(Modifier.weight(1f))
                 }
                 cats.forEach { cat ->
@@ -151,14 +152,14 @@ internal fun TopPlayersPanel(
                                 Box(Modifier.weight(lw).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colorOf(leftId).copy(alpha = if (lBright) 1f else 0.45f)))
                                 Box(Modifier.weight(1f - lw).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(colorOf(rightId).copy(alpha = if (rBright) 1f else 0.45f)))
                             }
-                            if (lv != null && rv != null && lv == rv) LiveText("tied", color = SportsLook.Dim, size = 8.sp, modifier = Modifier.padding(top = 2.dp))
+                            if (lv != null && rv != null && lv == rv) LiveText(uiText("tied"), color = SportsLook.Dim, size = 8.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                         LeaderSide(r, rightId, true, rBright, colorOf(r?.teamId ?: rightId), r?.let { photoOf(it.teamId, it.name, it.photo) }, Modifier.weight(1f)) { r?.let { pick(it) } }
                     }
                 }
                 if (standouts.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
-                    LiveText("ALSO STOOD OUT", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
+                    LiveText(uiText("ALSO STOOD OUT"), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black, modifier = Modifier.padding(start = 6.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         standouts.forEach { s ->
                             Tile(Modifier.weight(1f), onClick = { pickStandout(s) }) {
@@ -209,11 +210,11 @@ internal fun TopPlayersPanel(
             )
             if (who.thisGame.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                LiveText("THIS GAME", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+                LiveText(uiText("THIS GAME"), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
                 LiveText(who.thisGame, color = Color.White, size = 14.sp, weight = FontWeight.ExtraBold, maxLines = 2)
             }
             Spacer(Modifier.height(10.dp))
-            SportsAction("‹  Back", modifier = Modifier.focusRequester(back), onClick = { picked = null })
+            SportsAction(uiText("‹  Back"), modifier = Modifier.focusRequester(back), onClick = { picked = null })
         }
     }
 }
@@ -229,7 +230,7 @@ private fun HeroCard(
             val photoSize = (maxHeight * 0.42f).coerceIn(56.dp, 96.dp)
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 LiveText(
-                    if (ev.state == GameState.LIVE) "TOP PLAYER SO FAR" else "PLAYER OF THE GAME",
+                    if (ev.state == GameState.LIVE) uiText("TOP PLAYER SO FAR") else uiText("PLAYER OF THE GAME"),
                     color = Color.White.copy(alpha = 0.85f), size = 9.sp, weight = FontWeight.Black, modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.weight(1f))
@@ -247,7 +248,7 @@ private fun HeroCard(
                         numbers.forEach { q ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 LiveText(q.line, color = Color.White, size = 22.sp, weight = FontWeight.Black)
-                                LiveText(shortLabel(q.category), color = Color(0xFFC9CCD6), size = 9.sp, weight = FontWeight.Black)
+                                LiveText(uiText(shortLabel(q.category)), color = Color(0xFFC9CCD6), size = 9.sp, weight = FontWeight.Black)
                             }
                         }
                     }

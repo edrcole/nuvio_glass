@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 
 data class LiveSearchHit(
     val channel: LiveChannel,
@@ -316,7 +317,7 @@ fun LiveTvSearchRow(
             )
             Spacer(Modifier.width(18.dp))
             ViewChip(
-                label = "View: $viewName",
+                label = uiText("View: %1\$s", uiText(viewName) as Any?),
                 modifier = Modifier
                     .focusRequester(chipFocus)
                     .focusProperties { if (upFocusRequester != null) up = upFocusRequester },
@@ -349,8 +350,8 @@ fun LiveTvSearchRow(
                     Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
                         Box(Modifier.weight(1f)) {
                             SearchResultWideCard(
-                                title = "Show $more more",
-                                lines = listOf("${results.hits.size - count} more channels match"),
+                                title = uiText("Show %1\$d more", more),
+                                lines = listOf(uiText("%1\$d more channels match", results.hits.size - count)),
                                 poster = null, logo = null, thumbText = "+$more",
                                 posterCardStyle = posterCardStyle,
                                 onClick = { shown = count + more }
@@ -655,7 +656,7 @@ private fun ChannelQuickMenu(channel: LiveChannel, viewModel: LiveTvViewModel, p
         "group" -> GroupPickerDialog(
             channel = channel,
             groups = viewModel.copyTargets(channel),
-            title = "Copy \"${channel.name}\" to…",
+            title = uiText("Copy \"%1\$s\" to…", channel.name as Any?),
             onDismiss = onDismiss,
             onPick = { g -> viewModel.copyToGroup(g.id, channel); onDismiss() },
             onNewGroup = { step = "newgroup" }
@@ -673,7 +674,7 @@ private fun ChannelQuickMenu(channel: LiveChannel, viewModel: LiveTvViewModel, p
                         viewModel.toggleFavorite(channel)
                         onDismiss()
                     }
-                    if (bell != null) MenuItem(bell.label) {
+                    if (bell != null) MenuItem(uiText(bell.label)) {
                         bell.toggle()
                         onDismiss()
                     }

@@ -837,4 +837,15 @@
     <string name="iptv_settings_adaptive_live_buffer_description">Vise 20 secondes de vidéo en mémoire tampon. La lecture ralentit progressivement sous cet objectif, jusqu’à 0,90× à 10 secondes ou moins. Les voix conservent leur hauteur. Activez les chaînes de secours pour changer de flux si le tampon reste bas.</string>
     <string name="iptv_settings_clean_vod_group_names">Nettoyer les noms des groupes À la demande</string>
     <string name="iptv_settings_clean_vod_group_names_description">Utilise les mêmes mots de nettoyage pour les groupes de films et de séries. Vos noms personnalisés restent tels que vous les avez définis.</string>
+    <string name="iptv_settings_title_logos">Logos des séries et films</string>
+    <string name="iptv_settings_title_logos_hint">Le logo officiel à la place du nom en haut du guide, quand il existe. Désactivé : toujours le nom.</string>
+    <string name="iptv_settings_live_layout">Disposition de Live TV</string>
+    <string name="iptv_settings_live_layout_hint">Uniquement pour Live TV. « Originale » est la disposition des versions précédentes</string>
+    <string name="iptv_settings_live_layout_new">Nouvelle</string>
+    <string name="iptv_settings_live_layout_new_hint">Lignes plus grandes, plus de place pour le guide et groupes qui glissent depuis la gauche</string>
+    <string name="iptv_settings_live_layout_classic">Originale</string>
+    <string name="iptv_settings_sync_usenet">Synchroniser les serveurs Usenet et les indexeurs</string>
+    <string name="iptv_settings_sync_usenet_description">Enregistre aussi leurs identifiants et clés API dans votre propre Google Drive. Activez-le sur chaque appareil</string>
+    <string name="iptv_settings_open_on_favorites">Ouvrir sur les favoris</string>
+    <string name="iptv_settings_open_on_favorites_line">La TV en direct s’ouvre sur vos chaînes favorites au lieu du dernier groupe</string>
 </resources>

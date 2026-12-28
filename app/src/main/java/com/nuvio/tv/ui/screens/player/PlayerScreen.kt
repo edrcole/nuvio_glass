@@ -217,6 +217,7 @@ import com.nuvio.tv.ui.components.GlobalPlaybackStats
 import com.nuvio.tv.ui.components.LoadingIndicator
 import android.text.format.DateFormat
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
+import com.nuvio.tv.ui.util.uiText
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -3645,11 +3646,12 @@ private fun PlayerControlsOverlay(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val likesLabel = youtubeLikeCount?.takeIf { it.isNotBlank() }?.let { uiText("%1\$s likes", it) }
                     val by = buildList {
                         youtubeChannelName?.takeIf { it.isNotBlank() }?.let(::add)
                         youtubeViewCount?.takeIf { it.isNotBlank() }?.let(::add)
                         youtubePublishedDate?.takeIf { it.isNotBlank() }?.let(::add)
-                        youtubeLikeCount?.takeIf { it.isNotBlank() }?.let { add("$it likes") }
+                        likesLabel?.let(::add)
                     }
                     if (by.isNotEmpty()) {
                         Text(
@@ -3663,7 +3665,7 @@ private fun PlayerControlsOverlay(
                 }
                 if (youtubeLive) {
                     Text(
-                        text = "LIVE",
+                        text = uiText("LIVE"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
@@ -3708,7 +3710,7 @@ private fun PlayerControlsOverlay(
                     val overlayShadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 2f), blurRadius = 8f)
                     youtubeChannelName?.takeIf { it.isNotBlank() }?.let { channelName ->
                         Text(
-                            text = youtubeSubscribers?.takeIf { it.isNotBlank() }?.let { "$channelName · ${if (it.contains("subscriber", ignoreCase = true)) it else "$it subscribers"}" } ?: channelName,
+                            text = youtubeSubscribers?.takeIf { it.isNotBlank() }?.let { "$channelName · ${if (it.contains("subscriber", ignoreCase = true)) it else uiText("%1\$s subscribers", it)}" } ?: channelName,
                             style = MaterialTheme.typography.titleSmall.copy(shadow = overlayShadow),
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
@@ -3750,11 +3752,13 @@ private fun PlayerControlsOverlay(
                     }
 
                     if (showYouTubeButton) {
+                        val likesLabel = youtubeLikeCount?.takeIf { it.isNotBlank() }?.let { uiText("%1\$s likes", it) }
+                        val dislikesLabel = youtubeDislikeCount?.takeIf { it.isNotBlank() }?.let { uiText("%1\$s dislikes", it) }
                         val videoMeta = buildList {
                             youtubeViewCount?.takeIf { it.isNotBlank() }?.let(::add)
                             youtubePublishedDate?.takeIf { it.isNotBlank() }?.let(::add)
-                            youtubeLikeCount?.takeIf { it.isNotBlank() }?.let { add("$it likes") }
-                            youtubeDislikeCount?.takeIf { it.isNotBlank() }?.let { add("$it dislikes") }
+                            likesLabel?.let(::add)
+                            dislikesLabel?.let(::add)
                         }
                         if (videoMeta.isNotEmpty()) {
                             Text(
@@ -3852,7 +3856,7 @@ private fun PlayerControlsOverlay(
                         onYouTubeLike?.takeIf { oneTubeShown(OneTubeControl.LIKE) }?.let { like ->
                             ControlButton(
                                 icon = Icons.Default.ThumbUp,
-                                contentDescription = if (youtubeLiked) "Remove like" else "Like",
+                                contentDescription = uiText(if (youtubeLiked) "Remove like" else "Like"),
                                 onClick = like,
                                 focusRequester = actionFocus(OneTubeControl.LIKE),
                                 downFocusRequester = progressBarFocusRequester,
@@ -3864,7 +3868,7 @@ private fun PlayerControlsOverlay(
                             ControlButton(
                                 icon = Icons.Default.ThumbDown,
                                 focusRequester = actionFocus(OneTubeControl.DISLIKE),
-                                contentDescription = if (youtubeDisliked) "Remove dislike" else "Dislike",
+                                contentDescription = uiText(if (youtubeDisliked) "Remove dislike" else "Dislike"),
                                 onClick = dislike,
                                 downFocusRequester = progressBarFocusRequester,
                                 onFocused = onResetHideTimer,
@@ -3875,7 +3879,7 @@ private fun PlayerControlsOverlay(
                             ControlButton(
                                 icon = if (youtubeSubscribed) Icons.Default.NotificationsActive else Icons.Default.PersonAdd,
                                 focusRequester = actionFocus(OneTubeControl.SUBSCRIBE),
-                                contentDescription = if (youtubeSubscribed) "Subscribed" else "Subscribe",
+                                contentDescription = uiText(if (youtubeSubscribed) "Subscribed" else "Subscribe"),
                                 onClick = subscribe, downFocusRequester = progressBarFocusRequester, onFocused = onResetHideTimer
                             )
                         }
@@ -3892,7 +3896,7 @@ private fun PlayerControlsOverlay(
                             ControlButton(
                                 icon = Icons.Default.Forum,
                                 focusRequester = actionFocus(OneTubeControl.COMMENTS),
-                                contentDescription = "Comments",
+                                contentDescription = uiText("Comments"),
                                 onClick = comments,
                                 downFocusRequester = progressBarFocusRequester,
                                 onFocused = onResetHideTimer
@@ -3903,7 +3907,7 @@ private fun PlayerControlsOverlay(
                                 icon = Icons.Default.AccountCircle,
                                 focusRequester = actionFocus(OneTubeControl.CHANNEL),
                                 avatarUrl = youtubeChannelImage,
-                                contentDescription = "Open channel",
+                                contentDescription = uiText("Open channel"),
                                 onClick = channel,
                                 // Hold OK hides the channel from the OneTube page (it moved here from the side menu).
                                 onLongClick = onYouTubeHideChannel,
@@ -3916,7 +3920,7 @@ private fun PlayerControlsOverlay(
                                 // Crossed-out eye while hidden; open eye when shown. Press again to toggle.
                                 icon = if (youtubeChannelHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 focusRequester = actionFocus(OneTubeControl.HIDE_CHANNEL),
-                                contentDescription = if (youtubeChannelHidden) "Show this channel" else "Hide this channel",
+                                contentDescription = uiText(if (youtubeChannelHidden) "Show this channel" else "Hide this channel"),
                                 onClick = hide,
                                 downFocusRequester = progressBarFocusRequester,
                                 onFocused = onResetHideTimer
@@ -4007,7 +4011,7 @@ private fun PlayerControlsOverlay(
                     // OneTube: previous and next sit beside Play; the reactions are in the row above the bar.
                     if (showYouTubeButton) {
                         onYouTubePrevious?.takeIf { oneTubeShown(OneTubeControl.PREVIOUS) }?.let { previous ->
-                            ControlButton(Icons.Default.SkipPrevious, contentDescription = "Previous video", onClick = previous, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer)
+                            ControlButton(Icons.Default.SkipPrevious, contentDescription = uiText("Previous video"), onClick = previous, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer)
                         }
                     }
                     val canPause = uiState.isPlaying || uiState.isExoBufferingWithPlayIntent
@@ -4024,7 +4028,7 @@ private fun PlayerControlsOverlay(
                     )
                     if (showYouTubeButton) {
                         onYouTubeNext?.takeIf { oneTubeShown(OneTubeControl.NEXT) }?.let { next ->
-                            ControlButton(Icons.Default.SkipNext, contentDescription = "Next video", onClick = next, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer)
+                            ControlButton(Icons.Default.SkipNext, contentDescription = uiText("Next video"), onClick = next, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer)
                         }
                     }
 
@@ -4105,7 +4109,7 @@ private fun PlayerControlsOverlay(
                                 if (uiState.videoQualities.isNotEmpty() && !isLivePlayback && PlayerControlButton.QUALITY !in hiddenControls && !showYouTubeButton) {
                                     ControlButton(
                                         icon = Icons.Default.HighQuality,
-                                        contentDescription = "Video quality",
+                                        contentDescription = uiText("Video quality"),
                                         onClick = onShowQualityDialog,
                                         upFocusRequester = progressUpTarget,
                                         onDownKey = onMainDown,
@@ -4137,7 +4141,7 @@ private fun PlayerControlsOverlay(
                                 if (showYouTubeButton) {
                                     if (YouTubePageScrollUi.ENABLED && oneTubeShown(OneTubeControl.RECOMMENDATIONS)) {
                                         ControlButton(
-                                            Icons.Default.Explore, contentDescription = "Up next and related",
+                                            Icons.Default.Explore, contentDescription = uiText("Up next and related"),
                                             onClick = onShowYouTubeRecommendations,
                                             upFocusRequester = progressUpTarget, onDownKey = onMainDown,
                                             onFocused = onResetHideTimer
@@ -4146,7 +4150,7 @@ private fun PlayerControlsOverlay(
                                     onYouTubeLoop?.takeIf { oneTubeShown(OneTubeControl.LOOP) }?.let { loop ->
                                         ControlButton(
                                             icon = if (youtubeLoopOn) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                                            contentDescription = if (youtubeLoopOn) "Stop looping" else "Loop this video",
+                                            contentDescription = uiText(if (youtubeLoopOn) "Stop looping" else "Loop this video"),
                                             onClick = loop, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer,
                                             contentColor = if (youtubeLoopOn) Color(0xFFFF4D6A) else Color.White
                                         )
@@ -4154,7 +4158,7 @@ private fun PlayerControlsOverlay(
                                     onYouTubeChat?.takeIf { oneTubeShown(OneTubeControl.CHAT) }?.let { chat ->
                                         ControlButton(
                                             icon = Icons.Default.Forum,
-                                            contentDescription = if (youtubeChatOn) "Hide live chat" else "Show live chat",
+                                            contentDescription = uiText(if (youtubeChatOn) "Hide live chat" else "Show live chat"),
                                             onClick = chat, upFocusRequester = progressUpTarget, onDownKey = onMainDown, onFocused = onResetHideTimer,
                                             contentColor = if (youtubeChatOn) Color(0xFFFF4D6A) else Color.White
                                         )
@@ -4377,8 +4381,8 @@ private fun PlayerControlsOverlay(
                         if (uiState.videoQualities.isNotEmpty() && !isLivePlayback && PlayerControlButton.QUALITY !in hiddenControls) {
                             ControlButton(
                                 icon = Icons.Default.HighQuality,
-                                label = if (uiState.selectedVideoQualityHeight > 0) "${uiState.selectedVideoQualityHeight}p" else "Auto",
-                                contentDescription = "Video quality",
+                                label = if (uiState.selectedVideoQualityHeight > 0) "${uiState.selectedVideoQualityHeight}p" else uiText("Auto"),
+                                contentDescription = uiText("Video quality"),
                                 focusRequester = if (rightmostControl == PlayerControlButton.QUALITY) rightmostControlFocusRequester else null,
                                 rightFocusRequester = if (rightmostControl == PlayerControlButton.QUALITY) playPauseFocusRequester else null,
                                 onClick = onShowQualityDialog,
@@ -5265,7 +5269,7 @@ private fun SeekOverlay(
             ) {
                 Text(
                     text = if (isLive) {
-                        "LIVE"
+                        uiText("LIVE")
                     } else {
                         "${formatTime(currentPosition)} / ${formatTime(duration)}"
                     },

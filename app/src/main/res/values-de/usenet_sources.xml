@@ -153,7 +153,7 @@
     <string name="usenet_progressive_results_description">Aus: Die Liste erscheint, sobald alle Indexer geantwortet haben oder nach 5 Sekunden, falls einer langsam ist, und füllt sich von dort aus auf. An: Sie wächst und ändert die Reihenfolge, sobald ein Indexer antwortet.</string>
     <string name="usenet_available_first">Verfügbare Releases zuerst anzeigen</string>
     <string name="usenet_available_first_description">Als VERFÜGBAR markierte Releases, die kürzlich mit deinen Anbietern abgespielt wurden, hier oder in einer anderen Episode desselben Pakets. An: Sie werden unabhängig von der Sortierung zuerst aufgeführt, und der Fallback erreicht sie zuerst. Aus: Sie behalten ihren Platz.</string>
-    <string name="usenet_section_search">Search results</string>
+    <string name="usenet_section_search">Suchergebnisse</string>
     <string name="usenet_section_search_desc">Filter für Sortierung, Qualität, Größe und Alter</string>
     <string name="usenet_section_playback">Wiedergabe und Engine</string>
     <string name="usenet_section_playback_desc">Fallback, fehlende Artikel, Start und Verbindungen</string>

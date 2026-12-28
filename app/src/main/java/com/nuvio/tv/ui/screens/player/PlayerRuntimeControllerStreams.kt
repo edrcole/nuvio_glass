@@ -19,6 +19,7 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -856,8 +857,8 @@ private fun PlayerRuntimeController.openExternalStreamInBrowser(
     val externalUrl = stream.getStreamUrl()
     if (com.nuvio.tv.core.player.isStalkerPlaybackAddress(externalUrl)) {
         _uiState.update {
-            if (fromEpisodePanel) it.copy(episodeStreamsError = com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE)
-            else it.copy(sourceStreamsError = com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE)
+            if (fromEpisodePanel) it.copy(episodeStreamsError = uiText(context, com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE))
+            else it.copy(sourceStreamsError = uiText(context, com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE))
         }
         return true
     }

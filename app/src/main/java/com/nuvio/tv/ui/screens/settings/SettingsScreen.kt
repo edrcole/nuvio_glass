@@ -3,6 +3,7 @@
 package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.util.isRtlLayout
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.screens.party.PartySettingsContent
 import com.nuvio.tv.ui.screens.party.PartyViewModel
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -654,7 +655,7 @@ fun SettingsScreen(
                         ) {
                             item(key = "settings_search_tab") {
                                 SettingsTopBarTab(
-                                    title = "Search",
+                                    title = uiText("Search"),
                                     icon = Icons.Default.Search,
                                     isSelected = false,
                                     focusRequester = searchButtonFocus,
@@ -671,7 +672,7 @@ fun SettingsScreen(
                                         SettingsTopBarDivider()
                                     }
                                     SettingsTopBarTab(
-                                        title = section.title,
+                                        title = uiText(section.title),
                                         icon = section.icon,
                                         rawIconRes = section.rawIconRes,
                                         isSelected = selectedCategory == section.category,
@@ -848,7 +849,7 @@ fun SettingsScreen(
                         item(key = "settings_search_row") {
                             Column {
                                 SettingsRailButton(
-                                    title = "Search settings",
+                                    title = uiText("Search settings"),
                                     icon = Icons.Default.Search,
                                     isSelected = false,
                                     focusRequester = searchButtonFocus,
@@ -883,7 +884,7 @@ fun SettingsScreen(
                                             focusedTabCategory = section.category
                                         }
                                     },
-                                    title = section.title,
+                                    title = uiText(section.title),
                                     icon = section.icon,
                                     rawIconRes = section.rawIconRes,
                                     isSelected = selectedCategory == section.category,

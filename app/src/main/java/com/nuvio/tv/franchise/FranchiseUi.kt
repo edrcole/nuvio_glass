@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.network.HttpException
 import coil3.request.ImageRequest
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.InterFamily
@@ -158,18 +159,24 @@ private val greyscale = ColorFilter.colorMatrix(ColorMatrix().apply {
     timesAssign(ColorMatrix().apply { setToScale(0.72f, 0.72f, 0.72f, 1f) })
 })
 
-/** A picture that isn't there (or won't load) shows [fallback] instead, then nothing. */
+/** A picture that isn't there (or won't load) shows [fallback] instead, then nothing. [onGone] is only for one that doesn't exist. */
 @Composable
 internal fun RoadImage(
     url: String?, modifier: Modifier, grey: Boolean = false, scale: ContentScale = ContentScale.Crop,
-    alignment: Alignment = Alignment.Center, onMissing: () -> Unit = {}, fallback: (suspend () -> String?)? = null
+    alignment: Alignment = Alignment.Center, onMissing: () -> Unit = {}, onGone: () -> Unit = {}, fallback: (suspend () -> String?)? = null
 ) {
     var failed by remember(url) { mutableStateOf(url == null) }
     val other by produceState<String?>(null, failed, url) { value = if (failed) fallback?.invoke() else null }
     val model = if (failed) other else url
     if (model != null) AsyncImage(
         model = model, contentDescription = null, modifier = modifier, contentScale = scale, alignment = alignment,
-        colorFilter = if (grey) greyscale else null, onError = { if (!failed) { failed = true; onMissing() } }
+        colorFilter = if (grey) greyscale else null, onError = {
+            if (!failed) {
+                failed = true
+                if ((it.result.throwable as? HttpException)?.response?.code == 404) onGone()
+                onMissing()
+            }
+        }
     )
 }
 

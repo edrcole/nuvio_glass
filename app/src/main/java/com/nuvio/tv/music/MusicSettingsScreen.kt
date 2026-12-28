@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -169,7 +170,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
             ) {
                 SettingsCategory.entries.forEachIndexed { index, entry ->
                     StageSideItem(
-                        label = entry.label,
+                        label = uiText(entry.label),
                         count = 0,
                         selected = category == entry,
                         modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
@@ -191,8 +192,8 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                 item(key = "audio-quality") {
                     SettingsSelector(
                         title = stringResource(R.string.music_settings_audio_quality),
-                        detail = audioQuality.detail,
-                        options = MusicAudioQuality.entries.map { it.label },
+                        detail = uiText(audioQuality.detail),
+                        options = MusicAudioQuality.entries.map { uiText(it.label) },
                         selectedIndex = MusicAudioQuality.entries.indexOf(audioQuality),
                         onSelect = { MusicPlayer.setAudioQuality(MusicAudioQuality.entries[it]) }
                     )
@@ -201,7 +202,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsSelector(
                         title = stringResource(R.string.music_settings_autoplay),
                         detail = stringResource(R.string.music_settings_detail_radio),
-                        options = listOf("Off", "On"),
+                        options = listOf(uiText("Off"), uiText("On")),
                         selectedIndex = if (autoplay) 1 else 0,
                         onSelect = { MusicPlayer.setAutoplay(it == 1) }
                     )
@@ -240,8 +241,8 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                 }
                 item(key = "keep-playing-background") {
                     SettingsToggle(
-                        title = "Play in the background",
-                        detail = "Music keeps playing when you leave the app, go to the home screen or the screensaver starts.",
+                        title = uiText("Play in the background"),
+                        detail = uiText("Music keeps playing when you leave the app, go to the home screen or the screensaver starts."),
                         checked = keepPlayingInBackground,
                         onToggle = MusicSettings::setKeepPlayingInBackground
                     )
@@ -266,7 +267,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsSelector(
                         title = stringResource(R.string.music_settings_track_transition),
                         detail = stringResource(R.string.music_settings_detail_gapless),
-                        options = listOf("Gapless", "Fade 2s", "Fade 4s"),
+                        options = listOf(uiText("Gapless"), uiText("Fade 2s"), uiText("Fade 4s")),
                         selectedIndex = when (fadeSeconds) {
                             2 -> 1
                             4 -> 2
@@ -281,7 +282,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsSelector(
                         title = stringResource(R.string.music_settings_skip_silence),
                         detail = stringResource(R.string.music_settings_detail_skip_silence),
-                        options = listOf("Off", "On"),
+                        options = listOf(uiText("Off"), uiText("On")),
                         selectedIndex = if (skipSilence) 1 else 0,
                         onSelect = { MusicPlayer.setSkipSilence(it == 1) }
                     )
@@ -293,7 +294,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsSelector(
                         title = stringResource(R.string.music_settings_playback_speed),
                         detail = stringResource(R.string.music_settings_detail_lyrics_speed),
-                        options = speeds.map(::speedLabel),
+                        options = speeds.map { uiText(speedLabel(it)) },
                         selectedIndex = speeds.indexOf(playbackSpeed).coerceAtLeast(0),
                         onSelect = { MusicPlayer.setPlaybackSpeed(speeds[it]) }
                     )
@@ -311,8 +312,8 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                 item(key = "download-quality") {
                     SettingsSelector(
                         title = stringResource(R.string.music_settings_download_quality),
-                        detail = "${downloadQuality.detail} · applies to new downloads.",
-                        options = MusicAudioQuality.entries.map { it.label },
+                        detail = uiText("%1\$s · applies to new downloads.", uiText(downloadQuality.detail)),
+                        options = MusicAudioQuality.entries.map { uiText(it.label) },
                         selectedIndex = MusicAudioQuality.entries.indexOf(downloadQuality),
                         onSelect = { MusicSettings.setDownloadQuality(MusicAudioQuality.entries[it]) }
                     )
@@ -325,24 +326,24 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         } else {
                             stringResource(R.string.music_settings_downloads_mobile)
                         },
-                        options = listOf("Off", "On"),
+                        options = listOf(uiText("Off"), uiText("On")),
                         selectedIndex = if (wifiOnlyDownloads) 1 else 0,
                         onSelect = { MusicSettings.setWifiOnlyDownloads(it == 1) }
                     )
                 }
                 item(key = "download-folder") {
                     SettingsActionRow(
-                        title = "Save copies to a folder",
-                        detail = downloadFolderUri?.let { "On · new downloads are also copied here" }
-                            ?: "Off · choose a folder to reach downloads from outside the app",
+                        title = uiText("Save copies to a folder"),
+                        detail = downloadFolderUri?.let { uiText("On · new downloads are also copied here") }
+                            ?: uiText("Off · choose a folder to reach downloads from outside the app"),
                         onClick = { folderPicker.launch(null) }
                     )
                 }
                 if (downloadFolderUri != null) {
                     item(key = "download-folder-off") {
                         SettingsActionRow(
-                            title = "Stop saving copies to the folder",
-                            detail = "Downloads stay in the app. Files already copied are kept.",
+                            title = uiText("Stop saving copies to the folder"),
+                            detail = uiText("Downloads stay in the app. Files already copied are kept."),
                             onClick = { MusicSettings.setDownloadFolderUri(null) }
                         )
                     }
@@ -390,83 +391,83 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsCategory.NOW_PLAYING -> {
                 item(key = "np-playing-from") {
                     SettingsToggle(
-                        title = "\u201cPlaying from\u201d line",
-                        detail = "The source name under the artist.",
+                        title = uiText("\u201cPlaying from\u201d line"),
+                        detail = uiText("The source name under the artist."),
                         checked = npPlayingFrom,
                         onToggle = MusicSettings::setNpPlayingFrom
                     )
                 }
                 item(key = "np-source-pill") {
                     SettingsToggle(
-                        title = "Source and quality tag",
-                        detail = "The small tag with the source, quality and sleep timer.",
+                        title = uiText("Source and quality tag"),
+                        detail = uiText("The small tag with the source, quality and sleep timer."),
                         checked = npSourcePill,
                         onToggle = MusicSettings::setNpSourcePill
                     )
                 }
                 item(key = "np-up-next-line") {
                     SettingsToggle(
-                        title = "Up next line",
-                        detail = "The next song, shown under the title.",
+                        title = uiText("Up next line"),
+                        detail = uiText("The next song, shown under the title."),
                         checked = npUpNextLine,
                         onToggle = MusicSettings::setNpUpNextLine
                     )
                 }
                 item(key = "np-tabs-on-focus") {
                     SettingsToggle(
-                        title = "Switch tabs on focus",
-                        detail = "Lyrics, Queue and Info open as soon as you move onto them.",
+                        title = uiText("Switch tabs on focus"),
+                        detail = uiText("Lyrics, Queue and Info open as soon as you move onto them."),
                         checked = npTabsOnFocus,
                         onToggle = MusicSettings::setNpTabsOnFocus
                     )
                 }
                 item(key = "np-visualizer") {
                     SettingsToggle(
-                        title = "Visualizer",
-                        detail = "Animated bars under the title while a song plays.",
+                        title = uiText("Visualizer"),
+                        detail = uiText("Animated bars under the title while a song plays."),
                         checked = npVisualizer,
                         onToggle = MusicSettings::setNpVisualizer
                     )
                 }
                 item(key = "np-video-lyrics") {
                     SettingsToggle(
-                        title = "Lyrics on music videos",
-                        detail = "Shows the current line along the bottom of the video.",
+                        title = uiText("Lyrics on music videos"),
+                        detail = uiText("Shows the current line along the bottom of the video."),
                         checked = npVideoLyrics,
                         onToggle = MusicSettings::setNpVideoLyrics
                     )
                 }
                 item(key = "np-video-keep-on-back") {
                     SettingsToggle(
-                        title = "Keep video playing when browsing",
-                        detail = "Back from a music video minimizes it into the corner instead of stopping it and resuming the song.",
+                        title = uiText("Keep video playing when browsing"),
+                        detail = uiText("Back from a music video minimizes it into the corner instead of stopping it and resuming the song."),
                         checked = npVideoKeepOnBack,
                         onToggle = MusicSettings::setNpVideoKeepOnBack
                     )
                 }
                 item(key = "np-lyrics-size") {
                     SettingsSelector(
-                        title = "Lyrics size",
-                        detail = "How large the lyrics are on Now Playing.",
-                        options = listOf("Small", "Medium", "Large"),
+                        title = uiText("Lyrics size"),
+                        detail = uiText("How large the lyrics are on Now Playing."),
+                        options = listOf(uiText("Small"), uiText("Medium"), uiText("Large")),
                         selectedIndex = npLyricsSize,
                         onSelect = MusicSettings::setNpLyricsSize
                     )
                 }
                 item(key = "np-lyrics-align") {
                     SettingsSelector(
-                        title = "Lyrics alignment",
-                        detail = "Where the lines sit in the pane.",
-                        options = listOf("Left", "Center"),
+                        title = uiText("Lyrics alignment"),
+                        detail = uiText("Where the lines sit in the pane."),
+                        options = listOf(uiText("Left"), uiText("Center")),
                         selectedIndex = npLyricsAlign,
                         onSelect = MusicSettings::setNpLyricsAlign
                     )
                 }
                 item(key = "np-lyrics-width") {
                     SettingsSelector(
-                        title = "Lyrics width",
-                        detail = "The widest a lyric line can get before it wraps.",
-                        options = listOf("Narrow", "Medium", "Full"),
+                        title = uiText("Lyrics width"),
+                        detail = uiText("The widest a lyric line can get before it wraps."),
+                        options = listOf(uiText("Narrow"), uiText("Medium"), uiText("Full")),
                         selectedIndex = npLyricsWidth,
                         onSelect = MusicSettings::setNpLyricsWidth
                     )
@@ -476,14 +477,14 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         SettingsOrderRow(
                             title = stringResource(button.labelRes),
                             status = if (button in nowButtonsHidden) {
-                                "Hidden"
+                                uiText("Hidden")
                             } else {
-                                "${index + 1} of ${nowButtonOrder.size}"
+                                uiText("%1\$d of %2\$d", index + 1, nowButtonOrder.size)
                             },
                             detail = when (button.group) {
-                                NowButtonGroup.LEFT -> "Left of the controls. OK turns it on or off, hold OK to move it."
-                                NowButtonGroup.CENTER -> "Beside Play. OK turns it on or off."
-                                NowButtonGroup.RIGHT -> "Right of the controls. OK turns it on or off, hold OK to move it."
+                                NowButtonGroup.LEFT -> uiText("Left of the controls. OK turns it on or off, hold OK to move it.")
+                                NowButtonGroup.CENTER -> uiText("Beside Play. OK turns it on or off.")
+                                NowButtonGroup.RIGHT -> uiText("Right of the controls. OK turns it on or off, hold OK to move it.")
                             },
                             hidden = button in nowButtonsHidden,
                             canMoveUp = index > 0,
@@ -495,8 +496,8 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                 }
                 item(key = "np-reset-buttons") {
                     SettingsActionRow(
-                        title = "Reset the buttons",
-                        detail = "Show every button again, in the original order.",
+                        title = uiText("Reset the buttons"),
+                        detail = uiText("Show every button again, in the original order."),
                         onClick = { MusicSettings.resetNowButtons() }
                     )
                 }
@@ -504,33 +505,33 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsCategory.TABS -> {
                 item(key = "nav-combine") {
                     SettingsToggle(
-                        title = "Combine Discover and Explore",
-                        detail = "One tab with a switch between the two pages.",
+                        title = uiText("Combine Discover and Explore"),
+                        detail = uiText("One tab with a switch between the two pages."),
                         checked = combinePages,
                         onToggle = MusicSettings::setCombineDiscoverExplore
                     )
                 }
                 item(key = "nav-integrations") {
                     SettingsToggle(
-                        title = "Integrations in Settings",
-                        detail = "Takes the button off the top bar. Open it from Settings, Integrations.",
+                        title = uiText("Integrations in Settings"),
+                        detail = uiText("Takes the button off the top bar. Open it from Settings, Integrations."),
                         checked = integrationsInSettings,
                         onToggle = MusicSettings::setIntegrationsInSettings
                     )
                 }
                 item(key = "nav-party") {
                     SettingsToggle(
-                        title = "Party button",
-                        detail = "Shows Party Mode on the top bar. While a party is running, the button always shows.",
+                        title = uiText("Party button"),
+                        detail = uiText("Shows Party Mode on the top bar. While a party is running, the button always shows."),
                         checked = partyButton,
                         onToggle = MusicSettings::setPartyButton
                     )
                 }
                 item(key = "nav-back") {
                     SettingsSelector(
-                        title = "Back on the main page",
-                        detail = "What Back does when nothing else is open.",
-                        options = MusicBackAction.entries.map { it.label },
+                        title = uiText("Back on the main page"),
+                        detail = uiText("What Back does when nothing else is open."),
+                        options = MusicBackAction.entries.map { uiText(it.label) },
                         selectedIndex = backActionIndex,
                         onSelect = MusicSettings::setBackActionIndex
                     )
@@ -541,11 +542,11 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         SettingsOrderRow(
                             title = stringResource(tab.titleRes),
                             status = when {
-                                alwaysOn -> "Always shown"
-                                tab in tabsHidden -> "Hidden"
-                                else -> "${index + 1} of ${tabOrder.size}"
+                                alwaysOn -> uiText("Always shown")
+                                tab in tabsHidden -> uiText("Hidden")
+                                else -> uiText("%1\$d of %2\$d", index + 1, tabOrder.size)
                             },
-                            detail = if (alwaysOn) "Hold OK to move it." else "OK turns it on or off, hold OK to move it.",
+                            detail = if (alwaysOn) uiText("Hold OK to move it.") else uiText("OK turns it on or off, hold OK to move it."),
                             hidden = tab in tabsHidden,
                             canMoveUp = index > 0,
                             canMoveDown = index < tabOrder.lastIndex,
@@ -556,8 +557,8 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                 }
                 item(key = "nav-reset-tabs") {
                     SettingsActionRow(
-                        title = "Reset the tabs",
-                        detail = "Show every tab again, in the original order.",
+                        title = uiText("Reset the tabs"),
+                        detail = uiText("Show every tab again, in the original order."),
                         onClick = { MusicSettings.resetTabs() }
                     )
                 }
@@ -565,8 +566,8 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                     SettingsCategory.INTEGRATIONS -> {
                 item(key = "open-integrations") {
                     SettingsActionRow(
-                        title = "Open integrations",
-                        detail = "YouTube Music, Navidrome, Emby, WebDAV, Spotify, Last.fm and more.",
+                        title = uiText("Open integrations"),
+                        detail = uiText("YouTube Music, Navidrome, Emby, WebDAV, Spotify, Last.fm and more."),
                         onClick = onOpenIntegrations
                     )
                 }
@@ -625,7 +626,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         } else {
                             stringResource(R.string.music_settings_pauses_after)
                         },
-                        options = timerOptions.map { if (it == null) "Off" else "${it}m" },
+                        options = timerOptions.map { if (it == null) uiText("Off") else uiText("%1\$dm", it) },
                         selectedIndex = timerOptions.indexOf(playback.sleepTimerMinutes)
                             .coerceAtLeast(0),
                         onSelect = { MusicPlayer.setSleepTimer(timerOptions[it]) }

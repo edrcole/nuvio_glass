@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="iptv_seekr_title">Seekr verwenden</string>
+    <string name="iptv_seekr_subtitle">Zeigt die Bilder von Seekr bei Filmen und Serien an, wo noch keins vorhanden ist. Sendet den Titel und deine Position an seekr.tv</string>
+    <string name="iptv_seekr_key">Seekr-API-Schlüssel</string>
+    <string name="iptv_seekr_key_desc">Hol dir einen kostenlosen Schlüssel unter app.seekr.tv. Er bleibt auf diesem TV</string>
+    <string name="iptv_seekr_key_set">Gespeichert</string>
+    <string name="iptv_seekr_key_none">Nicht festgelegt</string>
+    <string name="iptv_seekr_key_hint">Gib deinen Schlüssel ein oder füge ihn ein</string>
+    <string name="iptv_seekr_phone">Vom Handy eingeben</string>
+    <string name="iptv_seekr_phone_scan">Scanne mit einem Handy im selben Netzwerk und füge dann deinen Schlüssel ein</string>
+    <string name="iptv_seekr_key_bad">Seekr konnte diesen Schlüssel nicht bestätigen</string>
+    <string name="iptv_seekr_page_label">Seekr-API-Schlüssel</string>
+    <string name="iptv_seekr_page_saved">Gespeichert. Du kannst diese Seite schließen</string>
+    <string name="iptv_seekr_page_invalid">Das sieht nicht wie ein Schlüssel aus</string>
+    <string name="licenses_attributions_seekr_title">Seekr für Android</string>
+    <string name="licenses_attributions_seekr_body">Lädt Vorschaubilder von seekr.tv herunter, wenn Seekr verwenden an ist. Lizenziert unter der Apache License 2.0. Nuvio ist nicht mit Seekr verbunden.</string>
+</resources>
