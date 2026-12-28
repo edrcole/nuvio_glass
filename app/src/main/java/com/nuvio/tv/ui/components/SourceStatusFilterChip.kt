@@ -48,6 +48,9 @@ fun SourceStatusFilterChip(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     val isError = status == SourceChipStatus.ERROR
     val isLoading = status == SourceChipStatus.LOADING
     val shouldUseNormalColors = !isError
@@ -78,9 +81,20 @@ fun SourceStatusFilterChip(
 
     val textColor = when {
         isError -> NuvioTheme.colors.Error
+        liquidGlassEnabled -> if (isFocused || isSelected) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
         isFocused || isSelected -> NuvioTheme.colors.OnSecondary
         else -> NuvioTheme.colors.TextSecondary
     }
+    val useGlass = liquidGlassEnabled && !isError
+    val chipScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (useGlass && isFocused) 1.05f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.78f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "sourceChipScale"
+    )
+    val glassShape = RoundedCornerShape(999.dp)
 
     FilterChip(
         selected = isSelected,
@@ -89,6 +103,10 @@ fun SourceStatusFilterChip(
             .graphicsLayer {
                 alpha = alphaPulse.value
                 translationX = shakeOffsetPx.value
+                if (useGlass) {
+                    scaleX = chipScale
+                    scaleY = chipScale
+                }
             }
             .onFocusChanged {
                 val nowFocused = it.isFocused
@@ -96,18 +114,61 @@ fun SourceStatusFilterChip(
                 if (nowFocused && !isSelected && isSelectable) {
                     onFocusSelect?.invoke()
                 }
-            },
-        colors = FilterChipDefaults.colors(
-            containerColor = if (shouldUseNormalColors) NuvioTheme.colors.BackgroundCard else NuvioTheme.colors.Error.copy(alpha = 0.05f),
-            focusedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.08f),
-            selectedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.07f),
-            focusedSelectedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.09f),
-            contentColor = textColor,
-            focusedContentColor = textColor,
-            selectedContentColor = textColor,
-            focusedSelectedContentColor = textColor
-        ),
-        border = FilterChipDefaults.border(
+            }
+            .then(
+                if (useGlass) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = glassShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = when {
+                                isFocused -> 0.50f
+                                isSelected -> 0.42f
+                                else -> 0.30f
+                            },
+                            isHighlighted = isFocused || isSelected
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 999.dp
+                        )
+                } else {
+                    Modifier
+                }
+            ),
+        colors = if (useGlass) {
+            FilterChipDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                focusedSelectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = textColor,
+                focusedContentColor = textColor,
+                selectedContentColor = textColor,
+                focusedSelectedContentColor = textColor
+            )
+        } else {
+            FilterChipDefaults.colors(
+                containerColor = if (shouldUseNormalColors) NuvioTheme.colors.BackgroundCard else NuvioTheme.colors.Error.copy(alpha = 0.05f),
+                focusedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.08f),
+                selectedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.07f),
+                focusedSelectedContainerColor = if (shouldUseNormalColors) NuvioTheme.colors.Secondary else NuvioTheme.colors.Error.copy(alpha = 0.09f),
+                contentColor = textColor,
+                focusedContentColor = textColor,
+                selectedContentColor = textColor,
+                focusedSelectedContentColor = textColor
+            )
+        },
+        border = if (useGlass) {
+            FilterChipDefaults.border(
+                border = Border.None,
+                focusedBorder = Border.None,
+                selectedBorder = Border.None,
+                focusedSelectedBorder = Border.None
+            )
+        } else {
+            FilterChipDefaults.border(
             border = Border(
                 border = BorderStroke(NuvioTheme.spacing.hairline, if (isError) NuvioTheme.colors.Error.copy(alpha = 0.7f) else NuvioTheme.colors.Border),
                 shape = RoundedCornerShape(20.dp)
@@ -132,8 +193,9 @@ fun SourceStatusFilterChip(
                 },
                 shape = RoundedCornerShape(20.dp)
             )
-        ),
-        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
+        )
+        },
+        shape = FilterChipDefaults.shape(shape = if (useGlass) glassShape else RoundedCornerShape(20.dp))
     ) {
         Text(
             text = name,

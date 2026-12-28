@@ -13,11 +13,7 @@ private val standardThemes = listOf(AppTheme.WHITE) + AppTheme.entries.filterNot
 }
 
 fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
-    val unlockedSupporterThemes = supporterThemes
-        .filterValues(entitlements::includes)
-        .keys
-        .toList()
-    return unlockedSupporterThemes + AppTheme.CUSTOM + standardThemes
+    return supporterThemes.keys.toList() + AppTheme.CUSTOM + standardThemes
 }
 
 fun resolveAppTheme(
@@ -39,4 +35,4 @@ fun resolveAppTheme(
 }
 
 fun resolveCustomThemeColors(colors: CustomThemeColors, memberTier: MemberTier?): CustomThemeColors =
-    if (memberTier == null) CustomThemeColors.solid(colors.second) else colors
+    colors

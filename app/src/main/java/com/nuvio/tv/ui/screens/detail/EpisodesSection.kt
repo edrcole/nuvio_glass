@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.detail
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -265,7 +266,11 @@ fun SeasonTabs(
                 .focusGroup(),
             state = lazyListState,
             contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
-            horizontalArrangement = Arrangement.spacedBy(if (posterStyle != null) NuvioTheme.spacing.lg else NuvioTheme.spacing.md)
+            horizontalArrangement = Arrangement.spacedBy(
+                if (com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current) 22.dp
+                else if (posterStyle != null) NuvioTheme.spacing.lg
+                else NuvioTheme.spacing.md
+            )
         ) {
             items(sortedSeasons, key = { it }) { season ->
                 val isSelected = season == selectedSeason
@@ -313,26 +318,47 @@ private fun SeasonTab(
     onLongPress: (Int) -> Unit,
     onFocused: (Int, Boolean) -> Unit
 ) {
-    val tabShape = remember(isPosterMode) {
-        RoundedCornerShape(if (isPosterMode) SEASON_TAB_POSTER_CORNER_RADIUS else 20.dp)
+    val liquidGlassEnabled = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
+    val appleTvStyle = com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current
+    val showBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+    val hazeState = com.nuvio.tv.ui.components.LocalLiquidGlassHazeState.current
+    val useGlassPill = liquidGlassEnabled && !isPosterMode
+    val tabShape = remember(isPosterMode, useGlassPill) {
+        when {
+            useGlassPill -> RoundedCornerShape(999.dp)
+            isPosterMode -> RoundedCornerShape(if (appleTvStyle) 16.dp else SEASON_TAB_POSTER_CORNER_RADIUS)
+            else -> RoundedCornerShape(20.dp)
+        }
     }
-    val tabBorder = CardDefaults.border(
-        focusedBorder = Border(
-            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-            shape = tabShape
+    val tabBorder = if ((useGlassPill || (isPosterMode && appleTvStyle)) && !showBorder) {
+        CardDefaults.border(focusedBorder = Border.None)
+    } else {
+        CardDefaults.border(
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(
+                    if (useGlassPill || appleTvStyle) com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH else NuvioTheme.spacing.xxs
+                ),
+                shape = tabShape
+            )
         )
-    )
+    }
     val selectedPosterTabBorder = CardDefaults.border(
         border = Border(
             border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.TextPrimary.copy(alpha = 0.25f)),
             shape = tabShape
         ),
-        focusedBorder = Border(
-            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-            shape = tabShape
-        )
+        focusedBorder = if (appleTvStyle && !showBorder) {
+            Border.None
+        } else {
+            Border(
+                border = NuvioTheme.focusRing.border(
+                    if (appleTvStyle) com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH else NuvioTheme.spacing.xxs
+                ),
+                shape = tabShape
+            )
+        }
     )
-    val tabScale = CardDefaults.scale(focusedScale = 1.0f)
+    val tabScale = CardDefaults.scale(focusedScale = if (useGlassPill || (isPosterMode && appleTvStyle)) 1.06f else 1.0f)
     val textSecondary = NuvioTheme.extendedColors.textSecondary
     var isFocused by remember { mutableStateOf(false) }
     var longPressTriggered by remember { mutableStateOf(false) }
@@ -400,13 +426,47 @@ private fun SeasonTab(
                 .semantics {
                     role = Role.Tab
                     selected = isSelected
-                },
+                }
+                .then(
+                    if (useGlassPill) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = tabShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = when {
+                                isFocused -> 0.50f
+                                isSelected -> 0.42f
+                                else -> 0.30f
+                            },
+                            isHighlighted = isFocused || isSelected
+                        ).let { m ->
+                            if (showBorder && isFocused) {
+                                m.border(
+                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                    NuvioTheme.focusRing.brush(),
+                                    tabShape
+                                )
+                            } else m
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
             shape = CardDefaults.shape(shape = tabShape),
-            colors = CardDefaults.colors(
-                containerColor = if (isSelected) NuvioTheme.colors.SurfaceVariant else NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.Secondary
-            ),
-            border = if (isPosterMode && isSelected && !rowHasFocus) selectedPosterTabBorder else tabBorder,
+            colors = if (useGlassPill) {
+                CardDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent
+                )
+            } else {
+                CardDefaults.colors(
+                    containerColor = if (isSelected) NuvioTheme.colors.SurfaceVariant else NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.Secondary
+                )
+            },
+            border = if (useGlassPill) CardDefaults.border(focusedBorder = Border.None)
+            else if (isPosterMode && isSelected && !rowHasFocus) selectedPosterTabBorder
+            else tabBorder,
             scale = tabScale
         ) {
             if (isPosterMode) {
@@ -416,6 +476,7 @@ private fun SeasonTab(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
                     color = when {
+                        useGlassPill -> if (isFocused || isSelected) Color.White else Color.White.copy(alpha = 0.78f)
                         isFocused -> NuvioTheme.colors.OnSecondary
                         isSelected -> NuvioTheme.colors.TextPrimary
                         else -> textSecondary
@@ -461,15 +522,19 @@ private fun SeasonPosterImage(posterUrl: String?, shape: Shape) {
                 .build()
         }
     }
+    val appleTvStyle = com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current
     Box(
         modifier = Modifier
             .size(width = width, height = height)
             .clip(shape)
             .background(NuvioTheme.colors.BackgroundCard)
-            .nuvioCardDepth(
-                shape = shape,
-                surface = CardDepthSurface.POSTERS,
-                style = cardDepthStyle
+            .then(
+                if (appleTvStyle) Modifier
+                else Modifier.nuvioCardDepth(
+                    shape = shape,
+                    surface = CardDepthSurface.POSTERS,
+                    style = cardDepthStyle
+                )
             )
     ) {
         if (imageRequest == null) {
@@ -1002,11 +1067,14 @@ private fun EpisodeCard(
                 .width(cardMetrics.cardWidth)
                 .height(cardMetrics.cardHeight)
                 .clip(shape)
-                .nuvioCardDepth(
-                    shape = shape,
-                    surface = CardDepthSurface.EPISODE_CARDS,
-                    style = cardDepthStyle,
-                    fallbackBorderAlpha = 0.12f
+                .then(
+                    if (com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current) Modifier
+                    else Modifier.nuvioCardDepth(
+                        shape = shape,
+                        surface = CardDepthSurface.EPISODE_CARDS,
+                        style = cardDepthStyle,
+                        fallbackBorderAlpha = 0.12f
+                    )
                 )
         ) {
             val bgPainter = remember(cardBgColor) { androidx.compose.ui.graphics.painter.ColorPainter(cardBgColor) }
@@ -1328,15 +1396,16 @@ private data class EpisodeCardMetrics(
 @Composable
 private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): EpisodeCardMetrics {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val userCornerRadius = posterCardCornerRadiusDp.dp
-    return remember(screenWidthDp, userCornerRadius) {
+    val appleTvStyle = com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current
+    val userCornerRadius = if (appleTvStyle) 12.dp else posterCardCornerRadiusDp.dp
+    return remember(screenWidthDp, userCornerRadius, appleTvStyle) {
         when {
             screenWidthDp >= 1300 -> EpisodeCardMetrics(
                 rowHorizontalPadding = NuvioTheme.spacing.huge,
                 rowVerticalPadding = 18.dp,
-                itemSpacing = 20.dp,
-                cardWidth = 400.dp,
-                cardHeight = 263.dp,
+                itemSpacing = if (appleTvStyle) 22.dp else 20.dp,
+                cardWidth = if (appleTvStyle) 336.dp else 400.dp,
+                cardHeight = if (appleTvStyle) 210.dp else 263.dp,
                 cornerRadius = userCornerRadius,
                 contentPadding = 20.dp,
                 contentBottomPadding = NuvioTheme.spacing.xl,
@@ -1359,9 +1428,9 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
             screenWidthDp >= 1000 -> EpisodeCardMetrics(
                 rowHorizontalPadding = 52.dp,
                 rowVerticalPadding = 18.dp,
-                itemSpacing = 18.dp,
-                cardWidth = 360.dp,
-                cardHeight = 235.dp,
+                itemSpacing = if (appleTvStyle) 22.dp else 18.dp,
+                cardWidth = if (appleTvStyle) 304.dp else 360.dp,
+                cardHeight = if (appleTvStyle) 190.dp else 235.dp,
                 cornerRadius = userCornerRadius,
                 contentPadding = 18.dp,
                 contentBottomPadding = 22.dp,

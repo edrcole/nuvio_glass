@@ -307,26 +307,35 @@ internal fun LayoutPosterCardSection(
         options = widthOptions,
         onSelected = { width -> onEvent(LayoutSettingsEvent.SetPosterCardWidth(width)) }
     )
-    OptionRow(
-        title = stringResource(R.string.layout_card_radius),
-        selectedValue = uiState.posterCardCornerRadiusDp,
-        options = radiusOptions,
-        onSelected = { radius -> onEvent(LayoutSettingsEvent.SetPosterCardCornerRadius(radius)) }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_landscape_posters),
-        subtitle = stringResource(R.string.layout_landscape_posters_sub),
-        checked = uiState.modernLandscapePostersEnabled,
-        onToggle = {
-            onEvent(LayoutSettingsEvent.SetModernLandscapePostersEnabled(!uiState.modernLandscapePostersEnabled))
-        }
-    )
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_always_show_landscape_clearlogo),
-        subtitle = stringResource(R.string.layout_always_show_landscape_clearlogo_sub),
-        checked = uiState.alwaysShowLandscapeClearlogo,
-        onToggle = { onEvent(LayoutSettingsEvent.SetAlwaysShowLandscapeClearlogo(!uiState.alwaysShowLandscapeClearlogo)) }
-    )
+    if (uiState.appleTvCardStyleEnabled) {
+        androidx.tv.material3.Text(
+            text = "Stile Apple TV attivo in Impostazioni → Aspetto Liquid Glass. Disattivalo lì per modificare raggio angoli e poster orizzontali.",
+            style = androidx.tv.material3.MaterialTheme.typography.bodySmall,
+            color = com.nuvio.tv.ui.theme.NuvioTheme.colors.TextSecondary
+        )
+    }
+    if (!uiState.appleTvCardStyleEnabled) {
+        OptionRow(
+            title = stringResource(R.string.layout_card_radius),
+            selectedValue = uiState.posterCardCornerRadiusDp,
+            options = radiusOptions,
+            onSelected = { radius -> onEvent(LayoutSettingsEvent.SetPosterCardCornerRadius(radius)) }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_landscape_posters),
+            subtitle = stringResource(R.string.layout_landscape_posters_sub),
+            checked = uiState.modernLandscapePostersEnabled,
+            onToggle = {
+                onEvent(LayoutSettingsEvent.SetModernLandscapePostersEnabled(!uiState.modernLandscapePostersEnabled))
+            }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_always_show_landscape_clearlogo),
+            subtitle = stringResource(R.string.layout_always_show_landscape_clearlogo_sub),
+            checked = uiState.alwaysShowLandscapeClearlogo,
+            onToggle = { onEvent(LayoutSettingsEvent.SetAlwaysShowLandscapeClearlogo(!uiState.alwaysShowLandscapeClearlogo)) }
+        )
+    }
     SettingsResetButton(
         text = stringResource(R.string.layout_reset_default),
         onClick = { onEvent(LayoutSettingsEvent.ResetPosterCardStyle) }
@@ -338,6 +347,14 @@ internal fun LayoutCardDepthSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
+    if (uiState.appleTvCardStyleEnabled) {
+        androidx.tv.material3.Text(
+            text = "Effetto profondità Liquid Glass attivo in Impostazioni → Aspetto Liquid Glass.",
+            style = androidx.tv.material3.MaterialTheme.typography.bodySmall,
+            color = com.nuvio.tv.ui.theme.NuvioTheme.colors.TextSecondary
+        )
+        return
+    }
     var showFineTuneDialog by rememberSaveable { mutableStateOf(false) }
 
     CardDepthStyleControls(

@@ -310,6 +310,7 @@ private fun categoryKeywords(category: SettingsCategory): String = when (categor
     SettingsCategory.WATCH_PARTY -> "watch party together"
     SettingsCategory.APPEARANCE -> "appearance theme colors"
     SettingsCategory.LAYOUT -> "layout home posters rows"
+    SettingsCategory.LIQUID_GLASS -> "liquid glass apple tv top 10 netflix sidebar border depth"
     SettingsCategory.SIDE_MENU -> "menu features sidebar pages order hidden"
     SettingsCategory.CONTENT_DISCOVERY -> "content discovery addons plugins media servers"
     SettingsCategory.PLAYBACK -> "playback player video audio subtitles buffer network"

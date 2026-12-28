@@ -5,6 +5,8 @@ import java.net.URLEncoder
 
 sealed class Screen(val route: String) {
     data object Home : Screen("home")
+    data object CustomPage1 : Screen("custom_page_1")
+    data object CustomPage2 : Screen("custom_page_2")
     data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")
@@ -173,7 +175,10 @@ sealed class Screen(val route: String) {
     data object SupportersContributors : Screen("supporters_contributors")
     data object LicensesAttributions : Screen("licenses_attributions")
     data object AddonManager : Screen("addon_manager")
-    data object CatalogOrder : Screen("catalog_order")
+    data object CatalogOrder : Screen("catalog_order?customPageId={customPageId}") {
+        fun createRoute(customPageId: String? = null): String =
+            if (customPageId.isNullOrBlank()) "catalog_order" else "catalog_order?customPageId=$customPageId"
+    }
     data object Plugins : Screen("plugins")
     data object ExperienceModeSelection : Screen("experience_mode_selection")
     data object LayoutSelection : Screen("layout_selection")

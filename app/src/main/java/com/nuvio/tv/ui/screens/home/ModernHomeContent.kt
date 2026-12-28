@@ -50,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.metrics.performance.PerformanceMetricsState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import coil3.request.CachePolicy
 import androidx.compose.ui.input.key.Key
@@ -723,7 +724,7 @@ fun ModernHomeContent(
             }
     ) {
             val posterCardCornerRadius = remember(uiState.posterCardCornerRadiusDp) { uiState.posterCardCornerRadiusDp.dp }
-            val rowHorizontalPadding = 52.dp
+            val rowHorizontalPadding = 52.dp + LocalLiquidGlassSidebarInset.current
 
             val activeCarouselItemState = remember(carouselRows, rowByKey) {
                 derivedStateOf {
@@ -941,19 +942,26 @@ fun ModernHomeContent(
                         isRapidNav -> currentLive.copy(preview = null, enrichmentActive = false)
                         else -> currentLive
                     }
-                }.collect { currentStable ->
+                }.collectLatest { currentStable ->
+                    if (
+                        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
+                        stableHeroSceneStateRef.value != null &&
+                        currentStable.heroBackdrop != stableHeroSceneStateRef.value?.heroBackdrop
+                    ) {
+                        kotlinx.coroutines.delay(120L)
+                    }
                     if (stableHeroSceneStateRef.value != currentStable) {
                         // Skip updates where preview is blank (transient empty state from row transitions).
                         val incomingPreview = currentStable.preview
                         if (incomingPreview != null && incomingPreview.title.isBlank()) {
-                            return@collect
+                            return@collectLatest
                         }
                         // If incoming has null preview (enrichment pending) and we're scrolling,
                         // don't overwrite a good stable preview.
                         val existingStable = stableHeroSceneStateRef.value
                         if (incomingPreview == null && existingStable?.preview?.title?.isNotBlank() == true) {
                             if (verticalRowListState.isScrollInProgress) {
-                                return@collect
+                                return@collectLatest
                             }
                         }
                         val displayedBackdrop = HeroBackdropState.lastDisplayedUrl

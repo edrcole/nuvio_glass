@@ -6,6 +6,7 @@
 package com.nuvio.tv.ui.screens.detail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,13 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -259,6 +263,19 @@ private fun CompanyLogoCard(
         }
     }
     var logoLoadFailed by remember(company.logo) { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
+    val appleTvStyle = com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled.current
+    val appleTvBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+    val companyShape = if (appleTvStyle) RoundedCornerShape(16.dp) else RoundedCornerShape(NuvioTheme.radii.sm)
+    val companyScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (appleTvStyle && isFocused) 1.07f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.78f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "companyCardScale"
+    )
 
     Card(
         onClick = {
@@ -269,6 +286,29 @@ private fun CompanyLogoCard(
         modifier = Modifier
             .width(140.dp)
             .height(NuvioTheme.spacing.huge)
+            .then(
+                if (appleTvStyle) {
+                    Modifier
+                        .graphicsLayer {
+                            scaleX = companyScale
+                            scaleY = companyScale
+                        }
+                        .then(
+                            if (appleTvDepth) {
+                                Modifier.shadow(
+                                    elevation = if (isFocused) 18.dp else 6.dp,
+                                    shape = companyShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.75f),
+                                    spotColor = Color.Black.copy(alpha = 0.85f)
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier
+                }
+            )
             .then(
                 if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
             )
@@ -284,27 +324,36 @@ private fun CompanyLogoCard(
                 }
             }
             .onFocusChanged { state ->
+                isFocused = state.isFocused
                 if (state.isFocused) onFocused()
             },
-        shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
+        shape = CardDefaults.shape(shape = companyShape),
         colors = CardDefaults.colors(
             containerColor = Color.White,
             focusedContainerColor = Color.White
         ),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.sm)
+        border = if (appleTvStyle) {
+            CardDefaults.border(focusedBorder = Border.None)
+        } else {
+            CardDefaults.border(
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                    shape = companyShape
+                )
             )
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.03f)
+        },
+        scale = CardDefaults.scale(focusedScale = if (appleTvStyle) 1f else 1.03f)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(NuvioTheme.spacing.huge)
-                .clip(RoundedCornerShape(NuvioTheme.radii.sm))
-                .background(Color.White),
+                .clip(companyShape)
+                .background(Color.White)
+                .appleTvFocusBorderOverlay(
+                    enabled = appleTvStyle && appleTvBorder && isFocused,
+                    cornerRadius = 16.dp
+                ),
         contentAlignment = Alignment.Center
         ) {
             if (logoModel != null && !logoLoadFailed) {

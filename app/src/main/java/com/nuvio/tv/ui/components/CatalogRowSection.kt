@@ -391,7 +391,9 @@ fun CatalogRowSection(
                 }
                 .focusGroup(),
             contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = 200.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+            horizontalArrangement = Arrangement.spacedBy(
+                if (LocalAppleTvCardStyleEnabled.current) 22.dp else NuvioTheme.spacing.lg
+            )
         ) {
             itemsIndexed(
                 items = catalogRow.items,

@@ -46,6 +46,7 @@ import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.components.NuvioDialogActionButton
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -75,27 +76,16 @@ fun PosterOptionsDialog(
         title = title,
         subtitle = stringResource(R.string.home_poster_dialog_subtitle)
     ) {
-        Button(
+        NuvioDialogActionButton(
             onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(primaryFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            modifier = Modifier.focusRequester(primaryFocusRequester)
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
 
-        Button(
+        NuvioDialogActionButton(
             onClick = onToggleLibrary,
-            enabled = !isLibraryPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            enabled = !isLibraryPending
         ) {
             Text(
                 if (showManageLists) {
@@ -111,26 +101,16 @@ fun PosterOptionsDialog(
         }
 
         if (bellLabel != null) {
-            Button(
-                onClick = onBell,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+            NuvioDialogActionButton(
+                onClick = onBell
             ) {
                 Text(bellLabel)
             }
         }
 
-        Button(
+        NuvioDialogActionButton(
             onClick = onToggleWatched,
-            enabled = !isWatchedPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            enabled = !isWatchedPending
         ) {
             Text(
                 if (isWatched) {

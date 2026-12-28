@@ -335,6 +335,29 @@ object SideMenuPages {
         return out
     }
 
+    /** Same as [order], also preserving [customIds] at their saved positions (or right after Home). */
+    fun orderWithCustom(saved: String, customIds: List<String>): List<String> {
+        if (customIds.isEmpty()) return order(saved)
+        val allowed = DEFAULT_ORDER + customIds
+        val mine = saved.split(',').map { it.trim() }.filter { it in allowed }.distinct()
+        val out = if (mine.isEmpty()) DEFAULT_ORDER.toMutableList() else mine.toMutableList()
+        DEFAULT_ORDER.forEachIndexed { i, id ->
+            if (id !in out) {
+                val before = DEFAULT_ORDER.take(i).lastOrNull { it in out }
+                out.add(if (before == null) 0 else out.indexOf(before) + 1, id)
+            }
+        }
+        var insertAfter = HOME
+        customIds.forEach { customId ->
+            if (customId !in out) {
+                val idx = out.indexOf(insertAfter)
+                out.add(if (idx >= 0) idx + 1 else 0, customId)
+            }
+            insertAfter = customId
+        }
+        return out
+    }
+
     fun hidden(saved: String): Set<String> = saved.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     /** Live TV's own pages (a thin line goes above the first of them). */

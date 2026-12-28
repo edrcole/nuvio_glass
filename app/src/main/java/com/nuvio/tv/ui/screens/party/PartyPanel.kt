@@ -52,6 +52,9 @@ import com.nuvio.tv.core.party.PartyMember
 import com.nuvio.tv.core.party.PartyProfile
 import com.nuvio.tv.core.party.PartyUiState
 import com.nuvio.tv.ui.screens.detail.formatPlaybackTime
+import com.nuvio.tv.ui.components.LocalLiquidGlassDropdownsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.screens.player.DialogButton
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -77,12 +80,30 @@ fun PartyPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassDropdownsEnabled.current
+    val panelShape = RoundedCornerShape(
+        topStart = if (liquidGlassEnabled) 24.dp else NuvioTheme.spacing.lg,
+        bottomStart = if (liquidGlassEnabled) 24.dp else NuvioTheme.spacing.lg
+    )
     Box(
         modifier = modifier
             .fillMaxHeight()
             .width(520.dp)
-            .clip(RoundedCornerShape(topStart = NuvioTheme.spacing.lg, bottomStart = NuvioTheme.spacing.lg))
-            .background(NuvioTheme.colors.BackgroundElevated),
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier.appleLiquidGlassSurface(
+                        shape = panelShape,
+                        hazeState = null,
+                        blurEnabled = true,
+                        tintAlpha = 0.70f,
+                        isHighlighted = true
+                    )
+                } else {
+                    Modifier
+                        .clip(panelShape)
+                        .background(NuvioTheme.colors.BackgroundElevated)
+                }
+            ),
     ) {
         Column(modifier = Modifier.padding(NuvioTheme.spacing.xl)) {
             Row(

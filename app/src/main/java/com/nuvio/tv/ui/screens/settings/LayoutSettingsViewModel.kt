@@ -50,6 +50,17 @@ data class LayoutSettingsUiState(
     val sidebarCollapsedByDefault: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
     val modernSidebarBlurEnabled: Boolean = false,
+    val liquidGlassUiEnabled: Boolean = true,
+    val liquidGlassPremiumEnabled: Boolean = true,
+    val liquidGlassTopBarEnabled: Boolean = true,
+    val liquidGlassButtonsEnabled: Boolean = true,
+    val liquidGlassDropdownsEnabled: Boolean = true,
+    val liquidGlassOpacity: Float = 0.36f,
+    val liquidGlassTintHex: String? = null,
+    val top10NetflixStyleEnabled: Boolean = true,
+    val appleTvCardStyleEnabled: Boolean = true,
+    val appleTvDepthEnabled: Boolean = true,
+    val appleTvBorderEnabled: Boolean = false,
     val modernLandscapePostersEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
     val heroSectionEnabled: Boolean = true,
@@ -113,6 +124,19 @@ sealed class LayoutSettingsEvent {
     data class ToggleHeroCatalog(val catalogKey: String) : LayoutSettingsEvent()
     data class SetSidebarCollapsed(val collapsed: Boolean) : LayoutSettingsEvent()
     data class SetModernSidebarEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassUiEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassPremiumEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassMasterEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassGeneralEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassButtonsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassDropdownsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLiquidGlassOpacity(val opacity: Float) : LayoutSettingsEvent()
+    data class SetLiquidGlassTintHex(val hex: String?) : LayoutSettingsEvent()
+    data class SetLiquidGlassTopBarEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetTop10NetflixStyleEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetAppleTvCardStyleEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetAppleTvDepthEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetAppleTvBorderEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetModernSidebarBlurEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetModernLandscapePostersEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetModernHeroFullScreenBackdropEnabled(val enabled: Boolean) : LayoutSettingsEvent()
@@ -240,6 +264,61 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.modernSidebarBlurEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(modernSidebarBlurEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassUiEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(liquidGlassUiEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassPremiumEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(liquidGlassPremiumEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassTopBarEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(liquidGlassTopBarEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassButtonsEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(liquidGlassButtonsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassDropdownsEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(liquidGlassDropdownsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassOpacity.distinctUntilChanged().collectLatest { opacity ->
+                updateUiStateIfChanged { it.copy(liquidGlassOpacity = opacity) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liquidGlassTintHex.distinctUntilChanged().collectLatest { hex ->
+                updateUiStateIfChanged { it.copy(liquidGlassTintHex = hex) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.top10NetflixStyleEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(top10NetflixStyleEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.appleTvCardStyleEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(appleTvCardStyleEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.appleTvDepthEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(appleTvDepthEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.appleTvBorderEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(appleTvBorderEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -491,6 +570,19 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.ToggleHeroCatalog -> toggleHeroCatalog(event.catalogKey)
             is LayoutSettingsEvent.SetSidebarCollapsed -> setSidebarCollapsed(event.collapsed)
             is LayoutSettingsEvent.SetModernSidebarEnabled -> setModernSidebarEnabled(event.enabled)
+            is LayoutSettingsEvent.SetLiquidGlassUiEnabled -> setLiquidGlassUiEnabled(event.enabled)
+            is LayoutSettingsEvent.SetLiquidGlassPremiumEnabled -> setLiquidGlassPremiumEnabled(event.enabled)
+            is LayoutSettingsEvent.SetLiquidGlassMasterEnabled -> setLiquidGlassMasterEnabled(event.enabled)
+            is LayoutSettingsEvent.SetLiquidGlassGeneralEnabled -> setLiquidGlassGeneralEnabled(event.enabled)
+            is LayoutSettingsEvent.SetLiquidGlassButtonsEnabled -> viewModelScope.launch { layoutPreferenceDataStore.setLiquidGlassButtonsEnabled(event.enabled) }
+            is LayoutSettingsEvent.SetLiquidGlassDropdownsEnabled -> viewModelScope.launch { layoutPreferenceDataStore.setLiquidGlassDropdownsEnabled(event.enabled) }
+            is LayoutSettingsEvent.SetLiquidGlassOpacity -> viewModelScope.launch { layoutPreferenceDataStore.setLiquidGlassOpacity(event.opacity) }
+            is LayoutSettingsEvent.SetLiquidGlassTintHex -> viewModelScope.launch { layoutPreferenceDataStore.setLiquidGlassTintHex(event.hex) }
+            is LayoutSettingsEvent.SetLiquidGlassTopBarEnabled -> setLiquidGlassTopBarEnabled(event.enabled)
+            is LayoutSettingsEvent.SetTop10NetflixStyleEnabled -> setTop10NetflixStyleEnabled(event.enabled)
+            is LayoutSettingsEvent.SetAppleTvCardStyleEnabled -> setAppleTvCardStyleEnabled(event.enabled)
+            is LayoutSettingsEvent.SetAppleTvDepthEnabled -> setAppleTvDepthEnabled(event.enabled)
+            is LayoutSettingsEvent.SetAppleTvBorderEnabled -> setAppleTvBorderEnabled(event.enabled)
             is LayoutSettingsEvent.SetModernSidebarBlurEnabled -> setModernSidebarBlurEnabled(event.enabled)
             is LayoutSettingsEvent.SetModernLandscapePostersEnabled -> setModernLandscapePostersEnabled(event.enabled)
             is LayoutSettingsEvent.SetModernHeroFullScreenBackdropEnabled -> setModernHeroFullScreenBackdropEnabled(event.enabled)
@@ -655,6 +747,76 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.modernSidebarBlurEnabled == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setModernSidebarBlurEnabled(enabled)
+        }
+    }
+
+    private fun setLiquidGlassUiEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setLiquidGlassUiEnabled(enabled)
+        }
+    }
+
+    private fun setLiquidGlassPremiumEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setLiquidGlassPremiumEnabled(enabled)
+        }
+    }
+
+    private fun setLiquidGlassMasterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val premiumSupported = com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported()
+            if (premiumSupported) {
+                layoutPreferenceDataStore.setLiquidGlassPremiumEnabled(enabled)
+            } else {
+                layoutPreferenceDataStore.setLiquidGlassUiEnabled(enabled)
+            }
+            layoutPreferenceDataStore.setLiquidGlassTopBarEnabled(enabled)
+            layoutPreferenceDataStore.setAppleTvCardStyleEnabled(enabled)
+        }
+    }
+
+    private fun setLiquidGlassGeneralEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setLiquidGlassTopBarEnabled(enabled)
+            layoutPreferenceDataStore.setAppleTvCardStyleEnabled(enabled)
+            layoutPreferenceDataStore.setAppleTvDepthEnabled(enabled)
+            layoutPreferenceDataStore.setLiquidGlassButtonsEnabled(enabled)
+            layoutPreferenceDataStore.setLiquidGlassDropdownsEnabled(enabled)
+        }
+    }
+
+    private fun setLiquidGlassTopBarEnabled(enabled: Boolean) {
+        if (_uiState.value.liquidGlassTopBarEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setLiquidGlassTopBarEnabled(enabled)
+        }
+    }
+
+    private fun setTop10NetflixStyleEnabled(enabled: Boolean) {
+        if (_uiState.value.top10NetflixStyleEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setTop10NetflixStyleEnabled(enabled)
+        }
+    }
+
+    private fun setAppleTvCardStyleEnabled(enabled: Boolean) {
+        if (_uiState.value.appleTvCardStyleEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setAppleTvCardStyleEnabled(enabled)
+        }
+    }
+
+    private fun setAppleTvDepthEnabled(enabled: Boolean) {
+        if (_uiState.value.appleTvDepthEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setAppleTvDepthEnabled(enabled)
+        }
+    }
+
+    private fun setAppleTvBorderEnabled(enabled: Boolean) {
+        if (_uiState.value.appleTvBorderEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setAppleTvBorderEnabled(enabled)
         }
     }
 

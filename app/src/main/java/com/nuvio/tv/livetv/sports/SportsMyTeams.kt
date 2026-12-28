@@ -278,7 +278,9 @@ internal fun MyTeamsRows(
                                             idx?.let { requesterFor(keyAt(it)) } ?: FocusRequester.Default
                                         }
                                         .focusGroup(),
-                                    horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        if (com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current) 18.dp else SportsSpace.Card
+                                    ),
                                     contentPadding = PaddingValues(start = 6.dp, end = 640.dp, top = 3.dp, bottom = 6.dp)
                                 ) {
                                     itemsIndexed(row.events, key = { _, ev -> ev.id }) { i, ev ->
@@ -594,29 +596,37 @@ private fun HeroCard(
 @Composable
 internal fun LeagueChip(league: League, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
     val shape = RoundedCornerShape(50)
     Row(
         modifier
             .height(32.dp)
-            .clip(shape)
-            .background(
-                when {
-                    selected -> Color.White
-                    focused -> SportsLook.CardRaised
-                    else -> SportsLook.Card
+            .then(
+                if (isGlass) {
+                    Modifier.appleSportsGlassPill(focused = focused, selected = selected, shape = shape)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(
+                            when {
+                                selected -> Color.White
+                                focused -> SportsLook.CardRaised
+                                else -> SportsLook.Card
+                            }
+                        )
+                        .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
                 }
             )
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(start = 5.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).background(if (selected) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).background(if (selected && !isGlass) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
             LeagueMark(league, 18.dp)
         }
         Spacer(Modifier.width(6.dp))
-        LiveText(league.short.takeIf { it.length <= 8 } ?: league.name, color = if (selected) SportsLook.Ink else Color.White, size = 12.sp, weight = FontWeight.ExtraBold, maxLines = 1)
+        LiveText(league.short.takeIf { it.length <= 8 } ?: league.name, color = if (selected && !isGlass) SportsLook.Ink else Color.White, size = 12.sp, weight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 

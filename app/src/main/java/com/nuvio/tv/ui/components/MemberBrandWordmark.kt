@@ -77,7 +77,8 @@ fun MemberBrandWordmark(
     height: Dp,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    drawableOverride: Int? = null
+    drawableOverride: Int? = null,
+    themeOverride: com.nuvio.tv.domain.model.AppTheme? = null
 ) {
     val access = Membership.access
 
@@ -85,18 +86,13 @@ fun MemberBrandWordmark(
         modifier = modifier.height(height),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Crossfade(
-            targetState = drawableOverride,
-            animationSpec = tween(durationMillis = 180),
-            label = "brandWordmarkCrossfade"
-        ) { currentDrawable ->
-            BrandWordmark(
-                modifier = Modifier.height(height),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
-                drawableOverride = currentDrawable
-            )
-        }
+        BrandWordmark(
+            modifier = Modifier.height(height),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            drawableOverride = drawableOverride,
+            themeOverride = themeOverride
+        )
 
         access.tier?.let { tier ->
             LocalMemberSuffix(

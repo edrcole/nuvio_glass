@@ -238,8 +238,10 @@ internal fun LeagueNetworksPage(
     // The Sports top bar, the same on every Sports page.
     val topBar: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
-            Spacer(Modifier.width(14.dp))
+            if (!com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled.current) {
+                LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
+                Spacer(Modifier.width(14.dp))
+            }
             filters(Modifier.weight(1f))
         }
     }

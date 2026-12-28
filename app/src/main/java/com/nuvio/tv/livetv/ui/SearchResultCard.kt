@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,21 +27,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.components.FocusMarqueeText
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
@@ -71,7 +80,9 @@ internal fun SearchResultsRow(
         }
         LazyRow(
             contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = 200.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(
+                if (LocalAppleTvCardStyleEnabled.current) 22.dp else NuvioTheme.spacing.lg
+            ),
             content = content
         )
     }
@@ -96,28 +107,92 @@ internal fun SearchResultCard(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = remember(posterCardStyle.cornerRadius) { RoundedCornerShape(posterCardStyle.cornerRadius) }
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled.current
+    val appleTvBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+    val shape = remember(posterCardStyle.cornerRadius, appleTvStyle) {
+        if (appleTvStyle) RoundedCornerShape(16.dp) else RoundedCornerShape(posterCardStyle.cornerRadius)
+    }
+    val appleCardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && focused) 1.09f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "liveSearchAppleTvCardScale"
+    )
     val depth = LocalCardDepthStyle.current
-    Column(modifier = Modifier.width(posterCardStyle.width)) {
+    Column(
+        modifier = Modifier
+            .width(posterCardStyle.width)
+            .zIndex(if (appleTvStyle && focused) 1f else 0f)
+    ) {
         Card(
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = modifier
                 .fillMaxWidth()
+                .then(
+                    if (appleTvStyle) {
+                        Modifier
+                            .graphicsLayer {
+                                scaleX = appleCardScale
+                                scaleY = appleCardScale
+                            }
+                            .then(
+                                if (appleTvDepth) {
+                                    Modifier.shadow(
+                                        elevation = if (focused) 24.dp else 6.dp,
+                                        shape = shape,
+                                        ambientColor = Color.Black.copy(alpha = 0.75f),
+                                        spotColor = Color.Black.copy(alpha = 0.85f)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    } else {
+                        Modifier
+                    }
+                )
                 .onFocusChanged { focused = it.isFocused },
             shape = CardDefaults.shape(shape = shape),
             colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
-            border = CardDefaults.border(
-                focusedBorder = Border(border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth), shape = shape)
-            ),
-            scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale)
+            border = if (appleTvStyle) {
+                CardDefaults.border(focusedBorder = Border.None)
+            } else {
+                CardDefaults.border(
+                    focusedBorder = Border(border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth), shape = shape)
+                )
+            },
+            scale = CardDefaults.scale(focusedScale = if (appleTvStyle) 1f else posterCardStyle.focusedScale),
+            glow = if (appleTvStyle && appleTvDepth) {
+                CardDefaults.glow(
+                    focusedGlow = Glow(
+                        elevationColor = Color.Black.copy(alpha = 0.80f),
+                        elevation = 30.dp
+                    )
+                )
+            } else {
+                CardDefaults.glow()
+            }
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(posterCardStyle.height)
                     .clip(shape)
-                    .nuvioCardDepth(shape = shape, surface = CardDepthSurface.POSTERS, style = depth)
+                    .appleTvFocusBorderOverlay(
+                        enabled = appleTvStyle && appleTvBorder && focused,
+                        cornerRadius = 16.dp
+                    )
+                    .then(
+                        if (!appleTvStyle) {
+                            Modifier.nuvioCardDepth(shape = shape, surface = CardDepthSurface.POSTERS, style = depth)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .background(NuvioTheme.colors.BackgroundCard),
                 contentAlignment = Alignment.Center
             ) {

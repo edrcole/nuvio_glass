@@ -3,6 +3,7 @@
 package com.nuvio.tv.livetv.sports
 
 import androidx.activity.compose.BackHandler
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -302,10 +303,14 @@ fun SportsScreen(
         onOpenLive()
     }
     com.nuvio.tv.livetv.ui.FrameMeter("Sports")
+    val sportsBackdrop = if (com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled.current && com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported()) {
+        com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop()
+    } else {
+        null
+    }
     Box(
         Modifier
             .fillMaxSize()
-            .guideBackdrop(backdrop)
             .onGloballyPositioned { root = it.boundsInRoot() }
             .onPreviewKeyEvent { e ->
                 if (e.key != Key.Back) return@onPreviewKeyEvent false
@@ -332,8 +337,22 @@ fun SportsScreen(
                 }
             }
     ) {
-        // The same soft glow in the theme colour as the top of the guide.
-        ThemeGlow(Modifier.fillMaxWidth().height(SPORTS_GLOW_HEIGHT))
+        // Background layer captured into sportsBackdrop so Sport Liquid Glass pills refract it.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .guideBackdrop(backdrop)
+                .then(
+                    if (sportsBackdrop != null) Modifier.recordLiquidGlassBackdrop(sportsBackdrop)
+                    else Modifier
+                )
+        ) {
+            ThemeGlow(Modifier.fillMaxWidth().height(SPORTS_GLOW_HEIGHT))
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop provides sportsBackdrop,
+            com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop provides false
+        ) {
         val opened = openId?.let { id -> known.firstOrNull { it.id == id } }
         if (openId != null && opened == null && known.isNotEmpty()) { openId = null; fromRoute = null; fromLabel = null }
         when {
@@ -434,6 +453,7 @@ fun SportsScreen(
                 onOpenMultiview = { onOpenMultiview(playingKey) },
                 onWatchChannel = { ch -> viewModel.watchChannel(ch); onOpenLive() }
             )
+        }
         }
         // The picture, on top of the page where its slot is (one view for every page, so it
         // never restarts), then the rounded corners and the "nothing playing" note over it.
@@ -792,8 +812,10 @@ private fun SportsHub(
             videoSlot = videoSlot,
             header = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
-                    Spacer(Modifier.width(14.dp))
+                    if (!com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current) {
+                        LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
+                        Spacer(Modifier.width(14.dp))
+                    }
                     filters(Modifier.weight(1f))
                 }
             },
@@ -840,11 +862,19 @@ private fun SportsHub(
                 videoOn = videoOn,
                 videoSlot = videoSlot,
                 header = {
+                    val isGlass = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
-                        Spacer(Modifier.width(14.dp))
+                        if (!isGlass) {
+                            LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
+                            Spacer(Modifier.width(14.dp))
+                        }
                         filters(Modifier.weight(1f))
-                        FilterIcon("✎", stringResource(R.string.iptv_sports_follow_teams), selected = false, withLabel = true) { onPick() }
+                        if (isGlass) {
+                            Spacer(Modifier.width(8.dp))
+                            FilterIcon("✎", stringResource(R.string.iptv_sports_follow_teams), selected = false, withLabel = false) { onPick() }
+                        } else {
+                            FilterIcon("✎", stringResource(R.string.iptv_sports_follow_teams), selected = false, withLabel = true) { onPick() }
+                        }
                     }
                 },
                 columnState = rowsState,
@@ -876,8 +906,10 @@ private fun SportsHub(
         // Stops above the hint line at the bottom, so no game sits behind it.
         Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
-                Spacer(Modifier.width(14.dp))
+                if (!com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current) {
+                    LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
+                    Spacer(Modifier.width(14.dp))
+                }
                 filters(Modifier.weight(1f))
             }
             Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -897,8 +929,10 @@ private fun SportsHub(
     } else {
         Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 36.dp, top = 20.dp, bottom = 26.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
-                Spacer(Modifier.width(14.dp))
+                if (!com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current) {
+                    LiveText(stringResource(R.string.iptv_sports_title), size = 26.sp, weight = FontWeight.Black)
+                    Spacer(Modifier.width(14.dp))
+                }
                 filters(Modifier.weight(1f))
             }
             dayBar(Modifier.fillMaxWidth())
@@ -1059,12 +1093,21 @@ private fun GameList(
 @Composable
 private fun LeaguesBar(line: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
+    val shape = if (isGlass) RoundedCornerShape(999.dp) else SportsLook.SmallShape
     Row(
         modifier
             .fillMaxWidth()
-            .clip(SportsLook.SmallShape)
-            .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), SportsLook.SmallShape)
+            .then(
+                if (isGlass) {
+                    Modifier.appleSportsGlassPill(focused = focused, selected = false, shape = shape)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
+                        .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), shape)
+                }
+            )
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1903,12 +1946,21 @@ private fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hideS
 @Composable
 internal fun ChannelLine(channel: LiveChannel, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
+    val shape = if (isGlass) RoundedCornerShape(999.dp) else SportsLook.SmallShape
     Row(
         modifier
             .fillMaxWidth()
-            .clip(SportsLook.SmallShape)
-            .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.25f) else Color.Transparent)
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent), SportsLook.SmallShape)
+            .then(
+                if (isGlass) {
+                    Modifier.appleSportsGlassPill(focused = focused, selected = false, shape = shape)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.25f) else Color.Transparent)
+                        .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent), shape)
+                }
+            )
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),

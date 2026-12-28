@@ -2,6 +2,10 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.annotation.RawRes
@@ -1201,14 +1205,46 @@ internal fun SettingsDialogActionButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val btnShape = RoundedCornerShape(999.dp)
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
-        colors = ButtonDefaults.colors(
-            containerColor = if (primary) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-            contentColor = NuvioTheme.colors.TextPrimary
-        )
+        modifier = modifier
+            .onFocusChanged { isFocused = it.isFocused }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = btnShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (primary) 0.56f else 0.36f,
+                            isHighlighted = isFocused
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 999.dp
+                        )
+                } else {
+                    Modifier
+                }
+            ),
+        colors = if (liquidGlassEnabled) {
+            ButtonDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.White.copy(alpha = 0.16f),
+                contentColor = Color.White,
+                focusedContentColor = Color.White
+            )
+        } else {
+            ButtonDefaults.colors(
+                containerColor = if (primary) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+        }
     ) {
         Text(
             text = text,

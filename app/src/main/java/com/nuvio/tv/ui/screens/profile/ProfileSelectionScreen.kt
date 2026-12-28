@@ -19,9 +19,24 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Star
+import androidx.tv.material3.Icon
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -122,6 +137,7 @@ import com.nuvio.tv.ui.components.AvatarPickerGrid
 import com.nuvio.tv.ui.components.CustomProfileBackgroundImage
 import com.nuvio.tv.ui.components.MemberBrandWordmark
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.components.NuvioDialogActionButton
 import com.nuvio.tv.ui.components.ProfileBackgroundImage
 import com.nuvio.tv.ui.components.ProfileBackgroundPicker
 import com.nuvio.tv.ui.components.ProfileAvatarCircle
@@ -136,7 +152,7 @@ import kotlinx.coroutines.delay
 private object ProfileSelectionSpacing {
     val ScreenPaddingHorizontal = NuvioTheme.spacing.huge
     val ScreenPaddingVertical = NuvioTheme.spacing.xxxl
-    val LogoHeight = 44.dp
+    val LogoHeight = 54.dp
     val LogoToHeading = 28.dp
     val HeadingToSubheading = NuvioTheme.spacing.md
     val GridItemGap = 28.dp
@@ -267,6 +283,7 @@ fun ProfileSelectionScreen(
         val theme = profileThemes[pid]
         theme?.brandWordmarkResource
     }
+    val focusedTheme = focusedProfileId?.let { profileThemes[it] }
     val selectProfile: (Int) -> Unit = { profileId ->
         if (!viewModel.isSelectingProfile) {
             onProfileClicked()
@@ -324,6 +341,14 @@ fun ProfileSelectionScreen(
         }
     }
 
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val profileBackdrop = rememberKyantLiquidGlassBackdrop()
+    val profileHazeState = rememberHazeState()
+
+    CompositionLocalProvider(
+        LocalLiquidGlassBackdrop provides profileBackdrop,
+        LocalLiquidGlassHazeState provides profileHazeState
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         val overlayProfileColor = pinOverlayState?.profile?.avatarColorHex?.let(::parseProfileColor)
         val backgroundProfile = pinOverlayState?.profile ?: focusedProfile
@@ -372,7 +397,11 @@ fun ProfileSelectionScreen(
 
         ProfileSelectionBackground(
             focusedAvatarColor = overlayProfileColor ?: focusedAvatarColor,
-            profileBackground = profileBackground
+            profileBackground = profileBackground,
+            modifier = Modifier
+                .fillMaxSize()
+                .recordLiquidGlassBackdrop(profileBackdrop)
+                .hazeSource(profileHazeState)
         )
 
         AnimatedContent(
@@ -409,6 +438,7 @@ fun ProfileSelectionScreen(
                     profilePinEnabled = profilePinEnabled,
                     avatarImageUrlsById = avatarImageUrlsById,
                     brandWordmarkRes = focusedBrandWordmarkRes,
+                    focusedProfileTheme = focusedTheme,
                     profileThemes = profileThemes,
                     onProfileFocused = onProfileFocusedChange,
                     onProfileSelected = { profile ->
@@ -659,34 +689,23 @@ fun ProfileSelectionScreen(
                 width = 360.dp,
                 suppressFirstKeyUp = suppressOptionsDialogFirstKeyUp
             ) {
-                Button(
+                NuvioDialogActionButton(
                     onClick = {
                         longPressedProfile = null
                         profileToEdit = profile
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(primaryDialogFocusRequester),
-                    colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                    modifier = Modifier.focusRequester(primaryDialogFocusRequester)
                 ) {
                     Text(stringResource(R.string.profile_edit_label))
                 }
 
                 if (profiles.size > 1) {
-                    Button(
+                    NuvioDialogActionButton(
                         onClick = {
                             longPressedProfile = null
                             settingsCopyError = null
                             settingsCopyTarget = profile
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                        }
                     ) {
                         Text(stringResource(R.string.profile_copy_settings_label))
                     }
@@ -705,7 +724,7 @@ fun ProfileSelectionScreen(
                         color = NuvioTheme.colors.TextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Button(
+                    NuvioDialogActionButton(
                         onClick = {
                             longPressedProfile = null
                             viewModel.stopMatching(profile.id)
@@ -713,18 +732,13 @@ fun ProfileSelectionScreen(
                                 R.string.profile_stopped_matching,
                                 profile.name
                             )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                        }
                     ) {
                         Text(stringResource(R.string.profile_stop_matching))
                     }
                 }
 
-                Button(
+                NuvioDialogActionButton(
                     onClick = {
                         longPressedProfile = null
                         pinOverlayError = null
@@ -733,12 +747,7 @@ fun ProfileSelectionScreen(
                         } else {
                             ProfilePinOverlayState.Set(profile)
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                    }
                 ) {
                     Text(
                         if (profilePinEnabled[profile.id] == true) {
@@ -750,24 +759,19 @@ fun ProfileSelectionScreen(
                 }
 
                 if (profilePinEnabled[profile.id] == true) {
-                    Button(
+                    NuvioDialogActionButton(
                         onClick = {
                             longPressedProfile = null
                             pinOverlayError = null
                             pinOverlayState = ProfilePinOverlayState.VerifyCurrentForRemove(profile)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                        }
                     ) {
                         Text(stringResource(R.string.profile_pin_remove))
                     }
                 }
 
                 if (!profile.isPrimary) {
-                    Button(
+                    NuvioDialogActionButton(
                         onClick = {
                             longPressedProfile = null
                             if (profilePinEnabled[profile.id] == true) {
@@ -777,11 +781,7 @@ fun ProfileSelectionScreen(
                                 profileToDelete = profile
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.colors(
-                            containerColor = Color(0xFF4A2323),
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                        isDestructive = true
                     ) {
                         Text(stringResource(R.string.profile_delete))
                     }
@@ -856,24 +856,33 @@ fun ProfileSelectionScreen(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun ProfileSelectionBackground(
     focusedAvatarColor: Color,
-    profileBackground: ProfileBackgroundArtwork?
+    profileBackground: ProfileBackgroundArtwork?,
+    modifier: Modifier = Modifier
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val themeAccent = NuvioTheme.colors.Secondary
+    val targetGlowColor = if (liquidGlassEnabled) {
+        lerp(themeAccent, focusedAvatarColor, 0.35f)
+    } else {
+        focusedAvatarColor
+    }
     val animatedAvatarColor by animateColorAsState(
-        targetValue = focusedAvatarColor,
+        targetValue = targetGlowColor,
         animationSpec = tween(durationMillis = 520),
         label = "focusedAvatarColor"
     )
     // Use fixed dark colors so the gradient is consistent.
     // Otherwise, profile selector and splash screen needs to know about user template
-    val baseBg = Color(0xFF121212)
-    val baseBgElevated = NuvioPrimitives.neutral875
-    val gradientTop = lerp(baseBgElevated, animatedAvatarColor, 0.3f)
-    val gradientMid = lerp(baseBg, animatedAvatarColor, 0.14f)
+    val baseBg = if (liquidGlassEnabled) Color(0xFF040406) else Color(0xFF121212)
+    val baseBgElevated = if (liquidGlassEnabled) Color(0xFF09090D) else NuvioPrimitives.neutral875
+    val gradientTop = lerp(baseBgElevated, animatedAvatarColor, if (liquidGlassEnabled) 0.22f else 0.3f)
+    val gradientMid = lerp(baseBg, animatedAvatarColor, if (liquidGlassEnabled) 0.08f else 0.14f)
     val halfFadeStrong = animatedAvatarColor.copy(alpha = 0.26f)
     val halfFadeSoft = animatedAvatarColor.copy(alpha = 0.08f)
 
@@ -889,7 +898,7 @@ private fun ProfileSelectionBackground(
                 null -> null
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         label = "profileBackground"
     ) { background ->
         when (background) {
@@ -904,30 +913,59 @@ private fun ProfileSelectionBackground(
                 modifier = Modifier.fillMaxSize()
             )
             null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to gradientTop,
-                                    0.42f to gradientMid,
-                                    1f to baseBg
+                if (liquidGlassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(baseBg)
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0f to gradientTop,
+                                        0.38f to gradientMid,
+                                        0.72f to baseBg,
+                                        1f to baseBg
+                                    )
                                 )
                             )
-                        )
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0f to halfFadeStrong,
-                                    0.45f to halfFadeSoft,
-                                    0.72f to Color.Transparent,
-                                    1f to Color.Transparent
+                            .background(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        animatedAvatarColor.copy(alpha = 0.26f),
+                                        animatedAvatarColor.copy(alpha = 0.09f),
+                                        Color.Transparent
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(960f, -120f),
+                                    radius = 1150f
                                 )
                             )
-                        )
-                )
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0f to gradientTop,
+                                        0.42f to gradientMid,
+                                        1f to baseBg
+                                    )
+                                )
+                            )
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0f to halfFadeStrong,
+                                        0.45f to halfFadeSoft,
+                                        0.72f to Color.Transparent,
+                                        1f to Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                }
             }
         }
     }
@@ -946,71 +984,110 @@ private fun ProfileSelectionMainContent(
     profilePinEnabled: Map<Int, Boolean>,
     avatarImageUrlsById: Map<String, String>,
     brandWordmarkRes: Int? = null,
+    focusedProfileTheme: com.nuvio.tv.domain.model.AppTheme? = null,
     profileThemes: Map<Int, com.nuvio.tv.domain.model.AppTheme> = emptyMap(),
     onProfileFocused: (UserProfile?) -> Unit,
     onProfileSelected: (UserProfile) -> Unit,
     onProfileLongPress: (UserProfile) -> Unit,
-    onAddProfileClick: () -> Unit
+    onAddProfileClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                horizontal = ProfileSelectionSpacing.ScreenPaddingHorizontal,
-                vertical = ProfileSelectionSpacing.ScreenPaddingVertical
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        MemberBrandWordmark(
-            height = ProfileSelectionSpacing.LogoHeight,
-            contentDescription = stringResource(R.string.cd_nuvio_logo),
-            drawableOverride = brandWordmarkRes
-        )
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    if (liquidGlassEnabled) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal = ProfileSelectionSpacing.ScreenPaddingHorizontal,
+                    vertical = ProfileSelectionSpacing.ScreenPaddingVertical
+                )
+        ) {
+            ProfileGrid(
+                profiles = profiles,
+                activeProfileId = activeProfileId,
+                isManagementMode = isManagementMode,
+                enabled = enabled,
+                canAddProfile = canAddProfile,
+                profilePinEnabled = profilePinEnabled,
+                avatarImageUrlsById = avatarImageUrlsById,
+                profileThemes = profileThemes,
+                onProfileFocused = onProfileFocused,
+                onProfileSelected = onProfileSelected,
+                onProfileLongPress = onProfileLongPress,
+                onAddProfileClick = onAddProfileClick,
+                modifier = Modifier.fillMaxSize()
+            )
 
-        Spacer(modifier = Modifier.height(ProfileSelectionSpacing.LogoToHeading))
+            MemberBrandWordmark(
+                height = ProfileSelectionSpacing.LogoHeight,
+                contentDescription = stringResource(R.string.cd_nuvio_logo),
+                drawableOverride = brandWordmarkRes,
+                themeOverride = focusedProfileTheme,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal = ProfileSelectionSpacing.ScreenPaddingHorizontal,
+                    vertical = ProfileSelectionSpacing.ScreenPaddingVertical
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MemberBrandWordmark(
+                height = ProfileSelectionSpacing.LogoHeight,
+                contentDescription = stringResource(R.string.cd_nuvio_logo),
+                drawableOverride = brandWordmarkRes,
+                themeOverride = focusedProfileTheme
+            )
 
-        Text(
-            text = screenTitle,
-            color = NuvioTheme.colors.TextPrimary,
-            fontSize = 44.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp
-        )
+            Spacer(modifier = Modifier.height(ProfileSelectionSpacing.LogoToHeading))
 
-        Spacer(modifier = Modifier.height(ProfileSelectionSpacing.HeadingToSubheading))
+            Text(
+                text = screenTitle,
+                color = NuvioTheme.colors.TextPrimary,
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp
+            )
 
-        Text(
-            text = screenSubtitle,
-            color = NuvioTheme.colors.TextSecondary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium
-        )
+            Spacer(modifier = Modifier.height(ProfileSelectionSpacing.HeadingToSubheading))
 
-        Spacer(modifier = Modifier.weight(1f, fill = true))
+            Text(
+                text = screenSubtitle,
+                color = NuvioTheme.colors.TextSecondary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium
+            )
 
-        ProfileGrid(
-            profiles = profiles,
-            activeProfileId = activeProfileId,
-            isManagementMode = isManagementMode,
-            enabled = enabled,
-            canAddProfile = canAddProfile,
-            profilePinEnabled = profilePinEnabled,
-            avatarImageUrlsById = avatarImageUrlsById,
-            profileThemes = profileThemes,
-            onProfileFocused = onProfileFocused,
-            onProfileSelected = onProfileSelected,
-            onProfileLongPress = onProfileLongPress,
-            onAddProfileClick = onAddProfileClick
-        )
+            Spacer(modifier = Modifier.weight(1f, fill = true))
 
-        Spacer(modifier = Modifier.weight(1f, fill = true))
+            ProfileGrid(
+                profiles = profiles,
+                activeProfileId = activeProfileId,
+                isManagementMode = isManagementMode,
+                enabled = enabled,
+                canAddProfile = canAddProfile,
+                profilePinEnabled = profilePinEnabled,
+                avatarImageUrlsById = avatarImageUrlsById,
+                profileThemes = profileThemes,
+                onProfileFocused = onProfileFocused,
+                onProfileSelected = onProfileSelected,
+                onProfileLongPress = onProfileLongPress,
+                onAddProfileClick = onAddProfileClick
+            )
 
-        Text(
-            text = screenHint,
-            color = NuvioTheme.colors.TextTertiary.copy(alpha = 0.9f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
+            Spacer(modifier = Modifier.weight(1f, fill = true))
+
+            Text(
+                text = screenHint,
+                color = NuvioTheme.colors.TextTertiary.copy(alpha = 0.9f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 
@@ -1027,7 +1104,8 @@ internal fun ProfileGrid(
     onProfileFocused: (UserProfile?) -> Unit,
     onProfileSelected: (UserProfile) -> Unit,
     onProfileLongPress: (UserProfile) -> Unit,
-    onAddProfileClick: () -> Unit
+    onAddProfileClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val totalItems = profiles.size + if (canAddProfile) 1 else 0
     val initialFocusIndex = remember(profiles, activeProfileId, canAddProfile) {
@@ -1048,6 +1126,7 @@ internal fun ProfileGrid(
         }
     }
 
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
     if (profiles.isEmpty() && !canAddProfile) {
         Text(
             text = stringResource(R.string.profile_selection_empty),
@@ -1057,58 +1136,163 @@ internal fun ProfileGrid(
         )
     } else {
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            val defaultGridWidth = profileGridWidth(
-                itemCount = totalItems,
-                cardWidth = ProfileSelectionSpacing.CardWidth,
-                itemGap = ProfileSelectionSpacing.GridItemGap
-            )
-            val fullSizeTightGridWidth = profileGridWidth(
-                itemCount = totalItems,
-                cardWidth = ProfileSelectionSpacing.CardWidth,
-                itemGap = ProfileSelectionSpacing.CompactGridItemGap
-            )
-            val useCompactCards = defaultGridWidth > maxWidth && fullSizeTightGridWidth > maxWidth
-            val gridItemGap = if (defaultGridWidth > maxWidth) {
-                ProfileSelectionSpacing.CompactGridItemGap
-            } else {
-                ProfileSelectionSpacing.GridItemGap
-            }
+            val gridItemGap = if (liquidGlassEnabled) 32.dp else ProfileSelectionSpacing.GridItemGap
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(gridItemGap),
-                verticalAlignment = Alignment.Top
-            ) {
-                profiles.forEachIndexed { index, profile ->
-                    ProfileCard(
-                        profile = profile,
-                        avatarImageUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
-                            ?: profile.avatarId?.let(avatarImageUrlsById::get),
-                        focusRequester = focusRequesters[index],
-                        enabled = enabled,
-                        compact = useCompactCards,
-                        profileTheme = profileThemes[profile.id],
-                        onFocused = {
-                            lastFocusedIndex = index
-                            onProfileFocused(profile)
-                        },
-                        onClick = { onProfileSelected(profile) },
-                        onLongPress = { onProfileLongPress(profile) }
+            if (liquidGlassEnabled && profiles.size >= 4) {
+                val useCompactCards = profiles.size >= 5
+                val preferredGap = when {
+                    profiles.size >= 6 -> 16.dp
+                    profiles.size == 5 -> 22.dp
+                    else -> gridItemGap
+                }
+                val preferredCardWidth = if (useCompactCards) 144.dp else 180.dp
+                val totalPreferredWidth = profileGridWidth(
+                    itemCount = profiles.size,
+                    cardWidth = preferredCardWidth,
+                    itemGap = preferredGap
+                )
+                val resolvedGap = if (totalPreferredWidth > maxWidth) {
+                    ProfileSelectionSpacing.CompactGridItemGap
+                } else {
+                    preferredGap
+                }
+                val resolvedCardWidth = if (
+                    profileGridWidth(profiles.size, preferredCardWidth, resolvedGap) > maxWidth
+                ) {
+                    ((maxWidth - resolvedGap * (profiles.size - 1)) / profiles.size)
+                        .coerceIn(116.dp, preferredCardWidth)
+                } else {
+                    preferredCardWidth
+                }
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(resolvedGap),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    profiles.forEachIndexed { index, profile ->
+                        ProfileCard(
+                            profile = profile,
+                            avatarImageUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
+                                ?: profile.avatarId?.let(avatarImageUrlsById::get),
+                            focusRequester = focusRequesters[index],
+                            enabled = enabled,
+                            compact = useCompactCards,
+                            cardWidthOverride = resolvedCardWidth,
+                            profileTheme = profileThemes[profile.id],
+                            onFocused = {
+                                lastFocusedIndex = index
+                                onProfileFocused(profile)
+                            },
+                            onClick = { onProfileSelected(profile) },
+                            onLongPress = { onProfileLongPress(profile) }
+                        )
+                    }
+                }
+
+                if (canAddProfile) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 8.dp)
+                    ) {
+                        AddProfileCard(
+                            focusRequester = focusRequesters[profiles.size],
+                            enabled = enabled,
+                            compact = useCompactCards,
+                            onFocused = {
+                                lastFocusedIndex = profiles.size
+                                onProfileFocused(null)
+                            },
+                            onClick = onAddProfileClick
+                        )
+                    }
+                }
+            } else {
+                val baseCardWidth = if (liquidGlassEnabled) 180.dp else ProfileSelectionSpacing.CardWidth
+                val useSymmetricAddSpacer = liquidGlassEnabled && canAddProfile && profiles.size in 1..3
+                val extraAddWidth = if (canAddProfile && useSymmetricAddSpacer) 200.dp else 0.dp
+                val defaultGridWidth = if (liquidGlassEnabled) {
+                    profileGridWidth(
+                        itemCount = profiles.size,
+                        cardWidth = baseCardWidth,
+                        itemGap = ProfileSelectionSpacing.GridItemGap
+                    ) + extraAddWidth
+                } else {
+                    profileGridWidth(
+                        itemCount = totalItems,
+                        cardWidth = baseCardWidth,
+                        itemGap = ProfileSelectionSpacing.GridItemGap
                     )
                 }
-                if (canAddProfile) {
-                    AddProfileCard(
-                        focusRequester = focusRequesters[profiles.size],
-                        enabled = enabled,
-                        compact = useCompactCards,
-                        onFocused = {
-                            lastFocusedIndex = profiles.size
-                            onProfileFocused(null)
-                        },
-                        onClick = onAddProfileClick
+                val fullSizeTightGridWidth = if (liquidGlassEnabled) {
+                    profileGridWidth(
+                        itemCount = profiles.size,
+                        cardWidth = baseCardWidth,
+                        itemGap = ProfileSelectionSpacing.CompactGridItemGap
+                    ) + extraAddWidth
+                } else {
+                    profileGridWidth(
+                        itemCount = totalItems,
+                        cardWidth = baseCardWidth,
+                        itemGap = ProfileSelectionSpacing.CompactGridItemGap
                     )
+                }
+                val useCompactCards = defaultGridWidth > maxWidth && fullSizeTightGridWidth > maxWidth
+                val resolvedGap = if (defaultGridWidth > maxWidth) {
+                    ProfileSelectionSpacing.CompactGridItemGap
+                } else {
+                    gridItemGap
+                }
+
+                Row(
+                    modifier = if (liquidGlassEnabled) {
+                        Modifier
+                            .align(Alignment.Center)
+                            .offset(y = 24.dp)
+                    } else {
+                        Modifier
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(resolvedGap),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    if (useSymmetricAddSpacer) {
+                        Spacer(modifier = Modifier.width(if (useCompactCards) 56.dp else 68.dp))
+                    }
+                    profiles.forEachIndexed { index, profile ->
+                        ProfileCard(
+                            profile = profile,
+                            avatarImageUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
+                                ?: profile.avatarId?.let(avatarImageUrlsById::get),
+                            focusRequester = focusRequesters[index],
+                            enabled = enabled,
+                            compact = useCompactCards,
+                            profileTheme = profileThemes[profile.id],
+                            onFocused = {
+                                lastFocusedIndex = index
+                                onProfileFocused(profile)
+                            },
+                            onClick = { onProfileSelected(profile) },
+                            onLongPress = { onProfileLongPress(profile) }
+                        )
+                    }
+                    if (canAddProfile) {
+                        AddProfileCard(
+                            focusRequester = focusRequesters[profiles.size],
+                            enabled = enabled,
+                            compact = useCompactCards,
+                            onFocused = {
+                                lastFocusedIndex = profiles.size
+                                onProfileFocused(null)
+                            },
+                            onClick = onAddProfileClick
+                        )
+                    }
                 }
             }
         }
@@ -1132,18 +1316,30 @@ private fun ProfileCard(
     focusRequester: FocusRequester,
     enabled: Boolean,
     compact: Boolean,
+    cardWidthOverride: Dp? = null,
     profileTheme: com.nuvio.tv.domain.model.AppTheme? = null,
     onFocused: () -> Unit,
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     var isFocused by remember { mutableStateOf(false) }
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
     val interactionSource = remember { MutableInteractionSource() }
     val focusProgress by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
-        animationSpec = tween(durationMillis = 210, easing = ProfileCardFocusEasing),
+        animationSpec = if (liquidGlassEnabled) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                tween(durationMillis = 120)
+            } else {
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            }
+        } else {
+            tween(durationMillis = 210, easing = ProfileCardFocusEasing)
+        },
         label = "profileFocusProgress"
     )
     val profileFocusRing = remember(profileTheme) {
@@ -1151,15 +1347,35 @@ private fun ProfileCard(
             createFocusRingStyle(ThemeColors.getColorPalette(it))
         }
     }
-    val itemScale = 1f + (0.04f * focusProgress)
+    val itemScale = 1f + ((if (liquidGlassEnabled) 0.06f else 0.04f) * focusProgress)
     val avatarSize = androidx.compose.ui.unit.lerp(
-        if (compact) ProfileSelectionSpacing.CompactAvatarSize else 96.dp,
-        if (compact) ProfileSelectionSpacing.CompactFocusedAvatarSize else 102.dp,
+        when {
+            liquidGlassEnabled && compact -> 92.dp
+            liquidGlassEnabled -> 116.dp
+            compact -> ProfileSelectionSpacing.CompactAvatarSize
+            else -> 96.dp
+        },
+        when {
+            liquidGlassEnabled && compact -> 100.dp
+            liquidGlassEnabled -> 126.dp
+            compact -> ProfileSelectionSpacing.CompactFocusedAvatarSize
+            else -> 102.dp
+        },
         focusProgress
     )
     val outerAvatarSize = androidx.compose.ui.unit.lerp(
-        if (compact) ProfileSelectionSpacing.CompactOuterAvatarSize else 114.dp,
-        if (compact) ProfileSelectionSpacing.CompactFocusedOuterAvatarSize else 122.dp,
+        when {
+            liquidGlassEnabled && compact -> 108.dp
+            liquidGlassEnabled -> 136.dp
+            compact -> ProfileSelectionSpacing.CompactOuterAvatarSize
+            else -> 114.dp
+        },
+        when {
+            liquidGlassEnabled && compact -> 116.dp
+            liquidGlassEnabled -> 148.dp
+            compact -> ProfileSelectionSpacing.CompactFocusedOuterAvatarSize
+            else -> 122.dp
+        },
         focusProgress
     )
     val ringWidth = androidx.compose.ui.unit.lerp(NuvioTheme.spacing.hairline, 3.dp, focusProgress)
@@ -1173,8 +1389,12 @@ private fun ProfileCard(
     Column(
         modifier = Modifier
             .width(
-                if (compact) ProfileSelectionSpacing.CompactCardWidth
-                else ProfileSelectionSpacing.CardWidth
+                cardWidthOverride ?: when {
+                    liquidGlassEnabled && compact -> 144.dp
+                    liquidGlassEnabled -> 180.dp
+                    compact -> ProfileSelectionSpacing.CompactCardWidth
+                    else -> ProfileSelectionSpacing.CardWidth
+                }
             )
             .graphicsLayer {
                 scaleX = itemScale
@@ -1229,23 +1449,51 @@ private fun ProfileCard(
     ) {
         Box(
             modifier = Modifier.size(
-                if (compact) ProfileSelectionSpacing.CompactAvatarContainer
-                else ProfileSelectionSpacing.AvatarContainer
+                when {
+                    liquidGlassEnabled && compact -> 120.dp
+                    liquidGlassEnabled -> 154.dp
+                    compact -> ProfileSelectionSpacing.CompactAvatarContainer
+                    else -> ProfileSelectionSpacing.AvatarContainer
+                }
             ),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
                     .size(outerAvatarSize)
-                    .clip(CircleShape)
-                    .border(
-                        width = NuvioTheme.spacing.hairline,
-                        color = NuvioTheme.colors.Border.copy(alpha = 0.75f),
-                        shape = CircleShape
-                    )
-                    .border(
-                        border = (profileFocusRing ?: NuvioTheme.focusRing).border(ringWidth, focusProgress),
-                        shape = CircleShape
+                    .then(
+                        if (liquidGlassEnabled) {
+                            Modifier
+                                .appleLiquidGlassSurface(
+                                    shape = CircleShape,
+                                    hazeState = hazeState,
+                                    blurEnabled = hazeState != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU,
+                                    tintAlpha = if (isFocused) 0.44f else 0.24f,
+                                    isHighlighted = isFocused
+                                )
+                                .then(
+                                    if (isFocused && (showBorder || profileFocusRing != null)) {
+                                        Modifier.border(
+                                            border = (profileFocusRing ?: NuvioTheme.focusRing).border(ringWidth, focusProgress),
+                                            shape = CircleShape
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .border(
+                                    width = NuvioTheme.spacing.hairline,
+                                    color = NuvioTheme.colors.Border.copy(alpha = 0.75f),
+                                    shape = CircleShape
+                                )
+                                .border(
+                                    border = (profileFocusRing ?: NuvioTheme.focusRing).border(ringWidth, focusProgress),
+                                    shape = CircleShape
+                                )
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -1257,7 +1505,7 @@ private fun ProfileCard(
                 )
             }
 
-            if (profile.isPrimary) {
+            if (profile.isPrimary && !liquidGlassEnabled) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -1296,7 +1544,12 @@ private fun ProfileCard(
                 textDirection = profile.name.contentTextDirection()
             ),
             color = nameColor,
-            fontSize = if (compact) 15.sp else 17.sp,
+            fontSize = when {
+                liquidGlassEnabled && compact -> 16.sp
+                liquidGlassEnabled -> 19.sp
+                compact -> 15.sp
+                else -> 17.sp
+            },
             fontWeight = nameWeight,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -1310,13 +1563,22 @@ private fun ProfileCard(
             contentAlignment = Alignment.TopCenter
         ) {
             if (profile.isPrimary) {
-                Text(
-                    text = stringResource(R.string.profile_selection_primary_badge),
-                    color = Color(0xFFFFB300),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp
-                )
+                if (liquidGlassEnabled) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = if (isFocused) 0.96f else 0.78f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.profile_selection_primary_badge),
+                        color = Color(0xFFFFB300),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
             }
         }
     }
@@ -1335,14 +1597,25 @@ private fun AddProfileCard(
     onFocused: () -> Unit,
     onClick: () -> Unit
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val focusProgress by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
-        animationSpec = tween(durationMillis = 210, easing = ProfileCardFocusEasing),
+        animationSpec = if (liquidGlassEnabled) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                tween(durationMillis = 120)
+            } else {
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            }
+        } else {
+            tween(durationMillis = 210, easing = ProfileCardFocusEasing)
+        },
         label = "addFocusProgress"
     )
-    val itemScale = 1f + (0.04f * focusProgress)
+    val itemScale = 1f + ((if (liquidGlassEnabled) 0.08f else 0.04f) * focusProgress)
     val outerAvatarSize = androidx.compose.ui.unit.lerp(
         if (compact) ProfileSelectionSpacing.CompactOuterAvatarSize else 114.dp,
         if (compact) ProfileSelectionSpacing.CompactFocusedOuterAvatarSize else 122.dp,
@@ -1364,6 +1637,67 @@ private fun AddProfileCard(
         Color.White.copy(alpha = 0.12f),
         focusProgress
     )
+
+    if (liquidGlassEnabled) {
+        val compactBtnSize = androidx.compose.ui.unit.lerp(46.dp, 52.dp, focusProgress)
+        val normalBtnSize = androidx.compose.ui.unit.lerp(54.dp, 60.dp, focusProgress)
+        val buttonSize = if (compact) compactBtnSize else normalBtnSize
+        Box(
+            modifier = Modifier
+                .width(if (compact) 56.dp else 68.dp)
+                .height(if (compact) 120.dp else 154.dp)
+                .padding(vertical = ProfileSelectionSpacing.CardPaddingVertical),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(buttonSize)
+                    .graphicsLayer {
+                        scaleX = itemScale
+                        scaleY = itemScale
+                    }
+                    .focusRequester(focusRequester)
+                    .focusProperties { canFocus = enabled }
+                    .onFocusChanged {
+                        isFocused = it.isFocused
+                        if (it.isFocused) onFocused()
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        onClick = onClick
+                    )
+                    .semantics { role = Role.Button }
+                    .appleLiquidGlassSurface(
+                        shape = CircleShape,
+                        hazeState = hazeState,
+                        blurEnabled = hazeState != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU,
+                        tintAlpha = if (isFocused) 0.48f else 0.28f,
+                        isHighlighted = isFocused
+                    )
+                    .then(
+                        if (showBorder && isFocused) {
+                            Modifier.border(
+                                border = NuvioTheme.focusRing.border(2.dp, focusProgress),
+                                shape = CircleShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.profile_add_new),
+                    tint = Color.White.copy(alpha = if (isFocused) 1f else 0.84f),
+                    modifier = Modifier.size(if (compact) 22.dp else 26.dp)
+                )
+            }
+        }
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -1499,10 +1833,14 @@ internal fun CreateProfileOverlay(
         runCatching { nameFocusRequester.requestFocus() }
     }
 
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val panelShape = RoundedCornerShape(if (liquidGlassEnabled) 28.dp else 20.dp)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(Color.Black.copy(alpha = if (liquidGlassEnabled) 0.55f else 0.85f))
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (native.action == AndroidKeyEvent.ACTION_UP &&
@@ -1523,9 +1861,22 @@ internal fun CreateProfileOverlay(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
-                .clip(RoundedCornerShape(20.dp))
-                .background(NuvioTheme.colors.BackgroundElevated)
-                .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
+                .then(
+                    if (liquidGlassEnabled) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = panelShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = 0.64f,
+                            isHighlighted = true
+                        )
+                    } else {
+                        Modifier
+                            .clip(panelShape)
+                            .background(NuvioTheme.colors.BackgroundElevated)
+                            .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, panelShape)
+                    }
+                )
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(NuvioTheme.spacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -1590,12 +1941,32 @@ internal fun CreateProfileOverlay(
                     verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    ProfileAvatarCircle(
-                        name = profileName.ifEmpty { "?" },
-                        colorHex = selectedColorHex,
-                        size = ProfileSelectionSpacing.EditorPreviewAvatarSize,
-                        avatarImageUrl = selectedAvatar?.imageUrl
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(ProfileSelectionSpacing.EditorPreviewAvatarSize + 16.dp)
+                            .then(
+                                if (liquidGlassEnabled) {
+                                    Modifier.appleLiquidGlassSurface(
+                                        shape = CircleShape,
+                                        hazeState = hazeState,
+                                        blurEnabled = hazeState != null,
+                                        tintAlpha = 0.34f,
+                                        isHighlighted = false
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ProfileAvatarCircle(
+                            name = profileName,
+                            colorHex = selectedColorHex,
+                            size = ProfileSelectionSpacing.EditorPreviewAvatarSize,
+                            avatarImageUrl = selectedAvatar?.imageUrl,
+                            showEmptyPersonIcon = true
+                        )
+                    }
 
                     Text(
                         text = profileName.ifBlank { stringResource(R.string.profile_name_placeholder) },
@@ -1859,10 +2230,14 @@ internal fun EditProfileOverlay(
         if (!hasProfileBackgroundAccess) selectedEditorTab = ProfileEditorTab.Avatar
     }
 
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val panelShape = RoundedCornerShape(if (liquidGlassEnabled) 28.dp else 20.dp)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(Color.Black.copy(alpha = if (liquidGlassEnabled) 0.55f else 0.85f))
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (native.action == AndroidKeyEvent.ACTION_UP &&
@@ -1883,9 +2258,22 @@ internal fun EditProfileOverlay(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
-                .clip(RoundedCornerShape(20.dp))
-                .background(NuvioTheme.colors.BackgroundElevated)
-                .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(20.dp))
+                .then(
+                    if (liquidGlassEnabled) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = panelShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = 0.64f,
+                            isHighlighted = true
+                        )
+                    } else {
+                        Modifier
+                            .clip(panelShape)
+                            .background(NuvioTheme.colors.BackgroundElevated)
+                            .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, panelShape)
+                    }
+                )
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(NuvioTheme.spacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -2598,6 +2986,9 @@ private fun ProfileNameField(
     onFocused: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     var isFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -2612,19 +3003,41 @@ private fun ProfileNameField(
         animationSpec = tween(120),
         label = "profileNameBorderWidth"
     )
+    val fieldShape = RoundedCornerShape(if (liquidGlassEnabled) 18.dp else ProfileSelectionSpacing.EditorFieldRadius)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ProfileSelectionSpacing.EditorFieldRadius))
-            .background(backgroundColor)
-            .border(
-                border = if (isFocused) {
-                    NuvioTheme.focusRing.border(borderWidth)
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = fieldShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (isFocused) 0.48f else 0.30f,
+                            isHighlighted = isFocused
+                        )
+                        .then(
+                            if (showBorder && isFocused) {
+                                Modifier.border(NuvioTheme.focusRing.border(2.dp), fieldShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 } else {
-                    BorderStroke(borderWidth, NuvioTheme.colors.Border)
-                },
-                shape = RoundedCornerShape(ProfileSelectionSpacing.EditorFieldRadius)
+                    Modifier
+                        .clip(fieldShape)
+                        .background(backgroundColor)
+                        .border(
+                            border = if (isFocused) {
+                                NuvioTheme.focusRing.border(borderWidth)
+                            } else {
+                                BorderStroke(borderWidth, NuvioTheme.colors.Border)
+                            },
+                            shape = fieldShape
+                        )
+                }
             )
             .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
     ) {
@@ -2684,8 +3097,16 @@ private fun OverlayButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
+    val glassScale by animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && isFocused) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "overlayBtnScale"
+    )
 
     val bgColor by animateColorAsState(
         targetValue = when {
@@ -2714,25 +3135,58 @@ private fun OverlayButton(
         label = "btnBorderWidth"
     )
     val textColor = when {
+        liquidGlassEnabled && !enabled -> Color.White.copy(alpha = 0.4f)
+        liquidGlassEnabled -> Color.White
         !enabled -> NuvioTheme.colors.TextSecondary
         isPrimary && isFocused -> NuvioTheme.colors.OnSecondaryVariant
         isFocused -> NuvioTheme.colors.FocusContent
         isPrimary -> NuvioTheme.colors.OnSecondary
         else -> NuvioTheme.colors.TextPrimary
     }
+    val btnShape = RoundedCornerShape(if (liquidGlassEnabled) 999.dp else NuvioTheme.radii.md)
 
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(NuvioTheme.radii.md))
-            .background(bgColor)
-            .border(
-                border = if (isFocused && enabled) {
-                    NuvioTheme.focusRing.border(borderWidth)
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .graphicsLayer {
+                            scaleX = glassScale
+                            scaleY = glassScale
+                        }
+                        .appleLiquidGlassSurface(
+                            shape = btnShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = when {
+                                !enabled -> 0.18f
+                                isFocused -> 0.56f
+                                isPrimary -> 0.42f
+                                else -> 0.30f
+                            },
+                            isHighlighted = isFocused
+                        )
+                        .then(
+                            if (showBorder && isFocused && enabled) {
+                                Modifier.border(NuvioTheme.focusRing.border(2.dp), btnShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 } else {
-                    BorderStroke(borderWidth, borderColor)
-                },
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    Modifier
+                        .clip(btnShape)
+                        .background(bgColor)
+                        .border(
+                            border = if (isFocused && enabled) {
+                                NuvioTheme.focusRing.border(borderWidth)
+                            } else {
+                                BorderStroke(borderWidth, borderColor)
+                            },
+                            shape = btnShape
+                        )
+                }
             )
             .onFocusChanged { isFocused = it.isFocused }
             .focusable(enabled = enabled, interactionSource = interactionSource)

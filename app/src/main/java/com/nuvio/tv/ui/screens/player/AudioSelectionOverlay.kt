@@ -2,6 +2,11 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -308,6 +313,11 @@ private fun AudioTrackCard(
         track.sampleRate?.let { "${it / 1000} kHz" }
     ).joinToString(" | ")
 
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val cardShape = RoundedCornerShape(if (liquidGlassEnabled) 14.dp else NuvioTheme.radii.md)
+
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -318,32 +328,66 @@ private fun AudioTrackCard(
             }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties { right = rightFocusRequester }
-            .onFocusChanged { if (it.isFocused) onFocused() },
-        colors = CardDefaults.colors(
-            containerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent,
-            focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent
-        ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = cardShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (isSelected || isFocused) 0.54f else 0.34f,
+                            isHighlighted = isFocused || isSelected
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 14.dp
+                        )
+                } else {
+                    Modifier
+                }
             ),
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+        colors = if (liquidGlassEnabled) {
+            CardDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.White.copy(alpha = 0.14f)
             )
-        ),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+        } else {
+            CardDefaults.colors(
+                containerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent,
+                focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent
+            )
+        },
+        shape = CardDefaults.shape(cardShape),
+        border = if (liquidGlassEnabled) {
+            CardDefaults.border()
+        } else {
+            CardDefaults.border(
+                border = Border(
+                    border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
+                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                ),
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                )
+            )
+        },
+        scale = CardDefaults.scale(focusedScale = if (liquidGlassEnabled) 1.03f else 1f, pressedScale = 1f)
     ) {
-        val primaryTextColor = if (isSelected) NuvioTheme.colors.OnSecondary else Color.White
-        val secondaryTextColor = if (isSelected) {
+        val primaryTextColor = if (isSelected && !liquidGlassEnabled) NuvioTheme.colors.OnSecondary else Color.White
+        val secondaryTextColor = if (isSelected && !liquidGlassEnabled) {
             NuvioTheme.colors.OnSecondary.copy(alpha = 0.82f)
         } else {
             Color.White.copy(alpha = 0.72f)
         }
-        val metadataTextColor = if (isSelected) {
+        val metadataTextColor = if (isSelected && !liquidGlassEnabled) {
             NuvioTheme.colors.OnSecondary.copy(alpha = 0.72f)
+        } else if (liquidGlassEnabled) {
+            Color.White.copy(alpha = 0.68f)
         } else {
             NuvioTheme.colors.TextTertiary
         }
@@ -624,6 +668,10 @@ private fun AudioControlsContent(
 
             if (isNightModeAvailable) {
                 val nightModeOn = nightMode != NightMode.OFF
+                val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+                val showBorder = LocalAppleTvBorderEnabled.current
+                var isNightFocused by remember { mutableStateOf(false) }
+                val nightShape = RoundedCornerShape(if (liquidGlassEnabled) 14.dp else NuvioTheme.radii.md)
                 Card(
                     onClick = {
                         val levels = NightMode.entries
@@ -636,33 +684,67 @@ private fun AudioControlsContent(
                             left = persistLeftFocusRequester
                             up = persistUpFocusRequester
                             down = persistFocusRequester
-                        },
-                    colors = CardDefaults.colors(
-                        containerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent,
-                        focusedContainerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent
-                    ),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                    border = CardDefaults.border(
-                        border = Border(
-                            border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        }
+                        .onFocusChanged { isNightFocused = it.isFocused }
+                        .then(
+                            if (liquidGlassEnabled) {
+                                Modifier
+                                    .appleLiquidGlassSurface(
+                                        shape = nightShape,
+                                        hazeState = null,
+                                        blurEnabled = true,
+                                        tintAlpha = if (nightModeOn || isNightFocused) 0.54f else 0.34f,
+                                        isHighlighted = isNightFocused || nightModeOn
+                                    )
+                                    .appleTvFocusBorderOverlay(
+                                        enabled = showBorder && isNightFocused,
+                                        cornerRadius = 14.dp
+                                    )
+                            } else {
+                                Modifier
+                            }
                         ),
-                        focusedBorder = Border(
-                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    colors = if (liquidGlassEnabled) {
+                        CardDefaults.colors(
+                            containerColor = Color.Transparent,
+                            focusedContainerColor = Color.White.copy(alpha = 0.14f)
                         )
-                    ),
-                    scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+                    } else {
+                        CardDefaults.colors(
+                            containerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent,
+                            focusedContainerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent
+                        )
+                    },
+                    shape = CardDefaults.shape(nightShape),
+                    border = if (liquidGlassEnabled) {
+                        CardDefaults.border()
+                    } else {
+                        CardDefaults.border(
+                            border = Border(
+                                border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
+                                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            ),
+                            focusedBorder = Border(
+                                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            )
+                        )
+                    },
+                    scale = CardDefaults.scale(focusedScale = if (liquidGlassEnabled) 1.03f else 1f, pressedScale = 1f)
                 ) {
                     Text(
                         text = stringResource(R.string.audio_night_mode_value, nightModeLevelLabel(nightMode)),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (nightModeOn) NuvioTheme.colors.OnSecondary else Color.White,
+                        color = if (nightModeOn && !liquidGlassEnabled) NuvioTheme.colors.OnSecondary else Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )
                 }
             }
 
+            val liquidGlassPersist = LocalLiquidGlassButtonsEnabled.current
+            val showBorderPersist = LocalAppleTvBorderEnabled.current
+            var isPersistFocused by remember { mutableStateOf(false) }
+            val persistShape = RoundedCornerShape(if (liquidGlassPersist) 14.dp else NuvioTheme.radii.md)
             Card(
                 onClick = { onPersistAmplificationChange(!persistAmplification) },
                 modifier = Modifier
@@ -679,23 +761,53 @@ private fun AudioControlsContent(
                     .focusProperties {
                         left = persistLeftFocusRequester
                         up = if (isNightModeAvailable) nightModeFocusRequester else persistUpFocusRequester
-                    },
-                colors = CardDefaults.colors(
-                    containerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent,
-                    focusedContainerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent
-                ),
-                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                border = CardDefaults.border(
-                    border = Border(
-                        border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    }
+                    .onFocusChanged { isPersistFocused = it.isFocused }
+                    .then(
+                        if (liquidGlassPersist) {
+                            Modifier
+                                .appleLiquidGlassSurface(
+                                    shape = persistShape,
+                                    hazeState = null,
+                                    blurEnabled = true,
+                                    tintAlpha = if (persistAmplification || isPersistFocused) 0.54f else 0.34f,
+                                    isHighlighted = isPersistFocused || persistAmplification
+                                )
+                                .appleTvFocusBorderOverlay(
+                                    enabled = showBorderPersist && isPersistFocused,
+                                    cornerRadius = 14.dp
+                                )
+                        } else {
+                            Modifier
+                        }
                     ),
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                colors = if (liquidGlassPersist) {
+                    CardDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.White.copy(alpha = 0.14f)
                     )
-                ),
-                scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    CardDefaults.colors(
+                        containerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent,
+                        focusedContainerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent
+                    )
+                },
+                shape = CardDefaults.shape(persistShape),
+                border = if (liquidGlassPersist) {
+                    CardDefaults.border()
+                } else {
+                    CardDefaults.border(
+                        border = Border(
+                            border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
+                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        ),
+                        focusedBorder = Border(
+                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        )
+                    )
+                },
+                scale = CardDefaults.scale(focusedScale = if (liquidGlassPersist) 1.03f else 1f, pressedScale = 1f)
             ) {
                 Text(
                     text = if (persistAmplification) {
@@ -704,7 +816,7 @@ private fun AudioControlsContent(
                         stringResource(R.string.audio_mix_persist_off)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (persistAmplification) NuvioTheme.colors.OnSecondary else Color.White,
+                    color = if (persistAmplification && !liquidGlassPersist) NuvioTheme.colors.OnSecondary else Color.White,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                 )
             }
@@ -824,6 +936,11 @@ private fun StepCard(
         }
     }
 
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val stepShape = RoundedCornerShape(if (liquidGlassEnabled) 14.dp else NuvioTheme.radii.md)
+
     Card(
         onClick = {
             if (enabled) {
@@ -840,26 +957,56 @@ private fun StepCard(
                 right = rightFocusRequester
                 upFocusRequester?.let { up = it }
                 downFocusRequester?.let { down = it }
-            },
-        colors = CardDefaults.colors(
-            containerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f),
-            focusedContainerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f)
-        ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.xxs, if (enabled) Color.White.copy(alpha = 0.18f) else Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            }
+            .onFocusChanged { isFocused = it.isFocused }
+            .then(
+                if (liquidGlassEnabled && enabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = stepShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (isFocused) 0.54f else 0.34f,
+                            isHighlighted = isFocused
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 14.dp
+                        )
+                } else {
+                    Modifier
+                }
             ),
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(
-                    width = NuvioTheme.spacing.xxs,
-                    alpha = if (enabled) 1f else 0f
-                ),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+        colors = if (liquidGlassEnabled) {
+            CardDefaults.colors(
+                containerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f),
+                focusedContainerColor = if (enabled) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f)
             )
-        ),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+        } else {
+            CardDefaults.colors(
+                containerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f),
+                focusedContainerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f)
+            )
+        },
+        shape = CardDefaults.shape(stepShape),
+        border = if (liquidGlassEnabled) {
+            CardDefaults.border()
+        } else {
+            CardDefaults.border(
+                border = Border(
+                    border = BorderStroke(NuvioTheme.spacing.xxs, if (enabled) Color.White.copy(alpha = 0.18f) else Color.Transparent),
+                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                ),
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(
+                        width = NuvioTheme.spacing.xxs,
+                        alpha = if (enabled) 1f else 0f
+                    ),
+                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                )
+            )
+        },
+        scale = CardDefaults.scale(focusedScale = if (liquidGlassEnabled && enabled) 1.04f else 1f, pressedScale = 1f)
     ) {
         Row(
             modifier = Modifier

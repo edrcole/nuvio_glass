@@ -7,9 +7,9 @@ import com.nuvio.tv.R
  * them), so Nuvio's artwork stays untouched and future Nuvio updates merge cleanly.
  */
 object LiveTvBranding {
-    const val APP_NAME = "Nuvio One"
-    const val TAGLINE = "All your entertainment. One app."
+    const val APP_NAME = "Nuvio Glass"
+    const val TAGLINE = "Made by Intenditors"
 
-    /** The Nuvio One version of a theme's Nuvio wordmark. */
-    fun iptvWordmark(nuvioWordmark: Int): Int = R.drawable.livetv_wordmark_iptv
+    /** The Nuvio Glass version of a theme's Nuvio wordmark. */
+    fun iptvWordmark(nuvioWordmark: Int): Int = nuvioWordmark
 }

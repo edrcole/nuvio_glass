@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.addon
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +37,7 @@ private const val PENDING_SAVED_ORDER_TIMEOUT_MS = 2000L
 
 @HiltViewModel
 class CatalogOrderViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val addonRepository: AddonRepository,
     private val collectionsDataStore: CollectionsDataStore,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
@@ -42,7 +45,10 @@ class CatalogOrderViewModel @Inject constructor(
     private val serverCatalog: ServerCatalog
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(CatalogOrderUiState())
+    private val customPageId: String? = savedStateHandle.get<String>("customPageId")?.takeIf { it.isNotBlank() }
+    private val _uiState = MutableStateFlow(
+        CatalogOrderUiState(isCustomPageMode = customPageId != null)
+    )
     val uiState: StateFlow<CatalogOrderUiState> = _uiState.asStateFlow()
     private var persistedDisabledKeys: Set<String> = emptySet()
     private var persistedItemsCache: List<CatalogOrderItem> = emptyList()
@@ -108,10 +114,22 @@ class CatalogOrderViewModel @Inject constructor(
                         if (generation != persistGeneration) {
                             return@withLock
                         }
-                        layoutPreferenceDataStore.setHomeCatalogOrderKeys(draft)
-                        wrote = true
+                        if (customPageId != null) {
+                            val pages = layoutPreferenceDataStore.customPages.firstOrNull()
+                            if (pages != null) {
+                                layoutPreferenceDataStore.setCustomPages(
+                                    pages.map { page ->
+                                        if (page.id == customPageId) page.copy(catalogOrderKeys = draft) else page
+                                    }
+                                )
+                                wrote = true
+                            }
+                        } else {
+                            layoutPreferenceDataStore.setHomeCatalogOrderKeys(draft)
+                            wrote = true
+                        }
                     }
-                    if (wrote && generation == persistGeneration) {
+                    if (wrote && generation == persistGeneration && customPageId == null) {
                         homeCatalogSettingsSyncService.triggerPush()
                     }
                 }
@@ -342,6 +360,46 @@ class CatalogOrderViewModel @Inject constructor(
     }
 
     fun toggleCatalogEnabled(disableKey: String) {
+        if (customPageId != null) {
+            val currentItem = _uiState.value.items.firstOrNull { it.disableKey == disableKey } ?: return
+            val currentlyDisabled = currentItem.isDisabled
+            viewModelScope.launch {
+                withContext(NonCancellable) {
+                    persistMutex.withLock {
+                        val pages = layoutPreferenceDataStore.customPages.firstOrNull()
+                            ?: return@withLock
+                        layoutPreferenceDataStore.setCustomPages(
+                            pages.map { page ->
+                                if (page.id != customPageId) {
+                                    page
+                                } else if (currentlyDisabled) {
+                                    page.copy(
+                                        disabledCatalogKeys = page.disabledCatalogKeys - disableKey,
+                                        enabledCatalogKeys = page.enabledCatalogKeys + disableKey,
+                                        pinnedCatalogKeys = if (page.unlinkedFromHome && disableKey !in page.pinnedCatalogKeys) {
+                                            page.pinnedCatalogKeys + disableKey
+                                        } else {
+                                            page.pinnedCatalogKeys
+                                        }
+                                    )
+                                } else {
+                                    page.copy(
+                                        disabledCatalogKeys = page.disabledCatalogKeys + disableKey,
+                                        enabledCatalogKeys = page.enabledCatalogKeys - disableKey,
+                                        pinnedCatalogKeys = if (page.unlinkedFromHome) {
+                                            page.pinnedCatalogKeys - disableKey
+                                        } else {
+                                            page.pinnedCatalogKeys
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            return
+        }
         val updatedDisabled = persistedDisabledKeys.toMutableSet().apply {
             if (disableKey in this) remove(disableKey) else add(disableKey)
         }
@@ -352,6 +410,39 @@ class CatalogOrderViewModel @Inject constructor(
                     layoutPreferenceDataStore.setDisabledHomeCatalogKeys(updatedDisabled.toList())
                 }
                 homeCatalogSettingsSyncService.triggerPush()
+            }
+        }
+    }
+
+    fun toggleUnlinkFromHome() {
+        val pageId = customPageId ?: return
+        val currentItems = _uiState.value.items
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                persistMutex.withLock {
+                    val pages = layoutPreferenceDataStore.customPages.firstOrNull()
+                        ?: return@withLock
+                    layoutPreferenceDataStore.setCustomPages(
+                        pages.map { page ->
+                            if (page.id != pageId) {
+                                page
+                            } else if (!page.unlinkedFromHome) {
+                                val snapshotKeys = currentItems
+                                    .filter { !it.isDisabled && !it.isPinnedToTop }
+                                    .map { it.disableKey }
+                                page.copy(
+                                    unlinkedFromHome = true,
+                                    pinnedCatalogKeys = snapshotKeys
+                                )
+                            } else {
+                                page.copy(
+                                    unlinkedFromHome = false,
+                                    pinnedCatalogKeys = emptyList()
+                                )
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -370,6 +461,7 @@ class CatalogOrderViewModel @Inject constructor(
                 layoutPreferenceDataStore.disabledHomeCatalogKeys,
                 layoutPreferenceDataStore.customCatalogTitles,
                 layoutPreferenceDataStore.followAddonsOrder,
+                layoutPreferenceDataStore.customPages,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val addons = values[0] as List<Addon>
@@ -382,18 +474,55 @@ class CatalogOrderViewModel @Inject constructor(
                 @Suppress("UNCHECKED_CAST")
                 val customTitles = values[4] as Map<String, String>
                 val followAddons = values[5] as Boolean
+                @Suppress("UNCHECKED_CAST")
+                val customPages = values[6] as List<com.nuvio.tv.domain.model.CustomPageConfig>
                 persistedDisabledKeys = disabledKeys
 
-                val items = buildOrderedCatalogItems(
+                val customPage = customPageId?.let { id -> customPages.firstOrNull { it.id == id } }
+                val effectiveOrderKeys = customPage?.catalogOrderKeys?.takeIf { it.isNotEmpty() } ?: savedOrderKeys
+                val effectiveFollowAddons = if (customPage != null) false else followAddons
+
+                val rawItems = buildOrderedCatalogItems(
                     addons = addons,
                     collections = collections,
-                    savedOrderKeys = savedOrderKeys,
+                    savedOrderKeys = effectiveOrderKeys,
                     disabledKeys = disabledKeys,
                     customTitles = customTitles,
-                    followAddonsOrder = followAddons
+                    followAddonsOrder = effectiveFollowAddons
                 )
-                Triple(items, followAddons, savedOrderKeys)
-            }.collectLatest { (orderedItems, followAddons, diskOrderKeys) ->
+                val items = if (customPage != null) {
+                    val categoryFiltered = rawItems.filter { item ->
+                        if (item.isPinnedToTop) return@filter false
+                        val t = item.typeLabel.trim().lowercase()
+                        when (customPage.category) {
+                            com.nuvio.tv.domain.model.CustomPageCategory.ALL -> true
+                            com.nuvio.tv.domain.model.CustomPageCategory.MOVIE -> t == "movie" || t == "film"
+                            com.nuvio.tv.domain.model.CustomPageCategory.SERIES -> t == "series" || t == "anime" || t == "tv" || t == "show"
+                        }
+                    }
+                    val mapped = categoryFiltered.map { item ->
+                        val isDisabled = if (customPage.unlinkedFromHome) {
+                            (item.disableKey !in customPage.pinnedCatalogKeys && item.disableKey !in customPage.enabledCatalogKeys) ||
+                                item.disableKey in customPage.disabledCatalogKeys
+                        } else {
+                            (item.isDisabled && item.disableKey !in customPage.enabledCatalogKeys) ||
+                                item.disableKey in customPage.disabledCatalogKeys
+                        }
+                        item.copy(isDisabled = isDisabled)
+                    }
+                    mapped.mapIndexed { idx, item ->
+                        val canMove = !item.isDisabled && !item.isPinnedToTop
+                        item.copy(
+                            canMove = canMove,
+                            canMoveUp = canMove && idx > 0,
+                            canMoveDown = canMove && idx < mapped.lastIndex
+                        )
+                    }
+                } else {
+                    rawItems
+                }
+                Quadruple(items, effectiveFollowAddons, effectiveOrderKeys, customPage)
+            }.collectLatest { (orderedItems, followAddons, diskOrderKeys, customPage) ->
                 var pendingKeys = pendingSavedOrderKeys
                 if (pendingKeys != null && diskOrderKeys != pendingKeys &&
                     SystemClock.elapsedRealtime() - pendingSavedOrderKeysAt >
@@ -416,12 +545,17 @@ class CatalogOrderViewModel @Inject constructor(
                 if (current.movingKey == null) {
                     val itemsUnchanged = current.items == itemsToApply
                     val followUnchanged = current.followAddonsOrder == followAddons
-                    if (!itemsUnchanged || !followUnchanged || current.isLoading) {
+                    val titleUnchanged = current.customPageTitle == customPage?.name
+                    val unlinkedUnchanged = current.unlinkedFromHome == (customPage?.unlinkedFromHome ?: false)
+                    if (!itemsUnchanged || !followUnchanged || !titleUnchanged || !unlinkedUnchanged || current.isLoading) {
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 items = itemsToApply,
-                                followAddonsOrder = followAddons
+                                followAddonsOrder = followAddons,
+                                customPageTitle = customPage?.name,
+                                isCustomPageMode = customPageId != null,
+                                unlinkedFromHome = customPage?.unlinkedFromHome ?: false
                             )
                         }
                     }
@@ -697,6 +831,16 @@ data class CatalogOrderUiState(
     val items: List<CatalogOrderItem> = emptyList(),
     val followAddonsOrder: Boolean = false,
     val movingKey: String? = null,
+    val isCustomPageMode: Boolean = false,
+    val customPageTitle: String? = null,
+    val unlinkedFromHome: Boolean = false,
+)
+
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
 )
 
 data class CatalogOrderItem(

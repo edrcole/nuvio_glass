@@ -543,9 +543,13 @@ internal fun ModernRowSection(
             titleMediumStyle.copy(fontWeight = FontWeight.SemiBold)
         }
         val rowTitle = row.title
+        val isTop10Row = remember(rowTitle, row.catalogId) {
+            isTop10CatalogRow(rowTitle, row.catalogId)
+        }
         val textColor = NuvioTheme.colors.TextPrimary
-        val textModifier = remember(rowTitleBottom) {
-            Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
+        val liquidGlassInset = LocalLiquidGlassSidebarInset.current
+        val textModifier = remember(rowTitleBottom, liquidGlassInset) {
+            Modifier.padding(start = 52.dp + liquidGlassInset, bottom = rowTitleBottom)
         }
         Row(modifier = textModifier, verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -654,7 +658,7 @@ internal fun ModernRowSection(
         }
 
         val density = LocalDensity.current
-        val rowStartPadding = 52.dp
+        val rowStartPadding = 52.dp + liquidGlassInset
         val context = LocalContext.current
         val imageLoader = context.imageLoader
 
@@ -925,7 +929,9 @@ internal fun ModernRowSection(
                     }
                     .focusGroup(),
                 contentPadding = PaddingValues(horizontal = rowStartPadding),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current) 22.dp else NuvioTheme.spacing.md
+                )
             ) {
                 itemsIndexed(
                     items = row.items.list,
@@ -1028,48 +1034,67 @@ internal fun ModernRowSection(
                                 }
                             }
                             val placeholderFocusBlock = isPlaceholder && index > 0
-                            Box(modifier = if (placeholderFocusBlock) {
-                                Modifier.focusProperties { canFocus = false }
-                            } else Modifier) {
-                            ModernCatalogRowItem(
-                                item = item,
-                                payload = payload,
-                                requester = requester,
-                                isTargetItem = isTargetItem,
-                                useLandscapePosters = useLandscapePosters,
-                                alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
-                                showLabels = showLabels,
-                                placeholderShimmerOffsetState = placeholderShimmerOffsetState,
-                                posterCardCornerRadius = posterCardCornerRadius,
-                                focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
-                                effectiveExpandEnabled = effectiveExpandEnabled,
-                                effectiveAutoplayEnabled = effectiveAutoplayEnabled,
-                                trailerPlaybackTarget = trailerPlaybackTarget,
-                                isBackdropExpanded = isBackdropExpandedLambda,
-                                expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
-                                expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
-                                portraitCatalogCardWidth = portraitCatalogCardWidth,
-                                portraitCatalogCardHeight = portraitCatalogCardHeight,
-                                landscapeCatalogCardWidth = landscapeCatalogCardWidth,
-                                landscapeCatalogCardHeight = landscapeCatalogCardHeight,
-                                isCatalogItemWatched = isCatalogItemWatched,
-                                onFocused = onFocused,
-                                onItemFocus = onItemFocus,
-                                onPreloadAdjacentItem = remember(nextCatalogItem, prevCatalogItem, onPreloadAdjacentItem) {
-                                     {
-                                         nextCatalogItem?.let(onPreloadAdjacentItem)
-                                         prevCatalogItem?.let(onPreloadAdjacentItem)
-                                     }
-                                },
-                                onCatalogSelectionFocused = onCatalogSelectionFocused,
-                                onNavigateToDetail = onNavigateToDetail,
-                                onNavigateToFolderDetail = onNavigateToFolderDetail,
-                                onLongPress = onLongPress,
-                                onBackdropInteraction = onBackdropInteraction,
-                                onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
-                                enrichedPreviews = enrichedPreviews
-                            )
-                            } // Box
+                            val top10StyleEnabled = LocalTop10NetflixStyleEnabled.current
+                            val showTop10Rank = top10StyleEnabled && isTop10Row && index in 0..9 && !isPlaceholder
+                            val top10CardHeight = if (useLandscapePosters) {
+                                landscapeCatalogCardHeight
+                            } else {
+                                portraitCatalogCardHeight
+                            }
+                            val cardContent: @Composable () -> Unit = {
+                                Box(modifier = if (placeholderFocusBlock) {
+                                    Modifier.focusProperties { canFocus = false }
+                                } else Modifier) {
+                                ModernCatalogRowItem(
+                                    item = item,
+                                    payload = payload,
+                                    requester = requester,
+                                    isTargetItem = isTargetItem,
+                                    useLandscapePosters = useLandscapePosters,
+                                    alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
+                                    showLabels = showLabels,
+                                    placeholderShimmerOffsetState = placeholderShimmerOffsetState,
+                                    posterCardCornerRadius = posterCardCornerRadius,
+                                    focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
+                                    effectiveExpandEnabled = effectiveExpandEnabled,
+                                    effectiveAutoplayEnabled = effectiveAutoplayEnabled,
+                                    trailerPlaybackTarget = trailerPlaybackTarget,
+                                    isBackdropExpanded = isBackdropExpandedLambda,
+                                    expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
+                                    expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
+                                    portraitCatalogCardWidth = portraitCatalogCardWidth,
+                                    portraitCatalogCardHeight = portraitCatalogCardHeight,
+                                    landscapeCatalogCardWidth = landscapeCatalogCardWidth,
+                                    landscapeCatalogCardHeight = landscapeCatalogCardHeight,
+                                    isCatalogItemWatched = isCatalogItemWatched,
+                                    onFocused = onFocused,
+                                    onItemFocus = onItemFocus,
+                                    onPreloadAdjacentItem = remember(nextCatalogItem, prevCatalogItem, onPreloadAdjacentItem) {
+                                         {
+                                             nextCatalogItem?.let(onPreloadAdjacentItem)
+                                             prevCatalogItem?.let(onPreloadAdjacentItem)
+                                         }
+                                    },
+                                    onCatalogSelectionFocused = onCatalogSelectionFocused,
+                                    onNavigateToDetail = onNavigateToDetail,
+                                    onNavigateToFolderDetail = onNavigateToFolderDetail,
+                                    onLongPress = onLongPress,
+                                    onBackdropInteraction = onBackdropInteraction,
+                                    onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
+                                    enrichedPreviews = enrichedPreviews
+                                )
+                                } // Box
+                            }
+                            if (showTop10Rank) {
+                                Top10RankedCardWrapper(
+                                    rank = index + 1,
+                                    cardHeight = top10CardHeight
+                                ) {
+                                    cardContent()
+                                }
+                            } else {
+                                cardContent()
+                            }
                         }
                     }
                 }

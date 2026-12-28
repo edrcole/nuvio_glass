@@ -66,8 +66,8 @@ fun StartupSplashScreen(
                 contentScale = ContentScale.Crop
             )
         } else if (!skipGradient) {
-            val baseBg = Color(0xFF121212)
-            val baseBgElevated = NuvioPrimitives.neutral875
+            val baseBg = Color.Black
+            val baseBgElevated = Color(0xFF08090D)
             val gradientTop = lerp(baseBgElevated, avatarColor, 0.3f)
             val gradientMid = lerp(baseBg, avatarColor, 0.14f)
             val halfFadeStrong = avatarColor.copy(alpha = 0.26f)
@@ -103,24 +103,19 @@ fun StartupSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Live TV fork: Nuvio One logo (in the theme's colors) and what the app does.
             BrandWordmark(
-                modifier = Modifier.height(88.dp),
+                modifier = Modifier.height(84.dp),
                 contentDescription = com.nuvio.tv.livetv.branding.LiveTvBranding.APP_NAME,
-                drawableOverride = com.nuvio.tv.livetv.branding.LiveTvBranding.iptvWordmark(
-                    brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource
-                )
+                drawableOverride = brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource,
+                animateGlassReveal = true
             )
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(14.dp))
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
             androidx.tv.material3.Text(
                 text = com.nuvio.tv.livetv.branding.LiveTvBranding.TAGLINE,
                 color = Color(0xFFC8CDD7).copy(alpha = 0.85f),
-                fontSize = 16.sp
+                fontSize = 15.sp,
+                letterSpacing = 0.6.sp
             )
-            // Clear room between the tagline and the loading circle (they never overlap: they're
-            // stacked, and this gap keeps them visually apart too).
-            Spacer(modifier = Modifier.height(56.dp))
-            LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xxxl))
         }
     }
 }

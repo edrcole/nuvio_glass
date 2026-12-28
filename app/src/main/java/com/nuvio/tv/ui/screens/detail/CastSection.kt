@@ -3,11 +3,17 @@ package com.nuvio.tv.ui.screens.detail
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.util.contentTextDirection
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -475,11 +481,46 @@ private fun CastMemberItem(
             ?.takeIf { it.isNotBlank() }
             ?.let { "${member.name}, $it" }
             ?: member.name
+        val appleTvStyle = com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current
+        val appleTvDepth = com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled.current
+        val appleTvBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+        val castScale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (appleTvStyle && isFocused) 1.09f else 1f,
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.78f,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+            ),
+            label = "castCardScale"
+        )
         Card(
             onClick = onClick,
             modifier = modifier
                 .size(cardSize)
                 .align(Alignment.Start)
+                .then(
+                    if (appleTvStyle) {
+                        Modifier
+                            .zIndex(if (isFocused) 1f else 0f)
+                            .graphicsLayer {
+                                scaleX = castScale
+                                scaleY = castScale
+                            }
+                            .then(
+                                if (appleTvDepth) {
+                                    Modifier.shadow(
+                                        elevation = if (isFocused) 20.dp else 6.dp,
+                                        shape = CircleShape,
+                                        ambientColor = Color.Black.copy(alpha = 0.75f),
+                                        spotColor = Color.Black.copy(alpha = 0.85f)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    } else {
+                        Modifier
+                    }
+                )
                 .onFocusChanged { state ->
                     isFocused = state.isFocused
                     if (state.isFocused) onFocused()
@@ -495,48 +536,72 @@ private fun CastMemberItem(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent
             ),
-            border = CardDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = CircleShape
-                )
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .nuvioCardDepth(
-                        shape = CircleShape,
-                        surface = CardDepthSurface.CAST,
-                        style = cardDepthStyle
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val currentBgColor = if (isFocused) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.SurfaceVariant
-                val bgPainter = remember(currentBgColor) { androidx.compose.ui.graphics.painter.ColorPainter(currentBgColor) }
-
-                if (photoModel != null) {
-                    AsyncImage(
-                        model = photoModel,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        placeholder = bgPainter,
-                        error = bgPainter,
-                        fallback = bgPainter
+            border = if (appleTvStyle) {
+                CardDefaults.border(focusedBorder = Border.None)
+            } else {
+                CardDefaults.border(
+                    focusedBorder = Border(
+                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                        shape = CircleShape
                     )
-                } else {
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier.fillMaxSize().background(currentBgColor),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = member.name.firstOrNull()?.uppercase() ?: "?",
-                            style = initialsStyle,
-                            color = NuvioTheme.colors.TextPrimary
+                )
+            },
+            scale = CardDefaults.scale(focusedScale = if (appleTvStyle) 1f else 1.05f)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .then(
+                            if (!appleTvStyle) {
+                                Modifier.nuvioCardDepth(
+                                    shape = CircleShape,
+                                    surface = CardDepthSurface.CAST,
+                                    style = cardDepthStyle
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val currentBgColor = if (isFocused) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.SurfaceVariant
+                    val bgPainter = remember(currentBgColor) { androidx.compose.ui.graphics.painter.ColorPainter(currentBgColor) }
+
+                    if (photoModel != null) {
+                        AsyncImage(
+                            model = photoModel,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            placeholder = bgPainter,
+                            error = bgPainter,
+                            fallback = bgPainter
                         )
+                    } else {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxSize().background(currentBgColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = member.name.firstOrNull()?.uppercase() ?: "?",
+                                style = initialsStyle,
+                                color = NuvioTheme.colors.TextPrimary
+                            )
+                        }
                     }
+                }
+                if (appleTvStyle && appleTvBorder && isFocused) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .border(
+                                width = com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                brush = NuvioTheme.focusRing.brush(),
+                                shape = CircleShape
+                            )
+                    )
                 }
             }
         }

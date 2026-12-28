@@ -2,6 +2,10 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.util.Log
@@ -1159,9 +1163,13 @@ private fun SubtitleLanguageCard(
     onMoveRight: (() -> Unit)?,
     onFocused: () -> Unit
 ) {
-    val textColor = if (isSelected) NuvioTheme.colors.OnSecondary else Color.White
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val textColor = if (isSelected && !liquidGlassEnabled) NuvioTheme.colors.OnSecondary else Color.White
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val moveToOptionsKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+    val cardShape = RoundedCornerShape(if (liquidGlassEnabled) 14.dp else NuvioTheme.radii.md)
 
     Card(
         onClick = onClick,
@@ -1191,6 +1199,7 @@ private fun SubtitleLanguageCard(
                 }
             }
             .onFocusChanged {
+                isFocused = it.isFocused
                 if (it.isFocused) {
                     Log.d(
                         SubtitleFocusTag,
@@ -1198,11 +1207,29 @@ private fun SubtitleLanguageCard(
                     )
                     onFocused()
                 }
-            },
+            }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = cardShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (isSelected || isFocused) 0.54f else 0.34f,
+                            isHighlighted = isFocused || isSelected
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 14.dp
+                        )
+                } else {
+                    Modifier
+                }
+            ),
         colors = overlayCardColors(selected = isSelected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(cardShape),
         border = overlayCardBorder(),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+        scale = CardDefaults.scale(focusedScale = if (liquidGlassEnabled) 1.03f else 1f, pressedScale = 1f)
     ) {
         Row(
             modifier = Modifier
@@ -1237,15 +1264,21 @@ private fun SubtitleOptionCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val titleColor = if (item.isSelected) NuvioTheme.colors.OnSecondary else Color.White
-    val metaColor = if (item.isSelected) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val titleColor = if (item.isSelected && !liquidGlassEnabled) NuvioTheme.colors.OnSecondary else Color.White
+    val metaColor = if (item.isSelected && !liquidGlassEnabled) {
         NuvioTheme.colors.OnSecondary.copy(alpha = 0.72f)
+    } else if (liquidGlassEnabled) {
+        Color.White.copy(alpha = 0.72f)
     } else {
         NuvioTheme.colors.TextTertiary
     }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
     val moveRightKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+    val cardShape = RoundedCornerShape(if (liquidGlassEnabled) 14.dp else NuvioTheme.radii.md)
 
     Card(
         onClick = onClick,
@@ -1287,6 +1320,7 @@ private fun SubtitleOptionCard(
                 }
             }
             .onFocusChanged {
+                isFocused = it.isFocused
                 if (it.isFocused) {
                     Log.d(
                         SubtitleFocusTag,
@@ -1294,9 +1328,27 @@ private fun SubtitleOptionCard(
                     )
                     onFocused()
                 }
-            },
+            }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = cardShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (item.isSelected || isFocused) 0.54f else 0.34f,
+                            isHighlighted = isFocused || item.isSelected
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 14.dp
+                        )
+                } else {
+                    Modifier
+                }
+            ),
         colors = overlayCardColors(selected = item.isSelected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(cardShape),
         border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
@@ -1531,8 +1583,11 @@ private fun StepperButton(
     onFocused: ((String) -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
+    val btnShape = RoundedCornerShape(if (liquidGlassEnabled) 999.dp else NuvioTheme.radii.md)
 
     IconButton(
         onClick = onClick,
@@ -1558,7 +1613,20 @@ private fun StepperButton(
                 }
             }
             .then(
-                if (isFocused) {
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = btnShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (isFocused) 0.54f else 0.34f,
+                            isHighlighted = isFocused
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 999.dp
+                        )
+                } else if (isFocused) {
                     Modifier.border(
                         NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                         RoundedCornerShape(NuvioTheme.radii.md)
@@ -1574,13 +1642,13 @@ private fun StepperButton(
                 }
             },
         colors = IconButtonDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
+            containerColor = if (liquidGlassEnabled) Color.Transparent else Color.White.copy(alpha = 0.08f),
             focusedContainerColor = Color.White.copy(alpha = 0.14f),
             contentColor = Color.White,
             focusedContentColor = Color.White
         ),
-        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = IconButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+        shape = IconButtonDefaults.shape(shape = btnShape),
+        scale = IconButtonDefaults.scale(focusedScale = if (liquidGlassEnabled) 1.06f else 1f, pressedScale = 1f)
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
     }
@@ -1596,72 +1664,69 @@ internal fun ToggleChip(
     onFocused: ((String) -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
     val switchSemantics = Modifier.semantics {
         role = Role.Switch
         toggleableState = if (isEnabled) ToggleableState.On else ToggleableState.Off
     }
+    val chipShape = RoundedCornerShape(if (liquidGlassEnabled) 999.dp else NuvioTheme.radii.md)
     Card(
         onClick = onClick,
-        modifier = if (focusRequester != null) {
-            Modifier
-                .focusRequester(focusRequester)
-                .onPreviewKeyEvent { event ->
-                    when (event.nativeKeyEvent.keyCode) {
-                        moveLeftKey -> {
-                            val moveLeft = onMoveLeft ?: return@onPreviewKeyEvent false
-                            when (event.nativeKeyEvent.action) {
-                                android.view.KeyEvent.ACTION_DOWN -> {
-                                    moveLeft()
-                                    true
-                                }
-
-                                android.view.KeyEvent.ACTION_UP -> true
-                                else -> false
+        modifier = (if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onPreviewKeyEvent { event ->
+                when (event.nativeKeyEvent.keyCode) {
+                    moveLeftKey -> {
+                        val moveLeft = onMoveLeft ?: return@onPreviewKeyEvent false
+                        when (event.nativeKeyEvent.action) {
+                            android.view.KeyEvent.ACTION_DOWN -> {
+                                moveLeft()
+                                true
                             }
+
+                            android.view.KeyEvent.ACTION_UP -> true
+                            else -> false
                         }
-
-                        else -> false
                     }
-                }
-                .onFocusChanged {
-                    if (it.isFocused && focusKey != null) onFocused?.invoke(focusKey)
-                }
-                .then(switchSemantics)
-        } else {
-            Modifier
-                .onPreviewKeyEvent { event ->
-                    when (event.nativeKeyEvent.keyCode) {
-                        moveLeftKey -> {
-                            val moveLeft = onMoveLeft ?: return@onPreviewKeyEvent false
-                            when (event.nativeKeyEvent.action) {
-                                android.view.KeyEvent.ACTION_DOWN -> {
-                                    moveLeft()
-                                    true
-                                }
 
-                                android.view.KeyEvent.ACTION_UP -> true
-                                else -> false
-                            }
-                        }
-
-                        else -> false
-                    }
+                    else -> false
                 }
-                .onFocusChanged {
-                    if (it.isFocused && focusKey != null) onFocused?.invoke(focusKey)
+            }
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused && focusKey != null) onFocused?.invoke(focusKey)
+            }
+            .then(switchSemantics)
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = chipShape,
+                            hazeState = null,
+                            blurEnabled = true,
+                            tintAlpha = if (isEnabled || isFocused) 0.54f else 0.34f,
+                            isHighlighted = isFocused || isEnabled
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 999.dp
+                        )
+                } else {
+                    Modifier
                 }
-                .then(switchSemantics)
-        },
+            ),
         colors = overlayCardColors(selected = isEnabled),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+        shape = CardDefaults.shape(chipShape),
+        border = overlayCardBorder(),
+        scale = CardDefaults.scale(focusedScale = if (liquidGlassEnabled) 1.04f else 1f, pressedScale = 1f)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (isEnabled) NuvioTheme.colors.OnSecondary else Color.White,
+            color = if (isEnabled && !liquidGlassEnabled) NuvioTheme.colors.OnSecondary else Color.White,
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
         )
     }
@@ -1763,22 +1828,39 @@ private fun ColorChip(
 }
 
 @Composable
-private fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
-    containerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent,
-    focusedContainerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent
-)
+private fun overlayCardColors(selected: Boolean): androidx.tv.material3.CardColors {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    return if (liquidGlassEnabled) {
+        CardDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.White.copy(alpha = 0.14f)
+        )
+    } else {
+        CardDefaults.colors(
+            containerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent,
+            focusedContainerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent
+        )
+    }
+}
 
 @Composable
-private fun overlayCardBorder() = CardDefaults.border(
-    border = Border(
-        border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
-    ),
-    focusedBorder = Border(
-        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
-    )
-)
+private fun overlayCardBorder(): androidx.tv.material3.CardBorder {
+    val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
+    return if (liquidGlassEnabled) {
+        CardDefaults.border()
+    } else {
+        CardDefaults.border(
+            border = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            ),
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            )
+        )
+    }
+}
 
 /** Accessible name for a colour swatch: its own RGB value, as that is the only colour
  *  description available on this screen (there are no per-colour name resources). */

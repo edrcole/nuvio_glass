@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.FilterChip
@@ -37,10 +38,13 @@ fun RefreshFilterChip(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val contentColor = if (isFocused) {
-        NuvioTheme.colors.OnSecondary
-    } else {
-        NuvioTheme.colors.TextSecondary
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val contentColor = when {
+        liquidGlassEnabled -> androidx.compose.ui.graphics.Color.White
+        isFocused -> NuvioTheme.colors.OnSecondary
+        else -> NuvioTheme.colors.TextSecondary
     }
 
     val rotationAnimatable = remember { Animatable(0f) }
@@ -79,30 +83,79 @@ fun RefreshFilterChip(
         }
     }
 
+    val chipScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && isFocused) 1.06f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.78f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "refreshChipScale"
+    )
+    val glassShape = RoundedCornerShape(999.dp)
     FilterChip(
         selected = false,
         onClick = onClick,
-        modifier = modifier.onFocusChanged {
-            isFocused = it.isFocused
-            onFocusChanged(it.isFocused)
-        },
-        colors = FilterChipDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = contentColor,
-            focusedContentColor = contentColor
-        ),
-        border = FilterChipDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                shape = RoundedCornerShape(20.dp)
+        modifier = modifier
+            .onFocusChanged {
+                isFocused = it.isFocused
+                onFocusChanged(it.isFocused)
+            }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .zIndex(if (isFocused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = chipScale
+                            scaleY = chipScale
+                        }
+                        .appleLiquidGlassSurface(
+                            shape = glassShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (isFocused) 0.50f else 0.34f,
+                            isHighlighted = isFocused
+                        )
+                        .appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 999.dp
+                        )
+                } else {
+                    Modifier
+                }
             ),
-            focusedBorder = Border(
+        colors = if (liquidGlassEnabled) {
+            FilterChipDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = contentColor,
+                focusedContentColor = contentColor
+            )
+        } else {
+            FilterChipDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = contentColor,
+                focusedContentColor = contentColor
+            )
+        },
+        border = if (liquidGlassEnabled) {
+            FilterChipDefaults.border(
+                border = Border.None,
+                focusedBorder = Border.None
+            )
+        } else {
+            FilterChipDefaults.border(
+                border = Border(
+                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
+                    shape = RoundedCornerShape(20.dp)
+                ),
+                focusedBorder = Border(
                 border = BorderStroke(NuvioTheme.spacing.xxs, NuvioTheme.colors.FocusRing),
                 shape = RoundedCornerShape(20.dp)
             )
-        ),
-        shape = FilterChipDefaults.shape(shape = RoundedCornerShape(20.dp))
+            )
+        },
+        shape = FilterChipDefaults.shape(shape = if (liquidGlassEnabled) glassShape else RoundedCornerShape(20.dp))
     ) {
         Icon(
             imageVector = Icons.Rounded.Refresh,

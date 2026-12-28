@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +69,9 @@ internal fun RatingActionButton(
     val twirl = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(rating) }
     var focused by remember { mutableStateOf(false) }
+    val liquidGlassEnabled = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
+    val hazeState = com.nuvio.tv.ui.components.LocalLiquidGlassHazeState.current
+    val showBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
     val shape = RoundedCornerShape(percent = 50)
     val label = rating?.let { stringResource(R.string.rating_value, formatRating(it)) }
         ?: stringResource(R.string.rating_rate)
@@ -86,25 +92,63 @@ internal fun RatingActionButton(
                 focused = state.isFocused
                 if (state.isFocused) onFocused()
             }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = shape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (focused) 0.50f else 0.34f,
+                            isHighlighted = focused || rated
+                        )
+                        .then(
+                            if (showBorder && focused) {
+                                Modifier.border(
+                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                    NuvioTheme.focusRing.brush(),
+                                    shape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier
+                }
+            )
             .focusProperties { up = FocusRequester.Cancel }
             .semantics {
                 role = Role.Button
                 contentDescription = description
             },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = shape
+        colors = if (liquidGlassEnabled) {
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                contentColor = Color.White,
+                focusedContentColor = Color.White
             )
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f)
+        } else {
+            ClickableSurfaceDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContentColor = NuvioTheme.colors.OnSecondary
+            )
+        },
+        border = if (liquidGlassEnabled) {
+            ClickableSurfaceDefaults.border(focusedBorder = Border.None)
+        } else {
+            ClickableSurfaceDefaults.border(
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                    shape = shape
+                )
+            )
+        },
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f)
     ) {
         Row(
             modifier = Modifier

@@ -2,6 +2,7 @@ package com.nuvio.tv.data.local
 
 import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.Preferences
@@ -80,6 +81,18 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val modernSidebarEnabledKey = booleanPreferencesKey("modern_sidebar_enabled")
     private val legacyModernSidebarEnabledKey = booleanPreferencesKey("glass_sidepanel_enabled")
     private val modernSidebarBlurEnabledKey = booleanPreferencesKey("modern_sidebar_blur_enabled")
+    private val liquidGlassUiEnabledKey = booleanPreferencesKey("liquid_glass_ui_enabled")
+    private val liquidGlassPremiumEnabledKey = booleanPreferencesKey("liquid_glass_premium_enabled")
+    private val liquidGlassTopBarEnabledKey = booleanPreferencesKey("liquid_glass_top_bar_enabled")
+    private val liquidGlassButtonsEnabledKey = booleanPreferencesKey("liquid_glass_buttons_enabled")
+    private val liquidGlassDropdownsEnabledKey = booleanPreferencesKey("liquid_glass_dropdowns_enabled")
+    private val liquidGlassOpacityKey = floatPreferencesKey("liquid_glass_opacity")
+    private val liquidGlassTintHexKey = stringPreferencesKey("liquid_glass_tint_hex")
+    private val customPagesJsonKey = stringPreferencesKey("custom_pages_json")
+    private val top10NetflixStyleEnabledKey = booleanPreferencesKey("top10_netflix_style_enabled")
+    private val appleTvCardStyleEnabledKey = booleanPreferencesKey("apple_tv_card_style_enabled")
+    private val appleTvDepthEnabledKey = booleanPreferencesKey("apple_tv_depth_enabled")
+    private val appleTvBorderEnabledKey = booleanPreferencesKey("apple_tv_border_enabled")
     private val modernLandscapePostersEnabledKey = booleanPreferencesKey("modern_landscape_posters_enabled")
     private val heroSectionEnabledKey = booleanPreferencesKey("hero_section_enabled")
     private val posterLabelsEnabledKey = booleanPreferencesKey("poster_labels_enabled")
@@ -241,6 +254,54 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val modernSidebarBlurEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[modernSidebarBlurEnabledKey] ?: false
+    }
+
+    val liquidGlassUiEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[liquidGlassUiEnabledKey] ?: true
+    }
+
+    val liquidGlassPremiumEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[liquidGlassPremiumEnabledKey] ?: true
+    }
+
+    val liquidGlassTopBarEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[liquidGlassTopBarEnabledKey] ?: true
+    }
+
+    val liquidGlassButtonsEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[liquidGlassButtonsEnabledKey] ?: true
+    }
+
+    val liquidGlassDropdownsEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[liquidGlassDropdownsEnabledKey] ?: true
+    }
+
+    val liquidGlassOpacity: Flow<Float> = profileFlow { prefs ->
+        (prefs[liquidGlassOpacityKey] ?: 0.36f).coerceIn(0.10f, 0.90f)
+    }
+
+    val liquidGlassTintHex: Flow<String?> = profileFlow { prefs ->
+        prefs[liquidGlassTintHexKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val customPages: Flow<List<com.nuvio.tv.domain.model.CustomPageConfig>> = profileFlow { prefs ->
+        com.nuvio.tv.domain.model.decodeCustomPages(prefs[customPagesJsonKey])
+    }
+
+    val top10NetflixStyleEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[top10NetflixStyleEnabledKey] ?: true
+    }
+
+    val appleTvCardStyleEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[appleTvCardStyleEnabledKey] ?: true
+    }
+
+    val appleTvDepthEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[appleTvDepthEnabledKey] ?: true
+    }
+
+    val appleTvBorderEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[appleTvBorderEnabledKey] ?: false
     }
 
     val modernLandscapePostersEnabled: Flow<Boolean> = profileFlow { prefs ->
@@ -598,6 +659,83 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setModernSidebarBlurEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[modernSidebarBlurEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassUiEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[liquidGlassUiEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassPremiumEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[liquidGlassPremiumEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassTopBarEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[liquidGlassTopBarEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassButtonsEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[liquidGlassButtonsEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassDropdownsEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[liquidGlassDropdownsEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassOpacity(opacity: Float) {
+        store().edit { prefs ->
+            prefs[liquidGlassOpacityKey] = opacity.coerceIn(0.10f, 0.90f)
+        }
+    }
+
+    suspend fun setCustomPages(pages: List<com.nuvio.tv.domain.model.CustomPageConfig>) {
+        val encoded = com.nuvio.tv.domain.model.encodeCustomPages(pages)
+        store().edit { prefs ->
+            prefs[customPagesJsonKey] = encoded
+        }
+    }
+
+    suspend fun setLiquidGlassTintHex(hex: String?) {
+        store().edit { prefs ->
+            if (hex.isNullOrBlank()) {
+                prefs.remove(liquidGlassTintHexKey)
+            } else {
+                prefs[liquidGlassTintHexKey] = hex
+            }
+        }
+    }
+
+    suspend fun setTop10NetflixStyleEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[top10NetflixStyleEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setAppleTvCardStyleEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[appleTvCardStyleEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setAppleTvDepthEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[appleTvDepthEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setAppleTvBorderEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[appleTvBorderEnabledKey] = enabled
         }
     }
 

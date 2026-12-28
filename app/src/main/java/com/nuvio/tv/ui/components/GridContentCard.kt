@@ -3,6 +3,9 @@ package com.nuvio.tv.ui.components
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -31,6 +34,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -49,6 +53,7 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.MetaPreview
@@ -80,7 +85,12 @@ fun GridContentCard(
     onLongPress: (() -> Unit)? = null,
     onFocused: () -> Unit = {}
 ) {
-    val cardShape = remember(posterCardStyle.cornerRadius) { RoundedCornerShape(posterCardStyle.cornerRadius) }
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val cardShape = remember(posterCardStyle.cornerRadius, appleTvStyle) {
+        if (appleTvStyle) RoundedCornerShape(16.dp) else RoundedCornerShape(posterCardStyle.cornerRadius)
+    }
     val cardDepthStyle = LocalCardDepthStyle.current
     val density = LocalDensity.current
     val globalLandscape = LocalLandscapePosterMode.current
@@ -108,12 +118,21 @@ fun GridContentCard(
     val requestWidthPx = remember(density, requestCardWidth) { with(density) { requestCardWidth.roundToPx() }.coerceAtLeast(1) }
     val requestHeightPx = remember(density, cardHeight) { with(density) { cardHeight.roundToPx() }.coerceAtLeast(1) }
     var isFocused by remember { mutableStateOf(false) }
+    val appleCardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && isFocused) 1.09f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "gridAppleTvCardScale"
+    )
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
 
     Column(
         modifier = modifier
             .width(landscapeCardWidth)
+            .zIndex(if (appleTvStyle && isFocused) 1f else 0f)
             .recompositionHighlighter()
     ) {
         Card(
@@ -143,6 +162,29 @@ fun GridContentCard(
                                 down = downFocusRequester
                             }
                         }
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(
+                    if (appleTvStyle) {
+                        Modifier
+                            .graphicsLayer {
+                                scaleX = appleCardScale
+                                scaleY = appleCardScale
+                            }
+                            .then(
+                                if (appleTvDepth) {
+                                    Modifier.shadow(
+                                        elevation = if (isFocused) 24.dp else 6.dp,
+                                        shape = cardShape,
+                                        ambientColor = Color.Black.copy(alpha = 0.75f),
+                                        spotColor = Color.Black.copy(alpha = 0.85f)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                     } else {
                         Modifier
                     }
@@ -185,22 +227,46 @@ fun GridContentCard(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent
             ),
-            border = CardDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
-                    shape = cardShape
+            border = if (appleTvStyle) {
+                CardDefaults.border(focusedBorder = Border.None)
+            } else {
+                CardDefaults.border(
+                    focusedBorder = Border(
+                        border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
+                        shape = cardShape
+                    )
                 )
-            ),
-            scale = CardDefaults.scale(focusedScale = posterCardStyle.focusedScale)
+            },
+            scale = CardDefaults.scale(focusedScale = if (appleTvStyle) 1f else posterCardStyle.focusedScale),
+            glow = if (appleTvStyle && appleTvDepth) {
+                CardDefaults.glow(
+                    focusedGlow = Glow(
+                        elevationColor = Color.Black.copy(alpha = 0.80f),
+                        elevation = 30.dp
+                    )
+                )
+            } else {
+                CardDefaults.glow()
+            }
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(cardShape)
-                    .nuvioCardDepth(
-                        shape = cardShape,
-                        surface = depthSurface,
-                        style = cardDepthStyle
+                    .appleTvFocusBorderOverlay(
+                        enabled = appleTvStyle && appleTvBorder && isFocused,
+                        cornerRadius = 16.dp
+                    )
+                    .then(
+                        if (!appleTvStyle) {
+                            Modifier.nuvioCardDepth(
+                                shape = cardShape,
+                                surface = depthSurface,
+                                style = cardDepthStyle
+                            )
+                        } else {
+                            Modifier
+                        }
                     )
             ) {
                 val context = LocalContext.current

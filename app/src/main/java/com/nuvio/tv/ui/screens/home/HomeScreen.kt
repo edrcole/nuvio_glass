@@ -76,6 +76,7 @@ private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
+    customPageConfig: com.nuvio.tv.domain.model.CustomPageConfig? = null,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit = { item ->
         onNavigateToDetail(
@@ -95,7 +96,14 @@ fun HomeScreen(
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> }
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState = remember(rawUiState, customPageConfig) {
+        if (customPageConfig != null) {
+            com.nuvio.tv.ui.components.filterHomeUiStateForCustomPage(rawUiState, customPageConfig)
+        } else {
+            rawUiState
+        }
+    }
 
     // Home was the only major screen without a lifecycle observer, so nothing ever told it to
     // look at its catalogs again.
@@ -111,7 +119,33 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val modernPresentationContext = androidx.compose.ui.platform.LocalContext.current
+    val modernPresentationCache = remember { ModernCarouselRowBuildCache() }
+    val modernPresentation = remember(rawModernPresentation, uiState, customPageConfig) {
+        if (customPageConfig != null && uiState.homeLayout == HomeLayout.MODERN) {
+            buildModernHomePresentation(
+                input = ModernHomePresentationInput(
+                    homeRows = uiState.homeRows,
+                    catalogRows = uiState.catalogRows,
+                    continueWatchingItems = emptyList(),
+                    onDemandItems = emptyList(),
+                    youtubeItems = emptyList(),
+                    upcomingItems = emptyList(),
+                    useLandscapePosters = uiState.modernLandscapePostersEnabled,
+                    showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
+                    showFullReleaseDate = uiState.showFullReleaseDate,
+                    showImdbRatings = uiState.homeImdbRatingsVisibility.showRatings,
+                    detailImdbRatingsVisibility = uiState.detailImdbRatingsVisibility,
+                    localeTag = java.util.Locale.getDefault().toLanguageTag()
+                ),
+                cache = modernPresentationCache,
+                context = modernPresentationContext
+            )
+        } else {
+            rawModernPresentation
+        }
+    }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle(
@@ -421,6 +455,7 @@ fun HomeScreen(
                             HomeLayout.MODERN -> ModernHomeRoute(
                                 viewModel = viewModel,
                                 uiState = uiState,
+                                modernPresentationOverride = if (customPageConfig != null) modernPresentation else null,
                                 onNavigateToDetail = onNavigateToDetailStable,
                                 onContinueWatchingClick = onContinueWatchingClickStable,
                                 onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginningStable,
@@ -664,6 +699,7 @@ private fun GridHomeRoute(
 private fun ModernHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
+    modernPresentationOverride: ModernHomePresentationState? = null,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
     onContinueWatchingStartFromBeginning: (ContinueWatchingItem) -> Unit,
@@ -675,7 +711,8 @@ private fun ModernHomeRoute(
 ) {
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
-    val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
+    val modernPresentation = modernPresentationOverride ?: rawModernPresentation
     // Passed down as State, not values: enrichment changes on most focus moves, and reading it
     // here recomposed all of the home content for each one.
     val enrichingItemId = viewModel.enrichingItemId.collectAsStateWithLifecycle()
@@ -775,27 +812,16 @@ private fun HomePosterOptionsDialog(
         title = title,
         subtitle = stringResource(R.string.home_poster_dialog_subtitle)
     ) {
-        Button(
+        com.nuvio.tv.ui.components.NuvioDialogActionButton(
             onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(primaryFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            modifier = Modifier.focusRequester(primaryFocusRequester)
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
 
-        Button(
+        com.nuvio.tv.ui.components.NuvioDialogActionButton(
             onClick = onToggleLibrary,
-            enabled = !isLibraryPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            enabled = !isLibraryPending
         ) {
             Text(
                 if (showManageLists) {
@@ -810,14 +836,9 @@ private fun HomePosterOptionsDialog(
             )
         }
 
-        Button(
+        com.nuvio.tv.ui.components.NuvioDialogActionButton(
             onClick = onToggleWatched,
-            enabled = !isWatchedPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            enabled = !isWatchedPending
         ) {
             Text(
                 if (isWatched) {

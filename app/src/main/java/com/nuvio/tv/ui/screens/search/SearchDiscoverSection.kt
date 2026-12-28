@@ -4,9 +4,18 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +24,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,8 +58,29 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.LocalLiquidGlassDropdownsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
@@ -130,9 +163,77 @@ internal fun DiscoverSection(
     val selectedCatalogLabel = selectedCatalog?.catalogName ?: stringResource(R.string.discover_select_catalog)
     val selectedGenreLabel = uiState.selectedDiscoverGenre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.discover_genre_default)
 
-    Column(
+    val liquidGlassEnabled = LocalLiquidGlassDropdownsEnabled.current
+    val discoverHazeState = remember { HazeState() }
+    var rootOriginPx by remember { mutableStateOf(IntOffset.Zero) }
+    val pickerAnchors = remember { androidx.compose.runtime.mutableStateMapOf<String, Pair<IntOffset, IntSize>>() }
+    val typePickerFocusRequester = filterFocusRequester
+    val catalogPickerFocusRequester = remember { FocusRequester() }
+    val genrePickerFocusRequester = remember { FocusRequester() }
+
+    androidx.activity.compose.BackHandler(enabled = liquidGlassEnabled && expandedPicker != null) {
+        val prev = expandedPicker
+        expandedPicker = null
+        when (prev) {
+            "type" -> runCatching { typePickerFocusRequester.requestFocus() }
+            "catalog" -> runCatching { catalogPickerFocusRequester.requestFocus() }
+            "genre" -> runCatching { genrePickerFocusRequester.requestFocus() }
+        }
+    }
+
+    val typeOptions = remember(availableTypes, localContext) {
+        availableTypes.map { type -> DiscoverOption(localizedTypeLabel(type), type) }
+    }
+    val catalogOptions = remember(filteredCatalogs) {
+        filteredCatalogs.map { DiscoverOption(it.catalogName, it.key) }
+    }
+    val defaultGenreLabel = stringResource(R.string.discover_genre_default)
+    val genreOptions = buildList {
+        add(DiscoverOption(defaultGenreLabel, "__default__"))
+        addAll(genres.map { DiscoverOption(localizedGenreLabel(it), it) })
+    }
+
+    var lastOpenPickerKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expandedPicker) {
+        val current = expandedPicker
+        if (current != null) {
+            lastOpenPickerKey = current
+        } else {
+            val closed = lastOpenPickerKey
+            if (closed != null) {
+                lastOpenPickerKey = null
+                val target = when (closed) {
+                    "type" -> typePickerFocusRequester
+                    "catalog" -> catalogPickerFocusRequester
+                    else -> genrePickerFocusRequester
+                }
+                repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                runCatching { target.requestFocus() }
+            }
+        }
+    }
+
+    val discoverBackdrop = if (LocalLiquidGlassPremiumEnabled.current && isLiquidGlassPremiumSupported()) {
+        rememberKyantLiquidGlassBackdrop()
+    } else {
+        null
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                rootOriginPx = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+            }
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (discoverBackdrop != null) Modifier.recordLiquidGlassBackdrop(discoverBackdrop)
+                else Modifier
+            )
             .padding(horizontal = NuvioTheme.spacing.xxxl),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
@@ -148,15 +249,16 @@ internal fun DiscoverSection(
         ) {
             DiscoverDropdownPicker(
                 modifier = Modifier.weight(1f)
-                    .focusRequester(filterFocusRequester),
+                    .focusRequester(typePickerFocusRequester)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        pickerAnchors["type"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
+                    },
                 title = stringResource(R.string.discover_filter_type),
                 value = selectedTypeLabel,
                 selectedValue = uiState.selectedDiscoverType,
                 expanded = expandedPicker == "type",
-                options = availableTypes.map { type ->
-                    val label = localizedTypeLabel(type)
-                    DiscoverOption(label, type)
-                },
+                options = typeOptions,
                 onExpandedChange = { shouldExpand ->
                     expandedPicker = if (shouldExpand) "type" else null
                 },
@@ -164,16 +266,22 @@ internal fun DiscoverSection(
                     onSelectType(option.value)
                     expandedPicker = null
                 },
-                blockFocus = blockFilterFocus
+                blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
+                useInlineGlassOverlay = liquidGlassEnabled
             )
 
             DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
+                    .focusRequester(catalogPickerFocusRequester)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        pickerAnchors["catalog"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
+                    },
                 title = stringResource(R.string.discover_filter_catalog),
                 value = selectedCatalogLabel,
                 selectedValue = uiState.selectedDiscoverCatalogKey,
                 expanded = expandedPicker == "catalog",
-                options = filteredCatalogs.map { DiscoverOption(it.catalogName, it.key) },
+                options = catalogOptions,
                 onExpandedChange = { shouldExpand ->
                     expandedPicker = if (shouldExpand) "catalog" else null
                 },
@@ -181,19 +289,22 @@ internal fun DiscoverSection(
                     onSelectCatalog(option.value)
                     expandedPicker = null
                 },
-                blockFocus = blockFilterFocus
+                blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
+                useInlineGlassOverlay = liquidGlassEnabled
             )
 
             DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
+                    .focusRequester(genrePickerFocusRequester)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        pickerAnchors["genre"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
+                    },
                 title = stringResource(R.string.discover_filter_genre),
                 value = selectedGenreLabel,
                 selectedValue = uiState.selectedDiscoverGenre ?: "__default__",
                 expanded = expandedPicker == "genre",
-                options = buildList {
-                    add(DiscoverOption(stringResource(R.string.discover_genre_default), "__default__"))
-                    addAll(genres.map { DiscoverOption(localizedGenreLabel(it), it) })
-                },
+                options = genreOptions,
                 onExpandedChange = { shouldExpand ->
                     expandedPicker = if (shouldExpand) "genre" else null
                 },
@@ -201,7 +312,8 @@ internal fun DiscoverSection(
                     onSelectGenre(option.value.takeUnless { it == "__default__" })
                     expandedPicker = null
                 },
-                blockFocus = blockFilterFocus
+                blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
+                useInlineGlassOverlay = liquidGlassEnabled
             )
         }
 
@@ -235,7 +347,11 @@ internal fun DiscoverSection(
             }
 
             uiState.discoverResults.isNotEmpty() -> {
-                Box(modifier = Modifier.onFocusChanged { gridHasFocus = it.hasFocus }) {
+                Box(
+                    modifier = Modifier
+                        .onFocusChanged { gridHasFocus = it.hasFocus }
+                        .hazeSource(state = discoverHazeState)
+                ) {
                 DiscoverGrid(
                     items = uiState.discoverResults,
                     posterCardStyle = posterCardStyle,
@@ -284,6 +400,200 @@ internal fun DiscoverSection(
             }
         }
     }
+
+    val activePickerKey = if (liquidGlassEnabled) expandedPicker else null
+    val activeAnchor = activePickerKey?.let { pickerAnchors[it] }
+    if (activePickerKey != null && activeAnchor != null) {
+        val (overlayOptions, overlaySelected, overlayReturnRequester) = when (activePickerKey) {
+            "type" -> Triple(typeOptions, uiState.selectedDiscoverType, typePickerFocusRequester)
+            "catalog" -> Triple(catalogOptions, uiState.selectedDiscoverCatalogKey, catalogPickerFocusRequester)
+            else -> Triple(genreOptions, uiState.selectedDiscoverGenre ?: "__default__", genrePickerFocusRequester)
+        }
+        val (anchorPos, anchorPxSize) = activeAnchor
+        val density = LocalDensity.current
+        val gapPx = with(density) { 8.dp.roundToPx() }
+        val offsetX = anchorPos.x - rootOriginPx.x
+        val offsetY = (anchorPos.y - rootOriginPx.y) + anchorPxSize.height + gapPx
+        val widthDp = with(density) { anchorPxSize.width.toDp() }
+        val selectedItemFocusRequester = remember(activePickerKey) { FocusRequester() }
+        var focusedOptionValue by remember(activePickerKey) { mutableStateOf<String?>(overlaySelected) }
+
+        androidx.activity.compose.BackHandler(enabled = true) {
+            expandedPicker = null
+        }
+
+        LaunchedEffect(activePickerKey, overlaySelected) {
+            var focused = selectedItemFocusRequester.requestFocusAfterFrames(frames = 2)
+            var attempt = 0
+            while (!focused && attempt < 5) {
+                delay(24)
+                focused = runCatching { selectedItemFocusRequester.requestFocus() }.getOrDefault(false)
+                attempt++
+            }
+        }
+
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides discoverBackdrop,
+            LocalInsideLiquidGlassBackdrop provides false
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(20f)
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK) {
+                        if (keyEvent.nativeKeyEvent.action == AndroidKeyEvent.ACTION_UP) {
+                            expandedPicker = null
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    expandedPicker = null
+                }
+        ) {
+            val dropdownDensity = LocalDensity.current
+            val optionBoundsPx = remember(activePickerKey) { mutableStateMapOf<String, Pair<Float, Float>>() }
+            val activeOptionKey = focusedOptionValue ?: overlaySelected
+            val activeOptionBounds = activeOptionKey?.let { optionBoundsPx[it] }
+            var hasInitDropdownBubble by remember(activePickerKey) { mutableStateOf(false) }
+            LaunchedEffect(activeOptionBounds) {
+                if (activeOptionBounds != null && !hasInitDropdownBubble) {
+                    hasInitDropdownBubble = true
+                }
+            }
+            val bubbleOffsetY by animateDpAsState(
+                targetValue = with(dropdownDensity) { (activeOptionBounds?.first ?: 0f).toDp() },
+                animationSpec = if (hasInitDropdownBubble) {
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    androidx.compose.animation.core.snap()
+                },
+                label = "discoverDropdownBubbleY"
+            )
+            val bubbleHeight by animateDpAsState(
+                targetValue = with(dropdownDensity) { (activeOptionBounds?.second ?: 0f).toDp() },
+                animationSpec = if (hasInitDropdownBubble) {
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    androidx.compose.animation.core.snap()
+                },
+                label = "discoverDropdownBubbleH"
+            )
+            val dropdownBorderBrush = NuvioTheme.focusRing.brush()
+            val showDropdownBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(offsetX, offsetY) }
+                    .width(widthDp)
+                    .heightIn(max = 320.dp)
+                    .appleLiquidGlassSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        hazeState = discoverHazeState,
+                        blurEnabled = true,
+                        tintAlpha = 0.42f,
+                        isHighlighted = true
+                    )
+                    .background(Color.Black.copy(alpha = 0.48f))
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp, horizontal = 6.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                if (activeOptionBounds != null && bubbleHeight > 0.dp) {
+                    val pillShape = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(0, bubbleOffsetY.toPx().roundToInt()) }
+                            .fillMaxWidth()
+                            .height(bubbleHeight)
+                            .clip(pillShape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (focusedOptionValue != null) 0.30f else 0.16f),
+                                        Color.White.copy(alpha = if (focusedOptionValue != null) 0.14f else 0.08f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = if (showDropdownBorder && focusedOptionValue != null) 1.2.dp else 0.8.dp,
+                                brush = if (showDropdownBorder && focusedOptionValue != null) {
+                                    dropdownBorderBrush
+                                } else {
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = if (focusedOptionValue != null) 0.55f else 0.25f),
+                                            Color.White.copy(alpha = 0.08f)
+                                        )
+                                    )
+                                },
+                                shape = pillShape
+                            )
+                    )
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    overlayOptions.forEach { option ->
+                        val isSelected = option.value == overlaySelected
+                        Surface(
+                            onClick = {
+                                when (activePickerKey) {
+                                    "type" -> onSelectType(option.value)
+                                    "catalog" -> onSelectCatalog(option.value)
+                                    "genre" -> onSelectGenre(option.value.takeUnless { it == "__default__" })
+                                }
+                                expandedPicker = null
+                                runCatching { overlayReturnRequester.requestFocus() }
+                            },
+                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
+                            colors = ClickableSurfaceDefaults.colors(
+                                containerColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                pressedContainerColor = Color.White.copy(alpha = 0.18f)
+                            ),
+                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coords ->
+                                    optionBoundsPx[option.value] = coords.positionInParent().y to coords.size.height.toFloat()
+                                }
+                                .then(
+                                    if (isSelected) Modifier.focusRequester(selectedItemFocusRequester)
+                                    else Modifier
+                                )
+                                .onFocusChanged { state ->
+                                val hasFocus = state.isFocused || state.hasFocus
+                                focusedOptionValue = when {
+                                    hasFocus -> option.value
+                                    focusedOptionValue == option.value -> null
+                                    else -> focusedOptionValue
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = option.label,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(textDirection = option.label.contentTextDirection()),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                }
+            }
+            }
+        }
+        }
+    }
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -297,10 +607,24 @@ private fun DiscoverDropdownPicker(
     options: List<DiscoverOption>,
     onExpandedChange: (Boolean) -> Unit,
     onSelect: (DiscoverOption) -> Unit,
-    blockFocus: Boolean = false
+    blockFocus: Boolean = false,
+    useInlineGlassOverlay: Boolean = false
 ) {
     var isFocused by remember { mutableStateOf(false) }
     var anchorSize by remember { mutableStateOf(IntSize.Zero) }
+    val liquidGlassEnabled = LocalLiquidGlassDropdownsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val pickerShape = remember(liquidGlassEnabled) {
+        if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(14.dp)
+    }
+    val pickerScale by animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && isFocused) 1.03f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "discoverPickerScale"
+    )
     // Seed focused option with the current selection so reopen highlights the right row
     // even before focus lands (fixes #2848 / incomplete #2507 race on TV).
     var focusedOptionValue by remember(expanded) {
@@ -342,22 +666,65 @@ private fun DiscoverDropdownPicker(
                 .then(
                     if (blockFocus) Modifier.focusProperties { canFocus = false }
                     else Modifier
-                ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-            colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
-            ),
-            border = CardDefaults.border(
-                border = Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(14.dp)
-                ),
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(14.dp)
                 )
-            ),
+                .then(
+                    if (liquidGlassEnabled) {
+                        Modifier
+                            .graphicsLayer {
+                                scaleX = pickerScale
+                                scaleY = pickerScale
+                            }
+                            .appleLiquidGlassSurface(
+                                shape = pickerShape,
+                                hazeState = hazeState,
+                                blurEnabled = hazeState != null,
+                                tintAlpha = if (isFocused) 0.48f else 0.34f,
+                                isHighlighted = isFocused
+                            )
+                            .then(
+                                if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isFocused) {
+                                    Modifier.border(
+                                        com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                        NuvioTheme.focusRing.brush(),
+                                        pickerShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = CardDefaults.shape(shape = pickerShape),
+            colors = if (liquidGlassEnabled) {
+                CardDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent
+                )
+            } else {
+                CardDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.FocusBackground
+                )
+            },
+            border = if (liquidGlassEnabled) {
+                CardDefaults.border(
+                    border = Border.None,
+                    focusedBorder = Border.None
+                )
+            } else {
+                CardDefaults.border(
+                    border = Border(
+                        border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
+                        shape = pickerShape
+                    ),
+                    focusedBorder = Border(
+                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                        shape = pickerShape
+                    )
+                )
+            },
             scale = CardDefaults.scale(
                 focusedScale = 1.0f,
                 pressedScale = 1.0f
@@ -366,13 +733,13 @@ private fun DiscoverDropdownPicker(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = if (liquidGlassEnabled) 18.dp else 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary
+                    color = if (liquidGlassEnabled) Color.White.copy(alpha = 0.72f) else NuvioTheme.colors.TextTertiary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -384,7 +751,7 @@ private fun DiscoverDropdownPicker(
                         style = MaterialTheme.typography.titleMedium.copy(
                             textDirection = value.contentTextDirection()
                         ),
-                        color = NuvioTheme.colors.TextPrimary,
+                        color = if (liquidGlassEnabled) Color.White else NuvioTheme.colors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -392,13 +759,18 @@ private fun DiscoverDropdownPicker(
                         imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = if (expanded) stringResource(R.string.cd_collapse, title) else stringResource(R.string.cd_expand, title),
                         modifier = Modifier.size(20.dp),
-                        tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
+                        tint = if (liquidGlassEnabled) {
+                            if (isFocused) Color.White else Color.White.copy(alpha = 0.78f)
+                        } else {
+                            if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
+                        }
                     )
                 }
             }
         }
 
-        DropdownMenu(
+        if (!useInlineGlassOverlay) {
+            DropdownMenu(
             expanded = expanded,
             onDismissRequest = {
                 focusedOptionValue = null
@@ -407,25 +779,42 @@ private fun DiscoverDropdownPicker(
             modifier = Modifier
                 .width(with(LocalDensity.current) { anchorSize.width.toDp() })
                 .heightIn(max = 320.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            shape = if (liquidGlassEnabled) RoundedCornerShape(22.dp) else RoundedCornerShape(14.dp),
+            containerColor = if (liquidGlassEnabled) Color(0xFF1A1E28).copy(alpha = 0.92f) else NuvioTheme.colors.BackgroundCard,
             tonalElevation = NuvioTheme.spacing.none,
-            shadowElevation = NuvioTheme.spacing.sm,
-            border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            shadowElevation = if (liquidGlassEnabled) 16.dp else NuvioTheme.spacing.sm,
+            border = if (liquidGlassEnabled) {
+                BorderStroke(0.9.dp, Color.White.copy(alpha = 0.24f))
+            } else {
+                BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            }
         ) {
             options.forEach { option ->
                 val isSelected = option.value == selectedValue
                 val isOptionFocused = option.value == focusedOptionValue
-                val itemTextColor = when {
-                    isOptionFocused -> NuvioTheme.colors.OnSecondary
-                    isSelected -> NuvioTheme.colors.TextPrimary
-                    else -> NuvioTheme.colors.TextPrimary
+                val itemTextColor = if (liquidGlassEnabled) {
+                    Color.White
+                } else {
+                    when {
+                        isOptionFocused -> NuvioTheme.colors.OnSecondary
+                        isSelected -> NuvioTheme.colors.TextPrimary
+                        else -> NuvioTheme.colors.TextPrimary
+                    }
                 }
-                val itemBackgroundColor = when {
-                    isOptionFocused -> NuvioTheme.colors.Secondary
-                    isSelected -> NuvioTheme.colors.FocusBackground
-                    else -> Color.Transparent
+                val itemBackgroundColor = if (liquidGlassEnabled) {
+                    when {
+                        isOptionFocused -> Color.White.copy(alpha = 0.22f)
+                        isSelected -> Color.White.copy(alpha = 0.10f)
+                        else -> Color.Transparent
+                    }
+                } else {
+                    when {
+                        isOptionFocused -> NuvioTheme.colors.Secondary
+                        isSelected -> NuvioTheme.colors.FocusBackground
+                        else -> Color.Transparent
+                    }
                 }
+                val itemShape = if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(10.dp)
 
                 DropdownMenuItem(
                     modifier = Modifier
@@ -441,7 +830,14 @@ private fun DiscoverDropdownPicker(
                         .padding(horizontal = 6.dp, vertical = NuvioTheme.spacing.xxs)
                         .background(
                             color = itemBackgroundColor,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = itemShape
+                        )
+                        .then(
+                            if (liquidGlassEnabled && isOptionFocused) {
+                                Modifier.border(0.8.dp, Color.White.copy(alpha = 0.42f), itemShape)
+                            } else {
+                                Modifier
+                            }
                         )
                         .onFocusChanged { state ->
                             val hasFocus = state.isFocused || state.hasFocus
@@ -469,6 +865,7 @@ private fun DiscoverDropdownPicker(
                     )
                 )
             }
+        }
         }
     }
 }
@@ -651,9 +1048,14 @@ internal fun DiscoverGrid(
                     }
                 }
             ),
-        contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+        contentPadding = PaddingValues(
+            start = if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
+            end = if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
+            top = if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
+            bottom = NuvioTheme.spacing.xxl
+        ),
+        horizontalArrangement = Arrangement.spacedBy(if (LocalAppleTvCardStyleEnabled.current) 22.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (LocalAppleTvCardStyleEnabled.current) 26.dp else NuvioTheme.spacing.lg)
     ) {
         itemsIndexed(
             items = items,

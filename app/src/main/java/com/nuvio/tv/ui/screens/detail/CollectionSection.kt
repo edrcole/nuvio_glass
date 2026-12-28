@@ -144,7 +144,7 @@ fun CollectionSection(
                 }
                 .focusGroup(),
             contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            horizontalArrangement = Arrangement.spacedBy(if (com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current) 22.dp else NuvioTheme.spacing.md)
         ) {
             itemsIndexed(
                 items = items,

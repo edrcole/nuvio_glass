@@ -2,7 +2,15 @@ package com.nuvio.tv.ui.components
 
 import android.os.Build
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -64,6 +72,42 @@ import kotlinx.coroutines.launch
  * Here the same spring is only read while placing the card, so a focus change recomposes this
  * composable once.
  */
+val LocalAppleTvCardStyleEnabled = compositionLocalOf { true }
+val LocalAppleTvDepthEnabled = compositionLocalOf { true }
+val LocalAppleTvBorderEnabled = compositionLocalOf { false }
+val APPLE_TV_FOCUS_BORDER_WIDTH = 1.6.dp
+private val AppleTvCardShape = RoundedCornerShape(16.dp)
+
+@Composable
+fun Modifier.appleTvFocusBorderOverlay(
+    enabled: Boolean,
+    cornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
+    isCircle: Boolean = false
+): Modifier {
+    if (!enabled) return this
+    val ringBrush = com.nuvio.tv.ui.theme.NuvioTheme.focusRing.brush()
+    return this.drawWithContent {
+        drawContent()
+        val w = APPLE_TV_FOCUS_BORDER_WIDTH.toPx()
+        val half = w / 2f
+        val topLeft = Offset(half, half)
+        val boxSize = Size((size.width - w).coerceAtLeast(0f), (size.height - w).coerceAtLeast(0f))
+        if (isCircle) {
+            val r = (minOf(boxSize.width, boxSize.height) / 2f).coerceAtLeast(0f)
+            drawCircle(brush = ringBrush, radius = r, style = Stroke(width = w))
+        } else {
+            val cr = (cornerRadius.toPx() - half).coerceAtLeast(0f)
+            drawRoundRect(
+                brush = ringBrush,
+                topLeft = topLeft,
+                size = boxSize,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cr, cr),
+                style = Stroke(width = w)
+            )
+        }
+    }
+}
+
 @Composable
 fun LightweightCard(
     onClick: () -> Unit,
@@ -74,6 +118,10 @@ fun LightweightCard(
     focusedGlow: Glow = Glow.None,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val effectiveShape = if (appleTvStyle) AppleTvCardShape else shape
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val pressed by interactionSource.collectIsPressedAsState()
@@ -81,8 +129,26 @@ fun LightweightCard(
         targetValue = if (focused) FOCUSED_Z_INDEX else NON_FOCUSED_Z_INDEX,
         label = "zIndex"
     )
-    val border = if (focused || pressed) focusedBorder else Border.None
-    val glow = if (focused && !pressed) focusedGlow else Glow.None
+    val cardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && focused) 1.09f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "appleTvCardScale"
+    )
+    val border = if (appleTvStyle) {
+        Border.None
+    } else if (focused || pressed) {
+        focusedBorder
+    } else {
+        Border.None
+    }
+    val glow = if (appleTvStyle) {
+        if (appleTvDepth && focused && !pressed) Glow(elevationColor = Color.Black.copy(alpha = 0.80f), elevation = 30.dp) else Glow.None
+    } else {
+        if (focused && !pressed) focusedGlow else Glow.None
+    }
     val glowColor = if (glow.elevationColor == MaterialTheme.colorScheme.surface) {
         MaterialTheme.colorScheme.surfaceColorAtElevation(glow.elevation)
     } else {
@@ -126,10 +192,10 @@ fun LightweightCard(
                     }
                     onLongClick { false }
                 }
-                .graphicsLayer(scaleX = 1f, scaleY = 1f)
+                .graphicsLayer(scaleX = cardScale, scaleY = cardScale)
                 .then(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        CardGlowElement(shape, glowBlurRadiusPx, glowColor)
+                        CardGlowElement(effectiveShape, glowBlurRadiusPx, glowColor)
                     } else {
                         Modifier
                     }
@@ -140,15 +206,34 @@ fun LightweightCard(
                         placeable.place(0, 0, zIndex = zIndex.value)
                     }
                 }
-                .then(if (border != Border.None) CardBorderElement(shape, border) else Modifier)
-                .background(containerColor, shape)
+                .then(
+                    if (appleTvStyle && appleTvDepth) {
+                        Modifier.shadow(
+                            elevation = if (focused) 24.dp else 6.dp,
+                            shape = effectiveShape,
+                            ambientColor = Color.Black.copy(alpha = 0.75f),
+                            spotColor = Color.Black.copy(alpha = 0.85f)
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(if (border != Border.None) CardBorderElement(effectiveShape, border) else Modifier)
+                .background(containerColor, effectiveShape)
                 .graphicsLayer {
-                    this.shape = shape
+                    this.shape = effectiveShape
                     clip = true
                 },
             propagateMinConstraints = true
         ) {
-            Box(modifier = Modifier.graphicsLayer { alpha = 1f }) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { alpha = 1f }
+                    .appleTvFocusBorderOverlay(
+                        enabled = appleTvStyle && appleTvBorder && (focused || pressed),
+                        cornerRadius = 16.dp
+                    )
+            ) {
                 Column(content = content)
             }
         }

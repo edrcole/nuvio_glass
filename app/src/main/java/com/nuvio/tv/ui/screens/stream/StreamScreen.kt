@@ -45,6 +45,17 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
+import com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -401,6 +412,11 @@ fun StreamScreen(
     }
 
     val showOverlay = uiState.showDirectAutoPlayOverlay || uiState.externalPlayerOverlayVisible
+    val streamBackdrop = if (LocalLiquidGlassPremiumEnabled.current && isLiquidGlassPremiumSupported()) {
+        rememberKyantLiquidGlassBackdrop()
+    } else {
+        null
+    }
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -409,11 +425,21 @@ fun StreamScreen(
         StreamBackdrop(
             backdrop = uiState.backdrop ?: uiState.poster,
             isLoading = uiState.isLoading,
-            modifier = if (streamHazeState != null && uiState.autoPlayDecided && !showOverlay) {
-                Modifier.hazeSource(state = streamHazeState)
-            } else {
-                Modifier
-            }
+            modifier = Modifier
+                .then(
+                    if (streamHazeState != null && uiState.autoPlayDecided && !showOverlay) {
+                        Modifier.hazeSource(state = streamHazeState)
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(
+                    if (streamBackdrop != null && uiState.autoPlayDecided && !showOverlay) {
+                        Modifier.recordLiquidGlassBackdrop(streamBackdrop)
+                    } else {
+                        Modifier
+                    }
+                )
         )
 
         if (!uiState.autoPlayDecided) {
@@ -441,6 +467,10 @@ fun StreamScreen(
             )
         } else {
             // Content overlay
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides streamBackdrop,
+                LocalInsideLiquidGlassBackdrop provides false
+            ) {
             Row(
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -523,6 +553,7 @@ fun StreamScreen(
                         .weight(0.6f)
                         .fillMaxHeight()
                 )
+            }
             }
         }
 
@@ -1045,26 +1076,56 @@ private fun ErrorState(
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
 
         var isFocused by remember { mutableStateOf(false) }
+        val liquidGlassEnabled = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
+        val hazeState = com.nuvio.tv.ui.components.LocalLiquidGlassHazeState.current
+        val showBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+        val retryShape = if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(NuvioTheme.radii.sm)
         Card(
             onClick = onRetry,
-            modifier = Modifier.onFocusChanged { isFocused = it.isFocused },
-            colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.Secondary
-            ),
-            border = CardDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.sm)
+            modifier = Modifier
+                .onFocusChanged { isFocused = it.isFocused }
+                .then(
+                    if (liquidGlassEnabled) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = retryShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (isFocused) 0.50f else 0.34f,
+                            isHighlighted = isFocused
+                        ).appleTvFocusBorderOverlay(
+                            enabled = showBorder && isFocused,
+                            cornerRadius = 999.dp
+                        )
+                    } else Modifier
+                ),
+            colors = if (liquidGlassEnabled) {
+                CardDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent
                 )
-            ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
-            scale = CardDefaults.scale(focusedScale = 1.02f)
+            } else {
+                CardDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.Secondary
+                )
+            },
+            border = if (liquidGlassEnabled) {
+                CardDefaults.border(focusedBorder = Border.None)
+            } else {
+                CardDefaults.border(
+                    focusedBorder = Border(
+                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                        shape = retryShape
+                    )
+                )
+            },
+            shape = CardDefaults.shape(shape = retryShape),
+            scale = CardDefaults.scale(focusedScale = if (liquidGlassEnabled) 1.05f else 1.02f)
         ) {
             Text(
                 text = stringResource(R.string.stream_retry),
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+                color = if (liquidGlassEnabled) Color.White else if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
         }
@@ -1378,10 +1439,24 @@ private fun StreamCard(
     val streamName = remember(stream, unknownStreamLabel) { stream.getDisplayNameOrNull() ?: unknownStreamLabel }
     val streamDescription = remember(stream) { stream.getDisplayDescription() }
     val hasBadges = stream.badges.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints?.videoSize != null) || reserveBadgeSpace
-    val cardShape = RoundedCornerShape(NuvioTheme.radii.md)
+    val liquidGlassEnabled = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
+    val appleTvStyle = com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled.current
+    val appleTvBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
+    val hazeState = com.nuvio.tv.ui.components.LocalLiquidGlassHazeState.current
+    val useGlassCard = liquidGlassEnabled || appleTvStyle
+    val cardShape = if (useGlassCard) RoundedCornerShape(16.dp) else RoundedCornerShape(NuvioTheme.radii.md)
     val hasGradientFocusRing = NuvioTheme.palette.focusRingGradient.size > 1
 
     var isFocused by remember { mutableStateOf(false) }
+    val streamScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (useGlassCard && isFocused) 1.035f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.78f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "streamCardScale"
+    )
 
     // Track whether badges transitioned from empty to non-empty while this
     // card was composed. If they did, we animate. If the card enters
@@ -1417,13 +1492,42 @@ private fun StreamCard(
                 if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN && event.key == Key.DirectionUp) {
                     onUpKey(); true
                 } else false
-            } else Modifier),
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundElevated,
-            focusedContainerColor = NuvioTheme.colors.BackgroundElevated
-        ),
+            } else Modifier)
+            .then(
+                if (useGlassCard) {
+                    Modifier
+                        .zIndex(if (isFocused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = streamScale
+                            scaleY = streamScale
+                        }
+                        .then(
+                            if (appleTvDepth) {
+                                Modifier.shadow(
+                                    elevation = if (isFocused) 18.dp else 6.dp,
+                                    shape = cardShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.75f),
+                                    spotColor = Color.Black.copy(alpha = 0.85f)
+                                )
+                            } else Modifier
+                        )
+                } else Modifier
+            ),
+        colors = if (useGlassCard) {
+            CardDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent
+            )
+        } else {
+            CardDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundElevated,
+                focusedContainerColor = NuvioTheme.colors.BackgroundElevated
+            )
+        },
         shape = CardDefaults.shape(shape = cardShape),
-        border = if (hasGradientFocusRing) {
+        border = if (useGlassCard) {
+            CardDefaults.border(border = Border.None, focusedBorder = Border.None)
+        } else if (hasGradientFocusRing) {
             CardDefaults.border(
                 border = outlineBorder(outlined, cardShape),
                 focusedBorder = Border(
@@ -1439,6 +1543,35 @@ private fun StreamCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (useGlassCard) {
+                        Modifier
+                            .clip(cardShape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF343A46).copy(alpha = if (isFocused) 0.50f else 0.32f),
+                                        Color(0xFF151820).copy(alpha = if (isFocused) 0.66f else 0.48f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = if (appleTvBorder && isFocused) com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH else 0.9.dp,
+                                brush = if (appleTvBorder && isFocused) NuvioTheme.focusRing.brush() else androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = if (isFocused) listOf(
+                                        Color.White.copy(alpha = 0.42f),
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.24f)
+                                    ) else listOf(
+                                        Color.White.copy(alpha = 0.18f),
+                                        Color.White.copy(alpha = 0.04f),
+                                        Color.White.copy(alpha = 0.10f)
+                                    )
+                                ),
+                                shape = cardShape
+                            )
+                    } else Modifier
+                )
                 .padding(NuvioTheme.spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)

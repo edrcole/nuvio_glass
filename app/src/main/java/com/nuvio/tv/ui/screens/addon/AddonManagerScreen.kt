@@ -197,7 +197,7 @@ fun AddonManagerScreen(
     viewModel: AddonManagerViewModel = hiltViewModel(),
     showBuiltInHeader: Boolean = true,
     onBackPress: () -> Unit = {},
-    onNavigateToCatalogOrder: () -> Unit = {},
+    onNavigateToCatalogOrder: (String?) -> Unit = {},
     onNavigateToCollections: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -675,10 +675,26 @@ fun AddonManagerScreen(
                         onClick = {
                             restoreManageFromPhoneFocus = false
                             pendingFocusRestore = AddonManagerFocusTarget.CatalogOrder
-                            onNavigateToCatalogOrder()
+                            onNavigateToCatalogOrder(null)
                         },
                         focusRequester = catalogOrderFocusRequester
                     )
+                    val customPages = com.nuvio.tv.ui.components.LocalCustomPages.current
+                    customPages.forEach { customPage ->
+                        CatalogOrderEntryCard(
+                            onClick = {
+                                restoreManageFromPhoneFocus = false
+                                pendingFocusRestore = AddonManagerFocusTarget.CatalogOrder
+                                onNavigateToCatalogOrder(customPage.id)
+                            },
+                            titleOverride = "Riordina cataloghi · ${customPage.name}",
+                            subtitleOverride = if (customPage.unlinkedFromHome) {
+                                "Svincolata dalla Home · ${customPage.filterSummary()}"
+                            } else {
+                                "Collegata alla Home · ${customPage.filterSummary()}"
+                            }
+                        )
+                    }
             }
 
             if (!isEssential) {
@@ -973,7 +989,9 @@ private fun ManageFromPhoneCard(
 @Composable
 private fun CatalogOrderEntryCard(
     onClick: () -> Unit,
-    focusRequester: FocusRequester
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    titleOverride: String? = null,
+    subtitleOverride: String? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
@@ -1014,12 +1032,12 @@ private fun CatalogOrderEntryCard(
                 Spacer(modifier = Modifier.width(NuvioTheme.spacing.lg))
                 Column {
                     Text(
-                        text = stringResource(R.string.addon_reorder_title),
+                        text = titleOverride ?: stringResource(R.string.addon_reorder_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, textDirection = TextDirection.Content),
                         color = NuvioTheme.colors.TextPrimary,
                     )
                     Text(
-                        text = stringResource(R.string.addon_reorder_subtitle),
+                        text = subtitleOverride ?: stringResource(R.string.addon_reorder_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = NuvioTheme.colors.TextSecondary
                     )

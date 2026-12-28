@@ -106,6 +106,10 @@ fun CatalogOrderScreen(
                         followAddonsOrder = uiState.followAddonsOrder,
                         movingKey = uiState.movingKey,
                         onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
+                        isCustomPageMode = uiState.isCustomPageMode,
+                        customPageTitle = uiState.customPageTitle,
+                        unlinkedFromHome = uiState.unlinkedFromHome,
+                        onToggleUnlinkFromHome = viewModel::toggleUnlinkFromHome,
                     )
                     Box(
                         modifier = Modifier
@@ -128,6 +132,10 @@ fun CatalogOrderScreen(
                         followAddonsOrder = uiState.followAddonsOrder,
                         movingKey = uiState.movingKey,
                         onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
+                        isCustomPageMode = uiState.isCustomPageMode,
+                        customPageTitle = uiState.customPageTitle,
+                        unlinkedFromHome = uiState.unlinkedFromHome,
+                        onToggleUnlinkFromHome = viewModel::toggleUnlinkFromHome,
                     )
                     Text(
                         text = stringResource(R.string.catalog_order_empty),
@@ -165,6 +173,10 @@ fun CatalogOrderScreen(
                             followAddonsOrder = uiState.followAddonsOrder,
                             movingKey = uiState.movingKey,
                             onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
+                            isCustomPageMode = uiState.isCustomPageMode,
+                            customPageTitle = uiState.customPageTitle,
+                            unlinkedFromHome = uiState.unlinkedFromHome,
+                            onToggleUnlinkFromHome = viewModel::toggleUnlinkFromHome,
                         )
                     },
                     useHeaderAwareBringIntoView = true,
@@ -237,20 +249,37 @@ private fun CatalogOrderHeader(
     followAddonsOrder: Boolean,
     movingKey: String?,
     onToggleFollowAddons: (Boolean) -> Unit,
+    isCustomPageMode: Boolean = false,
+    customPageTitle: String? = null,
+    unlinkedFromHome: Boolean = false,
+    onToggleUnlinkFromHome: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
     Text(
-        text = stringResource(R.string.catalog_order_title),
+        text = if (isCustomPageMode && !customPageTitle.isNullOrBlank()) {
+            "Riordina cataloghi · $customPageTitle"
+        } else {
+            stringResource(R.string.catalog_order_title)
+        },
         style = MaterialTheme.typography.headlineLarge,
         color = NuvioTheme.colors.TextPrimary,
     )
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
     Text(
-        text = stringResource(R.string.catalog_order_subtitle),
+        text = if (isCustomPageMode) {
+            if (unlinkedFromHome) {
+                "Svincolata dalla Home: i nuovi cataloghi aggiunti in Home non vengono aggiunti qui in automatico."
+            } else {
+                "Collegata alla Home: segue gli aggiornamenti della Home, ma puoi riordinare e attivare/disattivare i cataloghi."
+            }
+        } else {
+            stringResource(R.string.catalog_order_subtitle)
+        },
         style = MaterialTheme.typography.bodyMedium,
         color = NuvioTheme.colors.TextSecondary,
     )
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+    val switchChecked = if (isCustomPageMode) unlinkedFromHome else followAddonsOrder
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -258,12 +287,20 @@ private fun CatalogOrderHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.catalog_order_follow_addons),
+                text = if (isCustomPageMode) "Svincola dalla Home" else stringResource(R.string.catalog_order_follow_addons),
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
             )
             Text(
-                text = stringResource(R.string.catalog_order_follow_addons_desc),
+                text = if (isCustomPageMode) {
+                    if (unlinkedFromHome) {
+                        "Attivo: questa pagina usa solo i propri cataloghi congelati."
+                    } else {
+                        "Disattivo: questa pagina si aggiorna in automatico con la Home."
+                    }
+                } else {
+                    stringResource(R.string.catalog_order_follow_addons_desc)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = NuvioTheme.colors.TextSecondary,
             )
@@ -271,12 +308,16 @@ private fun CatalogOrderHeader(
         Surface(
             onClick = {
                 if (movingKey == null) {
-                    onToggleFollowAddons(!followAddonsOrder)
+                    if (isCustomPageMode) {
+                        onToggleUnlinkFromHome()
+                    } else {
+                        onToggleFollowAddons(!followAddonsOrder)
+                    }
                 }
             },
             modifier = Modifier.semantics {
                 role = Role.Switch
-                toggleableState = if (followAddonsOrder) ToggleableState.On else ToggleableState.Off
+                toggleableState = if (switchChecked) ToggleableState.On else ToggleableState.Off
             },
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,

@@ -149,7 +149,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.nuvio.tv"
+        applicationId = "com.nuvio.tv.custom"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
@@ -697,6 +697,10 @@ dependencies {
     implementation("io.github.abdallahmehiz:mpv-android-lib:0.2.1")
     implementation("org.videolan.android:libvlc-all:3.7.7")
     implementation("dev.chrisbanes.haze:haze-android:1.7.2") {
+        exclude(group = "org.jetbrains.compose.ui")
+        exclude(group = "org.jetbrains.compose.foundation")
+    }
+    implementation("io.github.kyant0:backdrop:1.0.6") {
         exclude(group = "org.jetbrains.compose.ui")
         exclude(group = "org.jetbrains.compose.foundation")
     }

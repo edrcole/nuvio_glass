@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
@@ -69,12 +70,15 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
     val sportsSettings by sports.settings.collectAsStateWithLifecycle()
     val follows by calendar.follows.collectAsStateWithLifecycle()
     val discover by layout.discoverLocation.collectAsStateWithLifecycle(initialValue = DiscoverLocation.IN_SEARCH)
+    val customPages by layout.customPages.collectAsStateWithLifecycle(initialValue = emptyList())
     val onDemandHas by onDemand.hasContent.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     fun update(t: (LiveTvSettings) -> LiveTvSettings) = scope.launch { prefs.updateSettings(t) }
     var dialog by remember { mutableStateOf<String?>(null) }
+    var editingCustomPage by remember { mutableStateOf<com.nuvio.tv.domain.model.CustomPageConfig?>(null) }
+    var showCreateCustomPage by remember { mutableStateOf(false) }
 
-    val order = SideMenuPages.order(s.sideMenuOrder)
+    val order = SideMenuPages.orderWithCustom(s.sideMenuOrder, customPages.map { it.id })
     val hidden = SideMenuPages.hidden(s.sideMenuHidden)
     val startRoute = com.nuvio.tv.livetv.startup.StartPage.routeFor(s, sportsSettings.showInSidebar)
     fun move(id: String, by: Int) {
@@ -200,28 +204,71 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
             item(key = "pages") {
                 SettingsGroupCard(title = "Pages", subtitle = "OK turns a page on or off. The arrows move it up or down the menu. Settings always stays at the bottom.") {
                     order.forEachIndexed { index, id ->
-                        val r = rowFor(id)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (r.value != null) {
-                                SettingsActionRow(
-                                    title = r.title,
-                                    subtitle = r.subtitle,
-                                    value = r.value,
-                                    onClick = r.onClick,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
+                        val customPage = customPages.firstOrNull { it.id == id }
+                        if (customPage != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SettingsToggleRow(
-                                    title = r.title,
-                                    subtitle = r.subtitle,
-                                    checked = r.on,
-                                    onToggle = r.onClick,
+                                    title = customPage.name,
+                                    subtitle = listOfNotNull(
+                                        customPage.description.takeIf { it.isNotBlank() },
+                                        customPage.filterSummary()
+                                    ).joinToString(" · "),
+                                    checked = customPage.enabled,
+                                    onToggle = {
+                                        scope.launch {
+                                            layout.setCustomPages(
+                                                customPages.map {
+                                                    if (it.id == customPage.id) it.copy(enabled = !it.enabled) else it
+                                                }
+                                            )
+                                        }
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
+                                EditPenButton { editingCustomPage = customPage }
+                                ArrowButton(up = true, enabled = index > 0) { move(id, -1) }
+                                ArrowButton(up = false, enabled = index < order.lastIndex) { move(id, 1) }
                             }
-                            ArrowButton(up = true, enabled = index > 0) { move(id, -1) }
-                            ArrowButton(up = false, enabled = index < order.lastIndex) { move(id, 1) }
+                        } else {
+                            val r = rowFor(id)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (r.value != null) {
+                                    SettingsActionRow(
+                                        title = r.title,
+                                        subtitle = r.subtitle,
+                                        value = r.value,
+                                        onClick = r.onClick,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    SettingsToggleRow(
+                                        title = r.title,
+                                        subtitle = r.subtitle,
+                                        checked = r.on,
+                                        onToggle = r.onClick,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                ArrowButton(up = true, enabled = index > 0) { move(id, -1) }
+                                ArrowButton(up = false, enabled = index < order.lastIndex) { move(id, 1) }
+                            }
                         }
+                    }
+
+                    if (customPages.size < com.nuvio.tv.domain.model.MAX_CUSTOM_PAGES) {
+                        SettingsActionRow(
+                            title = "+ Add New Pages",
+                            subtitle = "Crea una pagina personalizzata stile Home (${customPages.size}/${com.nuvio.tv.domain.model.MAX_CUSTOM_PAGES})",
+                            value = "${customPages.size}/${com.nuvio.tv.domain.model.MAX_CUSTOM_PAGES}",
+                            onClick = { showCreateCustomPage = true }
+                        )
+                    } else {
+                        SettingsActionRow(
+                            title = "Add New Pages",
+                            subtitle = "Hai raggiunto il limite massimo di ${com.nuvio.tv.domain.model.MAX_CUSTOM_PAGES} pagine personalizzate",
+                            value = "${customPages.size}/${com.nuvio.tv.domain.model.MAX_CUSTOM_PAGES}",
+                            onClick = { LiveTvNotice.show("Massimo 2 pagine personalizzate") }
+                        )
                     }
                 }
             }
@@ -254,6 +301,43 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 }
             }
         }
+    }
+
+    if (showCreateCustomPage || editingCustomPage != null) {
+        val target = editingCustomPage
+        com.nuvio.tv.ui.components.CustomPageEditorDialog(
+            initialPage = target,
+            onDismiss = {
+                showCreateCustomPage = false
+                editingCustomPage = null
+            },
+            onSave = { saved ->
+                scope.launch {
+                    val updated = if (target != null) {
+                        customPages.map { if (it.id == target.id) saved.copy(id = target.id) else it }
+                    } else {
+                        val nextId = com.nuvio.tv.domain.model.nextAvailableCustomPageId(customPages)
+                        if (nextId != null) {
+                            customPages + saved.copy(id = nextId)
+                        } else {
+                            customPages
+                        }
+                    }
+                    layout.setCustomPages(updated)
+                }
+                showCreateCustomPage = false
+                editingCustomPage = null
+            },
+            onDelete = if (target != null) {
+                {
+                    scope.launch {
+                        layout.setCustomPages(customPages.filterNot { it.id == target.id })
+                    }
+                    showCreateCustomPage = false
+                    editingCustomPage = null
+                }
+            } else null
+        )
     }
 
     when (dialog) {
@@ -315,6 +399,35 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 dialog = null
             },
             onDismiss = { dialog = null }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EditPenButton(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = liveCellColors(focused, Color.White.copy(alpha = 0.08f))
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .size(46.dp)
+            .clip(shape)
+            .background(colors.background)
+            .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+            .onFocusChanged { focused = it.isFocused }
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.tv.material3.Icon(
+            Icons.Default.Edit,
+            contentDescription = "Modifica pagina",
+            tint = focusedTextColor(focused),
+            modifier = Modifier.size(20.dp)
         )
     }
 }

@@ -17,6 +17,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -31,7 +34,8 @@ fun ProfileAvatarCircle(
     size: Dp = 80.dp,
     isSelected: Boolean = false,
     avatarImageUrl: String? = null,
-    imageCrossfade: Boolean = true
+    imageCrossfade: Boolean = true,
+    showEmptyPersonIcon: Boolean = false
 ) {
     val avatarColor = runCatching { Color(android.graphics.Color.parseColor(colorHex)) }
         .getOrDefault(NuvioPrimitives.blue500)
@@ -69,6 +73,13 @@ fun ProfileAvatarCircle(
                     .size(size)
                     .clip(CircleShape),
                 contentScale = ContentScale.Crop
+            )
+        } else if (showEmptyPersonIcon && name.isBlank()) {
+            Icon(
+                imageVector = Icons.Rounded.PersonOutline,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.88f),
+                modifier = Modifier.size(size * 0.48f)
             )
         } else {
             Text(

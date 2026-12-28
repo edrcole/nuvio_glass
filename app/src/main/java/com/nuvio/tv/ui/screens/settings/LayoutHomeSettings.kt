@@ -208,6 +208,14 @@ internal fun LayoutSidebarSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
+    if (uiState.liquidGlassTopBarEnabled) {
+        androidx.tv.material3.Text(
+            text = "Barra Liquid Glass attiva in Impostazioni → Aspetto Liquid Glass. Disattivala lì per usare la barra standard di Nuvio.",
+            style = androidx.tv.material3.MaterialTheme.typography.bodySmall,
+            color = com.nuvio.tv.ui.theme.NuvioTheme.colors.TextSecondary
+        )
+        return
+    }
     SettingsToggleRow(
         title = stringResource(R.string.layout_modern_sidebar),
         subtitle = stringResource(R.string.layout_modern_sidebar_sub),

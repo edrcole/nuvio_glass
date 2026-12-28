@@ -1,6 +1,9 @@
 package com.nuvio.tv.livetv.sports
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +37,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.zIndex
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
@@ -125,6 +138,47 @@ internal fun bandColor(c: Color): Color = lerp(c, SportsLook.Ink, if (c.luminanc
  * glow. Playing in the window (or a big event): a border in [accent].
  */
 @Composable
+internal fun Modifier.appleSportsGlassPill(
+    focused: Boolean,
+    selected: Boolean = false,
+    shape: Shape = RoundedCornerShape(999.dp)
+): Modifier {
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val ringBrush = NuvioTheme.focusRing.brush()
+    val pillScale by animateFloatAsState(
+        targetValue = if (focused) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "sportsGlassPillScale"
+    )
+    return this
+        .zIndex(if (focused) 1f else 0f)
+        .graphicsLayer {
+            scaleX = pillScale
+            scaleY = pillScale
+        }
+        .appleLiquidGlassSurface(
+            shape = shape,
+            hazeState = hazeState,
+            blurEnabled = hazeState != null,
+            tintAlpha = when {
+                selected && focused -> 0.54f
+                selected -> 0.44f
+                focused -> 0.46f
+                else -> 0.30f
+            },
+            isHighlighted = focused || selected
+        )
+        .then(
+            if (showBorder && focused) {
+                Modifier.border(com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH, ringBrush, shape)
+            } else {
+                Modifier
+            }
+        )
+}
+
+@Composable
 internal fun Modifier.sportsFrame(
     focused: Boolean,
     playing: Boolean = false,
@@ -132,7 +186,57 @@ internal fun Modifier.sportsFrame(
     radius: Dp = 14.dp,
     background: Color = SportsLook.Card
 ): Modifier {
-    val shape = RoundedCornerShape(radius)
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val effectiveRadius = if (appleTvStyle && radius < 16.dp) 16.dp else radius
+    val shape = RoundedCornerShape(effectiveRadius)
+    if (appleTvStyle) {
+        val cardScale by animateFloatAsState(
+            targetValue = if (focused) 1.07f else 1f,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            label = "sportsAppleCardScale"
+        )
+        val ringBrush = NuvioTheme.focusRing.brush()
+        return this
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .then(
+                if (appleTvDepth) {
+                    Modifier.shadow(
+                        elevation = if (focused) 22.dp else 6.dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.75f),
+                        spotColor = Color.Black.copy(alpha = 0.85f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .background(background)
+            .then(
+                if ((focused && appleTvBorder) || playing) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val w = (if (focused && appleTvBorder) com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH else 2.dp).toPx()
+                        val topLeft = Offset(w / 2, w / 2)
+                        val box = Size(size.width - w, size.height - w)
+                        val corner = CornerRadius((effectiveRadius.toPx() - w / 2).coerceAtLeast(0f))
+                        if (focused && appleTvBorder) {
+                            drawRoundRect(ringBrush, topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(w))
+                        } else {
+                            drawRoundRect(accent, topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(w))
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    }
     val ring = NuvioTheme.focusRing.brush()
     return this
         .graphicsLayer { val s = if (focused) 1.02f else 1f; scaleX = s; scaleY = s }
@@ -616,18 +720,26 @@ private fun UpcomingTeam(side: Side, followed: Boolean, modifier: Modifier) {
 @Composable
 internal fun DayTab(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = LocalLiquidGlassButtonsEnabled.current
     val accent = NuvioTheme.colors.Secondary
     val shape = RoundedCornerShape(50)
     // The same height as the buttons in the top bar, so the rows line up evenly.
     Box(
         modifier
             .height(SportsSpace.Control)
-            .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
-            .border(
-                if (focused) NuvioTheme.focusRing.border(1.5.dp)
-                else androidx.compose.foundation.BorderStroke(1.5.dp, if (selected) accent else Color.Transparent),
-                shape
+            .then(
+                if (isGlass) {
+                    Modifier.appleSportsGlassPill(focused = focused, selected = selected, shape = shape)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .border(
+                            if (focused) NuvioTheme.focusRing.border(1.5.dp)
+                            else androidx.compose.foundation.BorderStroke(1.5.dp, if (selected) accent else Color.Transparent),
+                            shape
+                        )
+                }
             )
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -636,7 +748,11 @@ internal fun DayTab(text: String, selected: Boolean, modifier: Modifier = Modifi
     ) {
         LiveText(
             text,
-            color = if (selected) Color.White else SportsLook.Dim,
+            color = if (isGlass) {
+                if (selected || focused) Color.White else Color.White.copy(alpha = 0.72f)
+            } else {
+                if (selected) Color.White else SportsLook.Dim
+            },
             size = 12.sp, weight = FontWeight.Bold
         )
     }
@@ -649,30 +765,48 @@ internal fun DayTab(text: String, selected: Boolean, modifier: Modifier = Modifi
 @Composable
 internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier: Modifier = Modifier, iconColor: Color? = null, withLabel: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = LocalLiquidGlassButtonsEnabled.current
     val shape = RoundedCornerShape(50)
     Row(
         modifier
             .height(SportsSpace.Control)
             .widthIn(min = SportsSpace.Control)
-            .clip(shape)
-            .background(
-                when {
-                    selected -> Color.White
-                    focused -> SportsLook.CardRaised
-                    else -> SportsLook.Card
+            .then(
+                if (isGlass) {
+                    Modifier.appleSportsGlassPill(focused = focused, selected = selected, shape = shape)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(
+                            when {
+                                selected -> Color.White
+                                focused -> SportsLook.CardRaised
+                                else -> SportsLook.Card
+                            }
+                        )
+                        .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
                 }
             )
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = if (withLabel) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        LiveText(icon, color = iconColor ?: if (selected) SportsLook.Ink else Color(0xFFD7DAE3), size = 14.sp, weight = FontWeight.Bold)
+        val resolvedIconColor = iconColor ?: if (isGlass) {
+            if (selected || focused) Color.White else Color(0xFFD7DAE3)
+        } else {
+            if (selected) SportsLook.Ink else Color(0xFFD7DAE3)
+        }
+        val resolvedLabelColor = if (isGlass) {
+            Color.White
+        } else {
+            if (selected) SportsLook.Ink else Color.White
+        }
+        LiveText(icon, color = resolvedIconColor, size = 14.sp, weight = FontWeight.Bold)
         if (withLabel) {
             Spacer(Modifier.width(6.dp))
-            LiveText(label, color = if (selected) SportsLook.Ink else Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
+            LiveText(label, color = resolvedLabelColor, size = 12.sp, weight = FontWeight.ExtraBold)
         }
     }
 }
@@ -711,17 +845,24 @@ internal fun SportsAction(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = LocalLiquidGlassButtonsEnabled.current
     val shape = RoundedCornerShape(50)
+    val bgModifier = if (isGlass) {
+        Modifier.appleSportsGlassPill(focused = focused, selected = selected, shape = shape)
+    } else {
+        Modifier
+            .clip(shape)
+            .background(if (selected) Color.White.copy(alpha = 0.14f) else SportsLook.Card)
+            .border(
+                if (focused) NuvioTheme.focusRing.border(2.dp)
+                else androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color.White.copy(alpha = 0.35f) else SportsLook.Border),
+                shape
+            )
+    }
     if (dot != null) {
         Row(
             modifier
-                .clip(shape)
-                .background(if (selected) Color.White.copy(alpha = 0.14f) else SportsLook.Card)
-                .border(
-                    if (focused) NuvioTheme.focusRing.border(2.dp)
-                    else androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color.White.copy(alpha = 0.35f) else SportsLook.Border),
-                    shape
-                )
+                .then(bgModifier)
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -736,13 +877,7 @@ internal fun SportsAction(
     LiveText(
         text,
         modifier = modifier
-            .clip(shape)
-            .background(if (selected) Color.White.copy(alpha = 0.14f) else SportsLook.Card)
-            .border(
-                if (focused) NuvioTheme.focusRing.border(2.dp)
-                else androidx.compose.foundation.BorderStroke(1.dp, if (selected) Color.White.copy(alpha = 0.35f) else SportsLook.Border),
-                shape
-            )
+            .then(bgModifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -755,12 +890,21 @@ internal fun SportsAction(
 @Composable
 internal fun SportsMenuRow(label: String, modifier: Modifier = Modifier, detail: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val isGlass = LocalLiquidGlassButtonsEnabled.current
+    val shape = if (isGlass) RoundedCornerShape(999.dp) else SportsLook.SmallShape
     Row(
         modifier
             .fillMaxWidth()
-            .clip(SportsLook.SmallShape)
-            .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.25f) else Color.Transparent)
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent), SportsLook.SmallShape)
+            .then(
+                if (isGlass) {
+                    Modifier.appleSportsGlassPill(focused = focused, selected = false, shape = shape)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.25f) else Color.Transparent)
+                        .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent), shape)
+                }
+            )
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -796,9 +940,22 @@ internal fun SportsDialog(
                 }
                 .widthIn(min = 320.dp, max = width)
                 .heightIn(max = 620.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(SportsLook.Card)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                .then(
+                    if (LocalLiquidGlassButtonsEnabled.current) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = RoundedCornerShape(22.dp),
+                            hazeState = null,
+                            blurEnabled = false,
+                            tintAlpha = 0.85f,
+                            isHighlighted = false
+                        )
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SportsLook.Card)
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    }
+                )
         ) {
             header?.invoke()
             Column(Modifier.padding(18.dp)) { content() }

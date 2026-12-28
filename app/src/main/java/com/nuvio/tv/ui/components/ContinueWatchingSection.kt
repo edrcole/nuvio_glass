@@ -1200,82 +1200,52 @@ fun ContinueWatchingOptionsDialog(
         title = title,
         subtitle = stringResource(R.string.cw_dialog_subtitle)
     ) {
-        Button(
+        NuvioDialogActionButton(
             onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(detailsFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+            modifier = Modifier.focusRequester(detailsFocusRequester)
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
 
         // Live TV fork: a Calendar "new episode" card can be put off until tomorrow.
         if (item is ContinueWatchingItem.NextUp && item.info.fromCalendar && item.info.isReleaseAlert) {
-            Button(
+            NuvioDialogActionButton(
                 onClick = {
                     com.nuvio.tv.livetv.calendar.CalendarHomeFeed.snooze(item.info.contentId, item.info.season, item.info.episode)
                     onDismiss()
-                },
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
+                }
             ) {
                 Text("Not today (back on Home tomorrow)")
             }
         }
 
         if (showPlayManually && isPlayEnabled) {
-            Button(
-                onClick = onPlayManually,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
+            NuvioDialogActionButton(
+                onClick = onPlayManually
             ) {
                 Text(stringResource(R.string.play_manually))
             }
         }
 
         if (item is ContinueWatchingItem.InProgress && isPlayEnabled) {
-            Button(
-                onClick = onStartFromBeginning,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
+            NuvioDialogActionButton(
+                onClick = onStartFromBeginning
             ) {
                 Text(stringResource(R.string.cw_action_start_from_beginning))
             }
         }
 
         if (item.canMarkWatched()) {
-            Button(
-                onClick = onMarkWatched,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
+            NuvioDialogActionButton(
+                onClick = onMarkWatched
             ) {
                 Text(stringResource(R.string.hero_mark_watched))
             }
         }
 
-        Button(
+        NuvioDialogActionButton(
             onClick = onRemove,
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            ),
-            modifier = Modifier.fillMaxWidth()
+            isDestructive = true
         ) {
             Text(stringResource(R.string.cw_action_remove))
         }

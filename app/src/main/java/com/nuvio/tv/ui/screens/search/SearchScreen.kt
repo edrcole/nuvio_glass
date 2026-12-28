@@ -15,10 +15,12 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,7 +41,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.focusGroup
@@ -576,11 +583,16 @@ fun SearchScreen(
 
     val initialFocusRequester = topInputFocusRequester
 
+    val topBarOwnsFocus by rememberUpdatedState(com.nuvio.tv.ui.components.LocalTopBarOwnsFocus.current)
+
     LaunchedEffect(Unit) {
+        if (topBarOwnsFocus) return@LaunchedEffect
         if (viewModel.hasSavedSearchFocus) return@LaunchedEffect
         if (pendingDiscoverRestoreOnResume || restoreDiscoverFocus) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
-        runCatching { initialFocusRequester.requestFocus() }
+        if (!topBarOwnsFocus) {
+            runCatching { initialFocusRequester.requestFocus() }
+        }
     }
 
     // Restore the Discover button after returning.
@@ -620,11 +632,13 @@ fun SearchScreen(
                     // Returning from details — don't steal focus, CatalogRowSection
                     // already restored it or will restore it via focusedItemIndex.
                     didRestoreSearchFocus.value = false
-                } else if (!latestShouldKeepSearchFocus) {
+                } else if (!latestShouldKeepSearchFocus && !topBarOwnsFocus) {
                     // Keep resume and entry consistent; ON_RESUME also fires on entry.
                     coroutineScope.launch {
                         repeat(2) { withFrameNanos { } }
-                        runCatching { latestInitialFocusRequester.requestFocus() }
+                        if (!topBarOwnsFocus) {
+                            runCatching { latestInitialFocusRequester.requestFocus() }
+                        }
                     }
                 }
             } else if (event == Lifecycle.Event.ON_PAUSE) {
@@ -1122,6 +1136,8 @@ private fun RecentSearchesSection(
     modifier: Modifier = Modifier
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
     val searchFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val removeFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     var pendingDownwardFocus by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -1162,20 +1178,65 @@ private fun RecentSearchesSection(
                 style = androidx.tv.material3.MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary
             )
+            var isClearHistoryFocused by remember { mutableStateOf(false) }
+            val clearHistoryScale by animateFloatAsState(
+                targetValue = if (liquidGlassEnabled && isClearHistoryFocused) 1.04f else 1f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "clearHistoryScale"
+            )
+            val clearHistoryShape = if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(NuvioTheme.radii.md)
             Button(
                 onClick = onClearHistory,
                 modifier = Modifier
                     .focusRequester(clearHistoryFocusRequester)
                     .focusProperties {
                         down = firstSearchFocusRequester
-                    },
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                    focusedContentColor = NuvioTheme.colors.Primary
-                ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                    }
+                    .onFocusChanged { isClearHistoryFocused = it.isFocused }
+                    .then(
+                        if (liquidGlassEnabled) {
+                            Modifier
+                                .graphicsLayer {
+                                    scaleX = clearHistoryScale
+                                    scaleY = clearHistoryScale
+                                }
+                                .appleLiquidGlassSurface(
+                                    shape = clearHistoryShape,
+                                    hazeState = hazeState,
+                                    blurEnabled = hazeState != null,
+                                    tintAlpha = if (isClearHistoryFocused) 0.48f else 0.34f,
+                                    isHighlighted = isClearHistoryFocused
+                                )
+                                .then(
+                                    if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isClearHistoryFocused) {
+                                        Modifier.border(
+                                            com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                            NuvioTheme.focusRing.brush(),
+                                            clearHistoryShape
+                                        )
+                                    } else Modifier
+                                )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                colors = if (liquidGlassEnabled) {
+                    ButtonDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        focusedContainerColor = Color.Transparent,
+                        focusedContentColor = Color.White
+                    )
+                } else {
+                    ButtonDefaults.colors(
+                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                        focusedContentColor = NuvioTheme.colors.Primary
+                    )
+                },
+                scale = ButtonDefaults.scale(focusedScale = 1f),
+                shape = ButtonDefaults.shape(clearHistoryShape)
             ) {
                 Text(text = stringResource(R.string.search_recent_clear))
             }
@@ -1208,6 +1269,7 @@ private fun RecentSearchesSection(
                         animationSpec = tween(durationMillis = 140),
                         label = "recentSearchScale"
                     )
+                    val recentItemShape = if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(NuvioTheme.radii.md)
                     Button(
                         onClick = { onSearchSelected(recentQuery) },
                         modifier = Modifier
@@ -1228,15 +1290,45 @@ private fun RecentSearchesSection(
                                     pivotFractionX = if (isRtl) 1f else 0f,
                                     pivotFractionY = 0.5f
                                 )
-                            },
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
-                        ),
+                            }
+                            .then(
+                                if (liquidGlassEnabled) {
+                                    Modifier.appleLiquidGlassSurface(
+                                        shape = recentItemShape,
+                                        hazeState = hazeState,
+                                        blurEnabled = hazeState != null,
+                                        tintAlpha = if (isSearchFocused) 0.48f else 0.34f,
+                                        isHighlighted = isSearchFocused
+                                    ).let { m ->
+                                        if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isSearchFocused) {
+                                            m.border(
+                                                com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                                NuvioTheme.focusRing.brush(),
+                                                recentItemShape
+                                            )
+                                        } else m
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        colors = if (liquidGlassEnabled) {
+                            ButtonDefaults.colors(
+                                containerColor = Color.Transparent,
+                                contentColor = Color.White,
+                                focusedContainerColor = Color.Transparent,
+                                focusedContentColor = Color.White
+                            )
+                        } else {
+                            ButtonDefaults.colors(
+                                containerColor = NuvioTheme.colors.BackgroundCard,
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                                focusedContentColor = NuvioTheme.colors.Primary
+                            )
+                        },
                         scale = ButtonDefaults.scale(focusedScale = 1f),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                        shape = ButtonDefaults.shape(recentItemShape)
                     ) {
                         Text(
                             text = recentQuery,
@@ -1246,6 +1338,12 @@ private fun RecentSearchesSection(
                     }
 
                     var isRemoveFocused by remember(recentQuery) { mutableStateOf(false) }
+                    val removeScale by animateFloatAsState(
+                        targetValue = if (liquidGlassEnabled && isRemoveFocused) 1.06f else 1f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                        label = "recentRemoveScale"
+                    )
+                    val removeShape = if (liquidGlassEnabled) CircleShape else RoundedCornerShape(NuvioTheme.radii.md)
                     TvIconButton(
                         onClick = {
                             val nextQuery = recentSearches.getOrNull(index + 1)
@@ -1279,25 +1377,56 @@ private fun RecentSearchesSection(
                             .onFocusChanged { isRemoveFocused = it.isFocused }
                             .size(36.dp)
                             .then(
-                                if (isRemoveFocused) {
+                                if (liquidGlassEnabled) {
+                                    Modifier
+                                        .graphicsLayer {
+                                            scaleX = removeScale
+                                            scaleY = removeScale
+                                        }
+                                        .appleLiquidGlassSurface(
+                                            shape = removeShape,
+                                            hazeState = hazeState,
+                                            blurEnabled = hazeState != null,
+                                            tintAlpha = if (isRemoveFocused) 0.48f else 0.34f,
+                                            isHighlighted = isRemoveFocused
+                                        )
+                                        .then(
+                                            if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isRemoveFocused) {
+                                                Modifier.border(
+                                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                                    NuvioTheme.focusRing.brush(),
+                                                    removeShape
+                                                )
+                                            } else Modifier
+                                        )
+                                } else if (isRemoveFocused) {
                                     Modifier.border(
                                         width = NuvioTheme.spacing.xxs,
                                         color = NuvioTheme.colors.FocusRing,
-                                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                        shape = removeShape
                                     )
                                 } else {
                                     Modifier
                                 }
                             ),
-                        colors = TvIconButtonDefaults.colors(
-                            containerColor = Color.Transparent,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContentColor = NuvioTheme.colors.TextPrimary
-                        ),
+                        colors = if (liquidGlassEnabled) {
+                            TvIconButtonDefaults.colors(
+                                containerColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                contentColor = Color.White,
+                                focusedContentColor = Color.White
+                            )
+                        } else {
+                            TvIconButtonDefaults.colors(
+                                containerColor = Color.Transparent,
+                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContentColor = NuvioTheme.colors.TextPrimary
+                            )
+                        },
                         scale = TvIconButtonDefaults.scale(focusedScale = 1f),
                         shape = TvIconButtonDefaults.shape(
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = removeShape
                         )
                     ) {
                         Icon(
@@ -1307,7 +1436,7 @@ private fun RecentSearchesSection(
                                 recentQuery
                             ),
                             modifier = Modifier.size(18.dp),
-                            tint = NuvioTheme.colors.TextPrimary
+                            tint = if (liquidGlassEnabled) Color.White else NuvioTheme.colors.TextPrimary
                         )
                     }
                 }
@@ -1341,7 +1470,10 @@ private fun SearchInputField(
 ) {
     var isDiscoverButtonFocused by remember { mutableStateOf(false) }
     var isVoiceButtonFocused by remember { mutableStateOf(false) }
+    var isSearchFieldFocused by remember { mutableStateOf(false) }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
 
     Row(
         modifier = modifier
@@ -1351,6 +1483,11 @@ private fun SearchInputField(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showDiscoverButton) {
+            val discoverBtnScale by animateFloatAsState(
+                targetValue = if (liquidGlassEnabled && isDiscoverButtonFocused) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "discoverBtnScale"
+            )
             IconButton(
                 onClick = onOpenDiscover,
                 modifier = Modifier
@@ -1359,20 +1496,47 @@ private fun SearchInputField(
                     )
                     .onFocusChanged { isDiscoverButtonFocused = it.isFocused }
                     .size(NuvioTheme.spacing.huge)
-                    .border(
-                        width = if (isDiscoverButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isDiscoverButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                    .background(
-                        color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    .then(
+                        if (liquidGlassEnabled) {
+                            Modifier
+                                .graphicsLayer {
+                                    scaleX = discoverBtnScale
+                                    scaleY = discoverBtnScale
+                                }
+                                .appleLiquidGlassSurface(
+                                    shape = CircleShape,
+                                    hazeState = hazeState,
+                                    blurEnabled = hazeState != null,
+                                    tintAlpha = if (isDiscoverButtonFocused) 0.48f else 0.34f,
+                                    isHighlighted = isDiscoverButtonFocused
+                                )
+                                .then(
+                                    if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isDiscoverButtonFocused) {
+                                        Modifier.border(
+                                            com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                            NuvioTheme.focusRing.brush(),
+                                            CircleShape
+                                        )
+                                    } else Modifier
+                                )
+                        } else {
+                            Modifier
+                                .border(
+                                    width = if (isDiscoverButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
+                                    color = if (isDiscoverButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
+                                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                )
+                                .background(
+                                    color = NuvioTheme.colors.BackgroundCard,
+                                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                )
+                        }
                     )
             ) {
                 Icon(
                     imageVector = Icons.Default.Explore,
                     contentDescription = stringResource(R.string.cd_open_discover),
-                    tint = NuvioTheme.colors.TextPrimary
+                    tint = if (liquidGlassEnabled) Color.White else NuvioTheme.colors.TextPrimary
                 )
             }
 
@@ -1440,6 +1604,11 @@ private fun SearchInputField(
                 }
 
                 // Layer 3: Actual button
+                val voiceBtnScale by animateFloatAsState(
+                    targetValue = if (liquidGlassEnabled && (isVoiceButtonFocused || isVoiceListening)) 1.06f else 1f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                    label = "voiceBtnScale"
+                )
                 IconButton(
                     onClick = onVoiceSearch,
                     modifier = Modifier
@@ -1455,20 +1624,47 @@ private fun SearchInputField(
                             onVoiceFocusChanged(it.isFocused)
                         }
                         .size(NuvioTheme.spacing.huge)
-                        .border(
-                            width = if (isVoiceButtonFocused || isVoiceListening) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                            color = if (isVoiceListening) themeAccent else if (isVoiceButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                        .background(
-                            color = if (isVoiceListening) themeAccent.copy(alpha = 0.15f) else NuvioTheme.colors.BackgroundCard,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        .then(
+                            if (liquidGlassEnabled) {
+                                Modifier
+                                    .graphicsLayer {
+                                        scaleX = voiceBtnScale
+                                        scaleY = voiceBtnScale
+                                    }
+                                    .appleLiquidGlassSurface(
+                                        shape = CircleShape,
+                                        hazeState = hazeState,
+                                        blurEnabled = hazeState != null,
+                                        tintAlpha = if (isVoiceListening || isVoiceButtonFocused) 0.50f else 0.34f,
+                                        isHighlighted = isVoiceButtonFocused || isVoiceListening
+                                    )
+                                    .then(
+                                        if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && (isVoiceButtonFocused || isVoiceListening)) {
+                                            Modifier.border(
+                                                com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                                NuvioTheme.focusRing.brush(),
+                                                CircleShape
+                                            )
+                                        } else Modifier
+                                    )
+                            } else {
+                                Modifier
+                                    .border(
+                                        width = if (isVoiceButtonFocused || isVoiceListening) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
+                                        color = if (isVoiceListening) themeAccent else if (isVoiceButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
+                                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                    )
+                                    .background(
+                                        color = if (isVoiceListening) themeAccent.copy(alpha = 0.15f) else NuvioTheme.colors.BackgroundCard,
+                                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                    )
+                            }
                         )
                 ) {
                     Icon(
                         imageVector = Icons.Default.Mic,
                         contentDescription = stringResource(R.string.cd_voice_search),
-                        tint = if (isVoiceListening) themeAccent else NuvioTheme.colors.TextPrimary
+                        tint = if (isVoiceListening) themeAccent else if (liquidGlassEnabled) Color.White else NuvioTheme.colors.TextPrimary
                     )
                 }
             }
@@ -1476,6 +1672,7 @@ private fun SearchInputField(
             Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
         }
 
+        val searchFieldShape = if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(NuvioTheme.radii.md)
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChanged,
@@ -1486,8 +1683,30 @@ private fun SearchInputField(
                     canFocus = isScreenActive
                 }
                 .onFocusChanged { focusState ->
+                    isSearchFieldFocused = focusState.isFocused
                     onSearchFieldFocusChanged(focusState.isFocused)
                 }
+                .then(
+                    if (liquidGlassEnabled) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = searchFieldShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (isSearchFieldFocused) 0.46f else 0.32f,
+                            isHighlighted = isSearchFieldFocused
+                        ).let { m ->
+                            if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isSearchFieldFocused) {
+                                m.border(
+                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                    NuvioTheme.focusRing.brush(),
+                                    searchFieldShape
+                                )
+                            } else m
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .onPreviewKeyEvent { keyEvent ->
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_ENTER,
@@ -1534,31 +1753,48 @@ private fun SearchInputField(
                 }
             ),
             singleLine = true,
-            shape = RoundedCornerShape(NuvioTheme.radii.md),
+            shape = searchFieldShape,
             placeholder = {
                 Text(
                     text = stringResource(R.string.search_placeholder),
-                    color = NuvioTheme.colors.TextTertiary
+                    color = if (liquidGlassEnabled) Color.White.copy(alpha = 0.65f) else NuvioTheme.colors.TextTertiary
                 )
             },
             textStyle = TextStyle(
                 textDirection = TextDirection.Content
             ),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                unfocusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                focusedIndicatorColor = NuvioTheme.colors.FocusRing,
-                unfocusedIndicatorColor = NuvioTheme.colors.Border,
-                focusedTextColor = NuvioTheme.colors.TextPrimary,
-                unfocusedTextColor = NuvioTheme.colors.TextPrimary,
-                cursorColor = NuvioTheme.colors.FocusRing
-            )
+            colors = if (liquidGlassEnabled) {
+                TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = Color.White
+                )
+            } else {
+                TextFieldDefaults.colors(
+                    focusedContainerColor = NuvioTheme.colors.BackgroundCard,
+                    unfocusedContainerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedIndicatorColor = NuvioTheme.colors.FocusRing,
+                    unfocusedIndicatorColor = NuvioTheme.colors.Border,
+                    focusedTextColor = NuvioTheme.colors.TextPrimary,
+                    unfocusedTextColor = NuvioTheme.colors.TextPrimary,
+                    cursorColor = NuvioTheme.colors.FocusRing
+                )
+            }
         )
 
         // Clear button, requested in review. Placed beside the field rather than as a trailing
         // icon so it is reachable with the D-pad, matching the voice button's treatment.
         if (query.isNotEmpty()) {
             var isClearButtonFocused by remember { mutableStateOf(false) }
+            val clearBtnScale by animateFloatAsState(
+                targetValue = if (liquidGlassEnabled && isClearButtonFocused) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "clearBtnScale"
+            )
             Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
             IconButton(
                 onClick = {
@@ -1569,20 +1805,47 @@ private fun SearchInputField(
                 modifier = Modifier
                     .onFocusChanged { isClearButtonFocused = it.isFocused }
                     .size(NuvioTheme.spacing.huge)
-                    .border(
-                        width = if (isClearButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isClearButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                    .background(
-                        color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    .then(
+                        if (liquidGlassEnabled) {
+                            Modifier
+                                .graphicsLayer {
+                                    scaleX = clearBtnScale
+                                    scaleY = clearBtnScale
+                                }
+                                .appleLiquidGlassSurface(
+                                    shape = CircleShape,
+                                    hazeState = hazeState,
+                                    blurEnabled = hazeState != null,
+                                    tintAlpha = if (isClearButtonFocused) 0.48f else 0.34f,
+                                    isHighlighted = isClearButtonFocused
+                                )
+                                .then(
+                                    if (com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current && isClearButtonFocused) {
+                                        Modifier.border(
+                                            com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                            NuvioTheme.focusRing.brush(),
+                                            CircleShape
+                                        )
+                                    } else Modifier
+                                )
+                        } else {
+                            Modifier
+                                .border(
+                                    width = if (isClearButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
+                                    color = if (isClearButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
+                                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                )
+                                .background(
+                                    color = NuvioTheme.colors.BackgroundCard,
+                                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                )
+                        }
                     )
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.cd_clear_search),
-                    tint = NuvioTheme.colors.TextPrimary
+                    tint = if (liquidGlassEnabled) Color.White else NuvioTheme.colors.TextPrimary
                 )
             }
         }

@@ -121,6 +121,12 @@ import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled
+import com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
+import com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
@@ -2375,6 +2381,11 @@ private fun MetaDetailsContent(
     // Always-composed bottom gradient alpha (avoids add/remove during scroll)
 
     val contentBackgroundTrailerController = LocalBackgroundTrailerController.current
+    val detailBackdrop = if (LocalLiquidGlassPremiumEnabled.current && isLiquidGlassPremiumSupported()) {
+        rememberKyantLiquidGlassBackdrop()
+    } else {
+        null
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -2386,6 +2397,14 @@ private fun MetaDetailsContent(
             .onPreviewKeyEvent { randomEpisodePlaybackPending }
     ) {
         // Sticky background — backdrop or trailer
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (detailBackdrop != null) Modifier.recordLiquidGlassBackdrop(detailBackdrop)
+                    else Modifier
+                )
+        ) {
         BackdropLayer(
             backdropRequest = backdropRequest,
             heroBackdropRequest = if (shouldShowSeedBackdropUnderlay) heroBackdropRequest else null,
@@ -2405,9 +2424,12 @@ private fun MetaDetailsContent(
             leftGradient = leftGradientBitmap,
             bottomGradient = bottomGradientBitmap,
         )
+        }
 
         // Single scrollable column with hero + content
         CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides detailBackdrop,
+            LocalInsideLiquidGlassBackdrop provides false,
             // The hero grows to full height during a trailer; keep the list from
             // scrolling to follow the focused hero while it resizes.
             LocalBringIntoViewSpec provides if (suppressRestoreBringIntoView || isTrailerPlaying) {

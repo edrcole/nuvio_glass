@@ -98,7 +98,8 @@ internal fun ModernSidebarBlurPanel(
     activeProfileColorHex: String,
     activeProfileAvatarImageUrl: String?,
     showProfileSelector: Boolean,
-    onSwitchProfile: () -> Unit
+    onSwitchProfile: () -> Unit,
+    liquidGlassMode: Boolean = false
 ) {
     val delayedBlurProgress =
         ((sidebarExpandProgress - 0.34f) / 0.66f).coerceIn(0f, 1f)
@@ -120,20 +121,31 @@ internal fun ModernSidebarBlurPanel(
     val bgCard = colors.BackgroundCard
     val borderBase = colors.Border
     val isAmoledBlack = bgElevated == Color.Black
-    val panelBackgroundBrush = remember(blurEnabled, isAmoledBlack, bgElevated, bgCard) {
-        val baseColor = if (isAmoledBlack) Color.Black else Color(0xFF161618)
-        val alpha = when {
-            blurEnabled -> 0.65f
-            isAmoledBlack -> 1f
-            else -> 0.97f
+    val panelBackgroundBrush = remember(blurEnabled, isAmoledBlack, bgElevated, bgCard, liquidGlassMode) {
+        if (liquidGlassMode) {
+            Brush.verticalGradient(listOf(
+                Color(0xFF343A46).copy(alpha = if (blurEnabled) 0.42f else 0.86f),
+                Color(0xFF151820).copy(alpha = if (blurEnabled) 0.58f else 0.92f)
+            ))
+        } else {
+            val baseColor = if (isAmoledBlack) Color.Black else Color(0xFF161618)
+            val alpha = when {
+                blurEnabled -> 0.65f
+                isAmoledBlack -> 1f
+                else -> 0.97f
+            }
+            Brush.verticalGradient(listOf(
+                baseColor.copy(alpha = alpha),
+                baseColor.copy(alpha = alpha)
+            ))
         }
-        Brush.verticalGradient(listOf(
-            baseColor.copy(alpha = alpha),
-            baseColor.copy(alpha = alpha)
-        ))
     }
-    val panelBorderColor = remember(isAmoledBlack, blurEnabled, borderBase) {
-        if (!blurEnabled && isAmoledBlack) borderBase.copy(alpha = 0.9f) else Color.Transparent
+    val panelBorderColor = remember(isAmoledBlack, blurEnabled, borderBase, liquidGlassMode) {
+        when {
+            liquidGlassMode -> Color.White.copy(alpha = 0.24f)
+            !blurEnabled && isAmoledBlack -> borderBase.copy(alpha = 0.9f)
+            else -> Color.Transparent
+        }
     }
 
     Column(
@@ -159,7 +171,7 @@ internal fun ModernSidebarBlurPanel(
             )
             .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.lg - NuvioTheme.spacing.xxs)
     ) {
-        if (showProfileSelector && activeProfileName.isNotEmpty()) {
+        if ((showProfileSelector || liquidGlassMode) && activeProfileName.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -176,6 +188,7 @@ internal fun ModernSidebarBlurPanel(
                         if (focused) onDrawerItemFocused(drawerItems.size)
                     },
                     onClick = onSwitchProfile,
+                    liquidGlassMode = liquidGlassMode,
                     modifier = Modifier.fillMaxWidth(0.92f)
                 )
             }
@@ -234,6 +247,7 @@ internal fun ModernSidebarBlurPanel(
                         onClick = { onDrawerItemClick(item.route) },
                         // Live TV fork: recording dot.
                         badge = item.badge,
+                        liquidGlassMode = liquidGlassMode,
                         modifier = Modifier
                             .fillMaxWidth(0.92f)
                             .focusRequester(drawerItemFocusRequesters.getValue(item.route))
@@ -289,6 +303,7 @@ private fun SidebarNavigationItem(
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     badge: Boolean = false,
+    liquidGlassMode: Boolean = false,
     trailingIcon: ImageVector? = null,
     onClick: () -> Unit
 ) {
@@ -298,6 +313,8 @@ private fun SidebarNavigationItem(
     val palette = NuvioTheme.palette
     val accentColor = palette.secondary
     val backgroundColorTarget = when {
+        liquidGlassMode && isFocused -> Color.White.copy(alpha = 0.22f)
+        liquidGlassMode && selected -> Color.White.copy(alpha = 0.12f)
         isFocused && selected -> accentColor.copy(alpha = 0.28f)
         isFocused -> Color.White.copy(alpha = 0.12f)
         selected -> accentColor.copy(alpha = 0.15f)
@@ -360,7 +377,10 @@ private fun SidebarNavigationItem(
         border = CardDefaults.border(
             border = androidx.tv.material3.Border.None,
             focusedBorder = androidx.tv.material3.Border(
-                border = androidx.compose.foundation.BorderStroke(NuvioStrokes.tokens.thin, Color.Transparent),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = if (liquidGlassMode) 1.dp else NuvioStrokes.tokens.thin,
+                    color = if (liquidGlassMode) Color.White.copy(alpha = 0.42f) else Color.Transparent
+                ),
                 shape = shape
             )
         ),
@@ -460,6 +480,7 @@ private fun SidebarProfileItem(
     labelAlpha: Float,
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    liquidGlassMode: Boolean = false,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -481,7 +502,10 @@ private fun SidebarProfileItem(
         border = CardDefaults.border(
             border = androidx.tv.material3.Border.None,
             focusedBorder = androidx.tv.material3.Border(
-                border = androidx.compose.foundation.BorderStroke(NuvioStrokes.tokens.thin, Color.Transparent),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = if (liquidGlassMode) 1.dp else NuvioStrokes.tokens.thin,
+                    color = if (liquidGlassMode) Color.White.copy(alpha = 0.42f) else Color.Transparent
+                ),
                 shape = shape
             )
         ),

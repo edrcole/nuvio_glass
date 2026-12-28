@@ -178,6 +178,7 @@ private fun PlaybackNavHost(
 ) {
     val playbackAvailability = LocalPlaybackAvailability.current
     val context = LocalContext.current
+    val liquidGlassModeEnabled = com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled.current
 
     // Music follows the user only when they asked for it, and never plays over a
     // full-screen video. Both checks are cheap and idempotent.
@@ -233,6 +234,8 @@ private fun PlaybackNavHost(
                 ?.toBooleanStrictOrNull() == true
             if (isStreamToPlayer(from, to) && isAutoPlayNav) {
                 EnterTransition.None
+            } else if (from == Screen.Home.route || to == Screen.Home.route) {
+                fadeIn(animationSpec = tween(160))
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
             }
@@ -244,6 +247,8 @@ private fun PlaybackNavHost(
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
             if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+                ExitTransition.None
+            } else if (from == Screen.Home.route || to == Screen.Home.route) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -299,7 +304,10 @@ private fun PlaybackNavHost(
             )
         }
 
-        rootComposable(Screen.Home.route) {
+        rootComposable(
+            Screen.Home.route,
+            withInset = !liquidGlassModeEnabled
+        ) {
             // Live TV fork: back from On Demand, Home starts from its own hero backdrop.
             com.nuvio.tv.livetv.ondemand.OnDemandBackdropGuard.restoreForHome()
             // Live TV fork: keep Home's latest layout settings for the On Demand page.
@@ -560,6 +568,45 @@ private fun PlaybackNavHost(
                     navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
                 }
             )
+            }
+        }
+
+        listOf(Screen.CustomPage1.route, Screen.CustomPage2.route).forEach { customRoute ->
+            rootComposable(
+                customRoute,
+                withInset = !liquidGlassModeEnabled
+            ) { backStackEntry ->
+                val customPages = com.nuvio.tv.ui.components.LocalCustomPages.current
+                val customPageConfig = customPages.firstOrNull { it.route == customRoute }
+                val homeBackStackEntry = androidx.compose.runtime.remember(backStackEntry) {
+                    runCatching { navController.getBackStackEntry(Screen.Home.route) }.getOrNull()
+                }
+                val sharedHomeViewModel: com.nuvio.tv.ui.screens.home.HomeViewModel = if (homeBackStackEntry != null) {
+                    androidx.hilt.navigation.compose.hiltViewModel(homeBackStackEntry)
+                } else {
+                    androidx.hilt.navigation.compose.hiltViewModel()
+                }
+                HomeScreen(
+                    viewModel = sharedHomeViewModel,
+                    customPageConfig = customPageConfig,
+                    onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
+                        val heroBackdrop = HeroBackdropState.consumeAndClear()
+                        navController.navigate(
+                            Screen.Detail.createRoute(
+                                itemId = itemId,
+                                itemType = itemType,
+                                addonBaseUrl = addonBaseUrl,
+                                heroBackdropUrl = heroBackdrop
+                            )
+                        )
+                    },
+                    onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
+                        navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
+                    },
+                    onNavigateToFolderDetail = { collectionId, folderId ->
+                        navController.navigate(Screen.FolderDetail.createRoute(collectionId, folderId))
+                    }
+                )
             }
         }
 
@@ -1852,7 +1899,10 @@ private fun PlaybackNavHost(
             )
         }
 
-        rootComposable(Screen.Discover.route, withInset = discoverIsRoot) {
+        rootComposable(
+            Screen.Discover.route,
+            withInset = discoverIsRoot || liquidGlassModeEnabled
+        ) {
             DiscoverScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
@@ -2296,12 +2346,22 @@ private fun PlaybackNavHost(
             AddonManagerScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onBackPress = { navController.popBackStack() },
-                onNavigateToCatalogOrder = { navController.navigate(Screen.CatalogOrder.route) },
+                onNavigateToCatalogOrder = { customPageId ->
+                    navController.navigate(Screen.CatalogOrder.createRoute(customPageId))
+                },
                 onNavigateToCollections = { navController.navigate(Screen.Collections.route) }
             )
         }
 
-        composable(Screen.CatalogOrder.route) {
+        composable(
+            route = Screen.CatalogOrder.route,
+            arguments = listOf(
+                navArgument("customPageId") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) {
             CatalogOrderScreen(
                 onBackPress = { navController.popBackStack() }
             )

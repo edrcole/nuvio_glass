@@ -5,8 +5,10 @@ import com.nuvio.tv.ui.theme.NuvioMotion
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +38,13 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -429,6 +438,16 @@ internal fun PlayButton(
         }
     }
     val playPainter = rememberRawSvgPainter(rawIconRes = com.nuvio.tv.R.raw.ic_player_play)
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isPlayFocused by remember { mutableStateOf(false) }
+    val playScale by animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && isPlayFocused) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "detailPlayScale"
+    )
+    val playShape = if (liquidGlassEnabled) RoundedCornerShape(999.dp) else RoundedCornerShape(NuvioTheme.spacing.xxl)
 
     Button(
         enabled = enabled,
@@ -442,10 +461,41 @@ internal fun PlayButton(
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged {
+                isPlayFocused = it.isFocused
                 if (it.isFocused) {
                     onFocusRestored()
                 }
             }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .zIndex(if (isPlayFocused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = playScale
+                            scaleY = playScale
+                        }
+                        .appleLiquidGlassSurface(
+                            shape = playShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (isPlayFocused) 0.52f else 0.36f,
+                            isHighlighted = isPlayFocused
+                        )
+                        .then(
+                            if (showBorder && isPlayFocused) {
+                                Modifier.border(
+                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                    NuvioTheme.focusRing.brush(),
+                                    playShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier
+                }
+            )
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0 && isSelectKey(native.keyCode)) {
@@ -486,21 +536,35 @@ internal fun PlayButton(
                     Modifier
                 }
             ),
-        colors = ButtonDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color.White,
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White,
-            contentColor = androidx.compose.ui.graphics.Color.Black,
-            focusedContentColor = androidx.compose.ui.graphics.Color.Black
-        ),
-        shape = ButtonDefaults.shape(
-            shape = RoundedCornerShape(NuvioTheme.spacing.xxl)
-        ),
-        border = ButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.spacing.xxl)
+        colors = if (liquidGlassEnabled) {
+            ButtonDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                contentColor = Color.White,
+                focusedContentColor = Color.White
             )
+        } else {
+            ButtonDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.White,
+                focusedContainerColor = androidx.compose.ui.graphics.Color.White,
+                contentColor = androidx.compose.ui.graphics.Color.Black,
+                focusedContentColor = androidx.compose.ui.graphics.Color.Black
+            )
+        },
+        shape = ButtonDefaults.shape(
+            shape = playShape
         ),
+        border = if (liquidGlassEnabled) {
+            ButtonDefaults.border(focusedBorder = Border.None)
+        } else {
+            ButtonDefaults.border(
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                    shape = playShape
+                )
+            )
+        },
+        scale = if (liquidGlassEnabled) ButtonDefaults.scale(focusedScale = 1f) else ButtonDefaults.scale(),
         contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
     ) {
         Row(
@@ -541,27 +605,81 @@ private fun ActionIconButtonPainter(
     onFocused: () -> Unit = {},
     enabled: Boolean = true
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val btnScale by animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && isFocused) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "detailActionPainterScale"
+    )
     IconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
             .size(NuvioTheme.spacing.xxxl)
             .onFocusChanged { state ->
+                isFocused = state.isFocused
                 if (state.isFocused) onFocused()
             }
-            .focusProperties { up = FocusRequester.Cancel },
-        colors = IconButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
-        ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = CircleShape
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .zIndex(if (isFocused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = btnScale
+                            scaleY = btnScale
+                        }
+                        .appleLiquidGlassSurface(
+                            shape = CircleShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = if (isFocused) 0.50f else 0.34f,
+                            isHighlighted = isFocused
+                        )
+                        .then(
+                            if (showBorder && isFocused) {
+                                Modifier.border(
+                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                    NuvioTheme.focusRing.brush(),
+                                    CircleShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier
+                }
             )
-        ),
+            .focusProperties { up = FocusRequester.Cancel },
+        colors = if (liquidGlassEnabled) {
+            IconButtonDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                contentColor = Color.White,
+                focusedContentColor = Color.White
+            )
+        } else {
+            IconButtonDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContentColor = NuvioTheme.colors.OnSecondary
+            )
+        },
+        border = if (liquidGlassEnabled) {
+            IconButtonDefaults.border(focusedBorder = Border.None)
+        } else {
+            IconButtonDefaults.border(
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                    shape = CircleShape
+                )
+            )
+        },
+        scale = if (liquidGlassEnabled) IconButtonDefaults.scale(focusedScale = 1f) else IconButtonDefaults.scale(),
         shape = IconButtonDefaults.shape(
             shape = CircleShape
         )
@@ -594,6 +712,15 @@ private fun ActionIconButton(
 ) {
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    var isFocused by remember { mutableStateOf(false) }
+    val btnScale by animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && isFocused) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "detailActionIconScale"
+    )
 
     IconButton(
         onClick = {
@@ -608,8 +735,43 @@ private fun ActionIconButton(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .size(NuvioTheme.spacing.xxxl)
             .onFocusChanged { state ->
+                isFocused = state.isFocused
                 if (state.isFocused) onFocused()
             }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier
+                        .zIndex(if (isFocused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = btnScale
+                            scaleY = btnScale
+                        }
+                        .appleLiquidGlassSurface(
+                            shape = CircleShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = when {
+                                selected -> 0.54f
+                                isFocused -> 0.50f
+                                else -> 0.34f
+                            },
+                            isHighlighted = isFocused || selected
+                        )
+                        .then(
+                            if (showBorder && isFocused) {
+                                Modifier.border(
+                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
+                                    NuvioTheme.focusRing.brush(),
+                                    CircleShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier
+                }
+            )
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0 && isSelectKey(native.keyCode)) {
@@ -649,18 +811,32 @@ private fun ActionIconButton(
                     toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                 }
             },
-        colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
-        ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = CircleShape
+        colors = if (liquidGlassEnabled) {
+            IconButtonDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                contentColor = if (selected) selectedContainerColor else Color.White,
+                focusedContentColor = if (selected) selectedContainerColor else Color.White
             )
-        ),
+        } else {
+            IconButtonDefaults.colors(
+                containerColor = if (selected) selectedContainerColor else NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
+                focusedContentColor = NuvioTheme.colors.OnSecondary
+            )
+        },
+        border = if (liquidGlassEnabled) {
+            IconButtonDefaults.border(focusedBorder = Border.None)
+        } else {
+            IconButtonDefaults.border(
+                focusedBorder = Border(
+                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                    shape = CircleShape
+                )
+            )
+        },
+        scale = if (liquidGlassEnabled) IconButtonDefaults.scale(focusedScale = 1f) else IconButtonDefaults.scale(),
         shape = IconButtonDefaults.shape(
             shape = CircleShape
         )
