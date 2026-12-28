@@ -42,7 +42,8 @@ jobs:
           fi
 
           echo "Found $BEHIND new commit(s) from Nuvio One:"
-          git log --oneline HEAD..upstream/main
+          COMMITS_LOG=$(git log --oneline HEAD..upstream/main)
+          echo "$COMMITS_LOG"
 
           # Start merge without committing so we can protect Nuvio Glass files
           set +e
@@ -77,7 +78,7 @@ jobs:
             if [ "$EXISTING" -eq 0 ]; then
               gh issue create --repo "${{ github.repository }}" \
                 --title "[Sync Conflict] Merge conflict with Nuvio One" \
-                --body "Automatic sync from \`zoga2o3-ops/Nuvio-One\` detected a code conflict in the following files:\n\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nNo files were overwritten. Please resolve via Antigravity or locally." || true
+                --body "@edrcole Automatic sync from \`zoga2o3-ops/Nuvio-One\` detected a code conflict in the following files:\n\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nNo files were overwritten. Please resolve via Antigravity or locally." || true
             fi
             exit 1
           fi
@@ -86,6 +87,12 @@ jobs:
             git commit --no-edit --allow-empty -m "Sync code updates from Nuvio One (preserve Nuvio Glass branding)"
             git push origin custom
             echo "Successfully synced with Nuvio One!"
+            ISSUE_URL=$(gh issue create --repo "${{ github.repository }}" \
+              --title "[Sync OK] Merged $BEHIND update(s) from Nuvio One" \
+              --body "@edrcole Automatic sync succeeded cleanly.\n\n### Merged commits:\n\`\`\`\n${COMMITS_LOG}\n\`\`\`" || true)
+            if [ -n "$ISSUE_URL" ]; then
+              gh issue close "$ISSUE_URL" --repo "${{ github.repository }}" --reason completed || true
+            fi
           else
             echo "Already up to date."
           fi
