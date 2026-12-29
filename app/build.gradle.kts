@@ -183,8 +183,9 @@ gradle.taskGraph.whenReady {
         task.name.startsWith("assemble") && task.name.contains("Release", ignoreCase = true)
     }
     if (buildingRelease) {
+        val allowPartial = (findProperty("allowPartialReleaseKeys") as String?)?.toBoolean() == true
         val missing = missingReleaseKeys()
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !allowPartial) {
             throw GradleException(
                 "Refusing to build a release without: ${missing.joinToString(", ")}.\n" +
                     "Put them in local.properties (or the environment, which CI uses). " +
