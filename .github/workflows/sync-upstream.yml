@@ -25,29 +25,40 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Fetch Nuvio One upstream
-        run: |
-          git remote remove upstream 2>/dev/null || true
-          git remote add upstream https://github.com/zoga2o3-ops/Nuvio-One.git
-          git fetch upstream main
-
-      - name: Merge app code only (preserve Nuvio Glass README, workflows, and branding)
+      - name: Fetch latest Nuvio One release tag
+        id: upstream_release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          LATEST_TAG=$(gh api "repos/zoga2o3-ops/Nuvio-One/releases?per_page=10" --jq '[.[] | select(.draft == false)][0].tag_name')
+          if [ -z "$LATEST_TAG" ] || [ "$LATEST_TAG" = "null" ]; then
+            echo "::error::Could not determine latest Nuvio One release tag."
+            exit 1
+          fi
+          echo "tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "Latest Nuvio One release: $LATEST_TAG"
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/zoga2o3-ops/Nuvio-One.git
+          git fetch --no-tags upstream "+refs/tags/${LATEST_TAG}:refs/tags/upstream-latest"
+
+      - name: Merge app code from latest release (preserve Nuvio Glass branding)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATEST_TAG: ${{ steps.upstream_release.outputs.tag }}
+        run: |
+          BEHIND=$(git rev-list --count HEAD..refs/tags/upstream-latest)
           if [ "$BEHIND" -eq 0 ]; then
-            echo "Already up to date with Nuvio One."
+            echo "Already up to date with Nuvio One $LATEST_TAG."
             exit 0
           fi
 
-          echo "Found $BEHIND new commit(s) from Nuvio One:"
-          COMMITS_LOG=$(git log --oneline HEAD..upstream/main)
+          echo "Found $BEHIND new commit(s) from Nuvio One ($LATEST_TAG):"
+          COMMITS_LOG=$(git log --oneline -n 30 HEAD..refs/tags/upstream-latest)
           echo "$COMMITS_LOG"
 
           # Start merge without committing so we can protect Nuvio Glass files
           set +e
-          git merge --no-commit --no-ff upstream/main
+          git merge --no-commit --no-ff refs/tags/upstream-latest
           MERGE_EXIT=$?
           set -e
 
@@ -71,25 +82,25 @@ jobs:
           # Check if any real code conflicts remain
           CONFLICTS=$(git diff --name-only --diff-filter=U)
           if [ -n "$CONFLICTS" ]; then
-            echo "::error::Merge conflict detected in app code! Conflicting files:"
+            echo "::error::Merge conflict detected in app code with Nuvio One ($LATEST_TAG)! Conflicting files:"
             echo "$CONFLICTS"
             git merge --abort || true
             EXISTING=$(gh issue list --repo "${{ github.repository }}" --state open --search "[Sync Conflict]" --json number --jq 'length' || echo "0")
             if [ "$EXISTING" -eq 0 ]; then
               gh issue create --repo "${{ github.repository }}" \
-                --title "[Sync Conflict] Merge conflict with Nuvio One" \
-                --body "@edrcole Automatic sync from \`zoga2o3-ops/Nuvio-One\` detected a code conflict in the following files:\n\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nNo files were overwritten. Please resolve via Antigravity or locally." || true
+                --title "[Sync Conflict] Merge conflict with Nuvio One ($LATEST_TAG)" \
+                --body "@edrcole Automatic sync from \`zoga2o3-ops/Nuvio-One\` (\`$LATEST_TAG\`) detected a code conflict in the following files:\n\n\`\`\`\n${CONFLICTS}\n\`\`\`\n\nNo files were overwritten. Please resolve via Antigravity or locally." || true
             fi
             exit 1
           fi
 
           if [ -f .git/MERGE_HEAD ]; then
-            git commit --no-edit --allow-empty -m "Sync code updates from Nuvio One (preserve Nuvio Glass branding)"
+            git commit --no-edit --allow-empty -m "Sync code updates from Nuvio One $LATEST_TAG (preserve Nuvio Glass branding)"
             git push origin custom
-            echo "Successfully synced with Nuvio One!"
+            echo "Successfully synced with Nuvio One $LATEST_TAG!"
             ISSUE_URL=$(gh issue create --repo "${{ github.repository }}" \
-              --title "[Sync OK] Merged $BEHIND update(s) from Nuvio One" \
-              --body "@edrcole Automatic sync succeeded cleanly.\n\n### Merged commits:\n\`\`\`\n${COMMITS_LOG}\n\`\`\`" || true)
+              --title "[Sync OK] Merged Nuvio One $LATEST_TAG ($BEHIND commits)" \
+              --body "@edrcole Automatic sync with \`zoga2o3-ops/Nuvio-One\` (\`$LATEST_TAG\`) succeeded cleanly.\n\n### Recent merged commits:\n\`\`\`\n${COMMITS_LOG}\n\`\`\`" || true)
             if [ -n "$ISSUE_URL" ]; then
               gh issue close "$ISSUE_URL" --repo "${{ github.repository }}" --reason completed || true
             fi
