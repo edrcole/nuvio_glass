@@ -62,7 +62,7 @@ jobs:
           MERGE_EXIT=$?
           set -e
 
-          # Always keep Nuvio Glass version of README, workflows, docs, icons, and app name
+          # Always keep Nuvio Glass version of README, workflows, docs, branding, splash, icons, banners, and app name
           PROTECTED_PATHS=(
             "README.md"
             ".github/workflows"
@@ -71,8 +71,12 @@ jobs:
             "app/src/main/res/mipmap-*"
             "app/src/full/res/mipmap-*"
             "app/src/main/res/drawable-*/ic_launcher*"
-            "app/src/main/res/drawable-xhdpi/banner*"
+            "app/src/main/res/drawable-*/banner*"
             "app/src/main/res/drawable/ic_launcher.png"
+            "app/src/main/res/drawable*/nuvio_glass_wordmark*"
+            "app/src/main/java/com/nuvio/tv/ui/theme/ThemeBranding.kt"
+            "app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt"
+            "app/src/main/res/values/strings.xml"
             "app/src/full/res/values*/livetv_app_name.xml"
             "app/src/debug/res/values/strings.xml"
           )
