@@ -70,7 +70,9 @@ jobs:
             "RELEASE_NOTES.md"
             "app/src/main/res/mipmap-*"
             "app/src/full/res/mipmap-*"
-            "app/src/main/res/values*/strings.xml"
+            "app/src/main/res/drawable-*/ic_launcher*"
+            "app/src/main/res/drawable-xhdpi/banner*"
+            "app/src/main/res/drawable/ic_launcher.png"
             "app/src/full/res/values*/livetv_app_name.xml"
             "app/src/debug/res/values/strings.xml"
           )

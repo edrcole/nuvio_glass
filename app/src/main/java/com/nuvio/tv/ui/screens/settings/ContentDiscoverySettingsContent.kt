@@ -37,6 +37,7 @@ internal fun ContentDiscoverySettingsContent(
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
+    onNavigateToCatalogOrderPage: (String?) -> Unit = { onNavigateToCatalogOrder() },
     onNavigateToCollections: () -> Unit,
     showPlugins: Boolean,
     showCatalogOrder: Boolean,
@@ -93,6 +94,10 @@ internal fun ContentDiscoverySettingsContent(
                 returnFocusRow = CATALOG_ORDER_ROW
                 onNavigateToCatalogOrder()
             },
+            onNavigateToCatalogOrderPage = { pageId ->
+                returnFocusRow = CATALOG_ORDER_ROW
+                onNavigateToCatalogOrderPage(pageId)
+            },
             onNavigateToCollections = {
                 returnFocusRow = COLLECTIONS_ROW
                 onNavigateToCollections()
@@ -128,6 +133,7 @@ private fun ContentDiscoveryHub(
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
     onNavigateToCatalogOrder: () -> Unit,
+    onNavigateToCatalogOrderPage: (String?) -> Unit = { onNavigateToCatalogOrder() },
     onNavigateToCollections: () -> Unit,
     onNavigateToServers: () -> Unit,
     showPlugins: Boolean,
@@ -158,6 +164,7 @@ private fun ContentDiscoveryHub(
                 .weight(1f)
         ) {
             val hubListState = rememberLazyListState()
+            val customPages = com.nuvio.tv.ui.components.LocalCustomPages.current
             Box(modifier = Modifier.fillMaxSize()) {
                 SettingsPageList(
                     state = hubListState,
@@ -201,6 +208,20 @@ private fun ContentDiscoveryHub(
                                 leadingIcon = Icons.Default.Reorder,
                                 modifier = rowModifier(CATALOG_ORDER_ROW)
                             )
+                        }
+                        customPages.forEach { customPage ->
+                            item(key = "content_discovery_catalog_order_${customPage.id}") {
+                                SettingsActionRow(
+                                    title = "Riordina cataloghi · ${customPage.name}",
+                                    subtitle = if (customPage.unlinkedFromHome) {
+                                        "Svincolata dalla Home · ${customPage.filterSummary()}"
+                                    } else {
+                                        "Collegata alla Home · ${customPage.filterSummary()}"
+                                    },
+                                    onClick = { onNavigateToCatalogOrderPage(customPage.id) },
+                                    leadingIcon = Icons.Default.Reorder
+                                )
+                            }
                         }
                     }
                     if (showCollections) {

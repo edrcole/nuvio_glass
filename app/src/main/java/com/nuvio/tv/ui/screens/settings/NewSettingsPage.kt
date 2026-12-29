@@ -53,6 +53,7 @@ internal fun NewSettingsPage(
     modes: ExperienceModeSettingsViewModel
 ) {
     var side by remember { mutableStateOf<SettingsSide?>(null) }
+    var catalogOrderPageId by remember { mutableStateOf<String?>(null) }
     when (page) {
         SettingsCategory.ACCOUNT -> AccountPage(mainProfile) { side = SettingsSide.SIGN_IN }
         SettingsCategory.PROFILES -> ProfileSettingsContent(
@@ -70,7 +71,16 @@ internal fun NewSettingsPage(
         SettingsCategory.CONTENT_DISCOVERY -> ContentDiscoverySettingsContent(
             onNavigateToAddons = { side = SettingsSide.ADDONS },
             onNavigateToPlugins = { side = SettingsSide.PLUGINS },
-            onNavigateToCatalogOrder = { side = SettingsSide.CATALOG_ORDER },
+            onNavigateToCatalogOrder = {
+                catalogOrderPageId = null
+                com.nuvio.tv.ui.screens.addon.CatalogOrderViewModel.pendingCustomPageId = null
+                side = SettingsSide.CATALOG_ORDER
+            },
+            onNavigateToCatalogOrderPage = { pageId ->
+                catalogOrderPageId = pageId
+                com.nuvio.tv.ui.screens.addon.CatalogOrderViewModel.pendingCustomPageId = pageId
+                side = SettingsSide.CATALOG_ORDER
+            },
             onNavigateToCollections = { side = SettingsSide.COLLECTIONS },
             showPlugins = AppFeaturePolicy.pluginsEnabled && !essential,
             showCatalogOrder = !addonsReadOnly && !essential,

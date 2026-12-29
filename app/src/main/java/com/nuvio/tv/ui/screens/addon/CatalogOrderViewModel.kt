@@ -48,7 +48,15 @@ class CatalogOrderViewModel @Inject constructor(
     private val curioStore: com.nuvio.tv.core.curio.CurioStore? = null,
 ) : ViewModel() {
 
-    private val customPageId: String? = savedStateHandle.get<String>("customPageId")?.takeIf { it.isNotBlank() }
+    private val customPageId: String? = (
+        savedStateHandle.get<String>("customPageId")?.takeIf { it.isNotBlank() }
+            ?: pendingCustomPageId.also { pendingCustomPageId = null }
+        )?.takeIf { it.isNotBlank() }
+
+    companion object {
+        @Volatile
+        var pendingCustomPageId: String? = null
+    }
     private val _uiState = MutableStateFlow(
         CatalogOrderUiState(isCustomPageMode = customPageId != null)
     )

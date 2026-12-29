@@ -102,7 +102,8 @@ fun StartupSplashScreen(
     val constrainedRendering = LocalInspectionMode.current ||
         configuration.screenWidthDp < 320 ||
         configuration.screenHeightDp < 180
-    val canAnimate = !reducedMotion && !constrainedRendering
+    // Keep Nuvio Glass wordmark splash instead of Nuvio One's pre-baked FourCorners logo artwork.
+    val canAnimate = false
     val assets by androidx.compose.runtime.produceState<Result<com.nuvio.tv.ui.components.fourcorners.FourCornersSplashRenderer?>?>(
         null, context, iconOption, canAnimate
     ) {
