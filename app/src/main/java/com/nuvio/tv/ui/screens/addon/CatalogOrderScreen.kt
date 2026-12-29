@@ -263,16 +263,43 @@ private fun CatalogOrderHeader(
 ) {
     // On the right side of Settings: a smaller title, and the switch in a box like any other.
     if (LocalSettingsPane.current != null) return Column(Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm)) {
-        Text(stringResource(R.string.catalog_order_title), style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary)
         Text(
-            stringResource(R.string.catalog_order_subtitle), style = MaterialTheme.typography.bodySmall,
-            color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+            text = if (isCustomPageMode && !customPageTitle.isNullOrBlank()) {
+                "Riordina cataloghi · $customPageTitle"
+            } else {
+                stringResource(R.string.catalog_order_title)
+            },
+            style = MaterialTheme.typography.titleLarge,
+            color = NuvioTheme.colors.TextPrimary
         )
+        Text(
+            text = if (isCustomPageMode) {
+                if (unlinkedFromHome) {
+                    "Svincolata dalla Home: i nuovi cataloghi aggiunti in Home non vengono aggiunti qui in automatico."
+                } else {
+                    "Collegata alla Home: segue gli aggiornamenti della Home, ma puoi riordinare e attivare/disattivare i cataloghi."
+                }
+            } else {
+                stringResource(R.string.catalog_order_subtitle)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextSecondary,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+        )
+        val paneSwitchChecked = if (isCustomPageMode) unlinkedFromHome else followAddonsOrder
         SettingsToggleRow(
-            title = stringResource(R.string.catalog_order_follow_addons),
-            subtitle = stringResource(R.string.catalog_order_follow_addons_desc),
-            checked = followAddonsOrder,
-            onToggle = { if (movingKey == null) onToggleFollowAddons(!followAddonsOrder) }
+            title = if (isCustomPageMode) "Svincola dalla Home" else stringResource(R.string.catalog_order_follow_addons),
+            subtitle = if (isCustomPageMode) {
+                "Disattiva la sincronizzazione automatica dei nuovi cataloghi dalla Home"
+            } else {
+                stringResource(R.string.catalog_order_follow_addons_desc)
+            },
+            checked = paneSwitchChecked,
+            onToggle = {
+                if (movingKey == null) {
+                    if (isCustomPageMode) onToggleUnlinkFromHome() else onToggleFollowAddons(!followAddonsOrder)
+                }
+            }
         )
     }
     Column(modifier = Modifier.fillMaxWidth()) {

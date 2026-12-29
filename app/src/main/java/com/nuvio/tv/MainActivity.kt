@@ -2175,6 +2175,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         else -> false
     }
 
+    private var backgroundedAtElapsedMs: Long = 0L
+
     override fun onStart() {
         // Returning from an external player: raise the auto-next loader before the player's
         // result is dispatched and before the window repaints, so the transition shows the
@@ -2182,6 +2184,22 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         // tracked; onActivityResult keeps it for a completion or dismisses it otherwise.
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
+        val bgAt = backgroundedAtElapsedMs
+        backgroundedAtElapsedMs = 0L
+        val music = com.nuvio.tv.music.MusicPlayer.state.value
+        val isMusicActive = music.isPlaying || music.isBuffering
+        if (bgAt > 0L &&
+            (android.os.SystemClock.elapsedRealtime() - bgAt) >= 5L * 60L * 1000L &&
+            !externalPlaybackTracker.isTracking &&
+            !isMusicActive
+        ) {
+            val restartIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+            startActivity(restartIntent)
+            finish()
+            return
+        }
         startupSyncService.startPeriodicSurfacePulls()
         androidTvChannelSyncService.onForegroundChanged(true)
         // Live TV fork: make sure the launcher rows exist once the app has loaded its channels.
@@ -2203,6 +2221,11 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         }
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         com.nuvio.tv.livetv.startup.startupWork.finish(startupWorkToken)
+        backgroundedAtElapsedMs = if (!isChangingConfigurations && !externalPlaybackTracker.isTracking) {
+            android.os.SystemClock.elapsedRealtime()
+        } else {
+            0L
+        }
         super.onStop()
         startupSyncService.stopPeriodicSurfacePulls()
         // App going to background (e.g. user returning to the launcher): reconcile the

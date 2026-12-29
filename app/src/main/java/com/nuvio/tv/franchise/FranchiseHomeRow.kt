@@ -1,5 +1,8 @@
 package com.nuvio.tv.franchise
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -59,6 +63,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +73,10 @@ import com.nuvio.tv.livetv.home.HomeLiveRowStyle
 import com.nuvio.tv.livetv.home.HomeRowScroll
 import com.nuvio.tv.livetv.home.LocalLiveTvHomeActions
 import com.nuvio.tv.livetv.home.RowTitle
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -141,11 +151,17 @@ internal fun FranchiseHomeRow(
             FranchiseHomeFocus.returning = false
         }
 
+        val appleTvStyle = LocalAppleTvCardStyleEnabled.current
         HomeRowScroll(style.startPadding) {
             LazyRow(
                 state = state,
-                contentPadding = PaddingValues(start = style.startPadding, end = style.startPadding, top = 6.u, bottom = 6.u),
-                horizontalArrangement = Arrangement.spacedBy(style.cardSpacing)
+                contentPadding = PaddingValues(
+                    start = style.startPadding,
+                    end = style.startPadding,
+                    top = if (appleTvStyle) 14.dp else 6.u,
+                    bottom = if (appleTvStyle) 18.dp else 6.u
+                ),
+                horizontalArrangement = Arrangement.spacedBy(if (appleTvStyle) 22.dp else style.cardSpacing)
             ) {
                 itemsIndexed(ids, key = { _, id -> id }) { index, id ->
                     val cover = list.getOrNull(index - 1)
@@ -218,25 +234,61 @@ internal fun progressLine(c: FranchiseCover): String =
 private fun HomeTile(
     focused: Boolean, style: HomeLiveRowStyle, scale: Float, label: String, modifier: Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit
 ) {
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
     // The poster is drawn scaled; its corners stay the size of the other rows'.
-    val corner = style.cornerRadius / scale
+    val corner = (if (appleTvStyle) 16.dp else style.cornerRadius) / scale
     val shape = RoundedCornerShape(corner)
     val ring = NuvioTheme.focusRing.brush()
+    val animatedScale by animateFloatAsState(
+        targetValue = if (appleTvStyle) {
+            if (focused) 1.09f else 1f
+        } else {
+            if (focused) 1.03f else 1f
+        },
+        animationSpec = if (appleTvStyle) {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            spring(stiffness = Spring.StiffnessMedium)
+        },
+        label = "franchiseTileScale"
+    )
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale.coerceAtMost(1f))) {
-    Box {
+    Box(
+        modifier = Modifier
+            .zIndex(if (focused) 1f else 0f)
+            .graphicsLayer { scaleX = animatedScale; scaleY = animatedScale }
+    ) {
     Box(
         modifier.size(COVER_W.u, COVER_H.u)
-            .graphicsLayer { val s = if (focused) 1.03f else 1f; scaleX = s; scaleY = s }
+            .then(
+                if (appleTvStyle && appleTvDepth && focused) {
+                    Modifier.shadow(
+                        elevation = (24.dp / scale),
+                        shape = shape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.85f),
+                        spotColor = Color.Black.copy(alpha = 0.85f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .semantics { contentDescription = label }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .then(Modifier.drawBehind { drawRect(RoadColors.Ink3) }),
+            .then(Modifier.drawBehind { drawRect(RoadColors.Ink3) })
+            .appleTvFocusBorderOverlay(
+                enabled = appleTvStyle && appleTvBorder && focused,
+                cornerRadius = corner
+            ),
         content = content
     )
-    // The theme's own highlight, like the rows around it, drawn inside the poster's edge.
-    if (focused) Box(
-        Modifier.size(COVER_W.u, COVER_H.u).graphicsLayer { scaleX = 1.03f; scaleY = 1.03f }.drawBehind {
+    // Standard (non-Apple-TV) theme focus ring, drawn inside the poster's edge.
+    if (!appleTvStyle && focused) Box(
+        Modifier.size(COVER_W.u, COVER_H.u).drawBehind {
             val w = 3.u.toPx()
             drawRoundRect(ring, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(corner.toPx()), style = Stroke(w))
         }

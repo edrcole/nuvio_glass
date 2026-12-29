@@ -5,6 +5,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -35,8 +35,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +86,12 @@ internal fun RatingActionButton(
         twirl.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
     }
 
+    val btnScale by animateFloatAsState(
+        targetValue = if (liquidGlassEnabled && focused) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "ratingBtnScale"
+    )
+
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -96,23 +102,19 @@ internal fun RatingActionButton(
             .then(
                 if (liquidGlassEnabled) {
                     Modifier
-                        .appleLiquidGlassSurface(
+                        .zIndex(if (focused) 1f else 0f)
+                        .graphicsLayer {
+                            scaleX = btnScale
+                            scaleY = btnScale
+                        }
+                        .heroActionLiquidGlass(
                             shape = shape,
                             hazeState = hazeState,
-                            blurEnabled = hazeState != null,
-                            tintAlpha = if (focused) 0.50f else 0.34f,
-                            isHighlighted = focused || rated
-                        )
-                        .then(
-                            if (showBorder && focused) {
-                                Modifier.border(
-                                    com.nuvio.tv.ui.components.APPLE_TV_FOCUS_BORDER_WIDTH,
-                                    NuvioTheme.focusRing.brush(),
-                                    shape
-                                )
-                            } else {
-                                Modifier
-                            }
+                            isFocused = focused,
+                            isSelected = rated,
+                            showBorder = showBorder,
+                            unfocusedAlpha = 0.34f,
+                            focusedAlpha = 0.50f
                         )
                 } else {
                     Modifier
@@ -149,7 +151,7 @@ internal fun RatingActionButton(
                 )
             )
         },
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f)
+        scale = if (liquidGlassEnabled) ClickableSurfaceDefaults.scale(focusedScale = 1f) else ClickableSurfaceDefaults.scale(focusedScale = 1.08f)
     ) {
         Row(
             modifier = Modifier

@@ -2593,6 +2593,7 @@ private fun MetaDetailsContent(
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides detailBackdrop,
             LocalInsideLiquidGlassBackdrop provides false,
+            com.nuvio.tv.ui.screens.detail.LocalTrailerVideoActive provides (isTrailerPlaying || isBackgroundTrailerPlaying),
             // The hero grows to full height during a trailer; keep the list from
             // scrolling to follow the focused hero while it resizes.
             LocalBringIntoViewSpec provides if (suppressRestoreBringIntoView || isTrailerPlaying) {
