@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_copy_all_label">Copy to All Profiles</string>
+    <string name="profile_copy_all_title">Copy %1$s to All Profiles</string>
+    <string name="profile_copy_all_subtitle">Every other profile gets this profile\'s supported TV settings in place of its own.</string>
+    <string name="profile_copy_all_success">Settings copied from %1$s to all profiles.</string>
+    <string name="profile_copy_live_tv_what">Live TV copies playlists, guides, custom 24/7 channels, favorites, groups, channel order, hidden channels, On Demand and Sports choices, Calendar shows and side-menu pages. Playlists the other profile already has stay. PINs and locked groups are not copied.</string>
+    <string name="profile_copy_profile_pin">Enter the profile PIN for %1$s</string>
+    <string name="profile_copy_live_tv_pin">Enter the Live TV PIN for %1$s</string>
+    <string name="profile_delete_hold">Hold OK to Delete Profile</string>
+    <string name="hold_keep_holding">Keep holding…</string>
+    <string name="pin_forgot">Forgot PIN?</string>
+    <string name="pin_forgot_sub">Choose a new PIN with your recovery code</string>
+    <string name="pin_new_code">Get a New Recovery Code</string>
+    <string name="pin_new_code_sub">Lets you choose a new PIN if you forget yours. An older code stops working.</string>
+    <string name="pin_code_none">Not set</string>
+    <string name="pin_code_title">Write Down Your Recovery Code</string>
+    <string name="pin_code_text">If you forget your PIN, this code lets you choose a new one. It is only shown once, so keep it somewhere safe, away from anyone the PIN is meant for.</string>
+    <string name="pin_code_done">I Wrote It Down</string>
+    <string name="pin_code_enter">Enter your 12-digit recovery code</string>
+    <string name="pin_code_wrong">That code isn\'t right. Try again</string>
+    <string name="pin_code_hint">Recovery code</string>
+    <string name="pin_code_lost">I Don\'t Have My Code</string>
+    <string name="pin_reset_title">Reset Live TV on This Profile?</string>
+    <string name="pin_reset_text">Without the PIN or its recovery code, the only way to remove the PIN is to erase Live TV on this profile. This deletes its playlists, guides, favorites, groups, custom 24/7 channels, reminders and locks.\n\nYour profile, watch history, library, addons and recordings stay, and so do your other profiles. Playlists saved to your account or Google Drive may come back when Live TV syncs. Otherwise you will need your playlist login to add them again.</string>
+    <string name="pin_reset_hold">Hold OK to Erase Live TV</string>
+</resources>

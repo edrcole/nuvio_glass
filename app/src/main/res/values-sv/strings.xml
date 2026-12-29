@@ -746,7 +746,6 @@
     <string name="subtitle_dialog_title">Undertexter</string>
     <string name="subtitle_no_builtin">Inga inbyggda undertexter tillgängliga</string>
     <string name="subtitle_loading_addon">Laddar undertexter från tillägg\u2026</string>
-    <string name="subtitle_no_addon">Inga tilläggsundertexter tillgängliga</string>
     <string name="subtitle_text_color">Textfärg</string>
     <string name="subtitle_outline_color">Konturfärg</string>
     <string name="subtitle_reset_defaults">Återställ standardvärden</string>
@@ -1229,7 +1228,7 @@
     <string name="playback_player_auto_desc">ExoPlayer för filmer och serier · MPV för anime</string>
 
     <!-- App name -->
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
 
     <!-- WebConfigServers -->
     <string name="web_manage_addons_title">Hantera tillägg</string>
@@ -1756,4 +1755,6 @@
     <string name="party_phone_chat_note">Öppna Watch Party på din telefon med den här profilen för att chatta.</string>
 
     <string name="settings_vpn">VPN</string>
+    <string name="settings_home_screen_rows">Rader på startskärmen</string>
+    <string name="settings_home_screen_rows_subtitle">Välj ordningen på raderna på startskärmen</string>
 </resources>

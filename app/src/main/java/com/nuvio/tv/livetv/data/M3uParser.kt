@@ -16,7 +16,8 @@ data class M3uEntry(
     val catchup: CatchupInfo?,
     val drm: com.nuvio.tv.livetv.model.DrmInfo? = null,
     /** "tvg-shift" (hours in the playlist), in minutes. */
-    val tvgShiftMinutes: Int = 0
+    val tvgShiftMinutes: Int = 0,
+    val guideLanguage: String? = null
 )
 
 data class M3uPlaylist(
@@ -26,11 +27,16 @@ data class M3uPlaylist(
 
 /**
  * Streaming M3U / M3U8 (extended) parser. Handles the attributes IPTV providers
- * actually use: tvg-id, tvg-name, tvg-logo, group-title, tvg-chno, catchup*,
+ * actually use: tvg-id, tvg-name, tvg-logo, group-title, tvg-chno, tvg-language, catchup*,
  * #EXTGRP, #EXTVLCOPT user agent / referrer and Kodi style "url|User-Agent=..".
  */
 object M3uParser {
 
+    private val DRM_SYSTEMS = listOf("clearkey" to "clearkey", "widevine" to "widevine", "playready" to "playready")
+    private val LINK_DRM_NAMES = mapOf(
+        "drmscheme" to "license_type", "license_type" to "license_type",
+        "drmlicense" to "license_key", "license_key" to "license_key"
+    )
     private val KODI_HEADER_PROPS = listOf("stream_headers", "manifest_headers", "common_headers")
 
     /**
@@ -39,8 +45,14 @@ object M3uParser {
      * away instead of being fully read and then thrown away.
      */
     fun parse(reader: BufferedReader, skip: ((String) -> Boolean)? = null): M3uPlaylist {
-        val epgUrls = mutableListOf<String>()
         val entries = ArrayList<M3uEntry>(4096)
+        val epgUrls = read(reader, skip) { entries += it }
+        return M3uPlaylist(epgUrls, entries)
+    }
+
+    /** Delivers each entry immediately; callers that build channels need not retain a second list. */
+    fun read(reader: BufferedReader, skip: ((String) -> Boolean)? = null, onEntry: (M3uEntry) -> Unit): List<String> {
+        val epgUrls = mutableListOf<String>()
 
         var pendingInfo: String? = null
         var pendingGroup: String? = null
@@ -78,7 +90,8 @@ object M3uParser {
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
                     val opt = line.substringAfter(':')
                     val key = opt.substringBefore('=').trim().lowercase()
-                    val value = opt.substringAfter('=', "").trim()
+                    // Some playlists quote the value (http-user-agent="Mozilla/5.0 …").
+                    val value = opt.substringAfter('=', "").trim().removeSurrounding("\"").trim()
                     when (key) {
                         "http-user-agent" -> pendingHeaders["User-Agent"] = value
                         "http-referrer", "http-referer" -> pendingHeaders["Referer"] = value
@@ -108,11 +121,10 @@ object M3uParser {
                             val v = pendingProps[key]
                             if (!v.isNullOrBlank()) v.split('&').forEach { part ->
                                 val k = part.substringBefore('=').trim()
-                                if (k.isNotEmpty()) pendingHeaders[normalizeHeader(k)] =
-                                    runCatching { java.net.URLDecoder.decode(part.substringAfter('=', ""), "UTF-8") }.getOrDefault(part.substringAfter('=', ""))
+                                if (k.isNotEmpty()) pendingHeaders[normalizeHeader(k)] = decodeHeaderValue(part.substringAfter('=', ""))
                             }
                         }
-                        entries.add(buildEntry(
+                        onEntry(buildEntry(
                             info, pendingGroup, line,
                             if (pendingHeaders.isEmpty()) emptyMap() else pendingHeaders.toMap(),
                             headerCatchup,
@@ -126,7 +138,7 @@ object M3uParser {
                 }
             }
         }
-        return M3uPlaylist(epgUrls.distinct(), entries)
+        return epgUrls.distinct()
     }
 
     /**
@@ -135,35 +147,134 @@ object M3uParser {
      * "kid:key" pairs / JSON), manifest_type.
      */
     private fun drmFrom(props: Map<String, String>): com.nuvio.tv.livetv.model.DrmInfo? {
-        val type = (props["license_type"] ?: props["drm"])?.lowercase() ?: return null
+        val legacyValue = props["drm_legacy"]
+        val drmValue = props["drm"]
+        val drmJson = drmValue?.trim()?.takeIf { it.startsWith("{") }
+        // drm_legacy is the older Kodi spelling of the same license type; newer playlists can
+        // also pack "<scheme>|<license>" into that one value.
+        val legacyType = legacyValue?.let { value ->
+            if ('|' in value) value.substringBefore('|') else value
+        }
+        // First non-blank candidate, keeping the old precedence (license_type, drm, drm_legacy);
+        // a blank legacy line must not hide a valid drm value.
+        val type = listOfNotNull(props["license_type"], drmValue, legacyType, legacyValue)
+            .firstOrNull { it.isNotBlank() }?.lowercase()?.trim() ?: return null
         val scheme = when {
+            // One "drm" JSON can list several systems: the first one this app can use.
+            type.startsWith("{") -> drmJson?.let(::drmFromJson)?.let { found ->
+                return found.copy(manifestType = manifestType(props))
+            } ?: return null
             "clearkey" in type || "org.w3" in type -> "clearkey"
             "widevine" in type -> "widevine"
             "playready" in type -> "playready"
             else -> return null
         }
-        val raw = props["license_key"].orEmpty()
+        var raw = props["license_key"].orEmpty()
+        if (raw.isBlank()) {
+            // Kodi's updated guideline puts the ClearKey key ids in the drm JSON itself, or
+            // writes drm_legacy=org.w3.clearkey|kid:key with no separate license_key line.
+            raw = when {
+                scheme == "clearkey" && drmJson != null -> drmJson
+                legacyValue != null && '|' in legacyValue -> legacyValue.substringAfter('|')
+                else -> ""
+            }
+        }
         // "url|Header=value&Header2=value|R{SSM}|" (Kodi): the URL, then optional headers.
         val parts = raw.split('|')
         val license = parts.firstOrNull().orEmpty().trim()
         val headers = LinkedHashMap<String, String>()
         parts.getOrNull(1)?.takeIf { it.contains('=') }?.split('&')?.forEach { h ->
             val k = h.substringBefore('=').trim()
-            if (k.isNotEmpty()) headers[normalizeHeader(k)] = java.net.URLDecoder.decode(h.substringAfter('=', ""), "UTF-8")
+            if (k.isNotEmpty()) headers[normalizeHeader(k)] = decodeHeaderValue(h.substringAfter('=', ""))
         }
         // Newer Kodi style: license request headers on their own line.
         props["license_headers"]?.takeIf { it.isNotBlank() }?.split('&')?.forEach { h ->
             val k = h.substringBefore('=').trim()
             if (k.isNotEmpty()) headers[normalizeHeader(k)] =
-                runCatching { java.net.URLDecoder.decode(h.substringAfter('=', ""), "UTF-8") }.getOrDefault(h.substringAfter('=', ""))
+                decodeHeaderValue(h.substringAfter('=', ""))
         }
         if (license.isBlank() && scheme != "clearkey") return null
         return com.nuvio.tv.livetv.model.DrmInfo(
             scheme = scheme,
-            license = if (scheme == "clearkey") raw.trim() else license,
+            license = if (scheme == "clearkey") {
+                // Key ids can be in a JSON blob (which may itself contain no pipes) or kid:key pairs;
+                // anything after a pipe is license headers, already parsed above.
+                clearKeyLicense(if (raw.trimStart().startsWith("{")) raw.trim() else license)
+            } else license,
             licenseHeaders = headers,
-            manifestType = props["manifest_type"]?.lowercase()
+            manifestType = manifestType(props)
         )
+    }
+
+    /** "mpd" or "hls", from manifest_type or the older mimetype line. */
+    private fun manifestType(props: Map<String, String>): String? =
+        props["manifest_type"]?.takeIf { it.isNotBlank() }?.lowercase()
+            ?: (props["mimetype"] ?: props["mime_type"])?.lowercase()?.let { mime ->
+                when {
+                    "dash" in mime -> "mpd"
+                    "mpegurl" in mime -> "hls"
+                    else -> null
+                }
+            }
+
+    /**
+     * Kodi's newest way: {"com.widevine.alpha":{"license":{"server_url":"…","req_headers":"A=b&C=d"}}},
+     * or "keyids" (the keys themselves) for ClearKey.
+     */
+    private fun drmFromJson(raw: String): com.nuvio.tv.livetv.model.DrmInfo? {
+        val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
+        val systems = root.keys().asSequence().toList()
+        DRM_SYSTEMS.forEach { (name, scheme) ->
+            val license = systems.firstOrNull { name in it.lowercase() }?.let(root::optJSONObject)?.optJSONObject("license")
+                ?: return@forEach
+            if (scheme == "clearkey" && (license.optJSONObject("keyids")?.length() ?: 0) > 0) {
+                return com.nuvio.tv.livetv.model.DrmInfo(scheme, clearKeyLicense(license.toString()))
+            }
+            val server = license.optString("server_url").trim()
+            if (server.isEmpty()) return@forEach
+            val headers = LinkedHashMap<String, String>()
+            license.optString("req_headers").split('&').forEach { h ->
+                val k = h.substringBefore('=').trim()
+                if (k.isNotEmpty()) headers[normalizeHeader(k)] = decodeHeaderValue(h.substringAfter('=', ""))
+            }
+            return com.nuvio.tv.livetv.model.DrmInfo(scheme, server, headers)
+        }
+        return null
+    }
+
+    /** DRM written after the link itself: "url|drmScheme=clearkey&drmLicense=kid:key". */
+    private fun drmFromLink(options: String): com.nuvio.tv.livetv.model.DrmInfo? {
+        val props = HashMap<String, String>()
+        options.split('&', '|').forEach { part ->
+            LINK_DRM_NAMES[part.substringBefore('=').trim().lowercase()]?.let { name ->
+                props[name] = decodeHeaderValue(part.substringAfter('=', "")).trim()
+            }
+        }
+        return if (props.isEmpty()) null else drmFrom(props)
+    }
+
+    /**
+     * ClearKey as playlists write it: "kid:key" pairs (kept, the builder encodes them), a JWK
+     * key set (kept as is), or Kodi's JSON {"org.w3.clearkey":{"license":{"keyids":{kid:key}}}}
+     * (turned into pairs, which the builder then encodes the same way).
+     */
+    private fun clearKeyLicense(raw: String): String {
+        if (!raw.startsWith("{")) return raw
+        val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return raw
+        if (root.has("keys")) return raw
+        val keyids = root.optJSONObject("org.w3.clearkey")?.optJSONObject("license")?.optJSONObject("keyids")
+            ?: root.optJSONObject("license")?.optJSONObject("keyids")
+            ?: root.optJSONObject("keyids")
+            // Just {"kid":"key"}.
+            ?: root
+        val pairs = mutableListOf<String>()
+        val names = keyids.keys()
+        while (names.hasNext()) {
+            val kid = names.next()
+            val key = keyids.opt(kid) as? String ?: continue
+            if (kid.isNotBlank() && key.isNotBlank()) pairs += "$kid:$key"
+        }
+        return pairs.joinToString(",").ifBlank { raw }
     }
 
     private fun buildEntry(
@@ -184,12 +295,16 @@ object M3uParser {
         val ownHeaders = pipe > 0 || "user-agent" in attrs || "http-user-agent" in attrs || "http-referrer" in attrs
         val headers = if (ownHeaders) LinkedHashMap(vlcHeaders) else null
         var url = urlLine
+        var linkDrm: com.nuvio.tv.livetv.model.DrmInfo? = null
         if (headers != null) {
             if (pipe > 0) {
                 url = urlLine.substring(0, pipe)
-                urlLine.substring(pipe + 1).split('&').forEach { part ->
+                val options = urlLine.substring(pipe + 1)
+                if (drm == null) linkDrm = drmFromLink(options)
+                options.split('&').forEach { part ->
                     val k = part.substringBefore('=').trim()
-                    val v = java.net.URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
+                    if (k.lowercase() in LINK_DRM_NAMES) return@forEach
+                    val v = decodeHeaderValue(part.substringAfter('=', ""))
                     if (k.isNotEmpty()) headers[normalizeHeader(k)] = v
                 }
             }
@@ -220,10 +335,12 @@ object M3uParser {
             url = url.trim(),
             headers = headers ?: vlcHeaders,
             catchup = catchup,
-            drm = drm,
+            drm = drm ?: linkDrm,
             // Hours ("+2", "-1.5"); set on the #EXTM3U line, it's every channel's unless a channel has its own.
             tvgShiftMinutes = attrs["tvg-shift"]?.trim()?.removePrefix("+")?.replace(',', '.')?.toDoubleOrNull()
-                ?.takeIf { it.isFinite() && kotlin.math.abs(it) <= 24 }?.let { Math.round(it * 60).toInt() } ?: 0
+                ?.takeIf { it.isFinite() && kotlin.math.abs(it) <= 24 }?.let { Math.round(it * 60).toInt() } ?: 0,
+            guideLanguage = sequenceOf("audio-language", "tvg-language", "language")
+                .mapNotNull(attrs::get).firstOrNull { it.isNotBlank() }?.trim()?.take(256)
         )
     }
 
@@ -234,6 +351,10 @@ object M3uParser {
         "cookie" -> "Cookie"
         else -> key
     }
+
+    /** A malformed percent escape in an optional header must not invalidate the whole playlist. */
+    private fun decodeHeaderValue(value: String): String =
+        runCatching { java.net.URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
 
     /**
      * name="value" and name=value pairs on a line, read in one pass (this used to be two

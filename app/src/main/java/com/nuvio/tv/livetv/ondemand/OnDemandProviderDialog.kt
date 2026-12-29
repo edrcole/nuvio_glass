@@ -1,5 +1,7 @@
 package com.nuvio.tv.livetv.ondemand
 
+import com.nuvio.tv.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,9 +51,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.nuvio.tv.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -61,6 +63,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,13 +89,46 @@ internal fun ProviderDetailDialog(
     item: VodItem,
     viewModel: OnDemandViewModel,
     onDismiss: () -> Unit,
-    onPlay: (url: String, title: String, poster: String?, season: Int?, episode: Int?, episodeName: String?) -> Unit
+    /** [adult]: an adult title, played without saving its place (never in Continue watching). */
+    onPlay: (url: String, title: String, poster: String?, season: Int?, episode: Int?, episodeName: String?, adult: Boolean) -> Unit,
+    /** "Fix Match": pick the right title when it found the wrong one (or none). */
+    onFixMatch: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val canDownload by produceState(false, item.uid) {
+        value = runCatching { vodDownloads(context).canSave(item) }.getOrDefault(false)
+    }
+    val download = rememberPlaylistDownloadAction()
     val info by produceState<VodInfo?>(initialValue = null, item.uid) { value = viewModel.info(item) }
     val poster by produceState<String?>(initialValue = item.icon, item.uid) { viewModel.posterFor(item)?.let { value = it } }
-    var season by remember { mutableStateOf<Int?>(null) }
-    val first = remember { FocusRequester() }
+    val progress by produceState<List<com.nuvio.tv.domain.model.WatchProgress>?>(
+        initialValue = null,
+        item.uid
+    ) { value = viewModel.watchProgressFor(item) }
+    val savedProgress = progress.orEmpty()
+    val latestProgress = remember(savedProgress) { savedProgress.maxByOrNull { it.lastWatched } }
+    val progressByEpisode = remember(savedProgress) {
+        buildMap {
+            savedProgress.forEach { entry ->
+                val season = entry.season
+                val episode = entry.episode
+                if (season != null && episode != null) put(season to episode, entry)
+            }
+        }
+    }
+    val watchedLabel = stringResource(R.string.episodes_cd_watched)
+    fun progressSuffix(entry: com.nuvio.tv.domain.model.WatchProgress?): String {
+        if (entry == null) return ""
+        if (entry.isCompleted()) return " · $watchedLabel"
+        if (entry.isInProgress()) {
+            val percent = (entry.progressPercentage * 100f).toInt().coerceIn(1, 99)
+            return " · " + context.getString(R.string.stream_resume_from_percent, percent)
+        }
+        return ""
+    }
+    var season by remember(item.uid) { mutableStateOf<Int?>(null) }
+    val first = remember(item.uid) { FocusRequester() }
     LiveDialog(onDismiss = onDismiss, width = 760.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(
@@ -111,6 +147,10 @@ internal fun ProviderDetailDialog(
                     item.rating?.let { "★ $it" }
                 ).joinToString("  ·  ")
                 if (meta.isNotBlank()) LiveText(meta, color = NuvioTheme.colors.TextSecondary, size = 13.sp)
+                onFixMatch?.let { fix ->
+                    Spacer(Modifier.height(8.dp))
+                    DialogPill(stringResource(R.string.iptv_od_fix_match), selected = false, onClick = fix)
+                }
                 Spacer(Modifier.height(8.dp))
                 LiveText(info?.plot ?: if (info == null) stringResource(R.string.iptv_od_loading_details) else "", color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 6)
                 Spacer(Modifier.height(12.dp))
@@ -124,35 +164,49 @@ internal fun ProviderDetailDialog(
                         Spacer(Modifier.height(4.dp))
                         LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             items(versions, key = { it.item.uid }) { v ->
-                                MenuItem(
-                                    "Play · ${v.label}" + if (v.detail.isNotBlank()) "  —  ${v.detail}" else "",
-                                    if (v == versions.first()) Modifier.focusRequester(first) else Modifier
+                                ProviderPlayRow(
+                                    download = if (canDownload) ({ download(PlaylistDownloadPick(v.item.uid)) }) else null,
+                                    label = (stringResource(R.string.iptv_od_play_version, v.label) +
+                                        if (v.detail.isNotBlank()) "  —  ${v.detail}" else "") +
+                                        progressSuffix(latestProgress),
+                                    playModifier = if (v == versions.first()) Modifier.focusRequester(first) else Modifier
                                 ) {
-                                    scope.launch { viewModel.movieUrl(v.item)?.let { onPlay(it, item.name, poster, null, null, null) } }
+                                    scope.launch { val adult = viewModel.isAdult(item); viewModel.movieUrl(v.item)?.let { onPlay(it, item.name, poster, null, null, null, adult) } }
                                 }
                             }
                         }
-                    } else MenuItem("Play", Modifier.focusRequester(first)) {
-                        scope.launch { viewModel.movieUrl(item)?.let { onPlay(it, item.name, poster, null, null, null) } }
+                    } else ProviderPlayRow(
+                        label = stringResource(R.string.iptv_od_play) + progressSuffix(latestProgress),
+                        playModifier = Modifier.focusRequester(first),
+                        download = if (canDownload) ({ download(PlaylistDownloadPick(item.uid)) }) else null
+                    ) {
+                        scope.launch { val adult = viewModel.isAdult(item); viewModel.movieUrl(item)?.let { onPlay(it, item.name, poster, null, null, null, adult) } }
                     }
                 } else {
                     val episodes = info?.episodes.orEmpty()
-                    val seasons = episodes.map { it.season }.distinct()
-                    val current = season ?: seasons.firstOrNull()
+                    val seasons = episodes.map { it.season }.distinct().sorted()
+                    // Open on the season with saved progress instead of always the first season.
+                    val preferredSeason = latestProgress?.season?.takeIf { it in seasons }
+                    val current = season ?: preferredSeason ?: seasons.firstOrNull()
                     if (seasons.isNotEmpty()) {
+                        val seasonEpisodes = episodes.filter { it.season == current }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(seasons) { s ->
-                                DialogPill("Season $s", s == current) { season = s }
+                                DialogPill(stringResource(R.string.iptv_od_season, s), s == current) { season = s }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            items(episodes.filter { it.season == current }, key = { it.id }) { ep ->
-                                MenuItem(
-                                    "${ep.episode}.  ${ep.title}",
-                                    if (ep == episodes.firstOrNull { it.season == current }) Modifier.focusRequester(first) else Modifier
+                            items(seasonEpisodes, key = { it.id }) { ep ->
+                                ProviderPlayRow(
+                                    label = "${ep.episode}.  ${ep.title}" +
+                                        progressSuffix(progressByEpisode[ep.season to ep.episode]),
+                                    playModifier = if (ep == seasonEpisodes.firstOrNull()) Modifier.focusRequester(first) else Modifier,
+                                    download = if (canDownload) ({
+                                        download(PlaylistDownloadPick(item.uid, ep.season, ep.episode, ep.id))
+                                    }) else null
                                 ) {
-                                    onPlay(ep.url, "${item.name} · S${ep.season}E${ep.episode}", poster, ep.season, ep.episode, ep.title)
+                                    scope.launch { onPlay(ep.url, "${item.name} · S${ep.season}E${ep.episode}", poster, ep.season, ep.episode, ep.title, viewModel.isAdult(item)) }
                                 }
                             }
                         }
@@ -163,17 +217,35 @@ internal fun ProviderDetailDialog(
             }
         }
     }
-    LaunchedEffect(info) { delay(80); runCatching { first.requestFocus() } }
+    LaunchedEffect(info, progress) {
+        if (info == null || progress == null) return@LaunchedEffect
+        delay(80)
+        runCatching { first.requestFocus() }
+    }
+}
+
+@Composable
+private fun ProviderPlayRow(label: String, playModifier: Modifier, download: (() -> Unit)?, play: () -> Unit) {
+    val playFocus = remember { FocusRequester() }
+    val downloadFocus = remember { FocusRequester() }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MenuItem(label, Modifier.weight(1f).then(playModifier).focusRequester(playFocus)
+            .focusProperties { if (download != null) right = downloadFocus }, onClick = play)
+        if (download != null) {
+            DialogPill(stringResource(R.string.iptv_od_download), selected = false, focusRequester = downloadFocus,
+                modifier = Modifier.focusProperties { left = playFocus }, onClick = download)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DialogPill(label: String, selected: Boolean, icon: Boolean = false, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+private fun DialogPill(label: String, selected: Boolean, icon: Boolean = false, focusRequester: FocusRequester? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val colors = liveCellColors(focused = focused, idle = if (selected) guideSurfaceVariant() else Color.Transparent)
     val shape = RoundedCornerShape(50)
     Row(
-        modifier = (if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        modifier = (if (focusRequester != null) modifier.focusRequester(focusRequester) else modifier)
             .clip(shape)
             .background(colors.background)
             .border(1.dp, if (focused) colors.border else NuvioTheme.colors.Border, shape)

@@ -44,7 +44,11 @@ fun EssentialPlaybackSettingsContent(
     val listState = rememberLazyListState()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "playback_basics" to SettingsPart(stringResource(R.string.essential_playback_basics)),
+                "subtitles_audio" to SettingsPart(stringResource(R.string.essential_subtitles_and_audio))
+            ),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -64,6 +68,7 @@ fun EssentialPlaybackSettingsContent(
                             StreamAutoPlayMode.FIRST_STREAM -> stringResource(R.string.stream_auto_play_first_stream)
                             StreamAutoPlayMode.MANUAL -> stringResource(R.string.stream_auto_play_manual_short)
                             StreamAutoPlayMode.REGEX_MATCH -> stringResource(R.string.stream_auto_play_smart_match)
+                            StreamAutoPlayMode.QUALITY_RANK -> stringResource(R.string.autoplay_mode_quality)
                             null -> ""
                         },
                         onClick = {

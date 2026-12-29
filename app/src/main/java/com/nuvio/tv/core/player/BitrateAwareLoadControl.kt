@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
@@ -30,7 +31,7 @@ class BitrateAwareLoadControl(
     retainBackBufferFromKeyframe: Boolean,
     /** Memory ceiling in bytes. */
     private val budgetBytes: Long,
-    allocator: DefaultAllocator = DefaultAllocator(/* trimOnReset= */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE, 64)
+    private val allocator: DefaultAllocator = DefaultAllocator(/* trimOnReset= */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE, 64)
 ) : DefaultLoadControl(
     allocator,
     minBufferMs,
@@ -42,6 +43,9 @@ class BitrateAwareLoadControl(
     backBufferDurationMs,
     retainBackBufferFromKeyframe
 ) {
+
+    val bufferAllocator: DefaultAllocator get() = allocator
+    val configuredBudgetBytes: Long get() = budgetBytes
 
     // Effective back buffer (µs) when >= 0, else the constructed value.
     @Volatile
@@ -67,6 +71,9 @@ class BitrateAwareLoadControl(
     @Volatile
     private var budgetBytesOverride: Long = -1L
 
+    @Volatile
+    private var memoryPressureCapBytes: Long = -1L
+
     /**
      * Set the byte budget at runtime; negative restores the constructed budget.
      *
@@ -89,6 +96,14 @@ class BitrateAwareLoadControl(
         return if (override >= 0L) override else super.getBackBufferDurationUs(playerId)
     }
 
+    /**
+     * The memory limit never stops loading while almost nothing is ready to play. A short skip can
+     * land where the picture is still held but the sound is not: the held picture fills the limit, so
+     * without this the sound is never fetched and playback waits until the next skip.
+     */
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+        super.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < ALWAYS_LOAD_BELOW_US
+
     override fun calculateTargetBufferBytes(
         trackSelectionArray: Array<out ExoTrackSelection?>
     ): Int {
@@ -99,9 +114,23 @@ class BitrateAwareLoadControl(
     }
 
     private fun currentTargetBufferBytes(): Int {
-        val effectiveBudget = if (budgetBytesOverride >= 0L) budgetBytesOverride else budgetBytes
+        val budgetOverride = if (budgetBytesOverride >= 0L) budgetBytesOverride else budgetBytes
+        val effectiveBudget = if (memoryPressureCapBytes >= 0L) {
+            minOf(budgetOverride, memoryPressureCapBytes)
+        } else {
+            budgetOverride
+        }
         return effectiveBudget.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
+
+    /** Applies or clears a temporary memory-pressure ceiling without changing the saved setting. */
+    fun setMemoryPressureCapBytes(bytes: Long) {
+        memoryPressureCapBytes = if (bytes < 0L) -1L else bytes
+        applyBudgetToActiveLoadingStates()
+    }
+
+    /** The current allocator target after all runtime ceilings have been applied. */
+    fun allocatorTargetBytes(): Int = currentTargetBufferBytes()
 
     private fun applyBudgetToActiveLoadingStates() {
         runCatching {
@@ -140,6 +169,10 @@ class BitrateAwareLoadControl(
                 backBufferField.setLong(internalPlayer, effectiveBackBufferUs)
             }
         }
+    }
+
+    internal companion object {
+        const val ALWAYS_LOAD_BELOW_US = 3_000_000L
     }
 
     private fun findFieldInHierarchy(clazz: Class<*>, name: String): java.lang.reflect.Field? {

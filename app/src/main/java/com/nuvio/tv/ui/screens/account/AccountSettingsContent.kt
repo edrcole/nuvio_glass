@@ -37,6 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.nuvio.tv.ui.screens.settings.SettingsHostRow
+import com.nuvio.tv.ui.screens.settings.SettingsNote
+import com.nuvio.tv.ui.screens.settings.SettingsRowGap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -57,6 +60,7 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.AuthState
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.firstGraphemeOrNull
 
 @Composable
 fun AccountSettingsContent(
@@ -184,6 +188,66 @@ private fun SignedInAccountSettingsContent(
     }
 }
 
+/** The account, as rows of the Settings page. */
+@Composable
+internal fun AccountSettingsRows(uiState: AccountUiState, viewModel: AccountViewModel, onSignIn: () -> Unit) {
+    var showSignOutConfirmation by remember { mutableStateOf(false) }
+    val note = stringResource(R.string.account_sync_restart_note)
+    Column(verticalArrangement = Arrangement.spacedBy(SettingsRowGap)) {
+        when (val auth = uiState.authState) {
+            is AuthState.Loading -> SettingsNote(stringResource(R.string.account_loading))
+            is AuthState.SignedOut -> SettingsHostRow(
+                title = stringResource(
+                    if (viewModel.usesEmailPasswordLogin) R.string.account_signin_email_title else R.string.account_signin_qr_title
+                ),
+                help = stringResource(R.string.account_sync_description) + "\n\n" + note,
+                onClick = onSignIn
+            )
+            is AuthState.FullAccount -> {
+                SettingsHostRow(
+                    title = stringResource(R.string.account_signed_in_label), help = note, value = auth.email, onClick = {}
+                )
+                uiState.syncOverview?.let { all ->
+                    AccountStatRow(
+                        stringResource(R.string.account_total_label),
+                        all.totalAddons, all.totalPlugins, all.totalLibrary, all.totalWatchProgress, all.totalWatchedItems
+                    )
+                    all.perProfile.forEach { p ->
+                        AccountStatRow(p.profileName, p.addons, p.plugins, p.library, p.watchProgress, p.watchedItems)
+                    }
+                }
+                SettingsHostRow(
+                    title = stringResource(R.string.account_sign_out), help = null, onClick = { showSignOutConfirmation = true }
+                )
+            }
+        }
+    }
+    if (showSignOutConfirmation) AccountSignOutConfirmationDialog(
+        onConfirm = {
+            viewModel.signOut()
+            showSignOutConfirmation = false
+        },
+        onDismiss = { showSignOutConfirmation = false }
+    )
+}
+
+@Composable
+private fun AccountStatRow(name: String, addons: Int, plugins: Int, library: Int, progress: Int, watched: Int) {
+    val counts = listOf(
+        stringResource(R.string.account_stat_addons) to addons,
+        stringResource(R.string.account_stat_plugins) to plugins,
+        stringResource(R.string.account_stat_library) to library,
+        stringResource(R.string.account_stat_progress) to progress,
+        stringResource(R.string.account_stat_watched) to watched
+    )
+    SettingsHostRow(
+        title = name,
+        help = counts.joinToString("\n") { (what, n) -> "$what: $n" },
+        value = "${counts[2].first}: $library",
+        onClick = {}
+    )
+}
+
 @Composable
 private fun AccountInlineNote(text: String) {
     Text(
@@ -297,7 +361,7 @@ private fun ProfileSyncRow(profile: ProfileSyncStats) {
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = profile.profileName.firstOrNull()?.uppercase() ?: "?",
+                text = profile.profileName.firstGraphemeOrNull()?.uppercase() ?: "?",
                 color = Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold

@@ -71,13 +71,66 @@ fun GridContinueWatchingSection(
     cardStyle: ContinueWatchingCardStyle = ContinueWatchingCardStyle.CARD,
     cornerRadius: Dp = NuvioTheme.radii.md,
     posterCardWidth: Dp? = null,
-    posterCardHeight: Dp? = null
+    posterCardHeight: Dp? = null,
+    isUpcomingSection: Boolean = false,
+    /** False for a row whose cards have no details page (YouTube videos). */
+    showDetailsOption: Boolean = true,
+    rowAlignmentKey: String? = null,
+    rowAlignments: MutableMap<String, HomeRowAlignmentState>? = null,
+    savedScrollIndex: Int = 0,
+    savedScrollOffset: Int = 0,
+    hasSavedScrollState: Boolean = false,
+    savedAnchorKey: String? = null,
+    savedFocusedItemKey: String? = null
 ) {
     if (items.isEmpty()) return
+    val upcomingWidthScale = rememberUpcomingHomeRowScale()
 
     var optionsItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastRequestedFocusIndex by remember { mutableIntStateOf(-1) }
     var pendingFocusIndex by remember { mutableStateOf<Int?>(null) }
+    var rowHasFocus by remember { mutableStateOf(false) }
+
+    // Same shifted-row fix as the other Continue Watching rows (issue #91): rows meant to stay
+    // at the start are reconciled even when the first key is unchanged, while user-scrolled rows
+    // keep their explicit intent.
+    val localRowAlignments = remember { mutableMapOf<String, HomeRowAlignmentState>() }
+    val alignmentMap = rowAlignments ?: localRowAlignments
+    val alignmentKey = rowAlignmentKey ?: "cw:${title ?: "continue_watching"}"
+    HomeRowAlignmentEffect(
+        alignmentKey = alignmentKey,
+        listState = listState,
+        savedScrollIndex = savedScrollIndex,
+        savedScrollOffset = savedScrollOffset,
+        currentFirstKey = { items.firstOrNull()?.let { continueWatchingItemKey(it) } },
+        itemCount = { items.size },
+        hasFocus = { rowHasFocus },
+        focusRestorePending = {
+            focusedItemIndex >= 0 && focusedItemIndex < items.size &&
+                lastRequestedFocusIndex != focusedItemIndex
+        },
+        hasPendingFocusTarget = { pendingFocusIndex != null },
+        alignments = alignmentMap,
+        hasSavedScrollState = hasSavedScrollState,
+        savedAnchorKey = savedAnchorKey,
+        savedFocusedItemKey = savedFocusedItemKey,
+        savedFocusedItemIndex = {
+            when {
+                focusedItemIndex >= 0 -> focusedItemIndex
+                lastFocusedIndex.intValue >= 0 -> lastFocusedIndex.intValue
+                else -> -1
+            }
+        },
+        pendingFocusRestoreIndex = {
+            if (focusedItemIndex in items.indices &&
+                lastRequestedFocusIndex != focusedItemIndex
+            ) {
+                focusedItemIndex
+            } else {
+                -1
+            }
+        }
+    )
 
     LaunchedEffect(focusedItemIndex) {
         if (focusedItemIndex >= 0 && focusedItemIndex < items.size) {
@@ -126,6 +179,7 @@ fun GridContinueWatchingSection(
                         Modifier.fillMaxWidth()
                 )
                 .focusRequester(rowFocusRequester)
+                .onFocusChanged { rowHasFocus = it.hasFocus }
                 .focusRestorer {
                     // Take the remembered card when it is on screen, otherwise the nearest one
                     // that is, the way the classic row does it. Falling back to whichever
@@ -165,6 +219,7 @@ fun GridContinueWatchingSection(
                     cardStyle = cardStyle,
                     cornerRadius = cornerRadius,
                     isFocused = isCardFocused,
+                    isUpcomingCard = isUpcomingSection,
                     modifier = focusModifier
                         .onFocusChanged { focusState ->
                             isCardFocused = focusState.isFocused
@@ -172,18 +227,21 @@ fun GridContinueWatchingSection(
                                 if (lastFocusedIndex.intValue != index) {
                                     lastFocusedIndex.intValue = index
                                 }
+                                recordHomeRowUserFocus(alignmentMap, alignmentKey, index)
                                 onItemFocused(index)
                             }
                         },
-                    cardWidth = when (cardStyle) {
-                        ContinueWatchingCardStyle.POSTER -> posterCardWidth ?: posterCardHeight?.let { it * (2f / 3f) } ?: 120.dp
-                        ContinueWatchingCardStyle.WIDE -> 320.dp
-                        ContinueWatchingCardStyle.CARD -> 220.dp
+                    cardWidth = when {
+                        isUpcomingSection -> UPCOMING_SCHEDULE_CARD_WIDTH * upcomingWidthScale
+                        cardStyle == ContinueWatchingCardStyle.POSTER -> posterCardWidth ?: posterCardHeight?.let { it * (2f / 3f) } ?: 120.dp
+                        cardStyle == ContinueWatchingCardStyle.WIDE -> 320.dp
+                        else -> 220.dp
                     },
-                    imageHeight = when (cardStyle) {
-                        ContinueWatchingCardStyle.POSTER -> posterCardHeight ?: posterCardWidth?.let { it * 1.5f } ?: 180.dp
-                        ContinueWatchingCardStyle.WIDE -> 128.dp
-                        ContinueWatchingCardStyle.CARD -> 124.dp
+                    imageHeight = when {
+                        isUpcomingSection -> 124.dp
+                        cardStyle == ContinueWatchingCardStyle.POSTER -> posterCardHeight ?: posterCardWidth?.let { it * 1.5f } ?: 180.dp
+                        cardStyle == ContinueWatchingCardStyle.WIDE -> 128.dp
+                        else -> 124.dp
                     }
                 )
             }
@@ -218,7 +276,8 @@ fun GridContinueWatchingSection(
                 pendingFocusIndex = if (items.size <= 1) null else minOf(lastFocusedIndex.intValue, items.lastIndex)
                 onMarkWatched(menuItem)
                 optionsItem = null
-            }
+            },
+            showDetails = showDetailsOption
         )
     }
 

@@ -12,20 +12,24 @@ internal fun PlayerRuntimeController.releasePlayer() {
 // engine's local url, which stops serving once the torrent stream is stopped.
 internal fun PlayerRuntimeController.releasePlayer(
     flushPlaybackState: Boolean,
-    keepTorrentStream: Boolean = false
+    keepTorrentStream: Boolean = false,
+    preserveOneTubeRecovery: Boolean = false
 ) {
+    if (!preserveOneTubeRecovery) invalidateOneTubeRecovery()
+    if (flushPlaybackState) cancelStreamFallback()
     logScrobbleDiagnostic("release_player", "flushPlaybackState=$flushPlaybackState")
 
     // Preserve current subtitle selection across any rebuild. When the user explicitly
     // selected a track, persistedTrackPreference was nulled and the choice lives only
     // in the UI state. Capture it so applyPersistedTrackPreference restores it.
-    if (persistedTrackPreference == null) {
+    if (persistedTrackPreference?.subtitle == null) {
+        val basePreference = persistedTrackPreference ?: PlayerRuntimeController.TrackPreference()
         val currentSubIdx = _uiState.value.selectedSubtitleTrackIndex
         val currentAddon = _uiState.value.selectedAddonSubtitle
         val currentTracks = _uiState.value.subtitleTracks
         val currentSubTrack = currentTracks.getOrNull(currentSubIdx)
         if (currentSubTrack != null) {
-            persistedTrackPreference = PlayerRuntimeController.TrackPreference(
+            persistedTrackPreference = basePreference.copy(
                 subtitle = PlayerRuntimeController.RememberedSubtitleSelection.Internal(
                     track = PlayerRuntimeController.RememberedTrackSelection(
                         language = currentSubTrack.language,
@@ -36,7 +40,7 @@ internal fun PlayerRuntimeController.releasePlayer(
                 )
             )
         } else if (currentAddon != null) {
-            persistedTrackPreference = PlayerRuntimeController.TrackPreference(
+            persistedTrackPreference = basePreference.copy(
                 subtitle = PlayerRuntimeController.RememberedSubtitleSelection.Addon(
                     id = currentAddon.id,
                     url = currentAddon.url,
@@ -61,6 +65,9 @@ internal fun PlayerRuntimeController.releasePlayer(
 
     releaseMediaSession()
     progressJob?.cancel()
+    exoChapterLoadJob?.cancel()
+    exoChapterLoadJob = null
+    mpvChaptersStreamUrl = null
     mpvTrackRefreshJob?.cancel()
     mpvTrackRefreshJob = null
     mpvTrackRefreshInProgress = false
@@ -73,13 +80,16 @@ internal fun PlayerRuntimeController.releasePlayer(
     cancelAfrPreflight()
     hideStreamSourceIndicatorJob?.cancel()
     hideStreamSourceIndicatorJob = null
-    _uiState.update { it.copy(showStreamSourceIndicator = false) }
+    _uiState.update {
+        it.copy(showStreamSourceIndicator = false, isExoBufferingWithPlayIntent = false)
+    }
     hidePlayerEngineSwitchInfoJob?.cancel()
     hideSubtitleDelayOverlayJob?.cancel()
     subtitleAutoSyncLoadJob?.cancel()
     cancelAutomaticSubtitleSync() // AutoSync hook
     com.nuvio.tv.ui.screens.player.audiosync.AudioSyncFallback.release(this)
     stopSidecarAddonSubtitle(clearView = true)
+    stopSecondAddonSubtitle()
     subtitleTimingRefreshJob?.cancel()
     subtitleTimingRefreshJob = null
     playbackPreparationJob?.cancel()
@@ -115,11 +125,15 @@ internal fun PlayerRuntimeController.releasePlayer(
     _exoPlayer = null
     activeAssVideoEffect = null
     _loadControl = null
+    playbackBufferMemoryGuard?.detach()
+    playbackBufferMemoryGuard = null
     currentBitrateAwareLoadControl = null
     currentParallelChunkOverheadMb = 0
     ffmpegAudioRenderer = null
+    isTunnelingActiveForCurrentPlayback = false
     updateAudioControlAvailability()
     playbackSpeedAwareAudioSink = null
+    debugAudioTrack = null
     resetPlaybackTimeline()
     isReleasingPlayer = false
 }

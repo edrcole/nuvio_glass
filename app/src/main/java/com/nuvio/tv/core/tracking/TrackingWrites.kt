@@ -26,7 +26,11 @@ enum class TrackingListStatus(val wireValue: String) {
 
 data class TrackingHistoryItem(
     val media: TrackingMediaReference,
-    val watchedAtEpochMs: Long? = null
+    val watchedAtEpochMs: Long? = null,
+    /** Session id for providers that keep rewatches as sessions beside the canonical history. */
+    val rewatchId: Long? = null,
+    /** Whether this mark records a repeat viewing (Simkl sends is_rewatch / allow_rewatch). */
+    val isRewatch: Boolean = false
 ) {
     /**
      * Whether this mark describes a whole series rather than something that was watched.
@@ -49,7 +53,14 @@ data class TrackingScrobbleEvent(
 data class TrackingMutationResult(
     val attemptedCount: Int,
     val notFoundCount: Int = 0,
-    val resolutions: List<TrackingMutationResolution> = emptyList()
+    val resolutions: List<TrackingMutationResolution> = emptyList(),
+    /**
+     * How many items the provider reports as actually added by the write.
+     *
+     * Simkl reports zero for a repeat it folded into an existing watch, even when the answer still
+     * names the session it rejected. Providers without a count leave it at zero.
+     */
+    val addedCount: Int = 0
 ) {
     val resolvedListStatuses: List<TrackingListStatus>
         get() = resolutions.mapNotNull(TrackingMutationResolution::listStatus)

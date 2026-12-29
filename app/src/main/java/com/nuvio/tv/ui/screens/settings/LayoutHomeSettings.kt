@@ -49,6 +49,7 @@ import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.ui.components.ClassicLayoutPreview
 import com.nuvio.tv.ui.components.GridLayoutPreview
 import com.nuvio.tv.ui.components.ModernLayoutPreview
+import com.nuvio.tv.ui.util.uiText
 
 @Composable
 internal fun LayoutHomeLayoutSection(
@@ -103,7 +104,9 @@ internal fun LayoutHomeLayoutSection(
             checked = uiState.heroSectionEnabled,
             onToggle = { onEvent(LayoutSettingsEvent.SetHeroSectionEnabled(!uiState.heroSectionEnabled)) }
         )
-        if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty()) {
+        if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty() && LocalSettingsHost.current != null) {
+            HeroCatalogsRow(uiState, onEvent)
+        } else if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.layout_hero_catalogs),
                 style = MaterialTheme.typography.labelLarge,
@@ -138,6 +141,69 @@ internal fun LayoutHomeLayoutSection(
             }
         }
     }
+
+    // Navigation sound. Home Layout is the one section Essential mode still shows, so the sound
+    // options live here and stay reachable on both settings layouts.
+    SettingsToggleRow(
+        title = uiText("Sounds when moving around"),
+        subtitle = uiText("A short sound as the highlight moves between rows, cards and buttons"),
+        checked = uiState.uiSoundsEnabled,
+        onToggle = { onEvent(LayoutSettingsEvent.SetUiSoundsEnabled(!uiState.uiSoundsEnabled)) }
+    )
+    if (uiState.uiSoundsEnabled) {
+        // Each row plays its sound only when OK is pressed. Playing on focus made browsing the
+        // list noisy: reaching the volume row meant hearing every sound on the way down.
+        com.nuvio.tv.core.sound.UiSound.entries.forEach { sound ->
+            val selected = sound.id == uiState.uiSoundChoice
+            SettingsActionRow(
+                title = (if (selected) "✓  " else "     ") + uiText(sound.label),
+                subtitle = uiText(sound.description),
+                value = uiText("Preview"),
+                onClick = { onEvent(LayoutSettingsEvent.SetUiSoundChoice(sound.id)) }
+            )
+        }
+        SettingsActionRow(
+            title = uiText("Volume"),
+            subtitle = uiText(
+                "How loud the navigation sound is (does not change your TV's volume). " +
+                    "OK steps it up; it starts again from 10% after 100%."
+            ),
+            value = "${uiState.uiSoundVolume}%",
+            onClick = {
+                // Steps up in tens and wraps, so one button covers the range without a slider row
+                // the remote can't easily drag.
+                val next = if (uiState.uiSoundVolume >= 100) 10 else uiState.uiSoundVolume + 10
+                onEvent(LayoutSettingsEvent.SetUiSoundVolume(next))
+                onEvent(
+                    LayoutSettingsEvent.PreviewUiSound(
+                        com.nuvio.tv.core.sound.UiSound.fromId(uiState.uiSoundChoice)
+                    )
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun HeroCatalogsRow(uiState: LayoutSettingsUiState, onEvent: (LayoutSettingsEvent) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val chosen = uiState.availableCatalogs.map { it.key }.filter { it in uiState.heroCatalogKeys }
+    SettingsActionRow(
+        title = stringResource(R.string.layout_hero_catalogs),
+        subtitle = stringResource(R.string.layout_hero_catalogs_sub),
+        value = chosen.size.toString(),
+        onClick = { open = true }
+    )
+    if (open) SettingsMultiChoiceDialog(
+        title = stringResource(R.string.layout_hero_catalogs),
+        subtitle = stringResource(R.string.layout_hero_catalogs_sub),
+        options = uiState.availableCatalogs.map { SettingsPickerOption(it.key, it.name, it.addonName) },
+        selectedValues = chosen,
+        onValuesSelected = { next ->
+            ((next - chosen.toSet()) + (chosen - next.toSet())).forEach { onEvent(LayoutSettingsEvent.ToggleHeroCatalog(it)) }
+        },
+        onDismiss = { open = false }
+    )
 }
 
 @Composable
@@ -145,6 +211,14 @@ internal fun LayoutHomeContentSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
+    if (uiState.selectedLayout == HomeLayout.MODERN) {
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_poster_labels),
+            subtitle = stringResource(R.string.layout_modern_poster_labels_sub),
+            checked = uiState.modernPosterLabelsEnabled,
+            onToggle = { onEvent(LayoutSettingsEvent.SetModernPosterLabelsEnabled(!uiState.modernPosterLabelsEnabled)) }
+        )
+    }
     if (uiState.selectedLayout != HomeLayout.MODERN) {
         SettingsToggleRow(
             title = stringResource(R.string.layout_poster_labels),
@@ -190,8 +264,12 @@ internal fun LayoutHomeContentSection(
             onEvent(LayoutSettingsEvent.SetHomeImdbRatingsVisibility(visibility))
         }
     )
-    // Classic and Grid only show descriptions in the hero carousel.
-    if (uiState.selectedLayout == HomeLayout.MODERN || uiState.heroSectionEnabled) {
+    // Grid only shows descriptions in the hero carousel, Classic also in expanded cards.
+    if (
+        uiState.selectedLayout == HomeLayout.MODERN ||
+        uiState.heroSectionEnabled ||
+        (uiState.selectedLayout == HomeLayout.CLASSIC && uiState.focusedPosterBackdropExpandEnabled)
+    ) {
         SettingsToggleRow(
             title = stringResource(R.string.layout_hero_description_auto_scroll),
             subtitle = stringResource(R.string.layout_hero_description_auto_scroll_sub),
@@ -226,26 +304,17 @@ internal fun LayoutSidebarSection(
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             SettingsToggleRow(
                 title = stringResource(R.string.layout_modern_sidebar_blur),
-                subtitle = stringResource(R.string.layout_modern_sidebar_blur_sub),
+                subtitle = stringResource(
+                    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) R.string.performance_paused
+                    else R.string.layout_modern_sidebar_blur_sub
+                ),
                 checked = uiState.modernSidebarBlurEnabled,
                 onToggle = { onEvent(LayoutSettingsEvent.SetModernSidebarBlurEnabled(!uiState.modernSidebarBlurEnabled)) }
             )
         }
-        SettingsToggleRow(
-            title = stringResource(R.string.layout_hide_floating_pill),
-            subtitle = stringResource(R.string.layout_hide_floating_pill_sub),
-            checked = uiState.sidebarCollapsedByDefault,
-            onToggle = { onEvent(LayoutSettingsEvent.SetSidebarCollapsed(!uiState.sidebarCollapsedByDefault)) }
-        )
-    } else {
-        SettingsToggleRow(
-            title = stringResource(R.string.layout_collapse_sidebar),
-            subtitle = stringResource(R.string.layout_collapse_sidebar_sub),
-            checked = uiState.sidebarCollapsedByDefault,
-            onToggle = { onEvent(LayoutSettingsEvent.SetSidebarCollapsed(!uiState.sidebarCollapsedByDefault)) }
-        )
     }
-    // Live TV fork: where Discover goes is set in Settings → Menu & Features (with the rest of the menu).
+    // Live TV fork: the menu is hidden in every section now; Left/Menu/Back opens it and a
+    // selection hides it again. The old Collapse/Hide Pill switches no longer apply.
 }
 
 @Composable
@@ -276,7 +345,7 @@ private fun LayoutCard(
             focusedContainerColor = NuvioTheme.colors.Background
         ),
         border = CardDefaults.border(
-            border = if (isSelected) Border(
+            border = if (isSelected && LocalSettingsHost.current == null) Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.hairline),
                 shape = RoundedCornerShape(SettingsSecondaryCardRadius)
             ) else Border.None,

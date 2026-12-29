@@ -115,7 +115,7 @@ fun AboutSettingsContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(aboutScrollState),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        horizontalAlignment = if (LocalSettingsHost.current != null) Alignment.Start else Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {

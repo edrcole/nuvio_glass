@@ -15,6 +15,7 @@ import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.record.LiveTvNotice
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 
@@ -77,7 +78,7 @@ fun rememberLiveBell(program: EpgProgram?, channel: LiveChannel?): LiveBell? {
         on -> "Turn off the bell for this show"
         else -> "Ring the bell: follow this show"
     }
-    return LiveBell(on = on, label = label, value = if (on) "On" else "Off", isMovie = movie) {
+    return LiveBell(on = on, label = uiText(label), value = if (on) uiText("On") else uiText("Off"), isMovie = movie) {
         scope.launch { LiveTvNotice.show(repo.toggleLiveBell(title, program, channel)) }
     }
 }

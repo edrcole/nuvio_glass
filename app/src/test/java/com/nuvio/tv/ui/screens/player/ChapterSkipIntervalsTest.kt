@@ -224,4 +224,13 @@ class ChapterSkipIntervalsTest {
         // (1440 - 1200) = 240s = exactly at MAX_DURATION limit
         assertEquals(durationMs / 1000.0, ending!!.endTime, 0.01)
     }
+
+    @Test
+    fun `a film's long end credits are kept`() {
+        val film = 109 * 60_000L
+        val credits = film - 8 * 60_000L
+        val intervals = ChapterSkipIntervals.fromChapters(chapters(0L to "Chapter 1", credits to "End Credits"), film)
+        assertEquals(credits / 1000.0, intervals.single { it.type == "outro" }.startTime, 0.01)
+        assertEquals(credits, endCreditsStartMs(film, intervals))
+    }
 }

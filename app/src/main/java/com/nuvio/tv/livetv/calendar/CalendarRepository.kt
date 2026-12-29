@@ -18,6 +18,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -27,10 +28,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,12 +62,14 @@ class CalendarRepository @Inject constructor(
     private val liveRepo: LiveTvRepository,
     private val guideDb: EpgDatabase,
     private val scheduler: LiveTvRecordingScheduler,
-    private val sports: com.nuvio.tv.livetv.sports.SportsRepository,
+    private val sportsSettings: com.nuvio.tv.livetv.sports.SportsSettingsStore,
+    private val sportsProvider: javax.inject.Provider<com.nuvio.tv.livetv.sports.SportsRepository>,
     private val recorder: com.nuvio.tv.livetv.record.LiveTvRecorder,
     private val profileManager: com.nuvio.tv.core.profile.ProfileManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sources = CalendarSources(context)
+    private val animeIds = AnimeIdMap(java.io.File(context.filesDir, "calendar"))
     private val mutex = Mutex()
 
     val follows: StateFlow<List<CalendarFollow>> = prefs.calendarFollows
@@ -111,7 +117,7 @@ class CalendarRepository @Inject constructor(
     private val buildWork: CalendarBuildWork = CalendarBuildWork(scope, buildHeld) { fetch, force -> build(fetch, force) }
 
     /** Started with the app: the first look happens once the app has settled. */
-    @OptIn(FlowPreview::class)
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     fun start() {
         if (started) return
         started = true
@@ -162,13 +168,23 @@ class CalendarRepository @Inject constructor(
             hiddenShows.drop(1).debounce(300).collect { build(fetch = false) }
         }
         scope.launch {
-            settings.map { listOf(it.calendarHideSpoilers, it.calendarCountry, it.calendarUpcomingRow, it.calendarNewEpisodeCards,
+            settings.map { listOf(it.calendarHideSpoilers, it.calendarCountry, it.calendarUpcomingRow, it.calendarUpcomingNewRow, it.calendarNewEpisodeCards,
                 SideMenuPages.CALENDAR in SideMenuPages.hidden(it.sideMenuHidden)) }
                 .distinctUntilChanged().drop(1).collect { build(fetch = false); refresh(force = false) }
         }
         // Sports updated (new games, scores, channels found) or Calendar's games switched on/off.
         scope.launch {
-            kotlinx.coroutines.flow.combine(sports.known, sports.matches, sports.follows, sports.settings, settings.map { it.calendarSports }) { _, _, _, _, _ -> Unit }
+            val gamesEnabled = combine(
+                sportsSettings.showInSidebar,
+                settings.map { it.calendarSports }.distinctUntilChanged()
+            ) { on, cal -> on && cal }.distinctUntilChanged()
+            gamesEnabled.flatMapLatest { enabled ->
+                if (!enabled) flowOf(Unit)
+                else {
+                    val sports = sportsProvider.get()
+                    combine(sports.known, sports.matches, sports.follows, sports.settings) { _, _, _, _ -> Unit }
+                }
+            }
                 .drop(1).debounce(5_000).collect {
                     // Sports changes all day (every score in every league); the Calendar is only
                     // rebuilt when something about your teams' games it shows has changed.
@@ -185,7 +201,10 @@ class CalendarRepository @Inject constructor(
         }
         // New guide listings: look for your episodes in them again.
         scope.launch {
-            kotlinx.coroutines.flow.combine(liveRepo.programs, liveRepo.channels, liveRepo.guideGeneration) { _, c, g -> c.size to g }
+            // Real guide changes only: the shows kept in memory (now/next, the hours on screen)
+            // change all the time without anything new in the guide.
+            kotlinx.coroutines.flow.combine(liveRepo.guideContentChanges, liveRepo.channels, liveRepo.guideGeneration) { content, c, g -> Triple(content, c.size, g) }
+                .distinctUntilChanged()
                 .drop(1).debounce(15_000).collect { matchGuide() }
         }
     }
@@ -259,8 +278,18 @@ class CalendarRepository @Inject constructor(
         val reasons: MutableSet<CalendarReason>,
         val year: Int?,
         /** When you last watched it (for which shows come first). */
-        val lastWatched: Long = 0L
+        val lastWatched: Long = 0L,
+        /** Every id this show came in under (e.g. "tt…" and "tmdb:…"), for what you've watched. */
+        val ids: MutableSet<String> = mutableSetOf(id)
     )
+
+    /** What you've watched of [c], under any of its ids. */
+    private fun seenOf(c: Candidate, seen: Map<String, Seen>): Seen? {
+        val all = (c.ids + listOfNotNull(c.id, c.imdb)).mapNotNull { seen[it] }
+        if (all.size <= 1) return all.firstOrNull()
+        val furthest = all.mapNotNull { it.furthest }.maxWithOrNull { a, b -> compare(a, b) }
+        return Seen(furthest, all.flatMap { it.watched }.toSet())
+    }
 
     private fun dropped(id: String): Boolean = runCatching { progress.isDroppedShow(id) }.getOrDefault(false)
 
@@ -270,13 +299,22 @@ class CalendarRepository @Inject constructor(
     private suspend fun candidates(): List<Candidate> {
         val out = LinkedHashMap<String, Candidate>()
         fun keyOf(id: String, imdb: String?) = imdb?.takeIf { it.startsWith("tt") } ?: id
-        fun add(c: Candidate) {
+        fun add(c0: Candidate) {
+            // A show known only by its TMDB id (watch history, list sync) joins its IMDb copy once
+            // TMDB has told us the IMDb id, so it isn't on the Calendar twice.
+            val c = if (c0.imdb == null && c0.tmdb != null) c0.copy(imdb = sources.knownImdbForTmdb(c0.tmdb)) else c0
             val k = keyOf(c.id, c.imdb)
             val old = out[k]
             if (old == null) out[k] = c
             else {
                 old.reasons += c.reasons
-                if (old.poster == null && c.poster != null) out[k] = old.copy(poster = c.poster, reasons = old.reasons)
+                old.ids += c.ids
+                var merged = old
+                if (old.poster == null && c.poster != null) merged = merged.copy(poster = c.poster)
+                if (idLike(old.name, old.id) && !idLike(c.name, c.id)) merged = merged.copy(name = c.name)
+                if (merged.tmdb == null && c.tmdb != null) merged = merged.copy(tmdb = c.tmdb)
+                if (merged.lastWatched < c.lastWatched) merged = merged.copy(lastWatched = c.lastWatched)
+                if (merged !== old) out[k] = merged
             }
         }
         follows.value.filter { !it.isAiring }.forEach { f ->
@@ -309,7 +347,51 @@ class CalendarRepository @Inject constructor(
                     mutableSetOf(CalendarReason.WATCHING), null, w.watchedAt))
             }
         val hidden = hiddenShows.value.map { it.id }.toSet()
-        return out.values.filter { it.id !in hidden && (it.imdb == null || it.imdb !in hidden) }
+        return out.values.filter { it.id !in hidden && (it.imdb == null || it.imdb !in hidden) && it.ids.none { id -> id in hidden } }
+    }
+
+    /**
+     * Gives anime shows the IMDb and TMDB ids they lack, from Fribb's list, so TVmaze can find their episodes.
+     * Only a show with an anime-addon id (kitsu:, mal:, anilist:, anidb:) and no IMDb or TMDB id is matched.
+     * Each keeps its own id, so the Calendar still opens it through the same addon. Nothing here may break the
+     * Calendar: a failure falls back to the shows as they were.
+     */
+    private suspend fun withAnimeIds(shows: List<Candidate>, fetch: Boolean): List<Candidate> = try {
+        fillAnimeIds(shows, fetch)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w("AnimeCalendar", "anime ids skipped: ${error.message}")
+        shows
+    }
+
+    private suspend fun fillAnimeIds(shows: List<Candidate>, fetch: Boolean): List<Candidate> {
+        val wanted = shows.filter { it.imdb == null && it.tmdb == null && isAnimeContentId(it.id) }
+        if (wanted.isEmpty()) return shows
+        // The list is fetched only when an anime show needs it, so a profile with no anime downloads nothing.
+        if (fetch) {
+            try {
+                animeIds.refreshIfDue()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("AnimeCalendar", "Fribb list not refreshed: ${error.message}")
+            }
+        }
+        // One pass over the index for every anime show together.
+        val rows = animeIds.lookup(wanted.flatMap { animeLookupKeys(null, null, it.id) })
+        val matched = HashMap<String, AnimeMapRow>()
+        for (c in wanted) {
+            val row = animeLookupKeys(null, null, c.id).firstNotNullOfOrNull { rows[it] }
+                ?.takeIf { it.tmdbTv != null || it.imdb != null } ?: continue
+            matched[c.id] = row
+        }
+        android.util.Log.i("AnimeCalendar", "anime ids: ${matched.size} of ${wanted.size} anime shows matched")
+        if (matched.isEmpty()) return shows
+        return shows.map { c ->
+            val row = matched[c.id] ?: return@map c
+            c.copy(imdb = c.imdb ?: row.imdb, tmdb = c.tmdb ?: row.tmdbTv)
+        }
     }
 
     private suspend fun seenEpisodes(): Map<String, Seen> {
@@ -364,15 +446,33 @@ class CalendarRepository @Inject constructor(
             CalendarHomeFeed.publish(emptyList(), emptyList())
             return
         }
-        val all = candidates()
+        var all = candidates()
         buildCheckpoint(force)
+        // Shows known only by their TMDB id: ask TMDB for the IMDb id (once, kept), then gather
+        // again so they join their IMDb copy.
+        if (fetch) {
+            val due = all.filter { it.type == "series" && it.imdb == null && it.tmdb != null && sources.imdbForTmdbDue(it.tmdb) }
+                .mapNotNull { it.tmdb }.distinct().take(40)
+            if (due.isNotEmpty()) {
+                var found = false
+                for (id in due) {
+                    buildCheckpoint(force)
+                    try { if (sources.imdbForTmdb(id) != null) found = true } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+                }
+                sources.saveImdbForTmdb()
+                if (found) all = candidates()
+            }
+        }
         // Bells first, then what you're watching, then your Library (newest first). A Library of
         // hundreds of titles doesn't mean hundreds of look-ups every time.
-        val shows = all.filter { it.type == "series" }
-            .sortedWith(compareByDescending<Candidate> { CalendarReason.BELL in it.reasons }
-                .thenByDescending { CalendarReason.WATCHING in it.reasons }
-                .thenByDescending { it.lastWatched })
-            .take(MAX_SHOWS)
+        val shows = withAnimeIds(
+            all.filter { it.type == "series" }
+                .sortedWith(compareByDescending<Candidate> { CalendarReason.BELL in it.reasons }
+                    .thenByDescending { CalendarReason.WATCHING in it.reasons }
+                    .thenByDescending { it.lastWatched })
+                .take(MAX_SHOWS),
+            fetch,
+        )
         val thisYear = LocalDate.now().year
         val movies = all.filter { it.type == "movie" && (CalendarReason.BELL in it.reasons || it.year == null || it.year >= thisYear - 1) }
             .take(MAX_MOVIES)
@@ -399,7 +499,7 @@ class CalendarRepository @Inject constructor(
             done++
             if (fetch && done % 5 == 0) _state.value = _state.value.copy(progress = done to (shows.size + movies.size))
             if (data == null) continue
-            entries += episodesOf(c, data, seen[c.id] ?: c.imdb?.let { seen[it] }, s, from, to)
+            entries += episodesOf(c, data, seenOf(c, seen), s, from, to)
         }
         // Shows with no wide picture (TVmaze only had a poster): TMDB's, looked up once and kept.
         if (fetch) {
@@ -424,7 +524,7 @@ class CalendarRepository @Inject constructor(
             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
             done++
             if (dates == null) continue
-            entries += moviesOf(m, dates, seen[m.id] ?: m.imdb?.let { seen[it] }, from, to)
+            entries += moviesOf(m, dates, seenOf(m, seen), from, to)
         }
         buildCheckpoint(force)
         sources.saveMovies()
@@ -478,8 +578,9 @@ class CalendarRepository @Inject constructor(
     /** Everything [gameEntries] shows, boiled down to one number: same number, same games on the Calendar. */
     private fun gamesFingerprint(): Int {
         val s = settings.value
-        val ss = sports.settings.value
-        if (!s.calendarSports || !ss.showInSidebar) return 0
+        val ss = sportsSettings.settings.value
+        if (!s.calendarSports || !sportsSettings.showInSidebar.value || !ss.showInSidebar) return 0
+        val sports = sportsProvider.get()
         val f = sports.follows.value
         val eventLeagues = followedEventLeagues(f)
         if (f.teams.isEmpty() && eventLeagues.isEmpty()) return 0
@@ -520,8 +621,9 @@ class CalendarRepository @Inject constructor(
      */
     private fun gameEntries(): List<CalendarEntry> {
         val s = settings.value
-        val ss = sports.settings.value
-        if (!s.calendarSports || !ss.showInSidebar) return emptyList()
+        val ss = sportsSettings.settings.value
+        if (!s.calendarSports || !sportsSettings.showInSidebar.value || !ss.showInSidebar) return emptyList()
+        val sports = sportsProvider.get()
         val f = sports.follows.value
         val eventLeagues = followedEventLeagues(f)
         if (f.teams.isEmpty() && eventLeagues.isEmpty()) return emptyList()
@@ -702,7 +804,7 @@ class CalendarRepository @Inject constructor(
                 kind = CalendarKind.EPISODE,
                 contentId = contentId,
                 type = "series",
-                title = c.name.ifBlank { d.show.name },
+                title = c.name.takeUnless { idLike(it, c.id) } ?: d.show.name,
                 poster = c.poster ?: d.show.image,
                 background = c.background ?: d.show.backdrop ?: sources.knownBackdrop(contentId),
                 addonBaseUrl = c.addonBaseUrl,
@@ -740,7 +842,7 @@ class CalendarRepository @Inject constructor(
         fun fmt(d: LocalDate) = d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
         fun entry(day: LocalDate, tag: CalendarTag, note: String?) = CalendarEntry(
             key = "mv|$contentId|$tag", kind = CalendarKind.MOVIE, contentId = contentId, type = "movie",
-            title = m.name.ifBlank { dates.title ?: "" }, poster = m.poster ?: dates.poster, background = m.background ?: dates.backdrop,
+            title = m.name.takeUnless { idLike(it, m.id) } ?: dates.title ?: "", poster = m.poster ?: dates.poster, background = m.background ?: dates.backdrop,
             description = dates.overview,
             addonBaseUrl = m.addonBaseUrl, day = day, tags = listOf(tag), note = note, reasons = m.reasons.toSet(),
             watched = watched
@@ -773,7 +875,9 @@ class CalendarRepository @Inject constructor(
         _airing.value = AiringToday(day, _airing.value.entries.takeIf { _airing.value.day == day }.orEmpty(), loading = true)
         scope.launch {
             val s = settings.value
-            val list = runCatching { sources.airingOn(day, s.calendarCountry.ifBlank { "US" }) }.getOrNull()
+            val list = runCatching {
+                sources.airingOn(day, s.calendarCountry.ifBlank { "US" }, s.calendarJapanAnime)
+            }.getOrNull()
             if (list == null) {
                 _airing.value = AiringToday(day, emptyList(), false, "Couldn't get today's shows. Check your connection.")
                 return@launch
@@ -1541,6 +1645,7 @@ class CalendarRepository @Inject constructor(
         val released = if (!s.calendarNewEpisodeCards) emptyList() else entries
             .filter { it.followed && !it.watched && whenOf(it) <= now && !it.day.isBefore(today.minusDays(7)) }
             .groupBy { it.contentId }.map { (_, l) -> l.maxBy { whenOf(it) } }
+        CalendarHomeFeed.setNewUpcomingRow(s.calendarUpcomingNewRow)
         val upcoming = if (!s.calendarUpcomingRow) emptyList() else entries
             .filter { whenOf(it) > now && !it.day.isAfter(today.plusDays(7)) }
             .groupBy { it.contentId }.map { (_, l) -> l.minBy { whenOf(it) } }
@@ -1563,6 +1668,12 @@ class CalendarRepository @Inject constructor(
         fun tvmazeKey(id: Int): String = "tvmaze:$id"
 
         fun tvmazeOf(id: String): Int? = if (id.startsWith("tvmaze:")) id.removePrefix("tvmaze:").toIntOrNull() else null
+
+        /** A "name" that is really an id ("tmdb:259909", "tt1234567") or blank: not something to show. */
+        fun idLike(name: String?, id: String? = null): Boolean {
+            val n = name?.trim().orEmpty()
+            return n.isEmpty() || n == id || n.startsWith("tmdb:") || n.startsWith("tvmaze:") || Regex("tt\\d+").matches(n)
+        }
 
         fun tmdbOf(id: String): Int? = if (id.startsWith("tmdb:")) id.removePrefix("tmdb:").substringBefore(':').toIntOrNull() else null
 

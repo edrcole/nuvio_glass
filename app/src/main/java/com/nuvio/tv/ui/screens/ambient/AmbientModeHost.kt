@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun AmbientModeHost(
     controller: AmbientIdleController,
     allowed: Boolean,
+    musicActive: Boolean = false,
     onShown: () -> Unit,
     viewModel: AmbientModeViewModel = hiltViewModel()
 ) {
@@ -36,17 +37,29 @@ fun AmbientModeHost(
     val isShowing by controller.isShowing.collectAsStateWithLifecycle()
     val slides by viewModel.slides.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val active = settings.enabled && allowed && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    // Music playing in the background blocks the screensaver unless the viewer has allowed it.
+    val active = settings.enabled && allowed &&
+        !(musicActive && !settings.showDuringMusic) &&
+        lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val timeoutMs = settings.timeoutMinutes * 60_000L
 
-    LaunchedEffect(active, timeoutMs) {
+    LaunchedEffect(active, timeoutMs, settings.catalogKeys) {
         if (!active) {
             if (controller.isShowing.value) controller.dismiss()
             return@LaunchedEffect
         }
         controller.lastInteractionAt.collectLatest { interactedAt ->
-            delay(interactedAt + timeoutMs - SystemClock.uptimeMillis())
-            controller.show()
+            val deadline = interactedAt + timeoutMs
+            delay(ambientPreloadDelay(deadline - SystemClock.uptimeMillis()))
+            try {
+                viewModel.preload()
+                delay(deadline - SystemClock.uptimeMillis())
+                if (controller.lastInteractionAt.value == interactedAt) controller.show()
+                // Keep ownership through the show so a dismissal cancels outstanding reads.
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                viewModel.cancelLoad()
+            }
         }
     }
 

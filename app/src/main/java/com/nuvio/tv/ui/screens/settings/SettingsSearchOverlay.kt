@@ -31,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.collection.NuvioTextField
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
@@ -80,25 +81,25 @@ internal fun SettingsSearchOverlay(
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
             ) {
                 SettingsDetailHeader(
-                    title = "Search settings",
-                    subtitle = "Find a setting by name — subtitles, HDR, buffer, CloudStream…"
+                    title = uiText("Search settings"),
+                    subtitle = uiText("Find a setting by name — subtitles, HDR, buffer, CloudStream…")
                 )
 
                 NuvioTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "Type to search settings…",
+                    placeholder = uiText("Type to search settings…"),
                     focusRequester = fieldFocus,
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search
                 )
 
                 when {
                     query.isBlank() -> SettingsNote(
-                        text = "Try “subtitles”, “audio”, “HDR”, “buffer”, “plugins” or “CloudStream”."
+                        text = uiText("Try “subtitles”, “audio”, “HDR”, “buffer”, “plugins” or “CloudStream”.")
                     )
                     results.isEmpty() -> SettingsNote(
-                        text = "No settings match “$query”."
+                        text = uiText("No settings match “%1\$s”.", query)
                     )
                     else -> LazyColumn(
                         modifier = Modifier
@@ -111,8 +112,8 @@ internal fun SettingsSearchOverlay(
                             key = { _, result -> result.id }
                         ) { _, result ->
                             SettingsActionRow(
-                                title = result.title,
-                                subtitle = result.subtitle,
+                                title = uiText(result.title),
+                                subtitle = uiText(result.subtitle),
                                 leadingIcon = result.icon,
                                 onClick = { onOpen(result) }
                             )
@@ -121,7 +122,7 @@ internal fun SettingsSearchOverlay(
                 }
 
                 Text(
-                    text = "Press Back to close search.",
+                    text = uiText("Press Back to close search."),
                     style = MaterialTheme.typography.bodySmall,
                     color = NuvioTheme.colors.TextTertiary
                 )

@@ -20,8 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,18 +40,27 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.AnimeShaderSupport
 import com.nuvio.tv.core.player.DisplayCapabilities
 import com.nuvio.tv.data.local.Dv7HandlingMode
 import com.nuvio.tv.data.local.FrameRateMatchingMode
+import com.nuvio.tv.data.local.AnimeSharpenLevel
 import com.nuvio.tv.data.local.MpvHardwareDecodeMode
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
+import com.nuvio.tv.ui.screens.player.AnimeShaderConfig
+import com.nuvio.tv.ui.screens.player.AnimeShaderSpeed
+import com.nuvio.tv.ui.screens.player.AnimeShaderSpeedResults
+import com.nuvio.tv.ui.screens.player.AnimeShaderVerdict
 import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun PlaybackVideoSection(
     settings: PlayerSettings,
     transparentLetterbox: Boolean,
+    zeroDoviLevel5: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
@@ -98,6 +109,20 @@ internal fun PlaybackVideoSection(
         focusAfterDisable = frameRateFocusRequester
     )
 
+    val animeLevel by produceState<AnimeShaderSupport.Level?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { AnimeShaderSupport.probe().level }
+    }
+    val animeBlocked = animeLevel == AnimeShaderSupport.Level.UNSUPPORTED
+    val animeEnabled = enabled && animeLevel != null && !animeBlocked
+    val appContext = LocalContext.current.applicationContext
+    val animeSpeed by AnimeShaderSpeed.state.collectAsState()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AnimeShaderSpeed.load(appContext) } }
+    // A shader being switched on or changed: gets a fresh try, and is timed if this device never was.
+    fun animeShadersChanged(turnedOn: Boolean) {
+        AnimeShaderSpeed.forgetLearned(appContext)
+        if (turnedOn && AnimeShaderSpeed.state.value.results == null) AnimeShaderSpeed.start(appContext)
+    }
+
     if (settings.usesExoPlayerEngine) {
         val dv81Conversion = settings.dv7HandlingMode == Dv7HandlingMode.DV81_LIBDOVI
         SettingsSectionLabel(text = stringResource(R.string.playback_dv_hdr_label))
@@ -123,6 +148,13 @@ internal fun PlaybackVideoSection(
             enabled = enabled && dv81Conversion
         )
         SettingsToggleRow(
+            title = stringResource(R.string.audio_zero_dovi_l5_title),
+            subtitle = stringResource(R.string.audio_zero_dovi_l5_sub),
+            checked = zeroDoviLevel5,
+            onToggle = { onUpdate { setZeroDoviLevel5(!zeroDoviLevel5) } },
+            enabled = enabled
+        )
+        SettingsToggleRow(
             title = stringResource(R.string.audio_strip_hdr10plus_title),
             subtitle = stringResource(R.string.audio_strip_hdr10plus_sub),
             checked = settings.stripHdr10PlusSei,
@@ -135,6 +167,41 @@ internal fun PlaybackVideoSection(
             checked = transparentLetterbox,
             onToggle = { onUpdate { setTransparentLetterbox(!transparentLetterbox) } },
             enabled = enabled
+        )
+        if (com.nuvio.tv.data.local.ANIME_4K_UPSCALER_ENABLED) when (animeLevel) {
+            AnimeShaderSupport.Level.UNSUPPORTED -> SettingsNote(
+                text = stringResource(R.string.audio_exo_anime_not_supported),
+                tone = SettingsNoteTone.Danger
+            )
+            null -> Unit
+            else -> AnimeShaderSpeedRows(settings, animeSpeed, mayBeSlow = animeLevel == AnimeShaderSupport.Level.MAY_BE_SLOW, enabled = animeEnabled)
+        }
+        if (com.nuvio.tv.data.local.ANIME_4K_UPSCALER_ENABLED) SettingsToggleRow(
+            title = stringResource(R.string.audio_exo_anime_upscaler_title),
+            subtitle = stringResource(R.string.audio_exo_anime_upscaler_subtitle),
+            checked = settings.mpvAnimeUpscalerEnabled && !animeBlocked,
+            onToggle = {
+                animeShadersChanged(turnedOn = !settings.mpvAnimeUpscalerEnabled)
+                onUpdate { setMpvAnimeUpscalerEnabled(!settings.mpvAnimeUpscalerEnabled) }
+            },
+            enabled = animeEnabled
+        )
+        if (com.nuvio.tv.data.local.ANIME_4K_UPSCALER_ENABLED) SettingsToggleRow(
+            title = stringResource(R.string.audio_exo_anime_line_sharpen_title),
+            subtitle = stringResource(R.string.audio_exo_anime_line_sharpen_subtitle),
+            checked = settings.mpvAnimeLineSharpenEnabled && !animeBlocked,
+            onToggle = {
+                animeShadersChanged(turnedOn = !settings.mpvAnimeLineSharpenEnabled)
+                onUpdate { setMpvAnimeLineSharpenEnabled(!settings.mpvAnimeLineSharpenEnabled) }
+            },
+            enabled = animeEnabled
+        )
+        if (settings.mpvAnimeLineSharpenEnabled && !animeBlocked) SettingsActionRow(
+            title = stringResource(R.string.audio_exo_anime_sharpen_level_title),
+            subtitle = null,
+            value = animeSharpenLevelLabel(settings.mpvAnimeSharpenLevel),
+            enabled = animeEnabled,
+            onClick = { onOpenDialog(PlaybackDialog.ANIME_SHARPEN_LEVEL) }
         )
     }
 
@@ -158,6 +225,91 @@ internal fun PlaybackVideoSection(
         )
     }
 }
+
+/** The speed test and what it says about the shaders that are on. */
+@Composable
+private fun AnimeShaderSpeedRows(settings: PlayerSettings, speed: AnimeShaderSpeed.State, mayBeSlow: Boolean, enabled: Boolean) {
+    val context = LocalContext.current.applicationContext
+    val results = speed.results
+    val chosen = AnimeShaderConfig(
+        upscale = settings.mpvAnimeUpscalerEnabled,
+        sharpen = settings.mpvAnimeSharpenLevel.takeIf { settings.mpvAnimeLineSharpenEnabled }
+    )
+    val lowered = remember(chosen, speed.learned) { if (chosen.isOff) null else AnimeShaderSpeed.learned(context, chosen) }
+    when {
+        lowered != null -> SettingsNote(
+            text = stringResource(
+                if (lowered.isOff) R.string.anime_speed_learned_off else R.string.anime_speed_learned_lowered
+            ),
+            tone = SettingsNoteTone.Warning
+        )
+        speed.applied == chosen && !speed.running -> SettingsNote(
+            text = stringResource(if (chosen.isOff) R.string.anime_speed_applied_off else R.string.anime_speed_applied),
+            tone = if (chosen.isOff) SettingsNoteTone.Warning else SettingsNoteTone.Info
+        )
+        chosen.isOff || speed.running -> Unit
+        results == null -> if (mayBeSlow) SettingsNote(
+            text = stringResource(R.string.audio_exo_anime_may_be_slow),
+            tone = SettingsNoteTone.Warning
+        )
+        results.verdict(chosen) == AnimeShaderVerdict.SLOW -> SettingsNote(
+            text = stringResource(R.string.anime_speed_chosen_slow),
+            tone = SettingsNoteTone.Danger
+        )
+        results.verdict(chosen) == AnimeShaderVerdict.TIGHT -> SettingsNote(
+            text = stringResource(R.string.anime_speed_chosen_tight),
+            tone = SettingsNoteTone.Warning
+        )
+    }
+    SettingsActionRow(
+        title = stringResource(R.string.anime_speed_title),
+        subtitle = when {
+            speed.running -> stringResource(R.string.anime_speed_running)
+            speed.failed -> stringResource(R.string.anime_speed_failed)
+            results == null -> stringResource(R.string.anime_speed_intro)
+            else -> animeSpeedLines(results)
+        },
+        value = if (speed.running || results == null) null else animeBestLabel(results),
+        enabled = enabled && !speed.running,
+        onClick = { AnimeShaderSpeed.start(context) }
+    )
+}
+
+/** Each option by itself, with how it does. */
+@Composable
+private fun animeSpeedLines(results: AnimeShaderSpeedResults): String {
+    val options = listOf(
+        stringResource(R.string.anime_speed_upscale) to AnimeShaderConfig(upscale = true, sharpen = null)
+    ) + AnimeSharpenLevel.entries.map {
+        stringResource(R.string.anime_speed_sharpen, animeSharpenLevelLabel(it)) to AnimeShaderConfig(upscale = false, sharpen = it)
+    }
+    val lines = ArrayList<String>()
+    for ((name, config) in options) {
+        val verdict = results.verdict(config) ?: continue
+        lines += "$name: ${animeVerdictLabel(verdict)}"
+    }
+    return lines.joinToString("\n")
+}
+
+@Composable
+internal fun animeBestLabel(results: AnimeShaderSpeedResults): String {
+    val best = results.best ?: return stringResource(
+        if (results.frameMs.values.any { AnimeShaderVerdict.of(it) == AnimeShaderVerdict.TIGHT }) R.string.anime_speed_best_tight
+        else R.string.anime_speed_best_none
+    )
+    val upscale = stringResource(R.string.anime_speed_upscale)
+    val sharpen = best.sharpen?.let { stringResource(R.string.anime_speed_sharpen, animeSharpenLevelLabel(it)) }
+    return stringResource(R.string.anime_speed_best, listOfNotNull(upscale.takeIf { best.upscale }, sharpen).joinToString(" + "))
+}
+
+@Composable
+private fun animeVerdictLabel(verdict: AnimeShaderVerdict): String = stringResource(
+    when (verdict) {
+        AnimeShaderVerdict.GOOD -> R.string.anime_speed_good
+        AnimeShaderVerdict.TIGHT -> R.string.anime_speed_tight
+        AnimeShaderVerdict.SLOW -> R.string.anime_speed_slow
+    }
+)
 
 @Composable
 private fun rememberDisplayCapabilities(): DisplayCapabilities.Snapshot {
@@ -196,6 +348,24 @@ private fun dv7HandlingModeLabel(mode: Dv7HandlingMode): String = when (mode) {
     Dv7HandlingMode.STRIP_DV -> stringResource(R.string.dv7_mode_strip_dv)
     Dv7HandlingMode.OFF -> stringResource(R.string.dv7_mode_off)
 }
+
+@Composable
+private fun animeSharpenLevelLabel(level: AnimeSharpenLevel): String = stringResource(
+    when (level) {
+        AnimeSharpenLevel.PERFORMANCE -> R.string.audio_exo_anime_level_performance
+        AnimeSharpenLevel.BALANCED -> R.string.audio_exo_anime_level_balanced
+        AnimeSharpenLevel.QUALITY -> R.string.audio_exo_anime_level_quality
+    }
+)
+
+@Composable
+private fun animeSharpenLevelDescription(level: AnimeSharpenLevel): String = stringResource(
+    when (level) {
+        AnimeSharpenLevel.PERFORMANCE -> R.string.audio_exo_anime_level_performance_desc
+        AnimeSharpenLevel.BALANCED -> R.string.audio_exo_anime_level_balanced_desc
+        AnimeSharpenLevel.QUALITY -> R.string.audio_exo_anime_level_quality_desc
+    }
+)
 
 @Composable
 private fun mpvHardwareDecodeModeLabel(mode: MpvHardwareDecodeMode): String = when (mode) {
@@ -309,6 +479,32 @@ internal fun VideoSettingsDialogs(
             },
             onDismiss = onDismiss
         )
+        PlaybackDialog.ANIME_SHARPEN_LEVEL -> {
+            val appContext = LocalContext.current.applicationContext
+            val measured by AnimeShaderSpeed.state.collectAsState()
+            SettingsSingleChoiceDialog(
+            title = stringResource(R.string.audio_exo_anime_sharpen_level_title),
+            options = AnimeSharpenLevel.entries.map { level ->
+                val verdict = measured.results?.verdict(AnimeShaderConfig(settings.mpvAnimeUpscalerEnabled, level))
+                SettingsPickerOption(
+                    level, animeSharpenLevelLabel(level),
+                    listOfNotNull(
+                        animeSharpenLevelDescription(level),
+                        verdict?.let { stringResource(R.string.anime_speed_here, animeVerdictLabel(it)) }
+                    ).joinToString(" ")
+                )
+            },
+            selectedValue = settings.mpvAnimeSharpenLevel,
+            onOptionSelected = { level ->
+                AnimeShaderSpeed.forgetLearned(appContext)
+                onUpdate { setMpvAnimeSharpenLevel(level) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+            width = 460.dp,
+            maxHeight = 360.dp
+            )
+        }
         PlaybackDialog.MPV_HARDWARE_DECODE_MODE -> MpvHardwareDecodeModeDialog(
             selectedMode = settings.mpvHardwareDecodeMode,
             onModeSelected = { mode ->

@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.nuvio.tv.ui.screens.player.AspectCrop
 import com.nuvio.tv.ui.screens.player.AspectMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +24,7 @@ import javax.inject.Singleton
  * Currently stores:
  *  - aspectMode  (player aspect ratio mode)
  *  - transparentLetterbox  (true-black bars; device compositor behavior)
+ *  - zeroDoviLevel5  (ignore Dolby Vision L5 letterbox offsets; TV/device DV pipeline workaround)
  *  - tunneledSurfaceFill  (ExoPlayer surface fill while tunneling; does not affect aspectMode)
  *  - playerStatsHudButtonEnabled  (whether stats overlay button is available in stream info)
  *  - playerStatsHudActive  (whether playback stats HUD is turned on by the user)
@@ -40,7 +43,12 @@ class DeviceLocalPlayerPreferences @Inject constructor(
     }
 
     private val aspectModeKey = stringPreferencesKey("aspect_mode")
+    private val aspectCropTopKey = floatPreferencesKey("aspect_crop_top")
+    private val aspectCropBottomKey = floatPreferencesKey("aspect_crop_bottom")
+    private val aspectCropLeftKey = floatPreferencesKey("aspect_crop_left")
+    private val aspectCropRightKey = floatPreferencesKey("aspect_crop_right")
     private val transparentLetterboxKey = booleanPreferencesKey("transparent_letterbox")
+    private val zeroDoviLevel5Key = booleanPreferencesKey("zero_dovi_level5")
     private val tunneledSurfaceFillKey = booleanPreferencesKey("tunneled_surface_fill")
     private val playerStatsHudButtonEnabledKey = booleanPreferencesKey("player_stats_hud_enabled")
     private val playerStatsHudActiveKey = booleanPreferencesKey("player_stats_hud_active")
@@ -58,6 +66,26 @@ class DeviceLocalPlayerPreferences @Inject constructor(
         }
     }
 
+    /** The fine-adjust card's four edge crops, used while the aspect mode is CUSTOM. */
+    val customAspectCrop: Flow<AspectCrop> = store.data.map { prefs ->
+        AspectCrop(
+            top = prefs[aspectCropTopKey] ?: 0f,
+            bottom = prefs[aspectCropBottomKey] ?: 0f,
+            left = prefs[aspectCropLeftKey] ?: 0f,
+            right = prefs[aspectCropRightKey] ?: 0f
+        ).clamped()
+    }
+
+    suspend fun setCustomAspectCrop(crop: AspectCrop) {
+        val c = crop.clamped()
+        store.edit { prefs ->
+            prefs[aspectCropTopKey] = c.top
+            prefs[aspectCropBottomKey] = c.bottom
+            prefs[aspectCropLeftKey] = c.left
+            prefs[aspectCropRightKey] = c.right
+        }
+    }
+
     val transparentLetterbox: Flow<Boolean> = store.data.map { prefs ->
         prefs[transparentLetterboxKey] ?: false
     }
@@ -65,6 +93,16 @@ class DeviceLocalPlayerPreferences @Inject constructor(
     suspend fun setTransparentLetterbox(enabled: Boolean) {
         store.edit { prefs ->
             prefs[transparentLetterboxKey] = enabled
+        }
+    }
+
+    val zeroDoviLevel5: Flow<Boolean> = store.data.map { prefs ->
+        prefs[zeroDoviLevel5Key] ?: false
+    }
+
+    suspend fun setZeroDoviLevel5(enabled: Boolean) {
+        store.edit { prefs ->
+            prefs[zeroDoviLevel5Key] = enabled
         }
     }
 

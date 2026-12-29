@@ -50,8 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nuvio.tv.R
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
@@ -135,7 +133,7 @@ fun GridContentCard(
             .zIndex(if (appleTvStyle && isFocused) 1f else 0f)
             .recompositionHighlighter()
     ) {
-        Card(
+        LightweightCard(
             onClick = {
                 if (longPressTriggered) {
                     longPressTriggered = false
@@ -222,32 +220,17 @@ fun GridContentCard(
                     }
                     false
                 },
-            shape = CardDefaults.shape(shape = cardShape),
-            colors = CardDefaults.colors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent
-            ),
-            border = if (appleTvStyle) {
-                CardDefaults.border(focusedBorder = Border.None)
+            shape = cardShape,
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            focusedBorder = if (appleTvStyle) {
+                Border.None
             } else {
-                CardDefaults.border(
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
-                        shape = cardShape
-                    )
+                Border(
+                    border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
+                    shape = cardShape
                 )
             },
-            scale = CardDefaults.scale(focusedScale = if (appleTvStyle) 1f else posterCardStyle.focusedScale),
-            glow = if (appleTvStyle && appleTvDepth) {
-                CardDefaults.glow(
-                    focusedGlow = Glow(
-                        elevationColor = Color.Black.copy(alpha = 0.80f),
-                        elevation = 30.dp
-                    )
-                )
-            } else {
-                CardDefaults.glow()
-            }
+            focusedScale = if (appleTvStyle) 1f else posterCardStyle.focusedScale
         ) {
             Box(
                 modifier = Modifier
@@ -302,6 +285,7 @@ fun GridContentCard(
                 } else {
                     AsyncImage(
                         model = imageModel,
+                        onSuccess = com.nuvio.tv.ui.components.homeArtworkListener(hero = false),
                         contentDescription = item.name,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,

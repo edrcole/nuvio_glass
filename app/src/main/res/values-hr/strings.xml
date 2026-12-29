@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">Nastavi gledati</string>
     <string name="type_movie">Film</string>
     <string name="type_movies">Filmovi</string>
@@ -1884,7 +1884,6 @@
     <string name="subtitle_dialog_title">Titlovi</string>
     <string name="subtitle_no_builtin">Nema dostupnih ugrađenih titlova</string>
     <string name="subtitle_loading_addon">Učitavanje titlova iz dodataka\u2026</string>
-    <string name="subtitle_no_addon">Nema dostupnih titlova iz dodataka</string>
     <string name="subtitle_text_color">Boja teksta</string>
     <string name="subtitle_outline_color">Boja obruba</string>
     <string name="subtitle_reset_defaults">Vrati zadano</string>
@@ -3289,4 +3288,6 @@
     <string name="shuffle_save_failed">Nije moguće ažurirati nasumičnu reprodukciju. Pokušaj ponovno.</string>
     <string name="shuffle_change_selection">Odaberi epizode</string>
     <string name="shuffle_badge">Nasumična reprodukcija epizoda uključena</string>
+    <string name="settings_home_screen_rows">Retci početnog zaslona</string>
+    <string name="settings_home_screen_rows_subtitle">Odaberite redoslijed redaka na početnom zaslonu</string>
 </resources>

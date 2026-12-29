@@ -63,6 +63,14 @@ object YouTubeMpdServer {
         return "http://127.0.0.1:${ensureStarted().localPort}/yt/$videoId.mpd"
     }
 
+    /** The addresses of the picture and sound files in [videoId]'s manifest. */
+    internal fun mediaLinks(videoId: String): List<String> =
+        manifests[videoId]?.let { mediaLinksIn(String(it, Charsets.UTF_8)) }.orEmpty()
+
+    internal fun mediaLinksIn(xml: String): List<String> =
+        Regex("<BaseURL[^>]*>([^<]*/videoplayback[^<]*)</BaseURL>").findAll(xml)
+            .map { it.groupValues[1].trim().replace("&amp;", "&") }.toList()
+
     /** Where translated caption lines are remembered between videos; null keeps them in memory only. */
     fun attach(cacheDir: File?) = YouTubeCaptionTranslation.attach(cacheDir)
 
@@ -120,7 +128,12 @@ object YouTubeMpdServer {
     private val translatedCache = ConcurrentHashMap<String, ByteArray>()
     private val sourceCache = ConcurrentHashMap<String, String>()
     private val segmentLock = Any()
-    private val http by lazy { OkHttpClient.Builder().followRedirects(true).build() }
+    // Caption and player requests leave from this device's address like the rest of OneTube (see VpnBypassSockets).
+    private val http by lazy {
+        OkHttpClient.Builder().followRedirects(true)
+            .socketFactory(com.nuvio.vpn.android.VpnBypassSockets.factory(javax.net.SocketFactory.getDefault()))
+            .build()
+    }
 
     private fun rewriteTranslatedCaptions(
         videoId: String,

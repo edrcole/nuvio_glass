@@ -17,6 +17,14 @@ import org.junit.Test
 class SportsParserReuseTest {
     private val league = League("validation/nfl", Sport.AMERICAN_FOOTBALL, "Example League", "EX")
 
+    @Test
+    fun scoreboardDiscoveryDistinguishesEmptyDayFromInvalidResponse() {
+        assertTrue(SportsFeeds.parseScoreboard(league, """{"events":[]}""", requireEvents = true).isEmpty())
+        for (body in listOf("""{"message":"Not available"}""", """{"events":[null]}""", """{"events":[{}]}""")) {
+            assertTrue(runCatching { SportsFeeds.parseScoreboard(league, body, requireEvents = true) }.isFailure)
+        }
+    }
+
     /** Literal pre-reuse implementation: preserve its strictness AND prefix parsing behavior. */
     private fun originalIso(s: String?): Long? {
         if (s.isNullOrBlank()) return null
@@ -229,7 +237,7 @@ class SportsParserReuseTest {
             .put(JSONObject().put("market", "home").put("names", JSONArray().put("Home TV").put("National TV")))
             .put(JSONObject().put("market", "other").put("names", JSONArray().put("Stream.com")))
         val competition = JSONObject().put("competitors", JSONArray().put(competitor(false)).put(competitor(true)))
-            .put("status", JSONObject().put("type", JSONObject().put("name", name).put("state", state).put("shortDetail", "8:34 - 3rd").put("description", "Stopped event"))
+            .put("status", JSONObject().put("type", JSONObject().put("name", name).put("state", state).put("shortDetail", "8:34 - 3rd").put("description", if (name == "STATUS_IN_PROGRESS" && state == "in") "In Progress" else "Stopped event"))
                 .put("period", 3).put("clock", 514).put("displayClock", "8:34"))
             .put("broadcasts", broadcasts).put("geoBroadcasts", JSONArray().put(JSONObject()
                 .put("market", JSONObject().put("type", "national")).put("media", JSONObject().put("shortName", "Geo Sports"))))

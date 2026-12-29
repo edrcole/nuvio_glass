@@ -29,14 +29,18 @@ import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.domain.model.ListMembershipChanges
 import com.nuvio.tv.core.tracking.TrackingMembershipRemovalConfirmation
 import com.nuvio.tv.core.tracking.toggleTrackingMembershipSelection
+import com.nuvio.tv.domain.model.MDBListRatings
+import com.nuvio.tv.domain.model.MDBListSettings
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.MetaTrailer
 import com.nuvio.tv.domain.model.NextToWatch
+import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbSettings
 import com.nuvio.tv.domain.model.TraktCommentReview
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.model.isSeriesLikeType
+import com.nuvio.tv.domain.model.isSeriesWithWatchableEpisodes
 import com.nuvio.tv.domain.model.isWatchedAsOneItem
 import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.MetaRepository
@@ -57,6 +61,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,6 +95,15 @@ internal fun shouldContinueTrailerInBackgroundOnBack(
     playInBackground: Boolean
 ): Boolean = isTrailerPlaying && autoplayEnabled && playInBackground
 
+internal enum class SeasonSelectionMode {
+    FOLLOW_PROGRESS,
+    MANUAL,
+    ENTRY_EPISODE;
+
+    fun afterEpisodeWatchedChange(): SeasonSelectionMode =
+        if (this == ENTRY_EPISODE) FOLLOW_PROGRESS else this
+}
+
 @HiltViewModel
 class MetaDetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -101,6 +115,7 @@ class MetaDetailsViewModel @Inject constructor(
     private val mdbListRepository: MDBListRepository,
     private val mdbListSettingsDataStore: MDBListSettingsDataStore,
     private val libraryRepository: LibraryRepository,
+    private val curioStore: com.nuvio.tv.core.curio.CurioStore,
     private val watchProgressRepository: WatchProgressRepository,
     private val watchedItemsPreferences: WatchedItemsPreferences,
     private val trailerService: TrailerService,
@@ -152,20 +167,24 @@ class MetaDetailsViewModel @Inject constructor(
     private var moreLikeThisJob: Job? = null
     private var collectionJob: Job? = null
 
-    val lastFocusedEpisodeIdBySeason = androidx.compose.runtime.mutableStateMapOf<Int, String>()
+    val lastFocusedEpisodeIdBySeason = mutableMapOf<Int, String>()
     private var episodeRatingsJob: Job? = null
+    private var earlyMdbListRatingsJob: Job? = null
+    private val earlyRatingsImdbIdPattern = Regex("tt\\d+")
     private var nextToWatchJob: Job? = null
     private var commentsJob: Job? = null
     private var commentsLoadMoreJob: Job? = null
     private var pendingDefaultLibraryToggle: LibraryEntryInput? = null
+    private var mdbListSettingsAtLoad: MDBListSettings? = null
 
     private var trailerDelayMs = 7000L
     private var trailerAutoplayEnabled = false
     private var trailerPlayInBackground = false
     private var trailerHasPlayed = false
     private var trailerHandoffActive = false
+    private var trailerUrlIsExternal = false
     private var handoffTrailerYoutubeKey: String? = null
-    private var suppressSeasonAutoSwitch = false
+    private var seasonSelectionMode = SeasonSelectionMode.FOLLOW_PROGRESS
 
     private var isPlayButtonFocused = false
     private var hideUnreleasedContent = false
@@ -327,7 +346,7 @@ class MetaDetailsViewModel @Inject constructor(
             if (state.nextToWatch == nextToWatch) return@update state
             val nextSeason = nextToWatch.nextSeason
             val meta = state.meta
-            val shouldSwitchSeason = !suppressSeasonAutoSwitch &&
+            val shouldSwitchSeason = seasonSelectionMode == SeasonSelectionMode.FOLLOW_PROGRESS &&
                 nextSeason != null &&
                 nextSeason != state.selectedSeason &&
                 meta != null &&
@@ -775,8 +794,14 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun loadMeta() {
         viewModelScope.launch {
+            // Provider-only On Demand titles have no catalog-addon id to look up.
+            if (com.nuvio.tv.livetv.ondemand.VodHomeIds.isOnDemandContentId(itemId)) {
+                _uiState.update { it.copy(isLoading = false, error = null) }
+                return@launch
+            }
             cancelCommentsRequests()
             val mdbListSettings = mdbListSettingsDataStore.settings.first()
+            mdbListSettingsAtLoad = mdbListSettings
             val isMdbListActive = mdbListRepository.isAvailable(mdbListSettings)
             _uiState.update {
                 it.copy(
@@ -810,6 +835,7 @@ class MetaDetailsViewModel @Inject constructor(
                     selectedSharedTrailer = null
                 )
             }
+            startEarlyMdbListRatings(isMdbListActive)
 
             val metaLookupId = resolveMetaLookupId(itemId = itemId, itemType = itemType)
             // Update effective content ID as early as possible so watch-progress
@@ -974,7 +1000,8 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun applyMeta(
         meta: Meta,
-        initialNextToWatch: NextToWatch?
+        initialNextToWatch: NextToWatch?,
+        cachedMdbListRatings: CachedMdbListRatings?
     ) {
         // Update the effective content ID so watch-progress observers pick up
         // the canonical ID (e.g. IMDB "tt0396375") instead of the navigation ID
@@ -1030,7 +1057,9 @@ class MetaDetailsViewModel @Inject constructor(
                 nextToWatch = effectiveNextToWatch,
                 error = null,
                 commentsEpisodeTarget = null,
-                shouldShowCommentsSection = traktCommentsEnabled && traktAuthenticated && supportsComments(meta)
+                shouldShowCommentsSection = traktCommentsEnabled && traktAuthenticated && supportsComments(meta),
+                mdbListRatings = cachedMdbListRatings?.ratings ?: it.mdbListRatings,
+                mdbListRatingOrder = cachedMdbListRatings?.order ?: it.mdbListRatingOrder
             )
         }
 
@@ -1057,9 +1086,13 @@ class MetaDetailsViewModel @Inject constructor(
             contentType = enriched.apiType
         )?.resolveForMeta(enriched)
 
+        // Home rows usually fetched this title's ratings already. Showing them with the meta avoids a second
+        // layout and draw of the hero when they would land a moment later, which froze a playing trailer.
+        val cachedMdbListRatings = if (isServerItem) null else cachedMdbListRatings(enriched)
         applyMeta(
             meta = withHandoffTrailer(enriched),
-            initialNextToWatch = cachedNextToWatch
+            initialNextToWatch = cachedNextToWatch,
+            cachedMdbListRatings = cachedMdbListRatings
         )
 
         val contentId = _effectiveContentId.value
@@ -1068,7 +1101,7 @@ class MetaDetailsViewModel @Inject constructor(
         // progress wait below, which can take long or never finish if the sync keeps failing.
         if (!isServerItem) {
             loadEpisodeRatingsAsync(enriched)
-            viewModelScope.launch { loadMDBListRatings(enriched) }
+            if (cachedMdbListRatings == null) viewModelScope.launch { loadMDBListRatings(enriched) }
         }
 
         // Wait for remote progress provider (Simkl/Trakt) to finish initial load.
@@ -1093,8 +1126,7 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun NextToWatch.resolveForMeta(meta: Meta): NextToWatch? {
-        val isSeries = meta.apiType.equals("series", ignoreCase = true) ||
-            meta.apiType.equals("tv", ignoreCase = true)
+        val isSeries = isSeriesLikeType(meta.apiType)
         if (!isSeries) return copy(nextVideoId = meta.id)
 
         val matchingEpisode = if (nextSeason != null && nextEpisode != null) {
@@ -1458,6 +1490,19 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
+    private suspend fun cachedMdbListRatings(meta: Meta): CachedMdbListRatings? {
+        val settings = mdbListSettingsAtLoad ?: return null
+        val result = mdbListRepository.cachedRatingsForMeta(
+            meta = meta,
+            fallbackItemId = itemId,
+            fallbackItemType = itemType,
+            settings = settings
+        ) ?: return null
+        return CachedMdbListRatings(result.ratings, settings.enabledRatingOrder())
+    }
+
+    private class CachedMdbListRatings(val ratings: MDBListRatings, val order: List<String>)
+
     private suspend fun loadMDBListRatings(meta: Meta) {
         val settings = mdbListSettingsDataStore.settings.first()
         val isMdbListActive = mdbListRepository.isAvailable(settings)
@@ -1469,6 +1514,9 @@ class MetaDetailsViewModel @Inject constructor(
             )
         }.getOrNull()
 
+        // The meta-based result always wins over the early cached lookup.
+        earlyMdbListRatingsJob?.cancel()
+        earlyMdbListRatingsJob = null
         _uiState.update { state ->
             state.copy(
                 mdbListRatings = ratingsResult?.ratings,
@@ -1478,10 +1526,68 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Looks up MDBList ratings by the navigation IMDb id while the meta request is still running,
+     * so ratings already in the loader's memory or disk cache are in the state when the meta
+     * arrives and show with the first detail frame. It uses the same repository call (and so the
+     * same filtering) as [loadMDBListRatings], which still runs after the meta loads and replaces
+     * this result; this job is cancelled before that happens.
+     */
+    private fun startEarlyMdbListRatings(isMdbListActive: Boolean) {
+        earlyMdbListRatingsJob?.cancel()
+        earlyMdbListRatingsJob = null
+        if (!isMdbListActive || isServerItem) return
+        // Only for IMDb ids: the meta-based lookup resolves IMDb first, so this hits the same
+        // cache entry (and shares the same in-flight request) instead of making a second one.
+        val imdbId = earlyRatingsImdbIdPattern.find(itemId)?.value ?: return
+        earlyMdbListRatingsJob = viewModelScope.launch {
+            val settings = mdbListSettingsDataStore.settings.first()
+            val result = runCatching {
+                mdbListRepository.getRatingsForMeta(
+                    meta = earlyRatingsLookupMeta(imdbId),
+                    fallbackItemId = itemId,
+                    fallbackItemType = itemType
+                )
+            }.getOrNull() ?: return@launch
+            // Main-thread confined: once loadMDBListRatings has cancelled this job, never apply.
+            ensureActive()
+            _uiState.update { state ->
+                state.copy(
+                    mdbListRatings = result.ratings,
+                    mdbListRatingOrder = settings.enabledRatingOrder()
+                )
+            }
+        }
+    }
+
+    private fun earlyRatingsLookupMeta(imdbId: String) = Meta(
+        id = imdbId,
+        type = ContentType.fromString(itemType),
+        rawType = itemType,
+        name = imdbId,
+        poster = null,
+        posterShape = PosterShape.POSTER,
+        background = null,
+        logo = null,
+        description = null,
+        releaseInfo = null,
+        imdbRating = null,
+        genres = emptyList(),
+        runtime = null,
+        director = emptyList(),
+        cast = emptyList(),
+        videos = emptyList(),
+        country = null,
+        awards = null,
+        language = null,
+        links = emptyList(),
+        imdbId = imdbId
+    )
+
     private fun loadEpisodeRatingsAsync(meta: Meta) {
         episodeRatingsJob?.cancel()
 
-        val isSeries = meta.type == ContentType.SERIES || meta.type == ContentType.TV || meta.apiType in listOf("series", "tv")
+        val isSeries = meta.type == ContentType.SERIES || meta.type == ContentType.TV || isSeriesLikeType(meta.apiType)
         if (!isSeries) {
             _uiState.update {
                 it.copy(
@@ -1599,7 +1705,7 @@ class MetaDetailsViewModel @Inject constructor(
             ?: tmdbService.ensureTmdbId(itemId, itemType, fallbackImdbId = meta.imdbId)
             ?: return meta
 
-        val isSeries = meta.apiType in listOf("series", "tv")
+        val isSeries = isSeriesLikeType(meta.apiType)
         val needsEpisodes = (settings.useEpisodes || settings.useSeasonPosters) && isSeries
 
         // Fetch main enrichment and episode enrichment in parallel.
@@ -1695,7 +1801,8 @@ class MetaDetailsViewModel @Inject constructor(
             if (mergedTrailers.isNotEmpty()) {
                 updated = updated.copy(
                     trailers = mergedTrailers,
-                    trailerYtIds = mergedTrailers.mapNotNull { it.ytId }.distinct()
+                    trailerYtIds = mergedTrailers.mapNotNull { it.ytId }.distinct(),
+                    trailerUrls = mergedTrailers.mapNotNull { it.url }.distinct()
                 )
             }
         }
@@ -1746,14 +1853,18 @@ class MetaDetailsViewModel @Inject constructor(
         val normalized = apiType?.trim()?.lowercase().orEmpty()
         return when (normalized) {
             "movie", "film" -> ContentType.MOVIE
-            "series", "tv", "show", "tvshow" -> ContentType.SERIES
+            "series", "tv", "show", "tvshow", "anime" -> ContentType.SERIES
             else -> null
         }
     }
 
-    private fun selectSeason(season: Int) {
+    internal fun selectEntryEpisodeSeason(season: Int) {
+        selectSeason(season, SeasonSelectionMode.ENTRY_EPISODE)
+    }
+
+    private fun selectSeason(season: Int, mode: SeasonSelectionMode = SeasonSelectionMode.MANUAL) {
         val meta = _uiState.value.meta ?: return
-        suppressSeasonAutoSwitch = true
+        seasonSelectionMode = mode
         val episodes = getEpisodesForSeason(meta, season)
         _uiState.update {
             it.copy(
@@ -1874,8 +1985,7 @@ class MetaDetailsViewModel @Inject constructor(
     private fun reevaluateSeriesWatchedBadge() {
         val contentId = _effectiveContentId.value
         val meta = _uiState.value.meta ?: return
-        val isSeries = meta.apiType.equals("series", ignoreCase = true) ||
-            meta.apiType.equals("tv", ignoreCase = true)
+        val isSeries = isSeriesLikeType(meta.apiType)
         if (!isSeries) return
 
         val episodes = meta.watchableEpisodes()
@@ -1899,14 +2009,16 @@ class MetaDetailsViewModel @Inject constructor(
         if (updated != current) {
             watchedSeriesStateHolder.updateWithValidation(updated, allIds)
         }
+        _uiState.update { state ->
+            if (state.isMovieWatched == allWatched) state else state.copy(isMovieWatched = allWatched)
+        }
     }
 
     private fun calculateNextToWatch() {
         val meta = _uiState.value.meta ?: return
         val progressMap = _uiState.value.episodeProgressMap
         val watchedEpisodes = _uiState.value.watchedEpisodes
-        val isSeries = meta.apiType.equals("series", ignoreCase = true) ||
-            meta.apiType.equals("tv", ignoreCase = true)
+        val isSeries = isSeriesLikeType(meta.apiType)
 
         // Don't override an existing nextToWatch with a computation from empty progress data.
         // The inline computation in applyMetaWithEnrichment reads directly from the repo
@@ -1928,7 +2040,7 @@ class MetaDetailsViewModel @Inject constructor(
         progressMap: Map<Pair<Int, Int>, WatchProgress> = emptyMap(),
         watchedEpisodes: Set<Pair<Int, Int>> = emptySet()
     ): NextToWatch {
-        val isSeries = meta.apiType in listOf("series", "tv")
+        val isSeries = isSeriesLikeType(meta.apiType)
 
         if (!isSeries) {
             val progress = watchProgressRepository.getProgress(_effectiveContentId.value).first()
@@ -2082,7 +2194,8 @@ class MetaDetailsViewModel @Inject constructor(
         val anchoredProgress = resolveNextToWatchLatestProgress(
             latestProgress = latestProgress,
             progressEntries = fallbackProgressMap.values,
-            isResumable = ::shouldResumeProgress
+            isResumable = ::shouldResumeProgress,
+            nextUpFromFurthestEpisode = !isRewatchMode
         )
 
         if (anchoredProgress?.season != null && anchoredProgress.episode != null) {
@@ -2480,10 +2593,33 @@ class MetaDetailsViewModel @Inject constructor(
         showMessage(localizedContext.getString(R.string.detail_lists_updated))
     }
 
+    /** The Curio rating this title already has (Love it, Like it or Not for me), shown on the Rate control. */
+    val curioRating: StateFlow<com.nuvio.tv.core.curio.CurioReaction?> = combine(_uiState, curioStore.reactions) { state, reactions ->
+        state.meta?.let { meta -> com.nuvio.tv.core.curio.curioRatingKey(meta.apiType, meta.id) }
+            ?.let { key -> com.nuvio.tv.core.curio.curioRatingOf(reactions, key) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Whether this title is one Curio ranks, so the details page offers the Rate control. */
+    fun canRateInCurio(): Boolean {
+        val meta = _uiState.value.meta ?: return false
+        return com.nuvio.tv.core.curio.curioRatingKey(meta.apiType, meta.id) != null
+    }
+
+    /** Rates this title for Curio, the same as the Rate control on the Curio page. */
+    fun rateTitle(reaction: com.nuvio.tv.core.curio.CurioReaction) {
+        val meta = _uiState.value.meta ?: return
+        val key = com.nuvio.tv.core.curio.curioRatingKey(meta.apiType, meta.id) ?: return
+        viewModelScope.launch { runCatching { curioStore.react(key, reaction) } }
+    }
+
     private fun toggleMovieWatched() {
         val meta = _uiState.value.meta ?: return
-        if (!meta.isWatchedAsOneItem()) return
         if (_uiState.value.isMovieWatchedPending) return
+        if (meta.isSeriesWithWatchableEpisodes()) {
+            toggleSeriesWatched(meta)
+            return
+        }
+        if (!meta.isWatchedAsOneItem()) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isMovieWatchedPending = true) }
@@ -2505,6 +2641,54 @@ class MetaDetailsViewModel @Inject constructor(
         }
     }
 
+    private fun toggleSeriesWatched(meta: Meta) {
+        val markWatched = !_uiState.value.isMovieWatched
+        viewModelScope.launch {
+            _uiState.update { it.copy(isMovieWatchedPending = true) }
+            val targets = meta.watchableEpisodes().filter { video ->
+                val key = video.season!! to video.episode!!
+                val watched = _uiState.value.episodeProgressMap[key]?.isCompleted() == true ||
+                    key in _uiState.value.watchedEpisodes
+                watched != markWatched
+            }
+            val keys = targets.map { it.season!! to it.episode!! }.toSet()
+            if (markWatched) {
+                _optimisticUnmarks -= keys
+                _optimisticMarks += keys
+            } else {
+                _optimisticMarks -= keys
+                _optimisticUnmarks += keys
+            }
+            runCatching {
+                if (targets.isEmpty()) return@runCatching
+                if (markWatched) {
+                    watchProgressRepository.markAsCompletedBatch(
+                        targets.map { buildCompletedEpisodeProgress(meta, it) }
+                    )
+                } else {
+                    watchProgressRepository.removeFromHistoryBatch(
+                        contentId = _effectiveContentId.value,
+                        videoId = resolveFallbackVideoId(),
+                        episodes = targets.map { Triple(it.season!!, it.episode!!, it.id) }
+                    )
+                }
+            }.onSuccess {
+                showMessage(
+                    localizedContext.getString(
+                        if (markWatched) R.string.detail_movie_marked_watched else R.string.detail_movie_marked_unwatched
+                    )
+                )
+            }.onFailure { error ->
+                showMessage(
+                    message = error.message ?: context.getString(com.nuvio.tv.R.string.detail_error_update_watched_failed),
+                    isError = true
+                )
+            }
+            _uiState.update { it.copy(isMovieWatchedPending = false) }
+            reevaluateSeriesWatchedBadge()
+        }
+    }
+
     private fun toggleEpisodeWatched(video: Video) {
         val meta = _uiState.value.meta ?: return
         val season = video.season ?: return
@@ -2512,6 +2696,7 @@ class MetaDetailsViewModel @Inject constructor(
         val pendingKey = episodePendingKey(video)
         if (_uiState.value.episodeWatchedPendingKeys.contains(pendingKey)) return
 
+        seasonSelectionMode = seasonSelectionMode.afterEpisodeWatchedChange()
         viewModelScope.launch {
             _uiState.update {
                 it.copy(episodeWatchedPendingKeys = it.episodeWatchedPendingKeys + pendingKey)
@@ -2565,7 +2750,7 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun markSeasonWatched(season: Int) {
         val meta = _uiState.value.meta ?: return
-        suppressSeasonAutoSwitch = true
+        seasonSelectionMode = SeasonSelectionMode.MANUAL
         viewModelScope.launch {
             val episodes = if (meta.apiType.equals("other", ignoreCase = true)) {
                 _uiState.value.episodesForSeason.filter { it.season == season && it.episode != null }
@@ -2610,7 +2795,7 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun markSeasonUnwatched(season: Int) {
         val meta = _uiState.value.meta ?: return
-        suppressSeasonAutoSwitch = true
+        seasonSelectionMode = SeasonSelectionMode.MANUAL
         viewModelScope.launch {
             val episodes = if (meta.apiType.equals("other", ignoreCase = true)) {
                 _uiState.value.episodesForSeason.filter { it.season == season && it.episode != null }
@@ -2683,6 +2868,7 @@ class MetaDetailsViewModel @Inject constructor(
                 return@launch
             }
 
+            seasonSelectionMode = seasonSelectionMode.afterEpisodeWatchedChange()
             val optimisticKeys = unwatched.map { it.season!! to it.episode!! }.toSet()
             _optimisticUnmarks -= optimisticKeys
             _optimisticMarks += optimisticKeys
@@ -2709,7 +2895,7 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun markPreviousSeasonsWatched(targetSeason: Int) {
         val meta = _uiState.value.meta ?: return
-        suppressSeasonAutoSwitch = true
+        seasonSelectionMode = SeasonSelectionMode.MANUAL
         viewModelScope.launch {
             val episodes = if (meta.apiType.equals("other", ignoreCase = true)) {
                 _uiState.value.episodesForSeason.filter { it.season != null && it.season < targetSeason && it.season > 0 && it.episode != null }
@@ -2922,13 +3108,15 @@ class MetaDetailsViewModel @Inject constructor(
                 null
             }
 
-            val source = if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+            val inAppSource = if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
                 trailerService.getTrailerPlaybackSource(
                     title = meta.name,
                     year = year,
                     tmdbId = tmdbId,
                     type = meta.apiType
-                ) ?: meta.trailerYtIds.firstOrNull()?.let { ytId ->
+                ) ?: meta.trailerUrls.firstOrNull()?.let { url ->
+                    com.nuvio.tv.data.trailer.TrailerPlaybackSource(videoUrl = url)
+                } ?: meta.trailerYtIds.firstOrNull()?.let { ytId ->
                     trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
                         youtubeUrl = "https://www.youtube.com/watch?v=$ytId",
                         title = meta.name,
@@ -2936,18 +3124,25 @@ class MetaDetailsViewModel @Inject constructor(
                     )
                 }
             } else {
+                null
+            }
+            val externalSource = if (inAppSource == null && !AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
                 val externalUrl = if (AppFeaturePolicy.externalTrailerPlaybackEnabled) {
                     trailerService.getExternalTrailerUrl(
                         tmdbId = tmdbId,
                         type = meta.apiType
-                    ) ?: meta.trailerYtIds.firstOrNull()?.let { ytId ->
+                    ) ?: meta.trailerUrls.firstOrNull() ?: meta.trailerYtIds.firstOrNull()?.let { ytId ->
                         "https://www.youtube.com/watch?v=$ytId"
                     }
                 } else {
                     null
                 }
                 externalUrl?.let { com.nuvio.tv.data.trailer.TrailerPlaybackSource(videoUrl = it) }
+            } else {
+                null
             }
+            trailerUrlIsExternal = inAppSource == null && externalSource != null
+            val source = inAppSource ?: externalSource
             val url = source?.videoUrl
             val audioUrl = source?.audioUrl
 
@@ -2966,7 +3161,7 @@ class MetaDetailsViewModel @Inject constructor(
                 }
             }
 
-            if (url != null && isPlayButtonFocused && AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+            if (url != null && isPlayButtonFocused && AppFeaturePolicy.inAppTrailerPlaybackEnabled && !trailerUrlIsExternal) {
                 startIdleTimer()
             }
         }
@@ -2974,7 +3169,7 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun startIdleTimer() {
         idleTimerJob?.cancel()
-        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
+        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled || trailerUrlIsExternal) return
 
         val state = _uiState.value
         if (state.trailerUrl == null || state.isTrailerPlaying || state.isBackgroundTrailerPlaying) return
@@ -3034,7 +3229,7 @@ class MetaDetailsViewModel @Inject constructor(
     private fun handleTrailerButtonClick() {
         val state = _uiState.value
         if (state.trailerUrl.isNullOrBlank()) return
-        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled || trailerUrlIsExternal) {
             openExternalTrailer(state.trailerUrl)
             return
         }
@@ -3081,7 +3276,8 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun handleSharedTrailerSelected(trailer: MetaTrailer) {
         val ytId = trailer.ytId?.trim().orEmpty()
-        if (ytId.isBlank()) {
+        val directUrl = trailer.url?.trim()?.takeIf { ytId.isBlank() && it.isNotBlank() }
+        if (ytId.isBlank() && directUrl == null) {
             _uiState.update { state ->
                 state.copy(
                     isSharedTrailerOverlayVisible = true,
@@ -3095,8 +3291,10 @@ class MetaDetailsViewModel @Inject constructor(
             return
         }
 
-        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled && AppFeaturePolicy.externalTrailerPlaybackEnabled) {
-            openExternalTrailer("https://www.youtube.com/watch?v=$ytId")
+        val playsInApp = AppFeaturePolicy.inAppTrailerPlaybackEnabled &&
+            (directUrl != null || AppFeaturePolicy.youTubeTrailerPlaybackEnabled)
+        if (!playsInApp && AppFeaturePolicy.externalTrailerPlaybackEnabled) {
+            openExternalTrailer(directUrl ?: "https://www.youtube.com/watch?v=$ytId")
             return
         }
 
@@ -3108,6 +3306,20 @@ class MetaDetailsViewModel @Inject constructor(
                 showControls = false,
                 hideLogo = false
             )
+        }
+
+        if (directUrl != null) {
+            _uiState.update { state ->
+                state.copy(
+                    isSharedTrailerOverlayVisible = true,
+                    isSharedTrailerLoading = false,
+                    sharedTrailerUrl = directUrl,
+                    sharedTrailerAudioUrl = null,
+                    sharedTrailerErrorMessage = null,
+                    selectedSharedTrailer = trailer
+                )
+            }
+            return
         }
 
         _uiState.update { state ->
@@ -3133,7 +3345,7 @@ class MetaDetailsViewModel @Inject constructor(
             )
 
             _uiState.update { state ->
-                if (state.selectedSharedTrailer?.ytId != trailer.ytId) {
+                if (state.selectedSharedTrailer?.playbackKey != trailer.playbackKey) {
                     state
                 } else {
                     state.copy(
@@ -3177,7 +3389,7 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun mergeTrailers(existing: List<MetaTrailer>, incoming: List<MetaTrailer>): List<MetaTrailer> {
-        if (existing.isEmpty()) return incoming.distinctBy { it.ytId ?: it.name ?: it.type ?: "" }
+        if (existing.isEmpty()) return incoming.distinctBy { it.playbackKey ?: it.name ?: it.type ?: "" }
         if (incoming.isEmpty()) return existing
 
         val merged = LinkedHashMap<String, MetaTrailer>()
@@ -3185,13 +3397,15 @@ class MetaDetailsViewModel @Inject constructor(
         fun keyOf(trailer: MetaTrailer): String {
             val yt = trailer.ytId?.trim().orEmpty()
             if (yt.isNotBlank()) return "yt:$yt"
+            val url = trailer.url?.trim().orEmpty()
+            if (url.isNotBlank()) return "url:$url"
             val fallback = listOf(trailer.name, trailer.type, trailer.lang)
                 .joinToString("|") { it?.trim()?.lowercase().orEmpty() }
             return "meta:$fallback"
         }
 
-        existing.forEach { trailer -> merged.putIfAbsent(keyOf(trailer), trailer) }
         incoming.forEach { trailer -> merged.putIfAbsent(keyOf(trailer), trailer) }
+        existing.forEach { trailer -> merged.putIfAbsent(keyOf(trailer), trailer) }
         return merged.values.toList()
     }
 

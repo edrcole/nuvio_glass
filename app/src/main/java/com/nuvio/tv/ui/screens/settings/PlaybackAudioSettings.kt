@@ -1,9 +1,17 @@
 package com.nuvio.tv.ui.screens.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.data.local.AVAILABLE_SUBTITLE_LANGUAGES
 import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.data.local.AudioOutputChannels
@@ -11,7 +19,10 @@ import com.nuvio.tv.data.local.DownmixLfeLevel
 import com.nuvio.tv.data.local.NightMode
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
+import com.nuvio.tv.data.local.SoundOutput
 import com.nuvio.tv.data.local.displayName
+import com.nuvio.tv.music.VideoEqualizerDialog
+import com.nuvio.tv.music.VideoEqualizerSettings
 
 @Composable
 internal fun PlaybackAudioSection(
@@ -40,6 +51,13 @@ internal fun PlaybackAudioSection(
     )
 
     if (isExoEngine) {
+        SettingsActionRow(
+            title = stringResource(R.string.sound_output),
+            subtitle = stringResource(R.string.sound_output_sub),
+            value = soundOutputLabel(settings.soundOutput),
+            enabled = enabled,
+            onClick = { onOpenDialog(PlaybackDialog.SOUND_OUTPUT) }
+        )
         SettingsToggleRow(
             title = stringResource(R.string.audio_skip_silence),
             subtitle = stringResource(R.string.audio_skip_silence_sub),
@@ -63,6 +81,10 @@ internal fun PlaybackAudioSection(
         onToggle = { onUpdate { setRememberAudioDelayPerDevice(!settings.rememberAudioDelayPerDevice) } },
         enabled = enabled
     )
+
+    if (!enabled) return
+
+    VideoEqualizerRow()
 
     if (!isExoEngine) return
 
@@ -114,12 +136,28 @@ internal fun PlaybackAudioSection(
         enabled = enabled && settings.isTunnelingCompatible
     )
     SettingsToggleRow(
-        title = stringResource(R.string.audio_force_optical_passthrough),
-        subtitle = stringResource(R.string.audio_force_optical_passthrough_sub),
-        checked = settings.forceOpticalPassthrough && settings.decoderPriority != 0,
-        onToggle = { onUpdate { setForceOpticalPassthrough(!settings.forceOpticalPassthrough) } },
-        enabled = enabled && settings.decoderPriority != 0
+        title = stringResource(R.string.sound_output_system),
+        subtitle = stringResource(R.string.sound_output_system_sub),
+        checked = settings.useSystemPassthrough,
+        onToggle = { onUpdate { setUseSystemPassthrough(!settings.useSystemPassthrough) } },
+        enabled = enabled && settings.soundOutput == SoundOutput.AUTO
     )
+}
+
+/** Movies and shows only. The same page opens from the player's audio menu, where changes can be heard. */
+@Composable
+private fun VideoEqualizerRow() {
+    val context = LocalContext.current
+    LaunchedEffect(context) { VideoEqualizerSettings.init(context) }
+    val equalizer by VideoEqualizerSettings.state.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        title = uiText("Movies and shows equalizer"),
+        subtitle = uiText("Set it for your TV, soundbar or speakers, or tune it by ear. While it's on, the app decodes the sound itself, so Dolby and DTS don't go to a receiver untouched."),
+        value = equalizer.summary,
+        onClick = { open = true }
+    )
+    if (open) VideoEqualizerDialog(onDismiss = { open = false })
 }
 
 @Composable
@@ -209,6 +247,14 @@ internal fun AudioSettingsDialogs(
             width = 420.dp,
             maxHeight = 320.dp
         )
+        PlaybackDialog.SOUND_OUTPUT -> SoundOutputDialog(
+            selected = settings.soundOutput,
+            onSelected = { output ->
+                onUpdate { setSoundOutput(output) }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
         PlaybackDialog.NIGHT_MODE -> NightModeDialog(
             selectedMode = settings.nightMode,
             onModeSelected = { mode ->
@@ -244,6 +290,45 @@ private fun AudioOutputChannelsDialog(
         onDismiss = onDismiss,
         width = 420.dp,
         maxHeight = 420.dp
+    )
+}
+
+@Composable
+internal fun soundOutputLabel(output: SoundOutput): String = stringResource(
+    when (output) {
+        SoundOutput.AUTO -> R.string.sound_output_auto
+        SoundOutput.DOLBY_51 -> R.string.sound_output_dolby
+        SoundOutput.STEREO -> R.string.sound_output_stereo
+    }
+)
+
+/** Also opened from the player's audio menu. */
+@Composable
+internal fun SoundOutputDialog(
+    selected: SoundOutput,
+    onSelected: (SoundOutput) -> Unit,
+    onDismiss: () -> Unit
+) {
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.sound_output),
+        options = SoundOutput.entries.map { output ->
+            SettingsPickerOption(
+                output,
+                soundOutputLabel(output),
+                stringResource(
+                    when (output) {
+                        SoundOutput.AUTO -> R.string.sound_output_auto_desc
+                        SoundOutput.DOLBY_51 -> R.string.sound_output_dolby_desc
+                        SoundOutput.STEREO -> R.string.sound_output_stereo_desc
+                    }
+                )
+            )
+        },
+        selectedValue = selected,
+        onOptionSelected = onSelected,
+        onDismiss = onDismiss,
+        width = 460.dp,
+        maxHeight = 360.dp
     )
 }
 

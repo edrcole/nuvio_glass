@@ -11,7 +11,6 @@ import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.music.spotifyweb.SpotifySource
 import com.nuvio.tv.music.spotifyweb.SpotifyTrack
 import com.nuvio.tv.music.spotifyweb.SpotifyWebClient
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,23 +44,45 @@ object MusicSpotifyWebSync {
     private const val KEY_PLAYLIST_MAP = "playlist_map"
     private const val KEY_TRACK_MAP = "track_map"
     private const val KEY_PLAYLIST_COUNTS = "playlist_counts"
+    private const val KEY_MISS_CACHE = "miss_cache"
     private const val KEY_LAST_SYNC = "last_sync"
     private const val SOURCE_PREFIX = "web:"
     private const val LIKED_LOCAL_ID = "__spotify_liked__"
-    // One search at a time: YouTube Music treats a burst of anonymous searches as automated
-    // traffic. The local-library and unchanged-playlist shortcuts keep this from being slow.
-    private const val MATCH_CONCURRENCY = 1
-    private const val MATCH_PAUSE_MS = 600L
+    // Searches are anonymous, so start with two in flight and a short gap; a rate-limit answer
+    // drops the rest of the run back to one search at a time.
+    private const val MATCH_CONCURRENCY = 2
+    private const val MATCH_PAUSE_MS = 300L
+    private const val SPOTIFY_FETCH_CONCURRENCY = 3
+    /** Do not hold a whole large library in memory before matching starts. */
+    private const val SPOTIFY_PREFETCH_LIMIT = 12
+    private const val MAX_PACE_MS = 2_000L
     private const val SEARCH_TIMEOUT_MS = 8_000L
     private const val RATE_LIMIT_WAIT_MS = 20_000L
+    /** A track that YouTube Music had no result for is not searched again for this long. */
+    private const val MISS_TTL_MS = 7L * 24 * 60 * 60 * 1000
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(SpotifyWebSyncState())
     val state: StateFlow<SpotifyWebSyncState> = _state.asStateFlow()
 
+    /** Adaptive gap between search chunks; raised when YouTube pushes back. */
+    @Volatile
+    private var paceMs = MATCH_PAUSE_MS
+
+    /** Searches in flight for the next chunk. Drops back to one on a rate limit. */
+    @Volatile
+    private var matchConcurrency = MATCH_CONCURRENCY
+    private var minPaceMs = MATCH_PAUSE_MS
+
     private data class PendingTrack(
         val trackKey: String,
-        val query: String
+        val wanted: MusicImportMatcher.Wanted,
+    )
+
+    /** A search either found a song, definitively had none, or failed in a way worth retrying. */
+    private data class SongMatch(
+        val song: Song?,
+        val definitive: Boolean,
     )
 
     private data class SyncTotals(
@@ -90,20 +111,77 @@ object MusicSpotifyWebSync {
                     )
                 }
                 MusicLibrary.init(app)
+                val slot = MusicLibrary.currentSlot()
+                matchConcurrency = MATCH_CONCURRENCY
+                minPaceMs = MATCH_PAUSE_MS
+                paceMs = minPaceMs
+                // Liked Songs are the shared "already have it" set for the whole run. A track
+                // in it is not added again to a Spotify playlist, and a match to a different
+                // upload of the same recording is still treated as the same liked song.
+                val likedIds = MusicLibrary.liked.value.mapTo(mutableSetOf()) { it.videoId }
+                fun identityOf(title: String, artist: String): String? =
+                    if (title.isBlank() || artist.isBlank()) null
+                    else MusicMatchKeys.song(title, artist)
+                val likedKeys = MusicLibrary.liked.value
+                    .mapNotNullTo(mutableSetOf()) { identityOf(it.title, it.artist) }
+                fun noteLiked(song: Song) {
+                    likedIds += song.videoId
+                    identityOf(song.title, song.artist)?.let { likedKeys += it }
+                }
+                fun isAlreadyLiked(song: Song): Boolean {
+                    if (song.videoId in likedIds) return true
+                    val key = identityOf(song.title, song.artist) ?: return false
+                    return key in likedKeys
+                }
                 val client = SpotifyWebClient.connect(cookie, requireSignedIn = true).getOrThrow()
                 val account = client.account().getOrThrow()
                 val accountKey = account.name.ifBlank { "spotify" }
-                val store = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val store = app.getSharedPreferences(MusicAccountData.name(PREFS, slot), Context.MODE_PRIVATE)
                 val playlistMap = loadStringMap(store.getString(KEY_PLAYLIST_MAP, null))
                 val trackMap = loadTrackMap(store.getString(KEY_TRACK_MAP, null))
                 val playlistCounts = loadIntMap(store.getString(KEY_PLAYLIST_COUNTS, null))
+                val missCache = loadLongMap(store.getString(KEY_MISS_CACHE, null))
+                missCache.entries.removeAll { System.currentTimeMillis() - it.value > MISS_TTL_MS }
                 val localIndex = buildLocalIndex()
                 val queryHits = ConcurrentHashMap<String, Song>()
-                val queryMisses = Collections.synchronizedSet(HashSet<String>())
                 var playlistsSynced = 0
                 var tracksSeen = 0
                 var tracksAdded = 0
                 var likedAdded = 0
+
+                // The Spotify pages themselves are cheap but sequential. Fetch the changed
+                // playlists a few at a time while the library is being prepared, so matching
+                // does not wait for one round trip per playlist.
+                val prefetched = ConcurrentHashMap<String, com.nuvio.tv.music.spotifyweb.SpotifyPlaylist>()
+                val fetchTargets = account.library.filter { entry ->
+                    val isLiked = entry.source is SpotifySource.Liked
+                    if (isLiked) return@filter true
+                    val sourceKey = "$SOURCE_PREFIX$accountKey:${entry.source.key}"
+                    val mappedLocal = playlistMap[sourceKey]
+                    val localExists = mappedLocal != null &&
+                        MusicLibrary.playlists.value.any { it.id == mappedLocal }
+                    val spotifyCount = entry.count
+                    !(localExists && spotifyCount != null && spotifyCount > 0 &&
+                        playlistCounts[sourceKey] == spotifyCount)
+                }.take(SPOTIFY_PREFETCH_LIMIT)
+                for (chunk in fetchTargets.chunked(SPOTIFY_FETCH_CONCURRENCY)) {
+                    val fetched = coroutineScope {
+                        chunk.map { entry ->
+                            async {
+                                val sourceKey = "$SOURCE_PREFIX$accountKey:${entry.source.key}"
+                                val playlist = if (entry.source is SpotifySource.Liked) {
+                                    client.liked()
+                                } else {
+                                    client.playlist(entry.source.key)
+                                }
+                                sourceKey to playlist
+                            }
+                        }.awaitAll()
+                    }
+                    fetched.forEach { (sourceKey, playlist) ->
+                        playlist.getOrNull()?.let { prefetched[sourceKey] = it }
+                    }
+                }
 
                 account.library.forEachIndexed { index, entry ->
                     val isLiked = entry.source is SpotifySource.Liked
@@ -125,10 +203,11 @@ object MusicSpotifyWebSync {
                             val old = MusicLibrary.playlists.value
                                 .firstOrNull { it.id == oldLikedPlaylist }
                             if (old != null) {
-                                withContext(Dispatchers.Main) {
+                                inMusicAccount(slot) {
                                     MusicLibrary.addLikedSongs(old.songs.map { it.toSong() })
                                     MusicLibrary.deletePlaylist(old.id)
                                 }
+                                old.songs.forEach { noteLiked(it.toSong()) }
                                 playlistMap.remove(sourceKey)
                                 store.edit()
                                     .putString(KEY_PLAYLIST_MAP, JSONObject(playlistMap).toString())
@@ -149,7 +228,7 @@ object MusicSpotifyWebSync {
                         return@forEachIndexed
                     }
 
-                    val playlist = if (isLiked) {
+                    val playlist = prefetched.remove(sourceKey) ?: if (isLiked) {
                         client.liked().getOrThrow()
                     } else {
                         client.playlist(entry.source.key).getOrThrow()
@@ -159,7 +238,7 @@ object MusicSpotifyWebSync {
                     val localId = if (isLiked) {
                         LIKED_LOCAL_ID
                     } else {
-                        ensureLocalPlaylist(name, sourceKey, playlistMap)
+                        ensureLocalPlaylist(slot, name, sourceKey, playlistMap)
                     }
                     if (!isLiked) {
                         store.edit()
@@ -168,11 +247,9 @@ object MusicSpotifyWebSync {
                     }
 
                     val existing = if (isLiked) {
-                        withContext(Dispatchers.Main) {
-                            MusicLibrary.liked.value.mapTo(mutableSetOf()) { it.videoId }
-                        }
+                        likedIds
                     } else {
-                        withContext(Dispatchers.Main) {
+                        inMusicAccount(slot) {
                             MusicLibrary.playlists.value
                                 .firstOrNull { it.id == localId }
                                 ?.songs
@@ -204,11 +281,16 @@ object MusicSpotifyWebSync {
                         val localSong = localIndex[indexKey]
                         if (localSong != null) {
                             known[key] = localSong.videoId
+                            if (isAlreadyLiked(localSong)) {
+                                handled++
+                                return@forEach
+                            }
                             if (existing.add(localSong.videoId)) {
                                 if (isLiked) {
                                     likedBatch += localSong
+                                    noteLiked(localSong)
                                 } else {
-                                    withContext(Dispatchers.Main) {
+                                    inMusicAccount(slot) {
                                         MusicLibrary.addToPlaylist(localId, localSong)
                                     }
                                 }
@@ -217,62 +299,91 @@ object MusicSpotifyWebSync {
                             handled++
                             return@forEach
                         }
-                        val query = listOf(track.name, track.artistLine)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ")
-                        pending += PendingTrack(key, query)
+                        val missedAt = missCache[key]
+                        if (missedAt != null && System.currentTimeMillis() - missedAt <= MISS_TTL_MS) {
+                            handled++
+                            return@forEach
+                        }
+                        val wanted = MusicImportMatcher.Wanted(
+                            title = track.name,
+                            artist = track.artistLine,
+                            album = null,
+                            durationSec = track.durationMs.takeIf { it > 0 }?.let { it / 1000.0 },
+                            isrc = null,
+                        )
+                        pending += PendingTrack(key, wanted)
                     }
 
-                    pending.chunked(MATCH_CONCURRENCY).forEach { chunk ->
+                    var cursor = 0
+                    while (cursor < pending.size) {
+                        val chunk = pending.subList(
+                            cursor,
+                            (cursor + matchConcurrency).coerceAtMost(pending.size)
+                        )
+                        cursor += chunk.size
                         val found = coroutineScope {
                             chunk.map { item ->
                                 async {
-                                    val cached = queryHits[item.query]
-                                    if (cached != null) return@async item to cached
-                                    if (item.query in queryMisses) return@async item to null
-                                    val song = searchSong(item.query, app)
-                                    if (song == null) queryMisses.add(item.query)
-                                    else queryHits[item.query] = song
-                                    item to song
+                                    val cached = queryHits[item.trackKey]
+                                    if (cached != null) {
+                                        item to SongMatch(cached, definitive = true)
+                                    } else {
+                                        item to searchSong(item.wanted, app)
+                                    }
                                 }
                             }.awaitAll()
                         }
-                        found.forEach { (item, song) ->
+                        found.forEach { (item, match) ->
+                            val song = match.song
                             if (song != null) {
+                                missCache.remove(item.trackKey)
+                                queryHits[item.trackKey] = song
+                                known[item.trackKey] = song.videoId
+                                if (isAlreadyLiked(song)) return@forEach
                                 if (existing.add(song.videoId)) {
                                     if (isLiked) {
                                         likedBatch += song
+                                        noteLiked(song)
                                     } else {
-                                        withContext(Dispatchers.Main) {
+                                        inMusicAccount(slot) {
                                             MusicLibrary.addToPlaylist(localId, song)
                                         }
                                     }
                                     addedHere++
                                 }
-                                known[item.trackKey] = song.videoId
+                            } else if (match.definitive) {
+                                missCache[item.trackKey] = System.currentTimeMillis()
                             }
                         }
                         if (isLiked && likedBatch.isNotEmpty()) {
-                            withContext(Dispatchers.Main) {
+                            likedAdded += inMusicAccount(slot) {
                                 MusicLibrary.addLikedSongs(likedBatch)
                             }
                             likedBatch.clear()
                         }
                         handled += chunk.size
+                        if (handled / 25 != (handled - chunk.size) / 25) {
+                            // Keep matches and misses if the app is closed mid-playlist.
+                            store.edit()
+                                .putString(KEY_TRACK_MAP, JSONObject(trackMap).toString())
+                                .putString(KEY_MISS_CACHE, JSONObject(missCache).toString())
+                                .apply()
+                        }
                         _state.value = _state.value.copy(
                             progress = app.withAppLocale().getString(R.string.music_spotify_track_progress, name, handled.coerceAtMost(playlist.tracks.size), playlist.tracks.size)
                         )
-                        delay(MATCH_PAUSE_MS)
+                        // Back off smoothly when YouTube pushes back, and recover slowly
+                        // once it is answering normally again.
+                        paceMs = (paceMs * 0.9).toLong().coerceAtLeast(minPaceMs)
+                        delay(paceMs)
                     }
                     if (isLiked && likedBatch.isNotEmpty()) {
-                        withContext(Dispatchers.Main) {
+                        likedAdded += inMusicAccount(slot) {
                             MusicLibrary.addLikedSongs(likedBatch)
                         }
                     }
 
-                    if (isLiked) {
-                        likedAdded += addedHere
-                    } else {
+                    if (!isLiked) {
                         tracksAdded += addedHere
                         playlistsSynced++
                     }
@@ -282,6 +393,7 @@ object MusicSpotifyWebSync {
                     store.edit()
                         .putString(KEY_TRACK_MAP, JSONObject(trackMap).toString())
                         .putString(KEY_PLAYLIST_COUNTS, JSONObject(playlistCounts).toString())
+                        .putString(KEY_MISS_CACHE, JSONObject(missCache).toString())
                         .apply()
                 }
 
@@ -289,6 +401,7 @@ object MusicSpotifyWebSync {
                     .putString(KEY_PLAYLIST_MAP, JSONObject(playlistMap).toString())
                     .putString(KEY_TRACK_MAP, JSONObject(trackMap).toString())
                     .putString(KEY_PLAYLIST_COUNTS, JSONObject(playlistCounts).toString())
+                    .putString(KEY_MISS_CACHE, JSONObject(missCache).toString())
                     .putLong(KEY_LAST_SYNC, System.currentTimeMillis())
                     .apply()
                 SyncTotals(
@@ -317,37 +430,50 @@ object MusicSpotifyWebSync {
         }
     }
 
-    private suspend fun searchSong(query: String, app: Context): Song? {
+    /**
+     * The search steps for one song. A step whose search fails is skipped; the song is then not remembered as
+     * missing, so a later sync tries it again. A song no step is sure of is left out rather than guessed.
+     */
+    private suspend fun searchSong(wanted: MusicImportMatcher.Wanted, app: Context): SongMatch {
+        var failed = 0
+        val song = MusicImportMatcher.find(wanted) { query, filter ->
+            val rows = searchRows(query, filter, app)
+            if (rows == null) failed++
+            rows.orEmpty()
+        }
+        return SongMatch(song = song, definitive = song != null || failed == 0)
+    }
+
+    /** One search, tried again once when YouTube limits requests. Null when it could not be made. */
+    private suspend fun searchRows(query: String, filter: SearchFilter, app: Context): List<Song>? {
         repeat(2) { attempt ->
             val result = runCatching {
                 withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-                    YtMusicRepository.search(query, SearchFilter.SONGS)
+                    YtMusicRepository.search(query, filter)
                 }
             }.getOrNull() ?: return null
             val rows = result.getOrNull()
             if (rows != null) {
-                return rows.asSequence()
-                    .mapNotNull { item ->
-                        when (item) {
-                            is SearchResult.TopTrack -> item.song
-                            is SearchResult.Track -> item.song
-                            else -> null
-                        }
+                return rows.mapNotNull { item ->
+                    when (item) {
+                        is SearchResult.TopTrack -> item.song
+                        is SearchResult.Track -> item.song
+                        else -> null
                     }
-                    .firstOrNull { it.videoId.isNotBlank() }
+                }.filter { it.videoId.isNotBlank() }
             }
-            val error = result.exceptionOrNull()
-            if (isRateLimit(error)) {
-                if (attempt == 0) {
-                    _state.value = _state.value.copy(
-                        progress = app.withAppLocale().getString(R.string.music_youtube_music_busy)
-                    )
-                    delay(RATE_LIMIT_WAIT_MS)
-                    return@repeat
-                }
+            if (!isRateLimit(result.exceptionOrNull())) return null
+            // Slow the whole run down rather than hammering the same endpoint.
+            matchConcurrency = 1
+            paceMs = (paceMs * 2).coerceAtMost(MAX_PACE_MS)
+            if (attempt == 0) {
+                _state.value = _state.value.copy(
+                    progress = app.withAppLocale().getString(R.string.music_youtube_music_busy)
+                )
+                delay(RATE_LIMIT_WAIT_MS)
+            } else {
                 throw IllegalStateException(app.withAppLocale().getString(R.string.music_youtube_music_limited))
             }
-            return null
         }
         return null
     }
@@ -355,15 +481,17 @@ object MusicSpotifyWebSync {
     private fun isRateLimit(error: Throwable?): Boolean {
         val message = error?.message.orEmpty()
         val lower = message.lowercase()
-        return message.contains("403") || lower.contains("automated queries") ||
-            message.contains("<html", ignoreCase = true) || lower.contains("unusual traffic")
+        return message.contains("403") || message.contains("429") ||
+            lower.contains("automated queries") || lower.contains("unusual traffic") ||
+            lower.contains("too many requests") || lower.contains("rate limit") ||
+            message.contains("<html", ignoreCase = true)
     }
 
     /** Tracks already in this device's library, so they are added without a search. */
     private fun buildLocalIndex(): Map<String, Song> {
         val index = HashMap<String, Song>()
         fun add(stored: StoredSong) {
-            if (stored.title.isBlank() || stored.videoId.isBlank()) return
+            if (stored.title.isBlank() || stored.artist.isBlank() || stored.videoId.isBlank()) return
             index.putIfAbsent(localIndexKey(stored.title, stored.artist), stored.toSong())
         }
         MusicLibrary.liked.value.forEach(::add)
@@ -375,13 +503,14 @@ object MusicSpotifyWebSync {
     }
 
     private suspend fun ensureLocalPlaylist(
+        slot: String,
         name: String,
         sourceKey: String,
         playlistMap: MutableMap<String, String>
     ): String {
         val mapped = playlistMap[sourceKey]
         if (mapped != null && MusicLibrary.playlists.value.any { it.id == mapped }) return mapped
-        val playlist = withContext(Dispatchers.Main) {
+        val playlist = inMusicAccount(slot) {
             MusicLibrary.createPlaylist(name)
         }
         playlistMap[sourceKey] = playlist.id
@@ -395,8 +524,18 @@ object MusicSpotifyWebSync {
     private fun trackKey(track: SpotifyTrack): String =
         "${track.name.lowercase().trim()}|${track.artistLine.lowercase().trim()}|${track.durationMs}"
 
-    private fun localIndexKey(title: String, artist: String): String =
-        "${title.lowercase().trim()}|${artist.lowercase().trim()}"
+    private fun durationTextOf(durationMs: Long): String? {
+        if (durationMs <= 0L) return null
+        val seconds = (durationMs / 1000L).toInt()
+        return String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    internal fun localIndexKey(title: String, artist: String): String =
+        MusicMatchKeys.song(title, artist)
+
+    internal fun normalizeMatchTitle(value: String): String = MusicMatchKeys.titleKey(value)
+
+    internal fun normalizeMatchArtist(value: String): String = MusicMatchKeys.artistKey(value)
 
     private fun loadStringMap(raw: String?): MutableMap<String, String> {
         val result = mutableMapOf<String, String>()
@@ -414,6 +553,17 @@ object MusicSpotifyWebSync {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return result
         json.keys().forEach { key ->
             val value = json.optInt(key, 0)
+            if (value > 0) result[key] = value
+        }
+        return result
+    }
+
+    private fun loadLongMap(raw: String?): MutableMap<String, Long> {
+        val result = mutableMapOf<String, Long>()
+        if (raw.isNullOrBlank()) return result
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return result
+        json.keys().forEach { key ->
+            val value = json.optLong(key, 0L)
             if (value > 0) result[key] = value
         }
         return result

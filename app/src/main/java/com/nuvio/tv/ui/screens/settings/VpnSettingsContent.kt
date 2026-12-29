@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.core.vpn.VpnProfilePhoneServer
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.account.InputField
@@ -171,9 +172,14 @@ fun VpnSettingsContent(initialFocusRequester: FocusRequester? = null) {
     ) {
         SettingsDetailHeader(
             title = stringResource(VpnR.string.vpn_profiles_title),
-            subtitle = if (busy) "Saving…" else stringResource(VpnR.string.vpn_profiles_description)
+            subtitle = if (busy) uiText("Saving…") else stringResource(VpnR.string.vpn_profiles_description)
         )
-        LazyColumn(
+        SettingsPageList(
+            sections = settingsParts(
+                "import" to SettingsPart(stringResource(VpnR.string.vpn_import_title)),
+                "protection" to SettingsPart(stringResource(VpnR.string.vpn_scope_title)),
+                "profiles" to SettingsPart(stringResource(VpnR.string.vpn_profiles_title))
+            ),
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -200,6 +206,12 @@ fun VpnSettingsContent(initialFocusRequester: FocusRequester? = null) {
                         subtitle = stringResource(VpnR.string.vpn_wireguard_detail),
                         leadingIcon = Icons.Default.Add,
                         onClick = { choose(openVpn = false) }
+                    )
+                    SettingsActionRow(
+                        title = stringResource(VpnR.string.vpn_openvpn_title),
+                        subtitle = stringResource(VpnR.string.vpn_openvpn_detail),
+                        leadingIcon = Icons.Default.Add,
+                        onClick = { choose(openVpn = true) }
                     )
                     SettingsActionRow(
                         title = stringResource(R.string.vpn_phone_add),
@@ -266,8 +278,8 @@ fun VpnSettingsContent(initialFocusRequester: FocusRequester? = null) {
                             subtitle = if (profile.readable) {
                                 val kind = stringResource(VpnR.string.vpn_profiles_pending, profile.kind)
                                 val login = when (profile.login) {
-                                    VpnSettingsController.LOGIN_SAVED -> " · Login saved"
-                                    VpnSettingsController.LOGIN_REQUIRED -> " · Login needed"
+                                    VpnSettingsController.LOGIN_SAVED -> uiText(" · Login saved")
+                                    VpnSettingsController.LOGIN_REQUIRED -> uiText(" · Login needed")
                                     else -> ""
                                 }
                                 if (profile.selected) kind + " · " + stringResource(VpnR.string.vpn_profiles_selected) + login else kind + login
@@ -372,7 +384,8 @@ fun VpnSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 onDismiss = { dialog = null },
                 title = stringResource(VpnR.string.vpn_profiles_remove_question),
                 subtitle = profile?.name,
-                width = 520.dp
+                width = 520.dp,
+                compact = true
             ) {
                 SettingsDialogActionRow {
                     SettingsDialogActionButton(

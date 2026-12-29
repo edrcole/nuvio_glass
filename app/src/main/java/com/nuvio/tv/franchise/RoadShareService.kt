@@ -1,0 +1,163 @@
+package com.nuvio.tv.franchise
+
+import androidx.compose.runtime.Immutable
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.auth.AuthManager
+import com.nuvio.tv.domain.model.AuthState
+import com.nuvio.tv.domain.model.ServerConfiguration
+import com.nuvio.tv.livetv.data.ForkHttp
+import io.github.jan.supabase.auth.Auth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** A shared road map as the community page lists it. */
+@Immutable
+data class SharedCard(val id: String, val name: String, val by: String, val accent: Int, val emblem: String, val count: Int, val adds: Int, val at: Long,
+    /** The logo on its poster ([RoadLogo]), when the service says. */
+    val logo: String? = null,
+    val likes: Int = 0,
+    /** Why it is in the spotlight: 0 is new, 1 worth finding, 2 popular. */
+    val why: Int? = null
+)
+
+/** A shared road map with everything on it. */
+@Immutable
+data class SharedRoad(val card: SharedCard, val pack: FranchisePack, val packJson: String) {
+    fun added() = AddedRoad(card.id, card.by, card.at, packJson)
+}
+
+/** [reason] is the server's own explanation, when it gave one worth showing. */
+class RoadShareException(val code: Int, val reason: String?) : Exception("HTTP $code")
+
+/** Reads the server's answers. Whatever isn't valid is left out. */
+internal object RoadShareJson {
+    private val shareId = Regex("[0-9a-f]{16}")
+    private val hex = Regex("#[0-9a-fA-F]{6}")
+
+    fun card(o: JSONObject): SharedCard? = runCatching {
+        SharedCard(
+            id = o.getString("id").also { require(shareId.matches(it)) },
+            name = o.getString("name").also { require(it.isNotBlank()) }.take(RoadMap.MAX_NAME),
+            by = o.getString("by").take(MAX_BY),
+            accent = 0xFF000000.toInt() or o.getString("accent").also { require(hex.matches(it)) }.drop(1).toInt(16),
+            emblem = o.getString("emblem").also { require(FranchisePackParser.slug.matches(it)) },
+            count = o.getInt("count"), adds = o.optInt("adds"), at = o.getLong("at"), logo = if (o.isNull("logo")) null else RoadLogo.parse(o.optString("logo")),
+            likes = o.optInt("likes"), why = if (o.has("why")) o.getInt("why") else null
+        )
+    }.getOrNull()
+
+    fun road(o: JSONObject): SharedRoad? {
+        val card = card(o) ?: return null
+        val json = o.optJSONObject("pack") ?: return null
+        val pack = FranchisePackParser.parse(json) ?: return null
+        return SharedRoad(card, pack.copy(id = AddedRoad.packId(card.id), origin = RoadOrigin.COMMUNITY, by = card.by), json.toString())
+    }
+
+    fun mine(o: JSONObject): Map<String, RoadShare> = o.getJSONArray("maps").let { a ->
+        (0 until a.length()).map(a::getJSONObject).associate { m ->
+            val id = m.getString("id")
+            id to RoadShare(
+                id, "", ShareStatus.valueOf(m.getString("status").uppercase()), m.optBoolean("live"),
+                if (m.isNull("reason")) null else m.optString("reason").ifEmpty { null }, m.optInt("adds")
+            )
+        }
+    }
+
+    const val MAX_BY = 20
+}
+
+/**
+ * Road maps shared between people, kept by our own small service (road-maps-server). Looking needs
+ * no account. Sharing sends the Nuvio sign-in along, only so the service can ask Nuvio whose it is.
+ */
+@Singleton
+class RoadShareService @Inject constructor(
+    private val authManager: AuthManager,
+    private val auth: Auth,
+    private val server: ServerConfiguration
+) {
+    private val base = BuildConfig.ROAD_MAPS_URL.trimEnd('/')
+    private val http: OkHttpClient by lazy { ForkHttp.builder().callTimeout(25, TimeUnit.SECONDS).followRedirects(false).build() }
+
+    /** Sharing is checked against the official sign-in; another server's is never sent anywhere. */
+    val canShare: Boolean = !server.isCustom && server.backendUrl.toHttpUrlOrNull()?.host.equals("api.nuvio.tv", ignoreCase = true)
+
+    val signedIn: Flow<Boolean> = authManager.authState.map { it is AuthState.FullAccount }
+    val isSignedIn: Boolean get() = authManager.authState.value is AuthState.FullAccount
+
+    /** This account as a short hash, so a road map shared from another one isn't mistaken for its own. */
+    val account: String?
+        get() = (authManager.authState.value as? AuthState.FullAccount)?.let { s ->
+            MessageDigest.getInstance("SHA-256").digest("road:${s.userId}".toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        }
+
+    suspend fun list(top: Boolean, page: Int = 0): Pair<List<SharedCard>, Boolean> {
+        val o = call("GET", "/v1/maps?sort=${if (top) "top" else "new"}&page=$page")
+        val a = o.optJSONArray("maps") ?: JSONArray()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(RoadShareJson::card) } to o.optBoolean("more")
+    }
+
+    suspend fun get(id: String): SharedRoad = RoadShareJson.road(call("GET", "/v1/maps/$id")) ?: throw RoadShareException(0, null)
+
+    /** Sends [map], with the names each chapter introduces for whoever approves it. It keeps its place on the server when this account shared it before. */
+    suspend fun send(map: RoadMap, by: String, introducing: List<List<String>> = emptyList()): RoadShare {
+        val me = account ?: throw RoadShareException(401, null)
+        val body = JSONObject().put("pack", map.packJson()).put("by", by)
+        if (introducing.any { it.isNotEmpty() }) body.put("introducing", JSONArray(introducing.map { JSONArray(it) }))
+        val old = map.share?.takeIf { it.account == me }
+        if (old != null) try {
+            call("PUT", "/v1/maps/${old.id}", body, signed = true)
+            return old.copy(status = ShareStatus.WAITING, reason = null, sent = map.content())
+        } catch (e: RoadShareException) {
+            if (e.code != 404) throw e
+        }
+        return RoadShare(call("POST", "/v1/maps", body, signed = true).getString("id"), me, ShareStatus.WAITING, sent = map.content())
+    }
+
+    suspend fun stop(id: String) { call("DELETE", "/v1/maps/$id", signed = true) }
+    suspend fun mine(): Map<String, RoadShare> = RoadShareJson.mine(call("GET", "/v1/mine", signed = true))
+    suspend fun count(id: String, added: Boolean) { call(if (added) "POST" else "DELETE", "/v1/maps/$id/add", if (added) JSONObject() else null, signed = true) }
+    suspend fun report(id: String, reason: Int) { call("POST", "/v1/maps/$id/report", JSONObject().put("reason", reason), signed = true) }
+
+    /** Also how shared channels are asked for. */
+    internal suspend fun call(method: String, path: String, body: JSONObject? = null, signed: Boolean = false): JSONObject = try {
+        once(method, path, body, signed)
+    } catch (e: RoadShareException) {
+        if (signed && e.code == 401 && isSignedIn && authManager.refreshSessionIfJwtExpired(Exception("JWT expired"))) once(method, path, body, true) else throw e
+    }
+
+    private suspend fun once(method: String, path: String, body: JSONObject?, signed: Boolean): JSONObject = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(base + path).method(method, body?.toString()?.toRequestBody(json))
+        if (signed) {
+            val token = if (canShare) auth.currentAccessTokenOrNull() else null
+            request.header("Authorization", "Bearer ${token ?: throw RoadShareException(401, null)}").header("apikey", server.publishableKey)
+        }
+        http.newCall(request.build()).execute().use { r ->
+            val source = r.body.source()
+            check(!source.request(MAX_ANSWER + 1)) { "Too large" }
+            val o = runCatching { JSONObject(source.readUtf8()) }.getOrNull()
+            if (!r.isSuccessful) throw RoadShareException(r.code, o?.optString("error")?.takeIf { r.code in REASONS && it.isNotBlank() }?.take(160))
+            o ?: throw RoadShareException(0, null)
+        }
+    }
+
+    private companion object {
+        val json = "application/json; charset=utf-8".toMediaType()
+        const val MAX_ANSWER = 1L shl 20
+        /** Answers whose explanation is meant for the person: not allowed, too many, not valid. */
+        val REASONS = setOf(400, 409, 413, 429)
+    }
+}

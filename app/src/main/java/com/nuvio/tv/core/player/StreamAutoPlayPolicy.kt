@@ -6,12 +6,14 @@ import com.nuvio.tv.data.local.StreamAutoPlayMode
 object StreamAutoPlayPolicy {
     fun isEffectivelyEnabled(playerSettings: PlayerSettings): Boolean {
         if (playerSettings.streamReuseLastLinkEnabled) return true
+        if (playerSettings.playBestStartsDirectly) return true
         if (playerSettings.streamAutoPlayReuseBingeGroup &&
             playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode) return true
 
         return when (playerSettings.streamAutoPlayMode) {
             StreamAutoPlayMode.MANUAL -> false
             StreamAutoPlayMode.FIRST_STREAM -> true
+            StreamAutoPlayMode.QUALITY_RANK -> true
             StreamAutoPlayMode.REGEX_MATCH -> isRegexSelectionConfigured(playerSettings.streamAutoPlayRegex)
         }
     }

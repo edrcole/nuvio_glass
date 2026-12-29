@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.core.util.withAppLocale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -92,10 +93,11 @@ internal fun MusicNavidromeScreen(
     onClose: () -> Unit,
     onPlay: (List<Song>, Int) -> Unit
 ) {
+    StageWashEffect("navidrome") { "navidrome" }
     val context = LocalContext.current
     val config by MusicNavidrome.config.collectAsState()
     val setup by MusicNavidromeSetup.state.collectAsState()
-    val playback by MusicPlayer.state.collectAsState()
+    val playback by MusicPlayer.stableState.collectAsState()
     val scope = rememberCoroutineScope()
 
     var showServerSetup by remember { mutableStateOf(false) }
@@ -593,7 +595,7 @@ private fun MusicLibraryContent(
                         MusicNavidrome.config.value,
                         album.coverArt
                     ),
-                    trailing = "${album.songCount} tracks",
+                    trailing = uiText("%1\$d tracks", album.songCount),
                     onClick = { onAlbum(album) }
                 )
             }
@@ -611,7 +613,7 @@ private fun MusicLibraryContent(
                         MusicNavidrome.config.value,
                         playlist.coverArt
                     ),
-                    trailing = "${playlist.songCount} tracks",
+                    trailing = uiText("%1\$d tracks", playlist.songCount),
                     onClick = { onPlaylist(playlist) }
                 )
             }
@@ -630,6 +632,8 @@ private fun AlbumDetailContent(
     onBack: () -> Unit,
     onPlay: (List<Song>, Int) -> Unit
 ) {
+    val dislikedKeys by MusicSettings.disliked.collectAsState()
+    val songs = remember(detail.songs, dislikedKeys) { detail.songs.withoutDislikedSongs(dislikedKeys) }
     Column(modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         NavidromeBackButton(onBack)
@@ -659,7 +663,7 @@ private fun AlbumDetailContent(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${detail.songs.size} tracks",
+                text = uiText("%1\$d tracks", songs.size),
                 color = MusicPalette.textMuted,
                 fontSize = 10.sp
             )
@@ -668,12 +672,12 @@ private fun AlbumDetailContent(
             icon = Icons.Default.PlayArrow,
             label = stringResource(R.string.music_play_album),
             primary = true,
-            onClick = { if (detail.songs.isNotEmpty()) onPlay(detail.songs, 0) }
+            onClick = { if (songs.isNotEmpty()) onPlay(songs, 0) }
         )
     }
     Spacer(Modifier.height(10.dp))
     NavidromeSongList(
-        songs = detail.songs,
+        songs = songs,
         loading = loading,
         error = error,
         playback = playback,
@@ -695,6 +699,8 @@ private fun PlaylistDetailContent(
     onPlay: (List<Song>, Int) -> Unit,
     onSave: () -> Unit
 ) {
+    val dislikedKeys by MusicSettings.disliked.collectAsState()
+    val songs = remember(detail.songs, dislikedKeys) { detail.songs.withoutDislikedSongs(dislikedKeys) }
     Column(modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         NavidromeBackButton(onBack)
@@ -726,7 +732,7 @@ private fun PlaylistDetailContent(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${detail.songs.size} tracks",
+                text = uiText("%1\$d tracks", songs.size),
                 color = MusicPalette.textMuted,
                 fontSize = 10.sp
             )
@@ -738,7 +744,7 @@ private fun PlaylistDetailContent(
             icon = Icons.Default.PlayArrow,
             label = stringResource(R.string.music_play),
             primary = true,
-            onClick = { if (detail.songs.isNotEmpty()) onPlay(detail.songs, 0) }
+            onClick = { if (songs.isNotEmpty()) onPlay(songs, 0) }
         )
         Spacer(Modifier.width(8.dp))
         NavidromePill(
@@ -749,7 +755,7 @@ private fun PlaylistDetailContent(
     }
     Spacer(Modifier.height(10.dp))
     NavidromeSongList(
-        songs = detail.songs,
+        songs = songs,
         loading = loading,
         error = error,
         playback = playback,
@@ -809,50 +815,13 @@ private fun NavidromeBrowseRow(
     trailing: String,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(66.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (focused) MusicPalette.surfaceFocused else MusicPalette.surface)
-            .border(
-                2.dp,
-                if (focused) Color.White else Color.Transparent,
-                RoundedCornerShape(11.dp)
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        MusicArtwork(
-            url = coverArt,
-            modifier = Modifier.size(48.dp),
-            cornerRadius = 8.dp,
-            iconSize = 20.dp,
-            artworkPx = 480
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = MusicPalette.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                color = MusicPalette.textSecondary,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(text = trailing, color = MusicPalette.textMuted, fontSize = 10.sp)
-    }
+    StageTrackRow(
+        title = title,
+        artist = subtitle,
+        artUrl = coverArt,
+        right = trailing,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -863,46 +832,7 @@ private fun NavidromeSectionPill(
     count: Int,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    focused -> MusicPalette.text
-                    selected -> MusicPalette.accentSoft
-                    else -> MusicPalette.surfaceRaised
-                }
-            )
-            .border(
-                2.dp,
-                if (focused) MusicPalette.text else Color.Transparent,
-                RoundedCornerShape(50)
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (focused) MusicPalette.background else MusicPalette.accent,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = label,
-            color = if (focused) MusicPalette.background else MusicPalette.text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = count.toString(),
-            color = if (focused) MusicPalette.textMuted else MusicPalette.textMuted,
-            fontSize = 10.sp
-        )
-    }
+    StagePill(icon = icon, label = "$label  $count", primary = selected, onClick = onClick)
 }
 
 @Composable
@@ -914,52 +844,7 @@ private fun NavidromePill(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    !enabled -> MusicPalette.surfaceRaised
-                    focused -> MusicPalette.text
-                    primary -> MusicPalette.accent
-                    else -> MusicPalette.surfaceRaised
-                }
-            )
-            .border(
-                2.dp,
-                if (focused) MusicPalette.text else MusicPalette.border,
-                RoundedCornerShape(50)
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = when {
-                !enabled -> MusicPalette.textMuted
-                focused -> MusicPalette.background
-                primary -> MusicPalette.background
-                else -> MusicPalette.text
-            },
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = label,
-            color = when {
-                !enabled -> MusicPalette.textMuted
-                focused -> MusicPalette.background
-                primary -> MusicPalette.background
-                else -> MusicPalette.text
-            },
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    StagePill(icon = icon, label = label, modifier = modifier, primary = primary, enabled = enabled, onClick = onClick)
 }
 
 @Composable
@@ -982,46 +867,16 @@ private fun NavidromeField(
 
 @Composable
 private fun NavidromeBackButton(onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(if (focused) Color.White else MusicPalette.surfaceRaised)
-            .border(2.dp, if (focused) Color.White else MusicPalette.border, CircleShape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.music_back),
-            tint = if (focused) MusicPalette.background else MusicPalette.text,
-            modifier = Modifier.size(19.dp)
-        )
-    }
+    StagePill(
+        icon = Icons.AutoMirrored.Filled.ArrowBack,
+        label = stringResource(R.string.music_back),
+        onClick = onClick
+    )
 }
 
 @Composable
 private fun NavidromeCloseButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(if (focused) Color.White else MusicPalette.surfaceRaised)
-            .border(2.dp, if (focused) Color.White else MusicPalette.border, CircleShape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.action_close),
-            tint = if (focused) MusicPalette.background else MusicPalette.text,
-            modifier = Modifier.size(20.dp)
-        )
-    }
+    StageCloseButton(onClick = onClick, modifier = modifier)
 }
 
 @Composable

@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -73,6 +73,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.TvReorderList
 import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
@@ -565,12 +566,13 @@ private fun RatingOrderRow(
     }
 }
 
+@Composable
 private fun ratingProviderLabel(provider: String): String = when (provider) {
     "trakt" -> "Trakt"
     "imdb" -> "IMDb"
     "tmdb" -> "TMDB"
     "tomatoes" -> "Rotten Tomatoes"
-    "audience" -> "Audience Score"
+    "audience" -> uiText("Audience Score")
     "letterboxd" -> "Letterboxd"
     "metacritic" -> "Metacritic"
     "mal" -> "MyAnimeList"

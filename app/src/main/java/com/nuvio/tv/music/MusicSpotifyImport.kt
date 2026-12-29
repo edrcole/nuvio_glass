@@ -5,7 +5,12 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -47,6 +52,10 @@ object MusicSpotifyImport {
         onProgress: suspend (done: Int, total: Int) -> Unit
     ): Result<SpotifyImportResult> = withContext(Dispatchers.IO) {
         runCatching {
+            MusicLibrary.init(context)
+            val slot = MusicLibrary.currentSlot()
+            val concurrency = 2
+            val paceMs = 300L
             val id = idPattern.find(playlistUrl.trim())?.groupValues?.getOrNull(1)
                 ?: error("Paste a Spotify playlist link, for example https://open.spotify.com/playlist/…")
             val html = fetch("https://open.spotify.com/embed/playlist/$id")
@@ -54,41 +63,67 @@ object MusicSpotifyImport {
             val name = entity.optString("name").ifBlank { "Spotify playlist" }
             val tracks = entity.optJSONArray("trackList") ?: error("This playlist has no tracks.")
             val total = tracks.length().coerceAtMost(100)
-            val matchedSongs = mutableListOf<Song>()
-            for (i in 0 until total) {
-                val track = tracks.optJSONObject(i) ?: continue
-                val title = track.optString("title").takeIf { it.isNotBlank() } ?: continue
-                val artist = track.optString("subtitle").takeIf { it.isNotBlank() }.orEmpty()
-                val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
-                val found = runCatching {
-                    withTimeoutOrNull(12_000L) {
-                        YtMusicRepository.search(query, SearchFilter.SONGS)
-                    }
-                }.getOrNull()?.getOrNull()
-                val song = found.orEmpty()
-                    .asSequence()
-                    .mapNotNull { result ->
-                        when (result) {
-                            is SearchResult.TopTrack -> result.song
-                            is SearchResult.Track -> result.song
-                            else -> null
+            val matchedSongs = ArrayList<Song>()
+            for (range in (0 until total).chunked(concurrency)) {
+                val chunk = coroutineScope {
+                    range.map { i ->
+                        async {
+                            val track = tracks.optJSONObject(i)
+                            val title = track?.optString("title")?.takeIf { it.isNotBlank() }
+                            val artist = track?.optString("subtitle").orEmpty()
+                            if (title == null) return@async i to null
+                            val target = TrackMatcher.targetOf(
+                                Song(
+                                    videoId = "",
+                                    title = title,
+                                    artist = artist,
+                                    thumbnailUrl = null,
+                                )
+                            )
+                            val query = TrackMatcher.queries(target).firstOrNull()
+                                ?.takeIf { it.isNotBlank() }
+                                ?: listOf(title, artist)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" ")
+                            val found = runCatching {
+                                withTimeoutOrNull(12_000L) {
+                                    YtMusicRepository.search(query, SearchFilter.SONGS)
+                                }
+                            }.getOrNull()?.getOrNull()
+                            val candidates = found.orEmpty()
+                                .asSequence()
+                                .mapNotNull { result ->
+                                    when (result) {
+                                        is SearchResult.TopTrack -> result.song
+                                        is SearchResult.Track -> result.song
+                                        else -> null
+                                    }
+                                }
+                                .filter { it.videoId.isNotBlank() }
+                                .toList()
+                            // Left out when none of them is that song, rather than taking a wrong one.
+                            val song = MusicImportMatcher.bestByName(title, artist, candidates)
+                            i to song
                         }
-                    }
-                    .firstOrNull { it.videoId.isNotBlank() }
-                if (song != null) matchedSongs += song
-                onProgress(i + 1, total)
+                    }.awaitAll()
+                }
+                chunk.sortedBy { it.first }.forEach { (_, song) ->
+                    if (song != null) matchedSongs += song
+                }
+                onProgress(range.last() + 1, total)
+                if (range.last() + 1 < total) delay(paceMs)
             }
             if (matchedSongs.isEmpty()) {
                 error("None of those tracks could be matched in the music catalogue.")
             }
-            val playlist = withContext(Dispatchers.Main) {
+            val playlist = inMusicAccount(slot) {
                 MusicLibrary.createPlaylist(name)
             }
-            val added = withContext(Dispatchers.Main) {
+            val added = inMusicAccount(slot) {
                 matchedSongs.count { MusicLibrary.addToPlaylist(playlist.id, it) }
             }
             if (added == 0) {
-                withContext(Dispatchers.Main) { MusicLibrary.deletePlaylist(playlist.id) }
+                inMusicAccount(slot) { MusicLibrary.deletePlaylist(playlist.id) }
                 error("The playlist was already imported.")
             }
             SpotifyImportResult(
@@ -155,8 +190,9 @@ object MusicSpotifyImport {
     ): Result<SpotifySyncResult> = withContext(Dispatchers.IO) {
         runCatching {
             MusicLibrary.init(context)
+            val slot = MusicLibrary.currentSlot()
             val app = context.applicationContext
-            val store = app.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+            val store = app.getSharedPreferences(MusicAccountData.name(SYNC_PREFS, slot), Context.MODE_PRIVATE)
             val playlistMap = loadStringMap(store.getString(KEY_PLAYLIST_MAP, null))
             val trackMap = loadTrackMap(store.getString(KEY_TRACK_MAP, null))
 
@@ -180,10 +216,10 @@ object MusicSpotifyImport {
             var tracksAdded = 0
             targets.forEachIndexed { index, target ->
                 onProgress("${target.name} (${index + 1} of ${targets.size})…")
-                val localId = ensureLocalPlaylist(target, playlistMap)
+                val localId = ensureLocalPlaylist(slot, target, playlistMap)
                 store.edit().putString(KEY_PLAYLIST_MAP, JSONObject(playlistMap).toString()).apply()
 
-                val existing = withContext(Dispatchers.Main) {
+                val existing = inMusicAccount(slot) {
                     MusicLibrary.playlists.value
                         .firstOrNull { it.id == localId }
                         ?.songs
@@ -220,7 +256,7 @@ object MusicSpotifyImport {
 
                     if (song != null) {
                         if (existing.add(song.videoId)) {
-                            withContext(Dispatchers.Main) {
+                            inMusicAccount(slot) {
                                 MusicLibrary.addToPlaylist(localId, song)
                             }
                             addedHere++
@@ -253,12 +289,13 @@ object MusicSpotifyImport {
     }
 
     private suspend fun ensureLocalPlaylist(
+        slot: String,
         target: SyncTarget,
         playlistMap: MutableMap<String, String>
     ): String {
         val mapped = playlistMap[target.spotifyId]
         if (mapped != null && MusicLibrary.playlists.value.any { it.id == mapped }) return mapped
-        val playlist = withContext(Dispatchers.Main) {
+        val playlist = inMusicAccount(slot) {
             MusicLibrary.createPlaylist(target.name)
         }
         playlistMap[target.spotifyId] = playlist.id

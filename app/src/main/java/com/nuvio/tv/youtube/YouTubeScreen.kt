@@ -14,6 +14,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
@@ -55,7 +56,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -80,16 +81,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
@@ -109,7 +113,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -117,19 +120,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nuvio.tv.R
+import com.nuvio.tv.domain.model.SectionScales
+import com.nuvio.tv.ui.scale.LocalSectionScales
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.screens.settings.DebugReportDialog
 import java.util.Date
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import com.nuvio.tv.music.mpx
+import com.nuvio.tv.music.msp
 import com.nuvio.tv.core.qr.QrCodeGenerator
 
 private val YtRed = Color(0xFFFF0033)
 private val CardBg = Color(0xFF1C1C1E)
-/** The page is laid out at 90% density, so the same number of dp covers more of the screen. */
-private const val YouTubeContentScale = 0.90f
 /** Small edge margin for the page. The side menu's own room comes from LocalForkPageInset. */
 private val YouTubeEdgeInset = 28.dp
 
@@ -143,35 +152,46 @@ private val YouTubeEdgeInset = 28.dp
 fun YouTubeScreen(
     onPlay: (YtPlayable) -> Unit,
     onOpenSettings: () -> Unit,
+    /** Opens Multiview, which starts with the videos set aside for it. */
+    onOpenMultiview: () -> Unit = {},
     viewModel: YouTubeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val channelAvatars by viewModel.avatars.collectAsState()
     val error by viewModel.error.collectAsState()
     val cardMenu by viewModel.menu.collectAsState()
 
     // YouTube changes its recommendations over time. A TV app can stay in memory for days, so
     // reload a stale feed when the app comes back instead of showing the same rows forever.
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    val accountViewModel: YouTubeAccountViewModel = hiltViewModel()
+    DisposableEffect(lifecycleOwner, accountViewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshIfStale()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshIfStale()
+                accountViewModel.refresh()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Coming back to OneTube from another tab should refresh it too, if it has gone stale.
-    LaunchedEffect(Unit) { viewModel.refreshIfStale() }
-
-    var query by remember { mutableStateOf("") }
-    // OneTube sits slightly smaller than the rest of the app, so a 1080p TV shows more cards
-    // and the header/tabs stop feeling oversized. Everything inside the page scales together.
-    val baseDensity = LocalDensity.current
-    val contentDensity = remember(baseDensity) {
-        Density(baseDensity.density * YouTubeContentScale, baseDensity.fontScale)
+    LaunchedEffect(Unit) {
+        // The engine and the first feed load start here, when OneTube opens, not at app start.
+        viewModel.ensureStarted()
+        viewModel.refreshIfStale()
+    }
+    // Once a feed has loaded, warm its first video so the first click doesn't wait for a cold start.
+    LaunchedEffect(state.tab, state.loading) {
+        if (!state.loading) viewModel.prefetchFirstFeedVideo()
     }
 
+    var query by remember { mutableStateOf("") }
+    // OneTube sits slightly smaller than the rest of the app; the section scaling above the
+    // NavHost applies that now, so this is already the page's final density.
+    val contentDensity = LocalDensity.current
+
     // Signing in happens on this page: the code shows here and the tab reloads when it's approved.
-    val accountViewModel: YouTubeAccountViewModel = hiltViewModel()
     val account by accountViewModel.state.collectAsState()
     var signInStarted by remember { mutableStateOf(false) }
     var showAccounts by remember { mutableStateOf(false) }
@@ -182,24 +202,63 @@ fun YouTubeScreen(
     var searchExpanded by remember { mutableStateOf(false) }
     var searchEditing by remember { mutableStateOf(false) }
     var collapseToSearchIcon by remember { mutableStateOf(false) }
+    // The mockup-style search page (keys, recent searches); the old inline box stays behind "Use the TV keyboard".
+    var searchPageOpen by remember { mutableStateOf(false) }
+    // OneTube's own Settings page, opened by the gear.
+    var settingsPageOpen by remember { mutableStateOf(false) }
     // Scrolling down through the cards collapses the header and tab strip so more cards fit.
     var headerHidden by remember { mutableStateOf(false) }
     var headerHideSuppressedUntil by remember { mutableLongStateOf(0L) }
     var focusHeaderAfterBack by remember { mutableStateOf(false) }
     var showDebugReport by remember { mutableStateOf(false) }
-    val selectedTabFocus = remember { FocusRequester() }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var tabs by remember { mutableStateOf(YouTubeSettings.visibleTabs(appContext)) }
+    val tabFocusRequesters = remember(tabs) { tabs.associateWith { FocusRequester() } }
+    val fallbackTabFocus = remember { FocusRequester() }
+    val selectedTabFocus = tabFocusRequesters[state.tab] ?: tabFocusRequesters[tabs.firstOrNull()] ?: fallbackTabFocus
+    // Moving focus across the strip selects the tab after a short settle, so held D-pad repeats
+    // don't call selectTab/reload the engine for every chip passed over.
+    var pendingFocusTab by remember { mutableStateOf<YtTab?>(null) }
+    var focusSwitchToken by remember { mutableIntStateOf(0) }
     val searchIconFocus = remember { FocusRequester() }
     // Down from any tab should land on the first video card, not whichever card happens
     // to sit underneath that tab.
+    // Down from any tab should land back in the first feed row, even after it has been
+    // scrolled sideways past its first card. Point at the row itself: its focus restorer
+    // then picks the card that had focus.
     val firstCardFocus = remember { FocusRequester() }
-    var feedScrollToTopTick by remember { mutableIntStateOf(0) }
+    val firstRowFocus = remember { FocusRequester() }
+    var feedFocusRequested by remember(state.tab, state.subTitle) { mutableStateOf(false) }
+    var focusedTab by remember { mutableStateOf<YtTab?>(null) }
+    var tabStripUsed by remember { mutableStateOf(false) }
     val focusFeedFromTabs = {
-        if (state.rows.isNotEmpty() || state.grid.isNotEmpty()) feedScrollToTopTick++
+        if (pendingFocusTab == null && (state.rows.isNotEmpty() || state.grid.isNotEmpty())) {
+            feedFocusRequested = true
+        }
     }
-    val tabsDownFocus = if (state.rows.isNotEmpty() || state.grid.isNotEmpty()) firstCardFocus else null
+    val finishFeedFocusRequest = { feedFocusRequested = false }
+    // While Search or OneTube Settings covers the feed, Down from the top of the page goes to that
+    // page: the feed's rows are not on screen to take it.
+    val searchKeyboardFocus = remember { FocusRequester() }
+    val tabsDownFocus = when {
+        searchPageOpen -> searchKeyboardFocus
+        settingsPageOpen -> null
+        state.rows.isNotEmpty() -> firstRowFocus
+        state.grid.isNotEmpty() -> firstCardFocus
+        else -> null
+    }
     // Down from the header should land on the tab you're actually on, not whichever tab
     // happens to sit underneath the search icon.
-    val headerDownFocus = if (state.subTitle == null) selectedTabFocus else null
+    val headerDownFocus = when {
+        searchPageOpen -> searchKeyboardFocus
+        state.subTitle == null -> selectedTabFocus
+        else -> null
+    }
+    val tabsDownKey: (() -> Unit)? = when {
+        searchPageOpen -> { { runCatching { searchKeyboardFocus.requestFocus() } } }
+        settingsPageOpen -> null
+        else -> focusFeedFromTabs
+    }
     // Kept outside the collapsing band so the tab strip doesn't jump back to the start when the
     // header is shown again.
     val tabScrollState = rememberScrollState()
@@ -225,26 +284,42 @@ fun YouTubeScreen(
         }
     }
 
-    // The tabs you've left on in Settings. Read each time you come to the page.
-    val appContext = androidx.compose.ui.platform.LocalContext.current
     // The centred logo needs room either side of it; on a narrower TV the account chip steps
     // aside while the search box is open instead of colliding with the title.
     val compactHeader = appContext.resources.configuration.screenWidthDp < 1100
-    val tabs = remember { YouTubeSettings.visibleTabs(appContext) }
     var pinnedPlaylists by remember { mutableStateOf(YouTubeSettings.pinnedPlaylists(appContext)) }
     // Pinning or unpinning happens in the card menu; refresh the row when that closes.
     LaunchedEffect(cardMenu) {
         if (cardMenu == null) pinnedPlaylists = YouTubeSettings.pinnedPlaylists(appContext)
     }
+    // Coming back from OneTube Settings: apply tab visibility/order and the focus-switch choice.
+    LaunchedEffect(settingsPageOpen) {
+        if (!settingsPageOpen) {
+            tabs = YouTubeSettings.visibleTabs(appContext)
+            pendingFocusTab = null
+        }
+    }
     LaunchedEffect(tabs) {
         // A tab you've since turned off can't stay open.
-        if (state.tab !in tabs) viewModel.selectTab(tabs.first())
+        if (tabs.isNotEmpty() && state.tab !in tabs) viewModel.selectTab(tabs.first())
     }
-    LaunchedEffect(Unit) { accountViewModel.refresh() }
+    val currentState by rememberUpdatedState(state)
+    LaunchedEffect(focusSwitchToken) {
+        val target = pendingFocusTab ?: return@LaunchedEffect
+        delay(160)
+        if (pendingFocusTab == target) {
+            if (currentState.subTitle == null && currentState.tab != target &&
+                YouTubeSettings.switchTabsOnFocus(appContext)
+            ) {
+                viewModel.selectTab(target)
+            }
+            pendingFocusTab = null
+        }
+    }
     LaunchedEffect(account.signedIn) {
         if (signInStarted && account.signedIn) {
             signInStarted = false
-            viewModel.selectTab(state.tab)
+            viewModel.reloadAfterAccountChange()
         }
     }
     // The page can open before the account is known; once it turns out you're signed in, load your feed.
@@ -278,6 +353,8 @@ fun YouTubeScreen(
     // Leaving the search behind (another tab, a card, settings) should put the magnifier back,
     // not leave a text box sitting in the header of the next page.
     fun collapseSearch() {
+        searchPageOpen = false
+        settingsPageOpen = false
         keyboard?.hide()
         suggestionsOpen = false
         searchEditing = false
@@ -288,7 +365,15 @@ fun YouTubeScreen(
     // After the search box closes, the remote's highlight goes back to the magnifier.
     LaunchedEffect(collapseToSearchIcon) {
         if (collapseToSearchIcon) {
-            runCatching { searchIconFocus.requestFocus() }
+            // The header may still be expanding (or hidden), so the magnifier may not be placed
+            // on the first frame. Keep asking for a few frames until focus lands.
+            repeat(10) {
+                if (runCatching { searchIconFocus.requestFocus() }.isSuccess) {
+                    collapseToSearchIcon = false
+                    return@LaunchedEffect
+                }
+                delay(40)
+            }
             collapseToSearchIcon = false
         }
     }
@@ -303,6 +388,19 @@ fun YouTubeScreen(
         focusHeaderAfterBack = true
     }
     BackHandler(enabled = showAccounts) { showAccounts = false }
+    BackHandler(enabled = account.code != null) {
+        signInStarted = false
+        accountViewModel.cancelSignIn()
+    }
+    BackHandler(enabled = settingsPageOpen) {
+        settingsPageOpen = false
+        headerHidden = false
+        focusHeaderAfterBack = true
+    }
+    BackHandler(enabled = searchPageOpen) {
+        searchPageOpen = false
+        collapseToSearchIcon = true
+    }
     BackHandler(enabled = suggestionsOpen) { suggestionsOpen = false }
     BackHandler(
         enabled = headerHidden && state.subTitle == null && !showAccounts &&
@@ -328,8 +426,63 @@ fun YouTubeScreen(
         }
     }
 
-    CompositionLocalProvider(LocalDensity provides contentDensity) {
-    Column(Modifier.fillMaxSize().padding(start = pageStartInset, end = pageEndInset, top = 16.dp)) {
+    // The colours behind the page follow the focused video's picture.
+    val otWash = remember { OtWashState() }
+    val otLook = rememberOtLook()
+    CompositionLocalProvider(LocalDensity provides contentDensity, LocalOtWash provides otWash, LocalOtLook provides otLook, LocalOtAvatars provides channelAvatars) {
+    // Holding Back jumps to Search from anywhere on the page. The press that follows the hold is swallowed,
+    // so letting go does not also go back a page.
+    var backHoldHandled by remember { mutableStateOf(false) }
+    val pageRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(OtBg)
+            .otWashBehind(otWash)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key != Key.DirectionDown) {
+                    feedFocusRequested = false
+                }
+                if (event.key != Key.Back) return@onPreviewKeyEvent false
+                val native = event.nativeKeyEvent
+                when (event.type) {
+                    KeyEventType.KeyDown -> {
+                        val held = native.repeatCount > 0 || (native.flags and android.view.KeyEvent.FLAG_LONG_PRESS) != 0
+                        if (held && !showAccounts && cardMenu == null && !sidebarExpanded) {
+                            if (!backHoldHandled) {
+                                backHoldHandled = true
+                                // Only highlight the magnifier; OK then opens Search.
+                                settingsPageOpen = false
+                                headerHidden = false
+                                headerHideSuppressedUntil = android.os.SystemClock.elapsedRealtime() + 700L
+                                collapseToSearchIcon = true
+                            }
+                            true
+                        } else {
+                            held && backHoldHandled
+                        }
+                    }
+                    KeyEventType.KeyUp -> if (backHoldHandled) {
+                        backHoldHandled = false
+                        true
+                    } else {
+                        false
+                    }
+                    else -> false
+                }
+            }
+            // With the search keyboard open, Left only moves around the page. It never opens the Nuvio menu.
+            .onKeyEvent { event ->
+                val menuKey = if (pageRtl) Key.DirectionRight else Key.DirectionLeft
+                if (searchPageOpen && event.type == KeyEventType.KeyDown && event.key == menuKey) {
+                    focusManager.moveFocus(if (pageRtl) FocusDirection.Right else FocusDirection.Left)
+                    true
+                } else {
+                    false
+                }
+            }
+            .padding(start = pageStartInset, end = pageEndInset, top = 16.dp)
+    ) {
         // The header and tab strip share one collapsing band, so the cards get the full screen
         // height while browsing and the whole header comes back on one press.
         AnimatedVisibility(
@@ -338,38 +491,102 @@ fun YouTubeScreen(
             exit = shrinkVertically(tween(200)) + fadeOut(tween(120))
         ) {
             Column {
-                Box(Modifier.fillMaxWidth().height(64.dp)) {
-                    // Clock on the far left, when it's on in Settings.
-                    if (YouTubeSettings.showClock(appContext)) {
-                        HeaderClock(Modifier.align(Alignment.CenterStart))
-                    }
-                    // The OneTube tile and page name sit dead centre, whatever is either side.
+                Row(
+                    Modifier.fillMaxWidth().height(76.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.mpx)
+                ) {
+                    // The OneTube tile and page name, at the start of the top bar.
                     Row(
-                        Modifier
-                            .align(Alignment.Center)
-                            .widthIn(max = if (searchExpanded) 220.dp else 320.dp),
+                        Modifier.widthIn(max = if (searchExpanded) 200.mpx else 330.mpx),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.mpx)
                     ) {
                         Image(
                             painter = painterResource(R.drawable.onetube_mark_red),
                             contentDescription = null,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(46.mpx)
                         )
                         Text(
                             state.subTitle ?: "OneTube",
                             color = Color.White,
-                            fontSize = 26.sp,
+                            fontSize = 28.msp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    // Search, settings and the account, together at the end.
+                    // The tab strip takes the room between the logo and the controls and scrolls when
+                    // the enabled tabs are wider than that.
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                // Tabs fade out at both ends of the strip instead of showing arrows.
+                                val w = size.width.coerceAtLeast(1f)
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        (14.mpx.toPx() / w).coerceIn(0f, 0.2f) to Color.Black,
+                                        (1f - 46.mpx.toPx() / w).coerceIn(0.5f, 1f) to Color.Black,
+                                        1f to Color.Transparent
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
+                    ) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides tabBringIntoViewSpec) {
+                            Row(
+                                Modifier
+                                    .horizontalScroll(tabScrollState)
+                                    .padding(horizontal = 8.mpx, vertical = 8.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                tabs.forEach { tab ->
+                                    TabChip(
+                                        stringResource(tab.titleRes),
+                                        selected = state.tab == tab && state.subTitle == null,
+                                        focusRequester = tabFocusRequesters[tab],
+                                        downFocusRequester = tabsDownFocus,
+                                        onDownKey = tabsDownKey,
+                                        onFocusChange = { focused ->
+                                            if (focused) {
+                                                focusedTab = tab
+                                                tabStripUsed = true
+                                                feedFocusRequested = false
+                                                if (YouTubeSettings.switchTabsOnFocus(appContext) &&
+                                                    state.subTitle == null && state.tab != tab
+                                                ) {
+                                                    pendingFocusTab = tab
+                                                    focusSwitchToken++
+                                                } else if (state.tab == tab) {
+                                                    pendingFocusTab = null
+                                                }
+                                            } else {
+                                                if (focusedTab == tab) focusedTab = null
+                                                if (pendingFocusTab == tab) pendingFocusTab = null
+                                            }
+                                        }
+                                    ) {
+                                        pendingFocusTab = null
+                                        focusSwitchToken++
+                                        query = ""
+                                        collapseSearch()
+                                        // OK on a tab reloads that tab from YouTube, instead of showing the saved copy.
+                                        if (state.tab == tab) viewModel.refreshTab(tab) else viewModel.selectTab(tab)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Search, clock, settings and the account, together at the end.
                     Row(
-                        Modifier.align(Alignment.CenterEnd),
+                        Modifier,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.mpx)
                     ) {
                         if (!searchExpanded) {
                             IconChip(
@@ -378,10 +595,7 @@ fun YouTubeScreen(
                                 searchIconFocus,
                                 downFocusRequester = headerDownFocus
                             ) {
-                                searchExpanded = true
-                                // Open straight into typing: the field takes focus and the
-                                // keyboard comes up without an extra OK press.
-                                searchEditing = true
+                                if (searchPageOpen) runCatching { searchKeyboardFocus.requestFocus() } else searchPageOpen = true
                             }
                         } else {
                             // The box is selected like any other item on the page (it's just something the arrows land on),
@@ -541,21 +755,38 @@ fun YouTubeScreen(
                                 }
                             }
                         }
+                        // The clock sits with the search and settings, when it is on in Settings.
+                        if (YouTubeSettings.showClock(appContext)) {
+                            HeaderClock()
+                        }
                         IconChip(
                             Icons.Default.Settings,
                             stringResource(R.string.onetube_settings_title),
                             downFocusRequester = headerDownFocus
                         ) {
                             collapseSearch()
-                            onOpenSettings()
+                            settingsPageOpen = true
                         }
-                        IconChip(
-                            Icons.Default.BugReport,
-                            stringResource(R.string.onetube_send_debug_report),
-                            downFocusRequester = headerDownFocus
-                        ) {
-                            collapseSearch()
-                            showDebugReport = true
+                        // Multiview, with how many videos and channels are already set aside for it.
+                        val setAside by com.nuvio.tv.livetv.multiview.MultiviewQueue.count.collectAsState()
+                        Box {
+                            IconChip(
+                                Icons.Default.GridView,
+                                stringResource(R.string.onetube_multiview),
+                                downFocusRequester = headerDownFocus
+                            ) {
+                                collapseSearch()
+                                com.nuvio.tv.livetv.multiview.MultiviewQueue.startOnOneTube()
+                                onOpenMultiview()
+                            }
+                            if (setAside > 0) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).size(24.mpx).clip(CircleShape).background(YtRed),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("$setAside", color = Color.White, fontSize = 15.msp, lineHeight = 15.msp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                         // While the search box is open it takes the room the account chip would
                         // use, so the centred title never collides with the controls.
@@ -578,48 +809,7 @@ fun YouTubeScreen(
                         }
                     }
                 }
-
-                // The tabs stay centred under the header. If the enabled tabs are wider than the
-                // screen the row still scrolls normally instead of clipping the first tab.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val tabsMaxWidth = maxWidth
-                    CompositionLocalProvider(LocalBringIntoViewSpec provides tabBringIntoViewSpec) {
-                    Box(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier
-                                .horizontalScroll(tabScrollState)
-                                .widthIn(min = tabsMaxWidth)
-                                .wrapContentWidth(Alignment.CenterHorizontally)
-                                .padding(top = 8.dp, bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            tabs.forEach { tab ->
-                                TabChip(
-                                    stringResource(tab.titleRes),
-                                    selected = state.tab == tab && state.subTitle == null,
-                                    focusRequester = if (state.tab == tab) selectedTabFocus else null,
-                                    downFocusRequester = tabsDownFocus,
-                                    onDownKey = focusFeedFromTabs
-                                ) {
-                                    query = ""
-                                    collapseSearch()
-                                    viewModel.selectTab(tab)
-                                }
-                            }
-                        }
-                        // With every tab switched on the strip can be wider than the TV; the
-                        // chevrons say there are more tabs that way instead of leaving them hidden.
-                        if (tabScrollState.value > 0) {
-                            RowScrollCue(Alignment.CenterStart, Icons.AutoMirrored.Filled.KeyboardArrowLeft)
-                        }
-                        if (tabScrollState.value < tabScrollState.maxValue) {
-                            RowScrollCue(Alignment.CenterEnd, Icons.AutoMirrored.Filled.KeyboardArrowRight)
-                        }
-                    }
-                }
             }
-        }
         }
 
         // Playlists pinned from their card menu, so they're one press away from the top of the page.
@@ -638,7 +828,7 @@ fun YouTubeScreen(
                         selected = false,
                         upFocusRequester = if (!headerHidden) selectedTabFocus else null,
                         downFocusRequester = tabsDownFocus,
-                        onDownKey = focusFeedFromTabs
+                        onDownKey = tabsDownKey
                     ) {
                         query = ""
                         collapseSearch()
@@ -654,10 +844,40 @@ fun YouTubeScreen(
 
         // A failed sign-in used to be silent: the code screen closed and nothing said why.
         account.error?.let {
-            Text(it, color = YtRed, modifier = Modifier.padding(bottom = 8.dp))
+            Text(uiText(it), color = YtRed, modifier = Modifier.padding(bottom = 8.dp))
         }
 
-        if (suggestionsOpen && suggestions.isNotEmpty()) {
+        if (searchPageOpen) {
+            OtSearchPage(
+                viewModel = viewModel,
+                suggestions = suggestions,
+                onSearch = { text ->
+                    searchPageOpen = false
+                    query = ""
+                    viewModel.search(text)
+                },
+                onUseTvKeyboard = {
+                    searchPageOpen = false
+                    searchExpanded = true
+                    searchEditing = true
+                },
+                keyboardFocus = searchKeyboardFocus,
+                modifier = Modifier.weight(1f)
+            )
+        } else if (settingsPageOpen) {
+            OtSettingsPage(
+                onAccounts = {
+                    settingsPageOpen = false
+                    showAccounts = true
+                },
+                onNuvioSettings = {
+                    settingsPageOpen = false
+                    onOpenSettings()
+                },
+                onDebugReport = { showDebugReport = true },
+                modifier = Modifier.weight(1f)
+            )
+        } else if (suggestionsOpen && suggestions.isNotEmpty()) {
             SuggestionList(
                 modifier = Modifier.weight(1f, fill = false),
                 items = suggestions,
@@ -695,7 +915,7 @@ fun YouTubeScreen(
             showAccounts = showAccounts,
             onSelectAccount = { id ->
                 showAccounts = false
-                accountViewModel.selectAccount(id) { viewModel.selectTab(state.tab) }
+                accountViewModel.selectAccount(id) { viewModel.reloadAfterAccountChange() }
             },
             onAddAccount = {
                 showAccounts = false
@@ -704,14 +924,17 @@ fun YouTubeScreen(
             },
             onSignOut = {
                 showAccounts = false
-                accountViewModel.signOut { viewModel.selectTab(state.tab) }
+                accountViewModel.signOut { viewModel.reloadAfterAccountChange() }
             },
             // Up from the first row should land on the tab that's actually selected, not
             // whichever tab happens to sit under the card by geometry. A channel or playlist
             // has no selected tab, so there is nothing to point at then.
             tabsFocus = if (!headerHidden && state.subTitle == null) selectedTabFocus else null,
             firstCardFocus = firstCardFocus,
-            feedScrollToTopTick = feedScrollToTopTick,
+            firstRowFocus = firstRowFocus,
+            feedFocusRequested = feedFocusRequested,
+            onFeedFocusHandled = finishFeedFocusRequest,
+            allowInitialFeedFocus = !tabStripUsed || state.subTitle != null,
             onScrollPosition = { index, offset ->
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (index == 0 && offset <= 24) {
@@ -719,15 +942,43 @@ fun YouTubeScreen(
                         headerHidden = false
                         headerHideSuppressedUntil = now + 700L
                     }
-                } else if (now >= headerHideSuppressedUntil) {
+                } else if (focusedTab == null && now >= headerHideSuppressedUntil) {
                     headerHidden = true
                 }
             }
         )
     }
+    // Signing in and the account list are a card on the right edge over the dimmed page.
+    if (account.code != null) {
+        OtSignInSheet(account) {
+            signInStarted = false
+            accountViewModel.cancelSignIn()
+        }
+    } else if (showAccounts) {
+        OtAccountsSheet(
+            account = account,
+            onSelect = { id ->
+                showAccounts = false
+                accountViewModel.selectAccount(id) { viewModel.reloadAfterAccountChange() }
+            },
+            onAdd = {
+                showAccounts = false
+                signInStarted = true
+                accountViewModel.startSignIn()
+            },
+            onSignOut = {
+                showAccounts = false
+                accountViewModel.signOut { viewModel.reloadAfterAccountChange() }
+            },
+            onDismiss = { showAccounts = false }
+        )
+    }
     }
 
     cardMenu?.let { open ->
+        fun multiviewKey(): String? = open.item.videoId?.let { id ->
+            com.nuvio.tv.livetv.multiview.MultiviewOneTube.remember(id, open.item.title, open.item.author, open.item.thumbnail).key
+        }
         YouTubeItemMenuDialog(
             menu = open,
             onClose = { viewModel.closeMenu() },
@@ -747,7 +998,21 @@ fun YouTubeScreen(
             onTogglePinned = { viewModel.menuTogglePinned() },
             onDeletePlaylist = { viewModel.menuDeletePlaylist() },
             onNotInterested = { viewModel.menuNotInterested() },
-            onBlockChannel = { viewModel.menuBlockChannel() }
+            onBlockChannel = { viewModel.menuBlockChannel() },
+            onRemoveFromPlaylist = { viewModel.menuRemoveFromThisPlaylist() },
+            onOpenInMultiview = {
+                viewModel.closeMenu()
+                multiviewKey()?.let { key ->
+                    // Already full: the message says so, and Multiview keeps what was set aside.
+                    if (com.nuvio.tv.livetv.multiview.MultiviewQueue.add(key) < 0) {
+                        com.nuvio.tv.livetv.multiview.MultiviewQueue.addAndAnnounce(key)
+                    } else onOpenMultiview()
+                }
+            },
+            onAddToMultiview = {
+                viewModel.closeMenu()
+                multiviewKey()?.let(com.nuvio.tv.livetv.multiview.MultiviewQueue::addAndAnnounce)
+            }
         )
     }
 
@@ -756,6 +1021,30 @@ fun YouTubeScreen(
     }
 }
 
+/**
+ * Keys for the feed's rows and cards.
+ *
+ * Cards use [YtItem.uniqueKey], the same identity the feed de-duplicates by, so a key travels
+ * with its card when a batch of rows re-sorts the feed instead of staying with the position.
+ *
+ * A row has no such id: YouTube's group carries only a title and params, and a title can repeat
+ * between feeds. Two rows that end up with the same key are made unique by their order, which is
+ * why the page is compared by title first: only the rare duplicate falls back to position.
+ */
+private fun itemKey(item: YtItem): String = item.uniqueKey()
+
+/** The keys for a feed's rows, made unique where two rows share a title. */
+private fun rowKeys(rows: List<YtRow>): List<String> {
+    val seen = HashMap<String, Int>()
+    return rows.map { row ->
+        val base = row.group?.params?.takeIf { it.isNotBlank() } ?: row.title
+        val n = (seen[base] ?: 0) + 1
+        seen[base] = n
+        if (n == 1) base else "$base#$n"
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Content(
     state: YtUiState,
@@ -772,7 +1061,10 @@ private fun Content(
     pageEndInset: androidx.compose.ui.unit.Dp,
     tabsFocus: FocusRequester? = null,
     firstCardFocus: FocusRequester? = null,
-    feedScrollToTopTick: Int = 0,
+    firstRowFocus: FocusRequester? = null,
+    feedFocusRequested: Boolean,
+    onFeedFocusHandled: () -> Unit,
+    allowInitialFeedFocus: Boolean,
     onScrollPosition: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -780,7 +1072,9 @@ private fun Content(
     // about four cards fit on a 1080p TV, with the next one peeking in at the edge.
     val columnCount = YouTubeSettings.posterColumns(context)
     // Width in the page's own density, so a row fills the space between the two insets.
-    val screenWidthDp = context.resources.configuration.screenWidthDp / YouTubeContentScale
+    val youtubeUiFactor = LocalSectionScales.current[SectionScales.YOUTUBE]?.uiFactor
+        ?: SectionScales.defaultFor(SectionScales.YOUTUBE).uiFactor
+    val screenWidthDp = context.resources.configuration.screenWidthDp / youtubeUiFactor
     // The same "Posters per row" choice drives horizontal feed rows and grids. It used to
     // affect only grids, so changing it from 5 to 3 or 4 left the Home rows looking identical.
     val rowCardWidth = run {
@@ -789,7 +1083,9 @@ private fun Content(
             .coerceIn(150f, 340f)
             .dp
     }
-    var needsInitialFocus by remember { mutableStateOf(true) }
+    var needsInitialFocus by remember(state.tab, state.subTitle, allowInitialFeedFocus) {
+        mutableStateOf(allowInitialFeedFocus)
+    }
     // The row whose cards last held focus. Re-running the vertical animate-scroll for every
     // horizontal focus move made the whole feed bounce while browsing a row.
     var lastFocusedRow by remember(state.tab, state.subTitle) { mutableStateOf(-1) }
@@ -805,19 +1101,11 @@ private fun Content(
     val restoredGridIndex = state.grid.indexOfFirst { it.kind == YtKind.VIDEO && it.videoId == restoreId }
     val targetGridIndex = if (restoredGridIndex >= 0) restoredGridIndex else state.grid.indexOfFirst { it.kind == YtKind.VIDEO }
     // Down from the tabs always goes to the first row on the page, even when that row is not
-    // made of videos (Gaming's "Top live games", for example). Use its first video if it has
-    // one, otherwise its first card.
+    // made of videos (Gaming's "Top live games", for example).
     val firstRowIndex = state.rows.indexOfFirst { it.items.isNotEmpty() }.takeIf { it >= 0 } ?: 0
-    val firstRowCardIndex = state.rows.getOrNull(firstRowIndex)?.items?.let { items ->
-        items.indexOfFirst { it.kind == YtKind.VIDEO }.takeIf { it >= 0 } ?: 0
-    } ?: -1
     val firstGridCardIndex = state.grid.indexOfFirst { it.kind == YtKind.VIDEO }.takeIf { it >= 0 }
         ?: if (state.grid.isNotEmpty()) 0 else -1
     when {
-        account.code != null -> SignInPanel(account, onCancelSignIn)
-
-        showAccounts -> AccountsPanel(account, onSelectAccount, onAddAccount, onSignOut)
-
         state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = YtRed) }
 
         !account.checked && !state.signedIn && state.subTitle == null && (state.tab.needsSignIn || state.tab == YtTab.HOME) ->
@@ -864,32 +1152,54 @@ private fun Content(
         state.rows.isNotEmpty() -> {
           val rowsState = rememberLazyListState()
           val rowsScope = rememberCoroutineScope()
+          // Each row remembers its card, so entering a new row starts on its first card and
+          // coming back up returns to the card you left, instead of the same screen column.
+          val rowFocusRequesters = remember(state.tab, state.subTitle) { mutableMapOf<String, FocusRequester>() }
+          val rowFocusedIndexes = remember(state.tab, state.subTitle) { mutableMapOf<String, androidx.compose.runtime.MutableIntState>() }
+          val rowItemRequesters = remember(state.tab, state.subTitle) { mutableMapOf<String, MutableMap<Int, FocusRequester>>() }
           LaunchedEffect(state.subTitle) {
               if (state.subTitle != null && state.rows.isNotEmpty()) rowsState.scrollToItem(0)
           }
           LaunchedEffect(needsInitialFocus, targetRow) {
               if (needsInitialFocus && targetRow >= 0) rowsState.scrollToItem(targetRow)
           }
-          LaunchedEffect(feedScrollToTopTick) {
-              if (feedScrollToTopTick > 0) {
-                  rowsState.scrollToItem(0)
+          LaunchedEffect(feedFocusRequested) {
+              if (feedFocusRequested) {
+                  rowsState.scrollToItem(firstRowIndex)
                   delay(80)
-                  firstCardFocus?.let { runCatching { it.requestFocus() } }
+                  firstRowFocus?.let { runCatching { it.requestFocus() } }
+                  onFeedFocusHandled()
               }
           }
-          LaunchedEffect(rowsState) {
+          // Home keeps the focused video's details and preview pinned above the rows; only the
+          // rows below scroll, so the tab strip stays put too.
+          val stage = state.tab == YtTab.HOME && state.subTitle == null && YouTubeSettings.homeStage(context)
+          var heroItem by remember(state.tab, state.subTitle) { mutableStateOf<YtItem?>(null) }
+          val heroShown = heroItem ?: state.rows.getOrNull(targetRow)?.items?.getOrNull(targetRowVideo)
+          LaunchedEffect(rowsState, stage) {
+              if (stage) return@LaunchedEffect
               snapshotFlow {
                   rowsState.firstVisibleItemIndex to rowsState.firstVisibleItemScrollOffset
               }.collect { (index, offset) -> onScrollPosition(index, offset) }
           }
+          val feedRowKeys = remember(state.rows) { rowKeys(state.rows) }
+          // The picture behind the page takes its colours from whichever video is focused.
+          OtWashEffect(heroShown?.thumbnail)
+          Column(Modifier.fillMaxSize()) {
+          if (stage && heroShown != null) HomeStageHero(heroShown, viewModel)
+          else if (state.tab != YtTab.HOME && state.subTitle == null) OtPageHeader(stringResource(state.tab.titleRes), null)
           LazyColumn(
-              Modifier.fillMaxSize(),
+              Modifier.fillMaxWidth().weight(1f),
               state = rowsState,
               contentPadding = PaddingValues(bottom = 36.dp),
-              verticalArrangement = Arrangement.spacedBy(26.dp)
+              verticalArrangement = Arrangement.spacedBy(6.mpx)
           ) {
-            itemsIndexed(state.rows) { rowIndex, row ->
+            itemsIndexed(state.rows, key = { i, _ -> feedRowKeys[i] }) { rowIndex, row ->
                 val rowState = rememberLazyListState()
+                val rowKey = feedRowKeys[rowIndex]
+                val rowFocus = rowFocusRequesters.getOrPut(rowKey) { FocusRequester() }
+                val rowFocusedIndex = rowFocusedIndexes.getOrPut(rowKey) { mutableIntStateOf(0) }
+                val itemRequesters = rowItemRequesters.getOrPut(rowKey) { mutableMapOf() }
                 LaunchedEffect(needsInitialFocus, targetRow, targetRowVideo) {
                     if (needsInitialFocus && rowIndex == targetRow && targetRowVideo >= 0) rowState.scrollToItem(targetRowVideo)
                 }
@@ -897,18 +1207,38 @@ private fun Content(
                     if (row.title.isNotBlank()) {
                         Text(
                             row.title,
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
+                            color = OtInk,
+                            fontSize = 33.msp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 24.mpx)
                         )
                     }
-                    Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Box(Modifier.fillMaxWidth().padding(top = 0.mpx)) {
                         LazyRow(
                             state = rowState,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            // Room round the cards for the focus ring and its focus scale, so neither is clipped at the row's edge.
+                            contentPadding = PaddingValues(horizontal = 24.mpx, vertical = 24.mpx),
+                            modifier = Modifier
+                                .then(
+                                    if (rowIndex == firstRowIndex && firstRowFocus != null) {
+                                        Modifier.focusRequester(firstRowFocus)
+                                    } else {
+                                        Modifier.focusRequester(rowFocus)
+                                    }
+                                )
+                                .focusRestorer {
+                                    val requesters = rowItemRequesters[rowKey]
+                                    val index = rowFocusedIndexes[rowKey]?.intValue ?: 0
+                                    requesters?.get(index) ?: requesters?.get(0) ?: FocusRequester.Default
+                                }
+                                .focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(28.mpx)
                         ) {
-                            itemsIndexed(row.items) { i, v ->
-                                ItemCard(v, viewModel, Modifier.width(rowCardWidth), requestInitialFocus = canRequestInitialFocus && rowIndex == targetRow && i == targetRowVideo, upFocusRequester = if (rowIndex == 0) tabsFocus else null, externalFocusRequester = if (rowIndex == firstRowIndex && i == firstRowCardIndex) firstCardFocus else null, onInitialFocus = { needsInitialFocus = false }, onFocused = {
+                            itemsIndexed(row.items, key = { _, v -> itemKey(v) }) { i, v ->
+                                val cardRequester = itemRequesters.getOrPut(i) { FocusRequester() }
+                                ItemCard(v, viewModel, Modifier.width(rowCardWidth), requestInitialFocus = canRequestInitialFocus && rowIndex == targetRow && i == targetRowVideo, upFocusRequester = if (rowIndex == 0) tabsFocus else null, externalFocusRequester = cardRequester, showPreview = !stage, onInitialFocus = { needsInitialFocus = false }, onFocused = {
+                                    rowFocusedIndex.intValue = i
+                                    heroItem = v
                                     viewModel.prefetch(v)
                                     // Bring the row the user just entered to the top once, not on
                                     // every horizontal focus change within it.
@@ -927,9 +1257,13 @@ private fun Content(
                 }
             }
           }
+          }
         }
 
-        state.tab == YtTab.CHANNELS && state.subTitle == null -> ChannelsSplit(state, viewModel, onPlay, canRequestInitialFocus, firstCardFocus, feedScrollToTopTick) { needsInitialFocus = false }
+        state.tab == YtTab.SHORTS && state.subTitle == null && state.grid.isNotEmpty() ->
+            ShortsViewer(state.grid, viewModel, onPlay, canRequestInitialFocus, firstCardFocus, feedFocusRequested, onFeedFocusHandled) { needsInitialFocus = false }
+
+        state.tab == YtTab.CHANNELS && state.subTitle == null -> ChannelsSplit(state, viewModel, onPlay, canRequestInitialFocus, firstCardFocus, feedFocusRequested, onFeedFocusHandled) { needsInitialFocus = false }
 
         else -> {
             val gridState = rememberLazyGridState()
@@ -939,11 +1273,12 @@ private fun Content(
             LaunchedEffect(needsInitialFocus, targetGridIndex) {
                 if (needsInitialFocus && targetGridIndex >= 0) gridState.scrollToItem(targetGridIndex)
             }
-            LaunchedEffect(feedScrollToTopTick) {
-                if (feedScrollToTopTick > 0) {
+            LaunchedEffect(feedFocusRequested) {
+                if (feedFocusRequested) {
                     gridState.scrollToItem(0)
                     delay(80)
                     firstCardFocus?.let { runCatching { it.requestFocus() } }
+                    onFeedFocusHandled()
                 }
             }
             // Keep loading as you near the end, like an endless feed.
@@ -960,183 +1295,214 @@ private fun Content(
             }
             // Shorts now use the same 16:9 card shape as regular videos, so the same column count.
             val gridColumnCount = columnCount
-            LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Fixed(gridColumnCount),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                gridItemsIndexed(state.grid) { index, v ->
-                    ItemCard(v, viewModel, Modifier, requestInitialFocus = canRequestInitialFocus && index == targetGridIndex, upFocusRequester = if (index < gridColumnCount) tabsFocus else null, externalFocusRequester = if (index == firstGridCardIndex) firstCardFocus else null, onInitialFocus = { needsInitialFocus = false }, onFocused = { viewModel.prefetch(v) }, onLongClick = { viewModel.openMenu(v) }) { viewModel.activate(v, state.grid, onPlay) }
+            // Subscriptions leads with your channels as a filter, built from the videos on the page.
+            var subFilter by remember(state.tab, state.subTitle) { mutableStateOf<String?>(null) }
+            val channelNames = remember(state.grid, state.tab, state.subTitle) {
+                if (state.tab == YtTab.SUBSCRIPTIONS && state.subTitle == null) {
+                    state.grid.mapNotNull { youtubeChannelName(it.author, it.meta) }.distinct().take(14)
+                } else {
+                    emptyList()
+                }
+            }
+            val shownGrid = if (subFilter == null) state.grid else state.grid.filter { youtubeChannelName(it.author, it.meta) == subFilter }
+            var focusedThumb by remember(state.tab, state.subTitle) { mutableStateOf<String?>(null) }
+            OtWashEffect(focusedThumb ?: shownGrid.firstOrNull()?.thumbnail)
+            Column(Modifier.fillMaxSize()) {
+                if (state.subTitle == null) {
+                    OtPageHeader(
+                        stringResource(state.tab.titleRes),
+                        if (state.tab == YtTab.SUBSCRIPTIONS && shownGrid.isNotEmpty()) {
+                            subFilter?.let { uiText("%1\$d videos from %2\$s", shownGrid.size, it) }
+                                ?: uiText("%1\$d videos from %2\$d channels", shownGrid.size, channelNames.size)
+                        } else {
+                            null
+                        }
+                    )
+                }
+                if (channelNames.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.mpx, vertical = 10.mpx),
+                        horizontalArrangement = Arrangement.spacedBy(12.mpx)
+                    ) {
+                        item { OtChip(stringResource(R.string.onetube_all), selected = subFilter == null, upFocusRequester = tabsFocus) { subFilter = null } }
+                        items(channelNames) { name ->
+                            OtChip(name, selected = subFilter == name, avatarName = name, upFocusRequester = tabsFocus) { subFilter = name }
+                        }
+                    }
+                }
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(gridColumnCount),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(start = 24.mpx, end = 24.mpx, top = 24.mpx, bottom = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.mpx),
+                    verticalArrangement = Arrangement.spacedBy(34.mpx)
+                ) {
+                    gridItemsIndexed(shownGrid) { index, v ->
+                        ItemCard(v, viewModel, Modifier, requestInitialFocus = canRequestInitialFocus && index == targetGridIndex, upFocusRequester = if (index < gridColumnCount && channelNames.size <= 1) tabsFocus else null, externalFocusRequester = if (index == firstGridCardIndex) firstCardFocus else null, onInitialFocus = { needsInitialFocus = false }, onFocused = { focusedThumb = v.thumbnail; viewModel.prefetch(v) }, onLongClick = { viewModel.openMenu(v) }) { viewModel.activate(v, shownGrid, onPlay) }
+                    }
                 }
             }
         }
     }
 }
 
-/** Your subscribed channels as a list; the highlighted one's videos show beside it, like SmartTube. */
+/**
+ * Your subscribed channels on the left; the video list on the right follows the highlighted channel
+ * once you rest on it. OK opens the channel, and holding OK opens its menu.
+ */
 @Composable
-private fun ChannelsSplit(state: YtUiState, viewModel: YouTubeViewModel, onPlay: (YtPlayable) -> Unit, needsInitialFocus: Boolean, firstFocus: FocusRequester? = null, scrollToTopTick: Int = 0, onInitialFocus: () -> Unit) {
+private fun ChannelsSplit(
+    state: YtUiState,
+    viewModel: YouTubeViewModel,
+    onPlay: (YtPlayable) -> Unit,
+    needsInitialFocus: Boolean,
+    firstFocus: FocusRequester?,
+    feedFocusRequested: Boolean,
+    onFeedFocusHandled: () -> Unit,
+    onInitialFocus: () -> Unit,
+) {
     val preview by viewModel.preview.collectAsState()
-    // Only OK loads a channel's videos; moving the focus just highlights the name.
-    var selectedChannel by remember { mutableStateOf<String?>(null) }
-    // Picking a channel gives its videos the full width. Back brings the list back.
-    var showChannelList by remember { mutableStateOf(true) }
-    val firstVideoFocus = remember { FocusRequester() }
+    var selectedChannel by remember { mutableStateOf<YtItem?>(null) }
+    var focusedThumb by remember { mutableStateOf<String?>(null) }
     val channelListState = rememberLazyListState()
-    BackHandler(enabled = !showChannelList) { showChannelList = true }
-    LaunchedEffect(scrollToTopTick) {
-        if (scrollToTopTick > 0 && showChannelList) {
+    LaunchedEffect(feedFocusRequested) {
+        if (feedFocusRequested) {
             channelListState.scrollToItem(0)
             delay(80)
             firstFocus?.let { runCatching { it.requestFocus() } }
+            onFeedFocusHandled()
         }
     }
-    LaunchedEffect(showChannelList, preview.items) {
-        if (showChannelList) {
-            if (firstFocus != null) {
-                delay(80)
-                runCatching { firstFocus.requestFocus() }
-            }
-        } else if (preview.items.isNotEmpty()) {
+    LaunchedEffect(needsInitialFocus) {
+        if (needsInitialFocus && firstFocus != null) {
             delay(80)
-            runCatching { firstVideoFocus.requestFocus() }
+            runCatching { firstFocus.requestFocus() }
         }
     }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (showChannelList) {
-        LazyColumn(state = channelListState, modifier = Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(state.grid) { i, channel ->
-                var focused by remember { mutableStateOf(false) }
-                var held by remember(channel.channelId) { mutableStateOf(false) }
-                var longFired by remember(channel.channelId) { mutableStateOf(false) }
-                LaunchedEffect(held, longFired) {
-                    if (held && !longFired) {
-                        delay(550)
+    // Resting on a channel shows its latest videos; moving fast through the list does not load each one.
+    LaunchedEffect(selectedChannel) {
+        val channel = selectedChannel ?: return@LaunchedEffect
+        delay(450)
+        viewModel.previewChannel(channel)
+    }
+    OtWashEffect(focusedThumb ?: preview.items.firstOrNull()?.thumbnail)
+    Column(Modifier.fillMaxSize()) {
+        OtPageHeader(stringResource(YtTab.CHANNELS.titleRes), null)
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(28.mpx)) {
+            LazyColumn(
+                state = channelListState,
+                modifier = Modifier.width(430.mpx).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 6.mpx, vertical = 8.mpx),
+                verticalArrangement = Arrangement.spacedBy(8.mpx)
+            ) {
+                itemsIndexed(state.grid) { i, channel ->
+                    var focused by remember { mutableStateOf(false) }
+                    var held by remember(channel.channelId) { mutableStateOf(false) }
+                    var longFired by remember(channel.channelId) { mutableStateOf(false) }
+                    LaunchedEffect(held, longFired) {
                         if (held && !longFired) {
-                            longFired = true
-                            viewModel.openMenu(channel)
+                            delay(550)
+                            if (held && !longFired) {
+                                longFired = true
+                                viewModel.openMenu(channel)
+                            }
                         }
                     }
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(3.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                        .onFocusChanged {
-                            focused = it.isFocused
-                            if (!it.isFocused) {
-                                held = false
-                                longFired = false
+                    val current = selectedChannel?.uniqueKey() == channel.uniqueKey()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+                            .clip(RoundedCornerShape(22.mpx))
+                            .background(if (focused) OtFocusFill else if (current) OtCur else Color.Transparent)
+                            .onFocusChanged {
+                                focused = it.isFocused
+                                if (!it.isFocused) {
+                                    held = false
+                                    longFired = false
+                                } else {
+                                    selectedChannel = channel
+                                    focusedThumb = channel.thumbnail
+                                    if (needsInitialFocus) onInitialFocus()
+                                    if (i >= state.grid.size - 5) viewModel.loadMore()
+                                }
                             }
-                            if (it.isFocused && i >= state.grid.size - 5) viewModel.loadMore()
-                        }
-                        // A held OK shows the channel's menu; a plain press loads its videos.
-                        .onPreviewKeyEvent { e ->
-                            val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-                            if (!isOk) return@onPreviewKeyEvent false
-                            when (e.type) {
-                                KeyEventType.KeyDown -> {
-                                    if (e.nativeKeyEvent.repeatCount == 0) {
-                                        held = true
+                            // A held OK shows the channel's menu; a plain press opens the channel.
+                            .onPreviewKeyEvent { e ->
+                                val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                                if (!isOk) return@onPreviewKeyEvent false
+                                when (e.type) {
+                                    KeyEventType.KeyDown -> {
+                                        if (e.nativeKeyEvent.repeatCount == 0) {
+                                            held = true
+                                            longFired = false
+                                        }
+                                    }
+                                    KeyEventType.KeyUp -> {
+                                        if (held && !longFired) viewModel.open(channel)
+                                        held = false
                                         longFired = false
                                     }
                                 }
-                                KeyEventType.KeyUp -> {
-                                    if (held && !longFired) {
-                                        selectedChannel = channel.title
-                                        showChannelList = false
-                                        viewModel.previewChannel(channel)
-                                    }
-                                    held = false
-                                    longFired = false
-                                }
+                                true
                             }
-                            true
-                        }
-                        .clickable {
-                            selectedChannel = channel.title
-                            showChannelList = false
-                            viewModel.previewChannel(channel)
-                        }
-                        .background(if (selectedChannel == channel.title) Color(0xFF2A2A2E) else CardBg)
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                            .clickable { viewModel.open(channel) }
+                            .padding(horizontal = 16.mpx, vertical = 14.mpx),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(18.mpx)
+                    ) {
+                        AsyncImage(
+                            model = channel.thumbnail,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(68.mpx).clip(CircleShape)
+                        )
+                        Text(
+                            channel.title,
+                            color = if (focused) OtFocusInk else OtInk,
+                            fontSize = 28.msp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val gridState = rememberLazyGridState()
+                LaunchedEffect(gridState, preview.canLoadMore, preview.title) {
+                    snapshotFlow {
+                        val info = gridState.layoutInfo
+                        (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
+                    }.collect { nearEnd -> if (nearEnd) viewModel.previewMore() }
+                }
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(
+                        (YouTubeSettings.posterColumns(androidx.compose.ui.platform.LocalContext.current) - 1).coerceAtLeast(2)
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 24.mpx, end = 24.mpx, top = 24.mpx, bottom = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.mpx),
+                    verticalArrangement = Arrangement.spacedBy(34.mpx)
                 ) {
-                    AsyncImage(
-                        model = channel.thumbnail,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    )
+                    gridItemsIndexed(preview.items) { _, v ->
+                        ItemCard(v, viewModel, Modifier, onFocused = { focusedThumb = v.thumbnail; viewModel.prefetch(v) }, onLongClick = { viewModel.openMenu(v) }) { viewModel.activate(v, preview.items, onPlay) }
+                    }
+                }
+                if (preview.loading && preview.items.isEmpty()) {
+                    CircularProgressIndicator(color = YtRed, modifier = Modifier.align(Alignment.Center))
+                }
+                if (!preview.loading && preview.items.isEmpty()) {
                     Text(
-                        channel.title,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 12.dp)
+                        stringResource(R.string.onetube_choose_channel),
+                        color = OtInk3,
+                        fontSize = 26.msp,
+                        modifier = Modifier.align(Alignment.Center)
                     )
                 }
             }
-        }
-        }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (!showChannelList) {
-                Row(
-                    modifier = Modifier
-                        .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
-                        .clickable { showChannelList = true }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.onetube_channels_back), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-            val gridState = rememberLazyGridState()
-            val restoredIndex = preview.items.indexOfFirst { it.kind == YtKind.VIDEO && it.videoId == viewModel.lastPlayedVideoId }
-            val initialIndex = if (restoredIndex >= 0) restoredIndex else preview.items.indexOfFirst { it.kind == YtKind.VIDEO }
-            LaunchedEffect(needsInitialFocus, initialIndex) {
-                if (needsInitialFocus && initialIndex >= 0) gridState.scrollToItem(initialIndex)
-            }
-            LaunchedEffect(gridState, preview.canLoadMore, preview.title) {
-                snapshotFlow {
-                    val info = gridState.layoutInfo
-                    (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
-                }.collect { nearEnd -> if (nearEnd) viewModel.previewMore() }
-            }
-            LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Fixed(
-                    YouTubeSettings.posterColumns(androidx.compose.ui.platform.LocalContext.current)
-                ),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                gridItemsIndexed(preview.items) { index, v ->
-                    ItemCard(v, viewModel, Modifier, requestInitialFocus = needsInitialFocus && index == initialIndex, externalFocusRequester = if (index == initialIndex) firstVideoFocus else null, onInitialFocus = onInitialFocus, onFocused = { viewModel.prefetch(v) }, onLongClick = { viewModel.openMenu(v) }) { viewModel.activate(v, preview.items, onPlay) }
-                }
-            }
-            if (preview.loading && preview.items.isEmpty()) {
-                CircularProgressIndicator(color = YtRed, modifier = Modifier.align(Alignment.Center))
-            }
-            if (!preview.loading && preview.items.isEmpty()) {
-                Text(
-                    stringResource(R.string.onetube_choose_channel),
-                    color = Color.Gray,
-                    fontSize = 16.sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
-        }
         }
     }
 }
@@ -1274,6 +1640,66 @@ private fun Message(
     }
 }
 
+/** A page's title with a quieter line beside it, as in the mockup's page headers. */
+@Composable
+private fun OtPageHeader(title: String, subtitle: String?) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.mpx, top = 16.mpx, bottom = 6.mpx),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(22.mpx)
+    ) {
+        Text(title, color = OtInk, fontSize = 54.msp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                subtitle,
+                color = OtInk3,
+                fontSize = 24.msp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 8.mpx)
+            )
+        }
+    }
+}
+
+/** The mockup's filter chip: a soft pill, the chosen one filled light, white on focus. */
+@Composable
+internal fun OtChip(
+    label: String,
+    selected: Boolean,
+    avatarName: String? = null,
+    upFocusRequester: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(140), label = "otChip")
+    Row(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(54.mpx)
+            .otDepth(CircleShape, focused)
+            .clip(CircleShape)
+            .background(if (focused) OtFocusFill else if (selected) OtInk else OtSoft)
+            .otRim(CircleShape)
+            .focusProperties { if (upFocusRequester != null) up = upFocusRequester }
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(start = if (avatarName != null) 9.mpx else 24.mpx, end = 24.mpx),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.mpx)
+    ) {
+        if (avatarName != null) OtAvatar(avatarName, 36.mpx)
+        Text(
+            label,
+            color = if (focused || selected) OtFocusInk else OtInk,
+            fontSize = 24.msp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 private fun TabChip(
     label: String,
@@ -1282,18 +1708,20 @@ private fun TabChip(
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     onDownKey: (() -> Unit)? = null,
+    onFocusChange: ((Boolean) -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    Text(
-        label,
-        color = Color.White,
-        fontSize = 16.sp,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) YtRed else CardBg)
-            .border(2.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(20.dp))
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(140), label = "otTab")
+    // The mockup's tab: a soft pill, the current one marked with a dot, white with dark text on focus.
+    Row(
+        Modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(58.mpx)
+            .otDepth(CircleShape, focused)
+            .clip(CircleShape)
+            .background(if (focused) OtFocusFill else if (selected) OtCur else OtSoft)
+            .otRim(CircleShape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties {
                 if (upFocusRequester != null) up = upFocusRequester
@@ -1307,10 +1735,29 @@ private fun TabChip(
                     false
                 }
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                val nowFocused = it.isFocused
+                if (nowFocused != focused) {
+                    focused = nowFocused
+                    onFocusChange?.invoke(nowFocused)
+                }
+            }
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
-    )
+            .padding(horizontal = 22.mpx),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.mpx)
+    ) {
+        if (selected && !focused) {
+            Box(Modifier.size(10.mpx).clip(CircleShape).background(Color.White))
+        }
+        Text(
+            label,
+            color = if (focused) OtFocusInk else if (selected) OtInk else OtInk2,
+            fontSize = 25.msp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
 }
 
 /** A round, focusable icon button, for the remote's header actions. */
@@ -1323,19 +1770,22 @@ private fun IconChip(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(140), label = "otIcon")
     Box(
         Modifier
-            .size(46.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .size(58.mpx)
+            .otDepth(CircleShape, focused)
             .clip(CircleShape)
-            .background(CardBg)
-            .border(2.dp, if (focused) Color.White else Color.Transparent, CircleShape)
+            .background(if (focused) OtFocusFill else OtSoft)
+            .otRim(CircleShape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusProperties { if (downFocusRequester != null) down = downFocusRequester }
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = label, tint = if (focused) OtFocusInk else OtInk2, modifier = Modifier.size(34.mpx))
     }
 }
 
@@ -1355,10 +1805,10 @@ private fun HeaderClock(modifier: Modifier = Modifier) {
     }
     Text(
         time,
-        color = Color(0xFF9A9AA5),
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = modifier
+        color = OtInk2,
+        fontSize = 25.msp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier.padding(horizontal = 8.mpx)
     )
 }
 
@@ -1372,40 +1822,36 @@ private fun AccountChip(
 ) {
     var focused by remember { mutableStateOf(false) }
     val initial = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(140), label = "otAccount")
+    // Avatar only, as in the mockup; the name is on the account sheet.
     Row(
         Modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (focused) Color(0xFF303036) else CardBg)
-            .border(2.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(24.dp))
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(58.mpx)
+            .otDepth(CircleShape, focused)
+            .clip(CircleShape)
+            .background(if (focused) OtFocusFill else OtSoft)
+            .otRim(CircleShape)
             .focusProperties { if (downFocusRequester != null) down = downFocusRequester }
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+            .padding(horizontal = 8.mpx),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             Modifier
-                .size(28.dp)
+                .size(42.mpx)
                 .clip(CircleShape)
-                .background(if (signedIn) YtRed else Color(0xFF34343A)),
+                .background(if (signedIn) Color(0xFF7E57C2) else Color(0xFF34343A)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 if (signedIn) initial else "?",
                 color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 22.msp,
+                fontWeight = FontWeight.ExtraBold
             )
         }
-        Text(
-            label,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -1421,7 +1867,10 @@ private fun YouTubeItemMenuDialog(
     onTogglePinned: () -> Unit,
     onDeletePlaylist: () -> Unit,
     onNotInterested: () -> Unit,
-    onBlockChannel: () -> Unit
+    onBlockChannel: () -> Unit,
+    onRemoveFromPlaylist: () -> Unit,
+    onOpenInMultiview: () -> Unit,
+    onAddToMultiview: () -> Unit
 ) {
     val menuKey = menu.item.videoId ?: menu.item.channelId ?: menu.item.title
     var showPlaylists by remember(menuKey) { mutableStateOf(false) }
@@ -1565,8 +2014,15 @@ private fun YouTubeItemMenuDialog(
                         }
                     }
                 }
+                if (isVideo) {
+                    MenuRow(stringResource(R.string.onetube_open_in_multiview), onClick = onOpenInMultiview)
+                    MenuRow(stringResource(R.string.onetube_add_to_multiview), onClick = onAddToMultiview)
+                }
                 if ((isVideo || isChannel) && hasChannel) {
                     MenuRow(stringResource(R.string.onetube_block_channel), enabled = !menu.busy, onClick = onBlockChannel)
+                }
+                if (isVideo && menu.playlistId != null && menu.signedIn) {
+                    MenuRow(stringResource(R.string.onetube_remove_from_this_playlist), enabled = !menu.busy, onClick = onRemoveFromPlaylist)
                 }
                 if (isVideo) {
                     MenuRow(stringResource(R.string.onetube_not_interested), enabled = !menu.busy, onClick = onNotInterested)
@@ -1591,15 +2047,15 @@ private fun MenuRow(
     var pressedHere by remember { mutableStateOf(false) }
     Text(
         label,
-        color = if (enabled) Color.White else Color.Gray,
-        fontSize = 16.sp,
+        color = if (!enabled) Color.Gray else if (focused) OtFocusInk else OtInk,
+        fontSize = 27.msp,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (focused) Color(0xFF34343A) else Color.Transparent)
-            .border(2.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(20.mpx))
+            .background(if (focused) OtFocusFill else Color.Transparent)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged {
                 focused = it.isFocused
@@ -1624,39 +2080,78 @@ private fun MenuRow(
                 }
             }
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 22.mpx, vertical = 18.mpx)
     )
 }
 
-/** Separators YouTube puts between the parts of a card's second line. */
-private val YOUTUBE_INFO_SEPARATOR = Regex("\\s+[.·•|]\\s+|\\s*[•·|]\\s*|\\n")
+/** Separators YouTube puts between the channel, its handle, the count and the date. */
+private val YOUTUBE_CARD_SEPARATOR = Regex("\\s*[·•|]\\s*|\\n")
 
-/** Bidi and zero-width marks the engine wraps around these parts; they stop "@" checks matching. */
-private val YOUTUBE_INVISIBLE = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u061C\\uFEFF]")
+/** Bidi and zero-width marks the engine wraps around these parts. */
+private val YOUTUBE_CARD_INVISIBLE = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u061C\\uFEFF]")
 
-private fun String.cleanYouTubeText(): String = replace(YOUTUBE_INVISIBLE, "").trim()
+private val YOUTUBE_CARD_HANDLE = Regex("@[A-Za-z0-9._\\-]+")
 
-private fun youtubeInfoSegments(meta: String): List<String> =
-    meta.split(YOUTUBE_INFO_SEPARATOR).map { it.cleanYouTubeText() }.filter { it.isNotBlank() }
+/** "134K views", "1.2M views", "No views". */
+private val YOUTUBE_CARD_VIEWS = Regex(
+    "\\b(?:no|\\d+(?:[.,]\\d+)?\\s*[KMB]?)\\s*(?:views?|watches)\\b",
+    RegexOption.IGNORE_CASE
+)
 
-/** Case and spacing don't matter when deciding whether two info parts are the same channel. */
-private fun youtubeInfoKey(value: String): String =
-    value.lowercase().filter { it.isLetterOrDigit() }
+/** A bare amount like "134K", used when the feed leaves the word out. */
+private val YOUTUBE_CARD_VIEWS_SHORT = Regex("\\b\\d+(?:[.,]\\d+)?\\s*[KMB]\\b", RegexOption.IGNORE_CASE)
 
-/** A views line rather than a channel name. */
-private fun looksLikeYouTubeCount(value: String): Boolean =
-    value.any { it.isDigit() } && (
-        value.contains("view", ignoreCase = true) ||
-            value.contains("watch", ignoreCase = true) ||
-            Regex("\\b\\d+(\\.\\d+)?\\s*[KMB]\\b", RegexOption.IGNORE_CASE).containsMatchIn(value)
-        )
+private val YOUTUBE_CARD_TIMES = listOf(
+    // "2 days ago", and History's shorthand "3d ago", "2h ago".
+    Regex(
+        "\\b\\d+\\s*(?:s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks|mo|mos|month|months|y|yr|yrs|year|years)\\s+ago\\b",
+        RegexOption.IGNORE_CASE
+    ),
+    Regex("\\b(?:yesterday|today)\\b", RegexOption.IGNORE_CASE),
+    Regex("\\b\\d{1,2}\\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\\s+\\d{4})?\\b", RegexOption.IGNORE_CASE),
+    Regex("\\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+\\d{1,2}(?:,\\s*\\d{4})?\\b", RegexOption.IGNORE_CASE),
+    Regex("\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b"),
+    Regex("\\b(?:19|20)\\d{2}\\b"),
+)
 
-/** Whether a segment is a posted-time phrase rather than a count or channel. */
-private fun looksLikeYouTubeTime(value: String): Boolean =
-    value.contains("ago", ignoreCase = true) ||
-        value.contains("yesterday", ignoreCase = true) ||
-        value.contains("today", ignoreCase = true) ||
-        Regex("\\b(19|20)\\d{2}\\b").containsMatchIn(value)
+private fun String.cardText(): String = replace(YOUTUBE_CARD_INVISIBLE, "").trim()
+
+private fun youtubeCardParts(vararg values: String?): List<String> =
+    values.filterNotNull().flatMap { it.split(YOUTUBE_CARD_SEPARATOR) }
+        .map { it.cardText() }
+        .filter { it.isNotBlank() }
+
+private fun youtubeCardTime(value: String): String? =
+    YOUTUBE_CARD_TIMES.firstNotNullOfOrNull { it.find(value)?.value }
+
+/** What is left of a part once the handle, view count and date are taken out. */
+private fun String.withoutCardExtras(): String {
+    var text = this
+    YOUTUBE_CARD_VIEWS.findAll(text).toList().asReversed().forEach { text = text.removeRange(it.range) }
+    YOUTUBE_CARD_VIEWS_SHORT.findAll(text).toList().asReversed().forEach { text = text.removeRange(it.range) }
+    youtubeCardTime(text)?.let { time -> text = text.replace(time, "") }
+    return YOUTUBE_CARD_HANDLE.replace(text, "")
+        .replace(YOUTUBE_CARD_SEPARATOR, " ")
+        .trim(' ', '-', '.', '·', '•', '|')
+}
+
+/** The channel's own name: no @handle, count or date. */
+internal fun youtubeChannelName(vararg values: String?): String? =
+    youtubeCardParts(*values)
+        .map { it.withoutCardExtras() }
+        .firstOrNull { it.isNotBlank() && !it.startsWith("@") }
+
+/** The view count, or a bare amount the feed left the word off. */
+private fun youtubeViews(vararg values: String?): String? {
+    val parts = youtubeCardParts(*values)
+    parts.firstNotNullOfOrNull { YOUTUBE_CARD_VIEWS.find(it)?.value }?.let { return it }
+    parts.firstNotNullOfOrNull { YOUTUBE_CARD_VIEWS_SHORT.find(it)?.value }?.let { return "$it views" }
+    return null
+}
+
+/** The posted date, from the engine's date field or the same metadata line. */
+private fun youtubePostedTime(vararg values: String?): String? =
+    youtubeCardParts(*values).firstNotNullOfOrNull { youtubeCardTime(it) }
 
 /** Small edge chevrons, so a row with more cards off-screen says so without a stringResource(R.string.onetube_see_all) button. */
 @Composable
@@ -1685,8 +2180,99 @@ private fun BoxScope.RowScrollCue(alignment: Alignment, icon: ImageVector) {
     }
 }
 
+/**
+ * The pinned top of Home: the focused video's channel, title and details on the left, its picture
+ * (and, after a pause, the muted video preview) on the right. The cards below no longer play
+ * anything themselves.
+ */
 @Composable
-private fun ItemCard(item: YtItem, viewModel: YouTubeViewModel, modifier: Modifier, requestInitialFocus: Boolean = false, upFocusRequester: FocusRequester? = null, externalFocusRequester: FocusRequester? = null, onInitialFocus: () -> Unit = {}, onFocused: () -> Unit, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun HomeStageHero(item: YtItem, viewModel: YouTubeViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sidebarExpanded = com.nuvio.tv.LocalSidebarExpanded.current
+    // A press on a card looks the video up; the preview should not keep playing behind that.
+    val resolving by viewModel.resolving.collectAsState()
+    val channel = youtubeChannelName(item.author, item.meta)
+    val details = listOfNotNull(
+        youtubeViews(item.meta, item.author),
+        youtubePostedTime(item.postTime, item.meta, item.author),
+    ).distinct().joinToString(" · ")
+    val previewsOn = YouTubeSettings.videoPreviews(context)
+    Box(Modifier.fillMaxWidth().height(410.mpx)) {
+        // A clean, raised picture on the right (no fades); the muted video preview plays over it
+        // after a pause on a card.
+        val previewShape = RoundedCornerShape(28.mpx)
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .width(730.mpx)
+                .aspectRatio(16f / 9f)
+                .otDepth(previewShape, elevation = 28.dp)
+                .clip(previewShape)
+                .background(Color.Black)
+                .otRim(previewShape, strength = 0.8f)
+        ) {
+            AsyncImage(
+                model = item.thumbnail,
+                contentDescription = null,
+                contentScale = if (item.isShorts) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!sidebarExpanded && resolving == null && item.kind == YtKind.VIDEO && previewsOn) {
+                YouTubeThumbnailPreview(item, viewModel)
+            }
+            if (previewsOn && item.kind == YtKind.VIDEO) {
+                Text(
+                    uiText("PREVIEW"),
+                    color = Color.White,
+                    fontSize = 20.msp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 22.mpx, end = 22.mpx)
+                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        .padding(horizontal = 14.mpx, vertical = 4.mpx)
+                )
+            }
+        }
+        Column(
+            Modifier
+                .align(Alignment.CenterStart)
+                .width(880.mpx)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
+                OtAvatar(channel ?: item.author, 36.mpx)
+                if (item.isLive) {
+                    Text(
+                        uiText("LIVE"),
+                        color = Color.White,
+                        fontSize = 21.msp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(OtLive, RoundedCornerShape(8.mpx)).padding(horizontal = 12.mpx, vertical = 2.mpx)
+                    )
+                }
+                if (channel != null) {
+                    Text(channel, color = OtInk2, fontSize = 27.msp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(
+                item.title,
+                color = OtInk,
+                fontSize = 60.msp,
+                lineHeight = 62.msp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 14.mpx, bottom = 14.mpx)
+            )
+            if (details.isNotBlank()) {
+                Text(details, color = OtInk2, fontSize = 25.msp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemCard(item: YtItem, viewModel: YouTubeViewModel, modifier: Modifier, requestInitialFocus: Boolean = false, upFocusRequester: FocusRequester? = null, externalFocusRequester: FocusRequester? = null, showPreview: Boolean = true, onInitialFocus: () -> Unit = {}, onFocused: () -> Unit, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember(item.videoId) { mutableStateOf(false) }
     var opened by remember(item.videoId) { mutableStateOf(false) }
     // OK is held down on this poster (and whether that already counted as a long press).
@@ -1722,12 +2308,11 @@ private fun ItemCard(item: YtItem, viewModel: YouTubeViewModel, modifier: Modifi
     // A video that is being looked up shows a spinner, so a slow start is visible and repeated presses
     // are not needed.
     val resolving by viewModel.resolving.collectAsState()
+    val cardScale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, androidx.compose.animation.core.tween(160), label = "otCard")
     Column(
         modifier
             .focusRequester(focusRequester)
             .focusProperties { if (upFocusRequester != null) up = upFocusRequester }
-            .clip(RoundedCornerShape(14.dp))
-            .border(3.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(14.dp))
             .onFocusChanged {
                 focused = it.isFocused
                 if (!it.isFocused) {
@@ -1769,135 +2354,124 @@ private fun ItemCard(item: YtItem, viewModel: YouTubeViewModel, modifier: Modifi
                 true
             }
             .clickable { opened = true; onClick() }
-            .background(if (focused) Color(0xFF2E2E34) else CardBg)
     ) {
-        // Shorts keep the regular 16:9 card shape: the vertical thumbnail is letterboxed
-        // instead of making the whole row taller.
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-            AsyncImage(
-                model = item.thumbnail,
-                contentDescription = null,
-                contentScale = if (item.isShorts) ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (focused && !opened && !sidebarExpanded && item.kind == YtKind.VIDEO && YouTubeSettings.videoPreviews(context)) {
-                YouTubeThumbnailPreview(item, viewModel)
-            }
-            // With previews off, the focused card still needs a clear "press OK to play" cue.
-            if (focused && !opened && item.kind == YtKind.VIDEO && !YouTubeSettings.videoPreviews(context)) {
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xB3000000)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+        // Scale the card inside the focus target instead of scaling the target itself: scaling
+        // the target grows its focus rect past a shorter card next to it, which makes that
+        // neighbour look like it is below and sends Down sideways instead of to the next row.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
+        ) {
+            // Shorts keep the regular 16:9 card shape: the vertical thumbnail is letterboxed
+            // instead of making the whole row taller.
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).otFocusRing(focused, 18.mpx).clip(RoundedCornerShape(18.mpx)).background(Color.Black)) {
+                AsyncImage(
+                    model = item.thumbnail,
+                    contentDescription = null,
+                    contentScale = if (item.isShorts) ContentScale.Fit else ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (showPreview && focused && !opened && !sidebarExpanded && item.kind == YtKind.VIDEO && YouTubeSettings.videoPreviews(context)) {
+                    YouTubeThumbnailPreview(item, viewModel)
+                }
+                // With previews off, the focused card still needs a clear "press OK to play" cue.
+                if (showPreview && focused && !opened && item.kind == YtKind.VIDEO && !YouTubeSettings.videoPreviews(context)) {
+                    Box(
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xB3000000)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+                if (watched > 0 && item.kind == YtKind.VIDEO && !item.isLive) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(Color(0x99000000))
+                    ) {
+                        Box(Modifier.fillMaxWidth(if (watched >= 95) 1f else watched / 100f).height(4.dp).background(YtRed))
+                    }
+                }
+                val badge = when {
+                    item.isLive -> uiText("LIVE")
+                    item.kind == YtKind.CHANNEL -> stringResource(R.string.onetube_channel_tag)
+                    item.kind == YtKind.PLAYLIST -> stringResource(R.string.onetube_playlist_tag)
+                    else -> item.badge
+                }
+                if (!badge.isNullOrBlank()) {
+                    Text(
+                        badge,
+                        color = Color.White,
+                        fontSize = 21.msp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(if (item.isLive) Alignment.BottomStart else Alignment.BottomEnd)
+                            .padding(horizontal = 10.mpx, vertical = 12.mpx)
+                            .background(if (item.isLive) OtLive else Color(0xC7000000), RoundedCornerShape(8.mpx))
+                            .padding(horizontal = 10.mpx, vertical = 3.mpx)
                     )
                 }
-            }
-            if (watched in 5..94 && item.kind == YtKind.VIDEO && !item.isLive) {
-                Text(
-                    stringResource(R.string.onetube_resume),
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .background(Color(0xCC000000), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-            }
-            if (watched > 0 && item.kind == YtKind.VIDEO && !item.isLive) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .background(Color(0x99000000))
-                ) {
-                    Box(Modifier.fillMaxWidth(if (watched >= 95) 1f else watched / 100f).height(4.dp).background(YtRed))
+                if (item.videoId != null && resolving == item.videoId) {
+                    YouTubeLoadingGlow(Modifier.fillMaxSize())
                 }
             }
-            val badge = when {
-                item.isLive -> "LIVE"
-                item.kind == YtKind.CHANNEL -> stringResource(R.string.onetube_channel_tag)
-                item.kind == YtKind.PLAYLIST -> stringResource(R.string.onetube_playlist_tag)
-                else -> item.badge
-            }
-            if (!badge.isNullOrBlank()) {
-                Text(
-                    badge,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .background(if (item.isLive) YtRed else Color(0xCC000000), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-            if (item.videoId != null && resolving == item.videoId) {
-                YouTubeLoadingGlow(Modifier.fillMaxSize())
-            }
-        }
-        Column(Modifier.padding(horizontal = 11.dp, vertical = 10.dp)) {
-            // Keep the two-line title area reserved, but scroll a long title on one line while
-            // the card has focus, like the TV YouTube app.
-            Box(Modifier.height(40.dp)) {
-                Text(
-                    item.title,
-                    color = Color.White,
-                    fontSize = 14.5.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Medium,
-                    minLines = if (focused) 1 else 2,
-                    maxLines = if (focused) 1 else 2,
-                    softWrap = !focused,
-                    overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = if (focused) Modifier.basicMarquee() else Modifier
-                )
-            }
-            // Two info lines: the channel, then views and post time. Some feeds put the whole
-            // "channel . @handle . channel . views" string in one field and add invisible bidi
-            // marks around the parts, so clean and split both fields together.
-            val infoSegments = buildList {
-                item.author?.let { addAll(youtubeInfoSegments(it)) }
-                item.meta?.let { addAll(youtubeInfoSegments(it)) }
-            }
-            val channel = infoSegments.firstOrNull { !it.startsWith("@") && !looksLikeYouTubeCount(it) }
-            val channelKey = channel?.let(::youtubeInfoKey)
-            val details = infoSegments
-                .filter { !it.startsWith("@") }
-                .filter { channelKey == null || youtubeInfoKey(it) != channelKey }
-                .distinctBy { youtubeInfoKey(it) }
-            val channelText = channel
-            // History/Subscriptions and Music sometimes leave the post time or count out of the
-            // second line; the engine's production date text still has them.
-            val fallback = item.postTime
-                ?.let(::youtubeInfoSegments)
-                .orEmpty()
-                .filter { !it.startsWith("@") && (looksLikeYouTubeTime(it) || looksLikeYouTubeCount(it)) }
-                .filter { channelKey == null || youtubeInfoKey(it) != channelKey }
-            val detailText = (details + fallback)
-                .distinctBy { youtubeInfoKey(it) }
-                .joinToString("  ·  ")
-            if (!channelText.isNullOrBlank()) {
-                Text(channelText, color = Color(0xFF9A9AA5), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else {
-                // Keep the two-line info block even when the feed has no channel line.
-                Spacer(Modifier.height(16.dp))
-            }
-            if (detailText.isNotBlank()) {
-                Text(detailText, color = Color(0xFF7E7E8A), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else {
-                Spacer(Modifier.height(16.dp))
+            // Avatar, then the title and one quiet line, as in the mockup.
+            val channel = youtubeChannelName(item.author, item.meta)
+            val cleanTrim = { s: String? -> s?.trim { it.isWhitespace() || it == '·' || it == ' ' }?.takeIf { it.isNotEmpty() } }
+            // Two quiet lines: the channel, then views and posted date, so neither gets cut off.
+            val channelLine = cleanTrim(channel)
+            val statsLine = listOfNotNull(
+                cleanTrim(youtubeViews(item.meta, item.author)),
+                cleanTrim(youtubePostedTime(item.postTime, item.meta, item.author)),
+            ).distinct().joinToString(" · ")
+            Row(Modifier.padding(top = 14.mpx), horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
+                if (item.kind == YtKind.VIDEO) OtAvatar(channel ?: item.author, 44.mpx)
+                Column(Modifier.weight(1f)) {
+                    // The two-line title area stays reserved; while the card has focus a long title
+                    // slides on one line instead, like the TV YouTube app.
+                    // The box keeps one height whether or not the card has focus: a focused card that is shorter
+                    // than its neighbours makes them count as "below" it, and Down then moves sideways.
+                    Box(Modifier.height(62.mpx), contentAlignment = Alignment.CenterStart) {
+                        Text(
+                            item.title,
+                            color = OtInk,
+                            fontSize = 25.msp,
+                            lineHeight = 30.msp,
+                            fontWeight = FontWeight.SemiBold,
+                            minLines = if (focused) 1 else 2,
+                            maxLines = if (focused) 1 else 2,
+                            softWrap = !focused,
+                            overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            modifier = if (focused) Modifier.basicMarquee(velocity = 60.dp) else Modifier
+                        )
+                    }
+                    if (!channelLine.isNullOrBlank()) {
+                        Text(
+                            channelLine,
+                            color = OtInk3,
+                            fontSize = 21.msp,
+                            maxLines = 1,
+                            softWrap = !focused,
+                            overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            modifier = if (focused) Modifier.basicMarquee(velocity = 40.dp) else Modifier
+                        )
+                    }
+                    if (statsLine.isNotBlank()) {
+                        Text(statsLine, color = OtInk3, fontSize = 21.msp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }

@@ -17,8 +17,9 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktListItemsMutationResponseDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktListSummaryDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktMovieDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktPlaybackItemDto
-import com.nuvio.tv.data.remote.dto.trakt.TraktProminentListDto
+import com.nuvio.tv.data.remote.dto.trakt.TraktRatingItemDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktRatingsRequestDto
+import com.nuvio.tv.data.remote.dto.trakt.TraktProminentListDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktReorderListsRequestDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktReorderListsResponseDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktRefreshTokenRequestDto
@@ -97,12 +98,49 @@ interface TraktApi {
         @Header("Authorization") authorization: String
     ): Response<TraktLastActivitiesResponseDto>
 
+    /** Curio: Trakt's own picks for this account. */
+    @GET("recommendations/movies")
+    suspend fun getRecommendedMovies(
+        @Header("Authorization") authorization: String,
+        @Query("limit") limit: Int = 50,
+        @Query("ignore_collected") ignoreCollected: Boolean = true
+    ): Response<List<TraktMovieDto>>
+
+    @GET("recommendations/shows")
+    suspend fun getRecommendedShows(
+        @Header("Authorization") authorization: String,
+        @Query("limit") limit: Int = 50,
+        @Query("ignore_collected") ignoreCollected: Boolean = true
+    ): Response<List<TraktShowDto>>
+
+    @GET("sync/ratings/{type}")
+    suspend fun getRatings(
+        @Header("Authorization") authorization: String,
+        @Path("type") type: String,
+        @Query("page") page: Int,
+        @Query("limit") limit: Int
+    ): Response<List<TraktRatingItemDto>>
+
+    @POST("sync/ratings")
+    suspend fun addRatings(
+        @Header("Authorization") authorization: String,
+        @Body body: TraktRatingsRequestDto
+    ): Response<TraktHistoryAddResponseDto>
+
+    @POST("sync/ratings/remove")
+    suspend fun removeRatings(
+        @Header("Authorization") authorization: String,
+        @Body body: TraktRatingsRequestDto
+    ): Response<TraktHistoryRemoveResponseDto>
+
     @GET("sync/playback/{type}")
     suspend fun getPlayback(
         @Header("Authorization") authorization: String,
         @Path("type") type: String,
         @Query("start_at") startAt: String? = null,
-        @Query("end_at") endAt: String? = null
+        @Query("end_at") endAt: String? = null,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null
     ): Response<List<TraktPlaybackItemDto>>
 
     @GET("sync/watched/{type}")
@@ -375,15 +413,4 @@ interface TraktApi {
         @Body body: TraktListItemsMutationRequestDto
     ): Response<TraktListItemsMutationResponseDto>
 
-    @POST("sync/ratings")
-    suspend fun addRatings(
-        @Header("Authorization") authorization: String,
-        @Body body: TraktRatingsRequestDto
-    ): Response<Unit>
-
-    @HTTP(method = "POST", path = "sync/ratings/remove", hasBody = true)
-    suspend fun removeRatings(
-        @Header("Authorization") authorization: String,
-        @Body body: TraktRatingsRequestDto
-    ): Response<Unit>
 }

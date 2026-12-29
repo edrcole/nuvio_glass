@@ -55,11 +55,30 @@ fun SeekThumbAbove(
     val version by SeekThumbs.version.collectAsState()
     val messages by SeekThumbs.messages.collectAsState()
     LaunchedEffect(owner, positionMs) { SeekThumbs.want(owner, positionMs) }
-    val bitmap = remember(owner, positionMs, version) { SeekThumbs.frame(owner, positionMs) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val seekr by SeekrSettings.values.collectAsState()
+    val seekrVersion by SeekrThumbs.version.collectAsState()
+    val useSeekr = owner == SeekThumbs.Owner.MAIN && seekr.ready
+    if (useSeekr) {
+        // Seekr is only asked about a spot this TV has no picture of.
+        val missing = remember(owner, positionMs, version) { !SeekThumbs.made(owner, positionMs) }
+        LaunchedEffect(positionMs, missing) {
+            if (missing) SeekrThumbs.want(context, positionMs) else SeekrThumbs.notNeeded()
+        }
+    }
+    // This TV's own picture of the spot wins, then Seekr's, then a neighbouring one of its own.
+    val bitmap = remember(owner, positionMs, version, useSeekr, seekrVersion) {
+        if (!useSeekr) SeekThumbs.frame(owner, positionMs)
+        else SeekThumbs.exactFrame(owner, positionMs) ?: SeekrThumbs.frame(positionMs)
+            ?: SeekThumbs.frame(owner, positionMs)
+    }
+    // The last picture stays, dimmed, until the next one is ready: no flashing between pictures and words.
+    val held = remember(owner) { arrayOfNulls<android.graphics.Bitmap>(1) }
+    if (bitmap != null) held[0] = bitmap
+    val shown = bitmap ?: held[0]
     val message = messages[owner]?.let { seekThumbMessageText(context, it) }
     // Nothing to say and no picture: the player has no session (e.g. live) and gave no reason.
-    if (bitmap == null && message == null) return
+    if (shown == null && message == null) return
     Layout(
         content = {
             Column(
@@ -74,11 +93,12 @@ fun SeekThumbAbove(
                         .background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (bitmap != null) {
+                    if (shown != null) {
                         Image(
-                            bitmap = remember(bitmap) { bitmap.asImageBitmap() },
+                            bitmap = remember(shown) { shown.asImageBitmap() },
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
+                            alpha = if (bitmap != null) 1f else 0.45f,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
@@ -132,12 +152,14 @@ private fun seekThumbMessageText(context: android.content.Context, message: Stri
         SeekThumbs.MSG_CATCHUP_SAVE -> R.string.iptv_thumbs_msg_catchup_save
         SeekThumbs.MSG_PROTECTED -> R.string.iptv_thumbs_msg_protected
         SeekThumbs.MSG_TORRENT -> R.string.iptv_thumbs_msg_torrent
+        SeekThumbs.MSG_ONE_DECODER -> R.string.iptv_thumbs_msg_one_decoder
+        SeekThumbs.MSG_LOOPBACK -> R.string.iptv_thumbs_msg_link_kind
         "No thumbnails for this kind of link" -> R.string.iptv_thumbs_msg_link_kind
         "This stream couldn't be read for thumbnails" -> R.string.iptv_thumbs_msg_unreadable
         "This stream's pieces are too large for thumbnails" -> R.string.iptv_thumbs_msg_pieces_large
         "Thumbnails stopped working for this video" -> R.string.iptv_thumbs_msg_stopped
         "The server didn't send thumbnail pictures" -> R.string.iptv_thumbs_msg_no_pictures
-        "This video's format can't make thumbnails on this device" -> R.string.iptv_thumbs_msg_format
+        SeekThumbs.MSG_FORMAT -> R.string.iptv_thumbs_msg_format
         "This video couldn't be opened for thumbnails" -> R.string.iptv_thumbs_msg_open_failed
         "No thumbnails for this catch-up stream" -> R.string.iptv_thumbs_msg_catchup_stream
         else -> return message

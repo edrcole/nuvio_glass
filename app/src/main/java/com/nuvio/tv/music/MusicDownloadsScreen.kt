@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -76,15 +77,27 @@ internal fun MusicDownloadsScreen(
     onClose: () -> Unit,
     onPlay: (List<Song>, Int) -> Unit
 ) {
+    StageWashEffect("downloads") { "downloads" }
     val context = LocalContext.current
     val downloads by MusicDownloads.state.collectAsState()
-    val playback by MusicPlayer.state.collectAsState()
+    val playback by MusicPlayer.stableState.collectAsState()
+    val dislikedKeys by MusicSettings.disliked.collectAsState()
     val closeFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
     var firstRowAssigned by remember { mutableStateOf(false) }
-    val completed = downloads.completed
-    val active = downloads.active
-    val failed = downloads.failed
+    val completed = remember(downloads.completed, dislikedKeys) {
+        downloads.completed.filterNot { it.song.isDisliked(dislikedKeys) }
+    }
+    val active = remember(downloads.active, dislikedKeys) {
+        downloads.active.filterNot { it.song.isDisliked(dislikedKeys) }
+    }
+    val failed = remember(downloads.failed, dislikedKeys) {
+        downloads.failed.filterNot { it.song.isDisliked(dislikedKeys) }
+    }
+    val starting = remember(downloads.starting, dislikedKeys) {
+        downloads.starting.filterValues { !it.isDisliked(dislikedKeys) }
+    }
+    val completedBytes = remember(completed) { completed.sumOf { it.totalBytes } }
     val freeBytes = remember(downloads.items) {
         runCatching {
             val root = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
@@ -125,15 +138,16 @@ internal fun MusicDownloadsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(2.dp))
+                    val trackCountLabel = if (completed.size == 1) uiText("%1\$d track", completed.size) else uiText("%1\$d tracks", completed.size)
+                    val freeLabel = if (freeBytes > 0) uiText("%1\$s free", formatDownloadBytes(freeBytes)) else null
                     Text(
                         text = buildString {
-                            append("${completed.size} track")
-                            if (completed.size != 1) append("s")
-                            if (downloads.totalBytes > 0) {
-                                append(" · ${formatDownloadBytes(downloads.totalBytes)}")
+                            append(trackCountLabel)
+                            if (completedBytes > 0) {
+                                append(" · ${formatDownloadBytes(completedBytes)}")
                             }
-                            if (freeBytes > 0) {
-                                append(" · ${formatDownloadBytes(freeBytes)} free")
+                            if (freeLabel != null) {
+                                append(" · $freeLabel")
                             }
                         },
                         color = MusicPalette.textMuted,
@@ -173,17 +187,17 @@ internal fun MusicDownloadsScreen(
                 DownloadsNotice(icon = Icons.Default.Close, text = message, error = true)
             }
 
-            if (downloads.starting.isNotEmpty()) {
+            if (starting.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
                 DownloadsNotice(
                     icon = Icons.Default.Download,
-                    text = stringResource(R.string.music_downloads_preparing, downloads.starting.size)
+                    text = stringResource(R.string.music_downloads_preparing, starting.size)
                 )
             }
 
             Spacer(Modifier.height(14.dp))
 
-            if (downloads.items.isEmpty() && downloads.starting.isEmpty()) {
+            if (active.isEmpty() && failed.isEmpty() && completed.isEmpty() && starting.isEmpty()) {
                 DownloadsEmptyState(Modifier.fillMaxSize())
             } else {
                 LazyColumn(
@@ -191,7 +205,7 @@ internal fun MusicDownloadsScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (active.isNotEmpty() || downloads.starting.isNotEmpty()) {
+                    if (active.isNotEmpty() || starting.isNotEmpty()) {
                         item(key = "downloads-active-header") {
                             DownloadsSectionHeader(
                                 icon = Icons.Default.Download,
@@ -302,15 +316,10 @@ private fun DownloadRow(
             .clip(rowShape)
             .background(
                 when {
-                    focused -> MusicPalette.surfaceFocused
-                    isCurrent -> MusicPalette.accentSoft
-                    else -> MusicPalette.surface
+                    focused -> Color.White
+                    isCurrent -> StageCur
+                    else -> Color.Transparent
                 }
-            )
-            .border(
-                2.dp,
-                if (focused) Color.White else Color.Transparent,
-                rowShape
             )
             .clickable(onClick = {
                 onFocused()
@@ -329,7 +338,7 @@ private fun DownloadRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = item.song.title,
-                color = if (isCurrent) MusicPalette.accent else MusicPalette.text,
+                color = if (focused) StageFocusInk else if (isCurrent) MusicPalette.accent else StageInk,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -347,7 +356,7 @@ private fun DownloadRow(
                 color = when (item.status) {
                     MusicDownloadStatus.FAILED -> MusicPalette.error
                     MusicDownloadStatus.COMPLETE -> MusicPalette.accentTeal
-                    else -> MusicPalette.textSecondary
+                    else -> if (focused) StageFocusInk.copy(alpha = 0.64f) else StageInk2
                 },
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -367,7 +376,7 @@ private fun DownloadRow(
         if (item.status == MusicDownloadStatus.COMPLETE) {
             Text(
                 text = formatDownloadBytes(item.totalBytes.coerceAtLeast(item.bytes)),
-                color = MusicPalette.textMuted,
+                color = if (focused) StageFocusInk.copy(alpha = 0.64f) else StageInk3,
                 fontSize = 11.sp
             )
         }
@@ -500,35 +509,7 @@ private fun DownloadsPillButton(
     label: String,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (focused) MusicPalette.text else MusicPalette.surfaceRaised)
-            .border(
-                2.dp,
-                if (focused) MusicPalette.text else MusicPalette.border,
-                RoundedCornerShape(50)
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (focused) MusicPalette.background else MusicPalette.text,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = label,
-            color = if (focused) MusicPalette.background else MusicPalette.text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    StagePill(icon = icon, label = label, onClick = onClick)
 }
 
 @Composable

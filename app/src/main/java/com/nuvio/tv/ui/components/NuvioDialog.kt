@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +55,8 @@ import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
 import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
 import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
+import com.nuvio.tv.ui.screens.settings.LocalSettingsHost
+import com.nuvio.tv.ui.screens.settings.SettingsPane
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -70,12 +74,35 @@ fun NuvioDialog(
     containerCornerRadius: Dp = NuvioTheme.radii.xl,
     contentPadding: Dp = NuvioTheme.spacing.xl,
     contentSpacing: Dp = NuvioTheme.spacing.lg,
+    scrollContent: Boolean = false,
+    /** A short question: on the Settings page it is asked on the right without moving the page over. */
+    compact: Boolean = false,
     backgroundContent: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isReady by remember { mutableStateOf(!suppressFirstKeyUp) }
     val liquidGlassEnabled = LocalLiquidGlassDropdownsEnabled.current
     val hazeState = LocalLiquidGlassHazeState.current
+    val firstPress = Modifier.onPreviewKeyEvent { event ->
+        val native = event.nativeKeyEvent
+        if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
+            if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) isReady = true
+            if (!isReady) return@onPreviewKeyEvent true
+        }
+        false
+    }
+    if (LocalSettingsHost.current != null) {
+        SettingsPane(title = title, onDismiss = onDismiss, wide = !compact, subtitle = subtitle) {
+            Column(
+                modifier = Modifier.fillMaxWidth().then(firstPress)
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(top = 3.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing.coerceAtMost(12.dp)),
+                content = content
+            )
+        }
+        return
+    }
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
     val containerShape = RoundedCornerShape(if (liquidGlassEnabled) 24.dp else containerCornerRadius)
     val backgroundModifier = if (containerBrush == null) {
@@ -118,24 +145,25 @@ fun NuvioDialog(
                 .width(width)
                 .heightIn(max = maxDialogHeight)
                 .then(backgroundModifier)
-                .onPreviewKeyEvent { event ->
-                    val native = event.nativeKeyEvent
-                    if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
-                        if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0) {
-                            isReady = true
-                        }
-                        if (!isReady) {
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                    false
-                }
+                .then(
+                    if (liquidGlassEnabled) Modifier else Modifier.border(
+                        containerBorderWidth,
+                        containerBorderColor ?: NuvioTheme.colors.Border,
+                        containerShape
+                    )
+                )
+                .then(firstPress)
         ) {
             backgroundContent()
+            val contentModifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding)
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(contentPadding),
+                modifier = if (scrollContent) {
+                    contentModifier.verticalScroll(rememberScrollState())
+                } else {
+                    contentModifier
+                },
                 verticalArrangement = Arrangement.spacedBy(contentSpacing)
             ) {
                 if (title.isNotBlank()) {

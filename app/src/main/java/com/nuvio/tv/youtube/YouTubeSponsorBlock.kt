@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +99,7 @@ class SponsorBlockSession(context: Context, private val videoId: String) {
         skipped += hit.startMs
         if (YouTubeSettings.sponsorNotice(app)) {
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(app, "Skipped: ${labelOf(hit)}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(app, uiText(app, "Skipped: %1\$s", uiText(app, labelOf(hit))), Toast.LENGTH_SHORT).show()
             }
         }
         seek(hit.endMs)
@@ -148,7 +149,7 @@ fun BoxScope.SponsorSkipCard() {
             .background(Color(0xE6111114))
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Text(stringResource(R.string.onetube_skip_prompt, text), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.onetube_skip_prompt, uiText(text)), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.onetube_press_ok), color = Color(0xFFBBBBBB), fontSize = 12.sp)
     }
 }

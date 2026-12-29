@@ -61,6 +61,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,11 +126,12 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
 import com.nuvio.tv.core.sync.SetProfilePinResult
 import com.nuvio.tv.data.remote.supabase.AvatarCatalogItem
 import com.nuvio.tv.data.remote.supabase.ProfileBackgroundCatalogItem
@@ -266,6 +269,8 @@ fun ProfileSelectionScreen(
     var profileToEdit by remember { mutableStateOf<UserProfile?>(null) }
     var settingsCopyTarget by remember { mutableStateOf<UserProfile?>(null) }
     var settingsCopyError by remember { mutableStateOf<String?>(null) }
+    var settingsCopyToAll by remember { mutableStateOf(false) }
+    var copyPins by remember { mutableStateOf<Pair<List<CopyPin>, () -> Unit>?>(null) }
     var pinOverlayState by remember { mutableStateOf<ProfilePinOverlayState?>(null) }
     var pinOverlayError by remember { mutableStateOf<String?>(null) }
     var profileActionMessage by remember { mutableStateOf<String?>(null) }
@@ -591,7 +596,7 @@ fun ProfileSelectionScreen(
                 isCreating = isCreating,
                 onDismiss = { if (!isCreating) showCreateProfile = false },
                 onCreateProfile = { name, colorHex, avatarId, copyFromProfileId, copyProviderCredentials, keepMatched ->
-                    viewModel.createProfile(
+                    val create = { viewModel.createProfile(
                         name = name,
                         avatarColorHex = colorHex,
                         avatarId = avatarId,
@@ -618,6 +623,10 @@ fun ProfileSelectionScreen(
                                 profileActionMessage = context.getString(R.string.profile_create_error)
                             }
                         }
+                    } }
+                    if (copyFromProfileId == null) create()
+                    else viewModel.pinsToCopy(copyFromProfileId, emptySet(), liveTv = true, keepMatched = keepMatched) { pins ->
+                        if (pins.isEmpty()) create() else copyPins = pins to create
                     }
                 }
             )
@@ -704,10 +713,21 @@ fun ProfileSelectionScreen(
                         onClick = {
                             longPressedProfile = null
                             settingsCopyError = null
+                            settingsCopyToAll = false
                             settingsCopyTarget = profile
                         }
                     ) {
                         Text(stringResource(R.string.profile_copy_settings_label))
+                    }
+                    NuvioDialogActionButton(
+                        onClick = {
+                            longPressedProfile = null
+                            settingsCopyError = null
+                            settingsCopyToAll = true
+                            settingsCopyTarget = profile
+                        }
+                    ) {
+                        Text(stringResource(R.string.profile_copy_all_label))
                     }
                 }
 
@@ -793,6 +813,7 @@ fun ProfileSelectionScreen(
             CopyProfileSettingsDialog(
                 profiles = profiles,
                 targetProfile = targetProfile,
+                toAll = settingsCopyToAll,
                 isCopying = isCopyingSettings,
                 errorMessage = settingsCopyError,
                 onDismiss = {
@@ -802,16 +823,19 @@ fun ProfileSelectionScreen(
                 onCopy = { sourceProfileId, copyProviderCredentials, copyLiveTv, keepMatched ->
                     settingsCopyError = null
                     val sourceName = profiles.firstOrNull { it.id == sourceProfileId }?.name.orEmpty()
-                    viewModel.copyProfileSettings(
+                    val toAll = settingsCopyToAll
+                    val targets = if (toAll) profiles.map { it.id } - sourceProfileId else listOf(targetProfile.id)
+                    val copy = { viewModel.copyProfileSettings(
                         sourceProfileId = sourceProfileId,
-                        targetProfileId = targetProfile.id,
+                        targetProfileIds = targets,
                         copyProviderCredentials = copyProviderCredentials,
                         copyLiveTv = copyLiveTv,
                         keepMatched = keepMatched
                     ) { result ->
                         if (result.isSuccess) {
                             settingsCopyTarget = null
-                            profileActionMessage = context.getString(
+                            profileActionMessage = if (toAll) context.getString(R.string.profile_copy_all_success, sourceName)
+                            else context.getString(
                                 R.string.profile_copy_settings_success,
                                 sourceName,
                                 targetProfile.name
@@ -819,9 +843,16 @@ fun ProfileSelectionScreen(
                         } else {
                             settingsCopyError = context.getString(R.string.profile_copy_settings_error)
                         }
+                    } }
+                    viewModel.pinsToCopy(sourceProfileId, targets.toSet(), copyLiveTv, keepMatched) { pins ->
+                        if (pins.isEmpty()) copy() else copyPins = pins to copy
                     }
                 }
             )
+        }
+
+        copyPins?.let { (pins, go) ->
+            CopyPinDialogs(pins, viewModel, onDismiss = { copyPins = null }, onVerified = { copyPins = null; go() })
         }
 
         // Delete confirmation dialog
@@ -838,21 +869,20 @@ fun ProfileSelectionScreen(
                 width = 420.dp,
                 suppressFirstKeyUp = false
             ) {
-                Button(
-                    onClick = {
+                val inPane = LocalSettingsPane.current != null
+                if (inPane) Button(
+                    onClick = { profileToDelete = null },
+                    modifier = Modifier.fillMaxWidth().focusRequester(primaryDialogFocusRequester),
+                    colors = profileOptionColors()
+                ) { Text(stringResource(R.string.profile_cancel)) }
+                com.nuvio.tv.ui.components.HoldToConfirmButton(
+                    text = stringResource(R.string.profile_delete_hold),
+                    onConfirm = {
                         viewModel.deleteProfile(profile.id)
                         profileToDelete = null
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(primaryDialogFocusRequester),
-                    colors = ButtonDefaults.colors(
-                        containerColor = Color(0xFF4A2323),
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
-                ) {
-                    Text(stringResource(R.string.profile_delete_btn))
-                }
+                    modifier = if (inPane) Modifier else Modifier.focusRequester(primaryDialogFocusRequester)
+                )
             }
         }
     }
@@ -993,7 +1023,8 @@ private fun ProfileSelectionMainContent(
     modifier: Modifier = Modifier
 ) {
     val liquidGlassEnabled = LocalLiquidGlassModeEnabled.current
-    if (liquidGlassEnabled) {
+    val aside = LocalSettingsPane.current != null
+    if (liquidGlassEnabled && !aside) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1031,35 +1062,38 @@ private fun ProfileSelectionMainContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    horizontal = ProfileSelectionSpacing.ScreenPaddingHorizontal,
-                    vertical = ProfileSelectionSpacing.ScreenPaddingVertical
+                    horizontal = if (aside) 14.dp else ProfileSelectionSpacing.ScreenPaddingHorizontal,
+                    vertical = if (aside) 28.dp else ProfileSelectionSpacing.ScreenPaddingVertical
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MemberBrandWordmark(
-                height = ProfileSelectionSpacing.LogoHeight,
-                contentDescription = stringResource(R.string.cd_nuvio_logo),
-                drawableOverride = brandWordmarkRes,
-                themeOverride = focusedProfileTheme
-            )
+            if (!aside) {
+                MemberBrandWordmark(
+                    height = ProfileSelectionSpacing.LogoHeight,
+                    contentDescription = stringResource(R.string.cd_nuvio_logo),
+                    drawableOverride = brandWordmarkRes,
+                    themeOverride = focusedProfileTheme
+                )
 
-            Spacer(modifier = Modifier.height(ProfileSelectionSpacing.LogoToHeading))
+                Spacer(modifier = Modifier.height(ProfileSelectionSpacing.LogoToHeading))
+            }
 
             Text(
                 text = screenTitle,
                 color = NuvioTheme.colors.TextPrimary,
-                fontSize = 44.sp,
+                fontSize = if (aside) 24.sp else 44.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
 
-            Spacer(modifier = Modifier.height(ProfileSelectionSpacing.HeadingToSubheading))
+            if (!aside) Spacer(modifier = Modifier.height(ProfileSelectionSpacing.HeadingToSubheading))
 
             Text(
                 text = screenSubtitle,
                 color = NuvioTheme.colors.TextSecondary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium
+                fontSize = if (aside) 13.sp else 18.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.weight(1f, fill = true))
@@ -1084,8 +1118,9 @@ private fun ProfileSelectionMainContent(
             Text(
                 text = screenHint,
                 color = NuvioTheme.colors.TextTertiary.copy(alpha = 0.9f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
+                fontSize = if (aside) 12.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -1139,9 +1174,10 @@ internal fun ProfileGrid(
             modifier = modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            val gridItemGap = if (liquidGlassEnabled) 32.dp else ProfileSelectionSpacing.GridItemGap
+            val aside = LocalSettingsPane.current != null
+            val gridItemGap = if (liquidGlassEnabled && !aside) 32.dp else ProfileSelectionSpacing.GridItemGap
 
-            if (liquidGlassEnabled && profiles.size >= 4) {
+            if (liquidGlassEnabled && !aside && profiles.size >= 4) {
                 val useCompactCards = profiles.size >= 5
                 val preferredGap = when {
                     profiles.size >= 6 -> 16.dp
@@ -1214,10 +1250,10 @@ internal fun ProfileGrid(
                     }
                 }
             } else {
-                val baseCardWidth = if (liquidGlassEnabled) 180.dp else ProfileSelectionSpacing.CardWidth
-                val useSymmetricAddSpacer = liquidGlassEnabled && canAddProfile && profiles.size in 1..3
+                val baseCardWidth = if (liquidGlassEnabled && !aside) 180.dp else ProfileSelectionSpacing.CardWidth
+                val useSymmetricAddSpacer = liquidGlassEnabled && !aside && canAddProfile && profiles.size in 1..3
                 val extraAddWidth = if (canAddProfile && useSymmetricAddSpacer) 200.dp else 0.dp
-                val defaultGridWidth = if (liquidGlassEnabled) {
+                val defaultGridWidth = if (liquidGlassEnabled && !aside) {
                     profileGridWidth(
                         itemCount = profiles.size,
                         cardWidth = baseCardWidth,
@@ -1230,7 +1266,7 @@ internal fun ProfileGrid(
                         itemGap = ProfileSelectionSpacing.GridItemGap
                     )
                 }
-                val fullSizeTightGridWidth = if (liquidGlassEnabled) {
+                val fullSizeTightGridWidth = if (liquidGlassEnabled && !aside) {
                     profileGridWidth(
                         itemCount = profiles.size,
                         cardWidth = baseCardWidth,
@@ -1243,7 +1279,7 @@ internal fun ProfileGrid(
                         itemGap = ProfileSelectionSpacing.CompactGridItemGap
                     )
                 }
-                val useCompactCards = defaultGridWidth > maxWidth && fullSizeTightGridWidth > maxWidth
+                val useCompactCards = aside || (defaultGridWidth > maxWidth && fullSizeTightGridWidth > maxWidth)
                 val resolvedGap = if (defaultGridWidth > maxWidth) {
                     ProfileSelectionSpacing.CompactGridItemGap
                 } else {
@@ -1857,8 +1893,10 @@ internal fun CreateProfileOverlay(
             },
         contentAlignment = Alignment.Center
     ) {
+        val aside = LocalSettingsPane.current != null
         Column(
-            modifier = Modifier
+            modifier = (if (aside) Modifier.fillMaxSize().background(NuvioTheme.colors.Background).padding(horizontal = 22.dp, vertical = 24.dp)
+            else Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
                 .then(
@@ -1878,21 +1916,21 @@ internal fun CreateProfileOverlay(
                     }
                 )
                 .pointerInput(Unit) { detectTapGestures { } }
-                .padding(NuvioTheme.spacing.xxl),
+                .padding(NuvioTheme.spacing.xxl)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header row: title left, create button right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = NuvioTheme.spacing.xl),
+                    .padding(start = if (aside) 0.dp else NuvioTheme.spacing.xl),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.profile_create_title),
                     color = Color.White,
-                    fontSize = 26.sp,
+                    fontSize = if (aside) 20.sp else 26.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
@@ -1921,29 +1959,14 @@ internal fun CreateProfileOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
+            Spacer(modifier = Modifier.height(if (aside) 12.dp else NuvioTheme.spacing.xl))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 360.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(ProfileSelectionSpacing.EditorPreviewWidth)
-                        .padding(
-                            start = NuvioTheme.spacing.xl,
-                            top = NuvioTheme.spacing.md,
-                            end = NuvioTheme.spacing.xl,
-                            bottom = NuvioTheme.spacing.md
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+            ProfileEditorBody(
+                aside = aside,
+                picture = { avatarSize ->
                     Box(
                         modifier = Modifier
-                            .size(ProfileSelectionSpacing.EditorPreviewAvatarSize + 16.dp)
+                            .size(avatarSize + 16.dp)
                             .then(
                                 if (liquidGlassEnabled) {
                                     Modifier.appleLiquidGlassSurface(
@@ -1960,15 +1983,17 @@ internal fun CreateProfileOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         ProfileAvatarCircle(
-                            name = profileName,
+                            name = profileName.ifEmpty { "?" },
                             colorHex = selectedColorHex,
-                            size = ProfileSelectionSpacing.EditorPreviewAvatarSize,
+                            size = avatarSize,
                             avatarImageUrl = selectedAvatar?.imageUrl,
                             showEmptyPersonIcon = true
                         )
                     }
-
-                    Text(
+                },
+                top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.md, gap = NuvioTheme.spacing.md,
+                fields = {
+                    if (!aside) Text(
                         text = profileName.ifBlank { stringResource(R.string.profile_name_placeholder) },
                         style = MaterialTheme.typography.labelLarge.copy(
                             textDirection = profileName.contentTextDirection()
@@ -2012,17 +2037,8 @@ internal fun CreateProfileOverlay(
                         enabled = !isCreating,
                         onClick = { showSettingsSourceDialog = true }
                     )
-
-                }
-
-                Spacer(modifier = Modifier.width(ProfileSelectionSpacing.EditorDividerSpacing))
-                EditorSectionDivider()
-                Spacer(modifier = Modifier.width(ProfileSelectionSpacing.EditorDividerSpacing))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-                ) {
+                },
+                choices = {
                     Text(
                         text = stringResource(R.string.profile_choose_avatar),
                         modifier = Modifier.fillMaxWidth(),
@@ -2059,7 +2075,7 @@ internal fun CreateProfileOverlay(
                             },
                             entryFocusRequester = avatarFocusRequester,
                             leftFocusRequester = if (isCreating) nameFocusRequester else leftPanelFocusRequester,
-                            modifier = Modifier.heightIn(max = 320.dp)
+                            modifier = Modifier.heightIn(max = if (aside) 250.dp else 320.dp)
                         )
 
                         Text(
@@ -2088,7 +2104,7 @@ internal fun CreateProfileOverlay(
                         }
                     }
                 }
-            }
+            )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
         }
@@ -2254,8 +2270,10 @@ internal fun EditProfileOverlay(
             },
         contentAlignment = Alignment.Center
     ) {
+        val aside = LocalSettingsPane.current != null
         Column(
-            modifier = Modifier
+            modifier = (if (aside) Modifier.fillMaxSize().background(NuvioTheme.colors.Background).padding(horizontal = 22.dp, vertical = 24.dp)
+            else Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
                 .then(
@@ -2275,14 +2293,14 @@ internal fun EditProfileOverlay(
                     }
                 )
                 .pointerInput(Unit) { detectTapGestures { } }
-                .padding(NuvioTheme.spacing.xxl),
+                .padding(NuvioTheme.spacing.xxl)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header row: title left, save button right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = NuvioTheme.spacing.xl),
+                    .padding(start = if (aside) 0.dp else NuvioTheme.spacing.xl),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2290,7 +2308,7 @@ internal fun EditProfileOverlay(
                     Text(
                         text = stringResource(R.string.profile_edit_header),
                         color = NuvioTheme.colors.TextSecondary,
-                        fontSize = 16.sp,
+                        fontSize = if (aside) 12.sp else 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -2299,7 +2317,7 @@ internal fun EditProfileOverlay(
                             textDirection = profile.name.contentTextDirection()
                         ),
                         color = Color.White,
-                        fontSize = 30.sp,
+                        fontSize = if (aside) 20.sp else 30.sp,
                         fontWeight = FontWeight.Black
                     )
                 }
@@ -2323,29 +2341,21 @@ internal fun EditProfileOverlay(
                 )
             }
 
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
+            Spacer(modifier = Modifier.height(if (aside) 12.dp else NuvioTheme.spacing.xl))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 360.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(ProfileSelectionSpacing.EditorPreviewWidth)
-                        .padding(start = NuvioTheme.spacing.xl, top = NuvioTheme.spacing.xl + ProfileSelectionSpacing.EditorPreviewTopOffset, end = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+            ProfileEditorBody(
+                aside = aside,
+                picture = { avatarSize ->
                     ProfileAvatarCircle(
                         name = profileName.ifEmpty { "?" },
                         colorHex = selectedColorHex,
-                        size = ProfileSelectionSpacing.EditorPreviewAvatarSize,
+                        size = avatarSize,
                         avatarImageUrl = previewAvatarImageUrl
                     )
-
-                    Text(
+                },
+                top = NuvioTheme.spacing.xl + ProfileSelectionSpacing.EditorPreviewTopOffset, bottom = NuvioTheme.spacing.xl, gap = 18.dp,
+                fields = {
+                    if (!aside) Text(
                         text = profileName.ifBlank { stringResource(R.string.profile_name_placeholder) },
                         style = MaterialTheme.typography.labelLarge.copy(
                             textDirection = profileName.contentTextDirection()
@@ -2384,16 +2394,8 @@ internal fun EditProfileOverlay(
                             },
                         onClick = onDismiss
                     )
-                }
-
-                Spacer(modifier = Modifier.width(ProfileSelectionSpacing.EditorDividerSpacing))
-                EditorSectionDivider()
-                Spacer(modifier = Modifier.width(ProfileSelectionSpacing.EditorDividerSpacing))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-                ) {
+                },
+                choices = {
                     ProfileEditorTabs(
                         selectedTab = selectedEditorTab,
                         showBackgroundTab = hasProfileBackgroundAccess,
@@ -2439,7 +2441,7 @@ internal fun EditProfileOverlay(
                                     },
                                     entryFocusRequester = avatarFocusRequester,
                                     leftFocusRequester = leftPanelFocusRequester,
-                                    modifier = Modifier.heightIn(max = 280.dp)
+                                    modifier = Modifier.heightIn(max = if (aside) 220.dp else 280.dp)
                                 )
 
                                 Text(
@@ -2530,7 +2532,7 @@ internal fun EditProfileOverlay(
                         }
                     }
                 }
-            }
+            )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
         }
@@ -2752,7 +2754,7 @@ private fun ProfilePinOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = ProfileSelectionSpacing.ScreenPaddingHorizontal),
+                .padding(horizontal = if (LocalSettingsPane.current != null) 20.dp else ProfileSelectionSpacing.ScreenPaddingHorizontal),
             verticalArrangement = if (shouldUseCompactLayout) Arrangement.Top else Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -2763,8 +2765,8 @@ private fun ProfilePinOverlay(
             Text(
                 text = headingText,
                 color = NuvioTheme.colors.TextPrimary,
-                fontSize = headerFontSize.sp,
-                lineHeight = headerLineHeight.sp,
+                fontSize = (if (LocalSettingsPane.current != null) minOf(headerFontSize, 24f) else headerFontSize).sp,
+                lineHeight = (if (LocalSettingsPane.current != null) minOf(headerLineHeight, 30f) else headerLineHeight).sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
@@ -2777,7 +2779,7 @@ private fun ProfilePinOverlay(
                 isErrorState = isErrorState,
                 isInputFocused = isInputFocused,
                 cursorAlpha = cursorAlpha,
-                compactMode = shouldUseCompactLayout,
+                compactMode = shouldUseCompactLayout || LocalSettingsPane.current != null,
                 modifier = Modifier.graphicsLayer {
                     translationX = shakeOffset.value
                 }
@@ -2963,6 +2965,59 @@ private fun ProfilePinBoxes(
             }
         }
     }
+    }
+}
+
+/** The picture and name beside the choices, or above them on the right side of Settings. */
+@Composable
+private fun ProfileEditorBody(
+    aside: Boolean,
+    picture: @Composable (Dp) -> Unit,
+    top: Dp,
+    bottom: Dp,
+    gap: Dp,
+    fields: @Composable ColumnScope.() -> Unit,
+    choices: @Composable ColumnScope.() -> Unit
+) {
+    if (aside) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                picture(84.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+                    content = fields
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm), content = choices)
+        }
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(
+            modifier = Modifier
+                .width(ProfileSelectionSpacing.EditorPreviewWidth)
+                .padding(start = NuvioTheme.spacing.xl, top = top, end = NuvioTheme.spacing.xl, bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            picture(ProfileSelectionSpacing.EditorPreviewAvatarSize)
+            fields()
+        }
+        Spacer(modifier = Modifier.width(ProfileSelectionSpacing.EditorDividerSpacing))
+        EditorSectionDivider()
+        Spacer(modifier = Modifier.width(ProfileSelectionSpacing.EditorDividerSpacing))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+            content = choices
+        )
     }
 }
 
@@ -3220,3 +3275,26 @@ private fun OverlayButton(
         )
     }
 }
+
+/** On the right side of Settings these look like the other choices there. */
+@Composable
+private fun profileOptionColors() = if (LocalSettingsPane.current != null) ButtonDefaults.colors(
+    containerColor = NuvioTheme.colors.BackgroundCard,
+    contentColor = NuvioTheme.colors.TextPrimary,
+    focusedContainerColor = NuvioTheme.colors.FocusBackground,
+    focusedContentColor = NuvioTheme.colors.FocusContent
+) else ButtonDefaults.colors(
+    containerColor = NuvioTheme.colors.BackgroundCard,
+    contentColor = NuvioTheme.colors.TextPrimary
+)
+
+@Composable
+private fun profileDeleteColors() = if (LocalSettingsPane.current != null) ButtonDefaults.colors(
+    containerColor = Color(0xFF4A2323),
+    contentColor = NuvioTheme.colors.TextPrimary,
+    focusedContainerColor = Color(0xFF7A3030),
+    focusedContentColor = Color.White
+) else ButtonDefaults.colors(
+    containerColor = Color(0xFF4A2323),
+    contentColor = NuvioTheme.colors.TextPrimary
+)

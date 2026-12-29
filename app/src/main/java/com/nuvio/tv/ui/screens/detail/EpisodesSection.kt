@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
@@ -48,11 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -81,6 +79,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
 import com.nuvio.tv.core.util.parseEpisodeReleaseLocalDate
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
@@ -123,6 +125,7 @@ import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.SmoothDownscaleTransformation
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
+import com.nuvio.tv.ui.util.uiText
 
 private const val EPISODE_CARD_CONTENT_TYPE = "episode_card"
 private const val EPISODE_SCROLL_REPEAT_THROTTLE_MS = 80L
@@ -606,8 +609,16 @@ fun EpisodesRow(
             targetIndex.coerceAtLeast(0)
         }
     }
+    val initialEpisodeScrollOffset = remember(initialEpisodeIndex, restoreEpisodeId, cardMetrics, density) {
+        if (restoreEpisodeId != null && dedupedEpisodes.indexOfFirst { it.id == restoreEpisodeId } > 0) {
+            with(density) { (cardMetrics.cardWidth / 3f + cardMetrics.itemSpacing * 2f).roundToPx() }
+        } else {
+            0
+        }
+    }
     val lazyListState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialEpisodeIndex,
+        initialFirstVisibleItemScrollOffset = initialEpisodeScrollOffset,
         prefetchStrategy = rowPrefetchStrategy
     )
     val episodeWindowIds = remember(dedupedEpisodes) { dedupedEpisodes.map { it.id } }
@@ -840,11 +851,11 @@ private fun EpisodeCard(
     val context = LocalContext.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
-    val formattedDate = remember(episode.released) {
-        episode.released?.let(::formatEpisodeCardDate).orEmpty()
+    val formattedDate = remember(episode.released, context) {
+        episode.released?.let { formatEpisodeCardDate(it, context) }.orEmpty()
     }
-    val runtimeLabel = remember(episode.runtime) {
-        episode.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime)
+    val runtimeLabel = remember(episode.runtime, context) {
+        episode.runtime?.takeIf { it > 0 }?.let { formatEpisodeRuntime(it, context) }
     }
     val ratingLabel = remember(imdbRating) {
         imdbRating?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) }
@@ -856,7 +867,20 @@ private fun EpisodeCard(
     val showProgress = remember(watchProgress) { watchProgress?.isInProgress() == true }
     val showCompletedBadge = isWatched
     val showNotStartedBadge = !showCompletedBadge && !showProgress
-    val isUnavailable = remember(episode.available) { episode.available == false }
+    val releaseAt = remember(episode.released) { parseEpisodeReleaseInstant(episode.released)?.toEpochMilli() }
+    var beforeRelease by remember(releaseAt) {
+        mutableStateOf(releaseAt != null && System.currentTimeMillis() < releaseAt)
+    }
+    val isUnavailable = episode.available == false || beforeRelease
+    if (episode.available != false && beforeRelease && releaseAt != null) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle, releaseAt) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                delay(releaseAt - System.currentTimeMillis())
+                beforeRelease = false
+            }
+        }
+    }
     val cardBgColor = NuvioTheme.colors.BackgroundCard
     val isFocusedState = remember { mutableStateOf(false) }
     val cardCornerRadius = remember(cardMetrics.cornerRadius, density) {
@@ -1085,16 +1109,10 @@ private fun EpisodeCard(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        compositingStrategy =
-                            CompositingStrategy.Offscreen
-                    }
                     .clipToBounds()
 
                     //Gradient for text legibility
-                    .drawWithContent {
-                        drawContent()
-
+                    .drawWithCache {
                         // Floor-fade text-protection scrim across the whole card: fully transparent
                         // over the artwork up top, easing in gradually (no abrupt onset, which banded
                         // into a visible "line" over smooth/blurred thumbnails) and ramping to ~95%
@@ -1113,10 +1131,13 @@ private fun EpisodeCard(
                             startY = 0f,
                             endY = size.height
                         )
-                        drawRect(
-                            brush = localBrush,
-                            alpha = if (isFocusedState.value) 1f else 0.94f
-                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = localBrush,
+                                alpha = if (isFocusedState.value) 1f else 0.94f
+                            )
+                        }
                     },
                 contentScale = ContentScale.Crop,
                 placeholder = bgPainter,
@@ -1503,24 +1524,24 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
     }
 }
 
-private fun formatEpisodeRuntime(runtimeMinutes: Int): String {
+private fun formatEpisodeRuntime(runtimeMinutes: Int, context: Context): String {
     if (runtimeMinutes <= 0) return ""
     val hours = runtimeMinutes / 60
     val minutes = runtimeMinutes % 60
     return when {
-        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h"
-        else -> "${minutes}m"
+        hours > 0 && minutes > 0 -> uiText(context, "%1\$dh %2\$dm", hours, minutes)
+        hours > 0 -> uiText(context, "%1\$dh", hours)
+        else -> uiText(context, "%1\$dm", minutes)
     }
 }
 
-private fun formatEpisodeCardDate(isoDate: String): String {
+private fun formatEpisodeCardDate(isoDate: String, context: Context): String {
     val locale = Locale.getDefault()
     val bestPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMy")
     val formatter = java.time.format.DateTimeFormatter.ofPattern(bestPattern, locale)
     val localDate = parseEpisodeReleaseLocalDate(isoDate) ?: return ""
     // Live TV fork: episodes not out yet say when they air (instead of looking like they're missing).
-    if (localDate.isAfter(java.time.LocalDate.now())) return "Airs " + formatter.format(localDate)
+    if (localDate.isAfter(java.time.LocalDate.now())) return uiText(context, "Airs %1\$s", formatter.format(localDate))
     return formatter.format(localDate)
 }
 

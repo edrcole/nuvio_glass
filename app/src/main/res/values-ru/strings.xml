@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="type_movie">Фильм</string>
     <string name="type_series">Сериал</string>
     <string name="type_unknown">Неизвестно</string>
@@ -1149,7 +1149,6 @@
     <string name="subtitle_dialog_title">Субтитры</string>
     <string name="subtitle_no_builtin">Встроенные субтитры недоступны</string>
     <string name="subtitle_loading_addon">Загрузка субтитров из аддонов\u2026</string>
-    <string name="subtitle_no_addon">Субтитры аддонов недоступны</string>
     <string name="subtitle_text_color">Цвет текста</string>
     <string name="subtitle_outline_color">Цвет обводки</string>
     <string name="subtitle_reset_defaults">Сбросить настройки</string>
@@ -3136,8 +3135,6 @@
     <string name="advanced_global_stats_overlay_subtitle">"Показывать память приложения, свободную системную память и текущий буфер воспроизведения на каждом экране."</string>
     <string name="playback_section_capabilities">"Возможности устройства"</string>
     <string name="playback_section_capabilities_desc">"Что это устройство может декодировать, отображать и передавать, с предлагаемыми настройками."</string>
-    <string name="playback_seek_preview">"Предварительный просмотр панели поиска (экспериментальный)"</string>
-    <string name="playback_seek_preview_sub">"Показывать миниатюру над панелью поиска во время прокрутки. Устройства более низкого уровня могут зависать или заикаться, пока эта функция включена."</string>
     <string name="playback_info">"Информация о воспроизведении"</string>
     <string name="playback_info_sub">"Покажите разрешение, кодек и скорость над заголовком, пока элементы управления видны."</string>
     <string name="playback_visible_buttons">"Видимые кнопки"</string>
@@ -3188,4 +3185,6 @@
     <string name="about_update_optimize_install_subtitle">"Более быстрый первый запуск после обновления, но приложение закрывается примерно на минуту во время установки. Выключите, чтобы вместо этого использовать экран установщика Android."</string>
     <string name="update_ready_closes">"Загрузка завершена. Приложение закрывается во время установки обновления, что может занять минуту. После этого откройте его снова."</string>
     <string name="update_ready_closes_and_reopens">"Загрузка завершена. Приложение закрывается во время установки обновления и открывается снова само по себе, что может занять минуту."</string>
+    <string name="settings_home_screen_rows">Ряды главного экрана</string>
+    <string name="settings_home_screen_rows_subtitle">Выберите порядок рядов на главном экране</string>
 </resources>

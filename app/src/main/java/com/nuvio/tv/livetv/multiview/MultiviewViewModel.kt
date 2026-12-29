@@ -40,7 +40,7 @@ class MultiviewViewModel @Inject constructor(
     channelStore: LiveTvChannelStore,
     val playback: LiveTvPlaybackController,
     profileManager: ProfileManager,
-    repository: LiveTvRepository,
+    private val repository: LiveTvRepository,
     private val guideDb: EpgDatabase,
     private val preferences: LiveTvPreferences,
     private val hooks: com.nuvio.tv.livetv.player.LiveTvPlayerHooks,
@@ -57,10 +57,20 @@ class MultiviewViewModel @Inject constructor(
         channelStore.displayChannels, preferences.userState, preferences.settings,
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Live TV's own settings (its layout). */
+    val liveSettings: StateFlow<LiveTvSettings> = preferences.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LiveTvSettings())
+
     /** The guide's chosen backdrop (Settings → Live TV), so Multiview matches the Guide and Sports. */
     val backdrop: StateFlow<String> = preferences.settings.map { it.guideBackdrop }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, "auto")
+
+    /** OneTube is offered in the picker unless its page is taken off the menu. */
+    val oneTubeShown: StateFlow<Boolean> = preferences.settings
+        .map { com.nuvio.tv.livetv.calendar.SideMenuPages.run { YOUTUBE !in hidden(it.sideMenuHidden) } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** The play bar's darkness ("Bar darkness"), which every panel over the video follows. */
     val panelBackground: StateFlow<String> = preferences.settings.map { it.panelBackground }
@@ -115,6 +125,10 @@ class MultiviewViewModel @Inject constructor(
     val use24HourClock: StateFlow<Boolean> = preferences.settings.map { it.use24HourClock }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** "Keep list open when changing channel" (Settings → Live TV): the channel picker stays after a pick. */
+    val keepListOpen: StateFlow<Boolean> = preferences.settings.map { it.overlayKeepOpen }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** The Live TV "Backup channel" setting (switch to another copy when a channel won't play). */
     val autoBackup: StateFlow<Boolean> = preferences.settings.map { it.autoBackupChannel }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -140,19 +154,19 @@ class MultiviewViewModel @Inject constructor(
     val autoReconnect: StateFlow<Boolean> = preferences.settings.map { it.autoReconnect }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    /** What's on now on each of these channels, read straight from the stored guide (no listings kept). */
+    /** What's on now on each of these channels, read from the stored guide (no listings kept). */
     suspend fun nowOn(keys: Collection<String>): Map<String, EpgProgram> = withContext(Dispatchers.IO) {
         if (keys.isEmpty()) return@withContext emptyMap()
-        val shift = preferences.settings.first().epgOffsetMinutes * 60_000L
+        val settings = preferences.settings.first()
+        val shift = settings.epgOffsetMinutes * 60_000L
         val now = System.currentTimeMillis()
-        val listings = runCatching { guideDb.range(now - shift, now - shift + 60_000L, light = true, channels = keys) }
-            .getOrDefault(emptyMap())
+        val listings = repository.nowNextForChannels(keys)
         buildMap {
             listings.forEach { (key, list) ->
-                list.asSequence()
-                    .map { p -> if (shift == 0L) p else p.copy(startMs = p.startMs + shift, stopMs = p.stopMs + shift) }
-                    .firstOrNull { it.isLive(now) }
-                    ?.let { put(key, it) }
+                val shifted = if (shift == 0L) list else list.map { p ->
+                    p.copy(startMs = p.startMs + shift, stopMs = p.stopMs + shift)
+                }
+                shifted.firstOrNull { it.isLive(now) }?.let { put(key, it) }
             }
         }
     }

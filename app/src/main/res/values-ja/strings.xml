@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">視聴を続ける</string>
     <string name="type_movie">映画</string>
     <string name="type_movies">映画</string>
@@ -1975,7 +1975,6 @@
     <string name="subtitle_dialog_title">字幕</string>
     <string name="subtitle_no_builtin">内蔵字幕はありません</string>
     <string name="subtitle_loading_addon">アドオンの字幕を読み込み中\u2026</string>
-    <string name="subtitle_no_addon">アドオン字幕はありません</string>
     <string name="subtitle_text_color">文字色</string>
     <string name="subtitle_outline_color">アウトラインの色</string>
     <string name="subtitle_reset_defaults">デフォルトにリセット</string>
@@ -3423,4 +3422,6 @@
     <string name="autosync_label_synced">自動同期済み</string>
     <string name="stream_resume_from_time">%1$s から再開</string>
     <string name="stream_resume_from_percent">%1$d%% から再開</string>
+    <string name="settings_home_screen_rows">ホーム画面の行</string>
+    <string name="settings_home_screen_rows_subtitle">ホーム画面の行の並び順を選択します</string>
 </resources>

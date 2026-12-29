@@ -33,11 +33,33 @@ internal fun PlayerRuntimeController.showControlsTemporarily() {
     scheduleHideControls()
 }
 
+/** How long the seek thumbnail, and the bar under it, stay after the last press. */
+internal const val SEEK_THUMB_HOLD_MS = 3_000L
+
+/** Points the seek thumbnail at [positionMs] and keeps it up; every further press moves it and starts the time again. */
+internal fun PlayerRuntimeController.holdSeekThumb(positionMs: Long) {
+    if (_playbackTimeline.value.isLive) return
+    hideSeekThumbJob?.cancel()
+    _uiState.update { it.copy(seekThumbPositionMs = positionMs) }
+    hideSeekThumbJob = scope.launch {
+        delay(SEEK_THUMB_HOLD_MS)
+        // Still being held down.
+        while (pendingPreviewSeekPosition != null) delay(250)
+        _uiState.update { it.copy(seekThumbPositionMs = null) }
+    }
+}
+
+internal fun PlayerRuntimeController.clearSeekThumb() {
+    hideSeekThumbJob?.cancel()
+    hideSeekThumbJob = null
+    if (_uiState.value.seekThumbPositionMs != null) _uiState.update { it.copy(seekThumbPositionMs = null) }
+}
+
 internal fun PlayerRuntimeController.showSeekOverlayTemporarily() {
     hideSeekOverlayJob?.cancel()
     _uiState.update { it.copy(showSeekOverlay = true) }
     hideSeekOverlayJob = scope.launch {
-        delay(1500)
+        delay(if (_uiState.value.seekThumbPositionMs != null) SEEK_THUMB_HOLD_MS else 1_500L)
         _uiState.update { it.copy(showSeekOverlay = false) }
     }
 }
@@ -217,32 +239,21 @@ internal fun PlayerRuntimeController.selectSubtitleTrack(trackIndex: Int) {
     _exoPlayer?.let { player ->
         Log.d(PlayerRuntimeController.TAG, "Selecting INTERNAL subtitle trackIndex=$trackIndex")
         stopSidecarAddonSubtitle(clearView = true)
-        val tracks = player.currentTracks
-        var currentSubIndex = 0
-        
-        tracks.groups.forEach { trackGroup ->
-            if (trackGroup.type == C.TRACK_TYPE_TEXT) {
-                for (i in 0 until trackGroup.length) {
-                    val format = trackGroup.getTrackFormat(i)
-                    if (format.id?.contains(PlayerRuntimeController.ADDON_SUBTITLE_TRACK_ID_PREFIX) == true) continue
-                    if (currentSubIndex == trackIndex) {
-                        val override = TrackSelectionOverride(trackGroup.mediaTrackGroup, i)
-                        player.trackSelectionParameters = player.trackSelectionParameters
-                            .buildUpon()
-                            .setOverrideForType(override)
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                            .build()
-                        _uiState.update {
-                            it.copy(
-                                selectedSubtitleTrackIndex = trackIndex,
-                                selectedAddonSubtitle = null
-                            )
-                        }
-                        return
-                    }
-                    currentSubIndex++
-                }
-            }
+        // Same list as the track list, so the position picks the track the list shows.
+        val ref = exoSubtitleTrackRefs(player.currentTracks) { position ->
+            context.getString(com.nuvio.tv.R.string.player_track_subtitle_fallback, position)
+        }.getOrNull(trackIndex) ?: return
+        val override = TrackSelectionOverride(ref.mediaTrackGroup, ref.trackIndex)
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setOverrideForType(override)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+        _uiState.update {
+            it.copy(
+                selectedSubtitleTrackIndex = trackIndex,
+                selectedAddonSubtitle = null
+            )
         }
     }
 }
@@ -528,7 +539,7 @@ internal fun PlayerRuntimeController.selectAddonSubtitle(subtitle: Subtitle) {
         val trackTitle = buildAddonSubtitleTrackId(subtitle)
         AutoSyncSyncedSubtitle.clear() // AutoSync hook
         mpvAddonSubtitleSelectionJob = scope.launch {
-            val localPath = try {
+            val localPath = if (com.nuvio.tv.core.usenet.UsenetSidecar.isSubtitleUrl(subtitle.url)) subtitle.url else try {
                 val decodedBody = downloadSubtitleBody(subtitle.url, subtitle.lang, subtitle.headers)
                 val sanitized = SubtitleMojibakeSanitizer.sanitize(decodedBody).toString()
                 val cacheDir = java.io.File(context.cacheDir, "subtitles").also { it.mkdirs() }
@@ -536,6 +547,10 @@ internal fun PlayerRuntimeController.selectAddonSubtitle(subtitle: Subtitle) {
                 val file = java.io.File(cacheDir, "mpv_${subtitle.id.hashCode()}.$ext")
                 file.writeText(sanitized, Charsets.UTF_8)
                 file.absolutePath
+            } catch (e: com.nuvio.tv.core.player.SubtitleArchiveException) {
+                // mpv cannot open the archive either, so falling back to the URL would only fail again.
+                Log.w(PlayerRuntimeController.TAG, "Subtitle archive unusable for MPV: ${e.message}")
+                return@launch
             } catch (e: Exception) {
                 Log.w(PlayerRuntimeController.TAG, "Failed to cache normalized subtitle for MPV, falling back to URL", e)
                 subtitle.url
@@ -685,8 +700,8 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
             filename = currentFilename,
             responseHeaders = currentStreamResponseHeaders,
             mimeTypeOverride = currentStreamMimeType,
-            audioDelayUsProvider = audioDelayUs::get,
-            cacheKey = currentStreamCacheKey
+            cacheKey = currentStreamCacheKey,
+            clearKeys = currentClearKeys
         ),
         currentPosition
     )
@@ -826,3 +841,4 @@ internal fun PlayerRuntimeController.captureCurrentAudioSelectionForSubtitleRefr
     }
     return null
 }
+

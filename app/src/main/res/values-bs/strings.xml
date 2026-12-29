@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="type_movie">Film</string>
     <string name="type_series">Serija</string>
     <string name="type_unknown">Nepoznato</string>
@@ -966,7 +966,6 @@
     <string name="subtitle_dialog_title">Titlovi</string>
     <string name="subtitle_no_builtin">Nema ugrađenih titlova</string>
     <string name="subtitle_loading_addon">Učitavanje titlova sa addona…</string>
-    <string name="subtitle_no_addon">Nema dostupnih addon titlova</string>
     <string name="subtitle_text_color">Boja Teksta</string>
     <string name="subtitle_outline_color">Boja Outline-a</string>
     <string name="subtitle_reset_defaults">Vrati na Zadano</string>
@@ -1483,4 +1482,6 @@
     <string name="collections_tab_combined">Kombinovano</string>
 
     <string name="settings_vpn">VPN</string>
+    <string name="settings_home_screen_rows">Redovi početnog ekrana</string>
+    <string name="settings_home_screen_rows_subtitle">Odaberite redoslijed redova na početnom ekranu</string>
 </resources>

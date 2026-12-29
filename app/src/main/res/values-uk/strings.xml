@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">Продовжити перегляд</string>
     <string name="type_movie">Фільм</string>
     <string name="type_movies">Фільми</string>
@@ -1480,7 +1480,6 @@
     <string name="subtitle_dialog_title">Субтитри</string>
     <string name="subtitle_no_builtin">Вбудовані субтитри недоступні</string>
     <string name="subtitle_loading_addon">Завантаження субтитрів з адонів\u2026</string>
-    <string name="subtitle_no_addon">Субтитри адонів недоступні</string>
     <string name="subtitle_text_color">Колір тексту</string>
     <string name="subtitle_outline_color">Колір обведення</string>
     <string name="subtitle_reset_defaults">Скинути налаштування</string>
@@ -2723,4 +2722,6 @@
     <string name="detail_tmdb_fallback_title">TMDB %1$d</string>
     <string name="collections_editor_tmdb_collection_fallback">Колекція TMDB %1$d</string>
     <string name="settings_vpn">VPN</string>
+    <string name="settings_home_screen_rows">Ряди головного екрана</string>
+    <string name="settings_home_screen_rows_subtitle">Виберіть порядок рядів на головному екрані</string>
 </resources>

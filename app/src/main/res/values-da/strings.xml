@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">Fortsæt med at se</string>
     <string name="type_movie">Film</string>
     <string name="type_movies">Film</string>
@@ -1486,7 +1486,6 @@
     <string name="subtitle_dialog_title">Undertekster</string>
     <string name="subtitle_no_builtin">Ingen indbyggede undertekster tilgængelige</string>
     <string name="subtitle_loading_addon">Indlæser undertekster fra addons\u2026</string>
-    <string name="subtitle_no_addon">Ingen addon-undertekster tilgængelige</string>
     <string name="subtitle_text_color">Tekstfarve</string>
     <string name="subtitle_outline_color">Omridsfarve</string>
     <string name="subtitle_reset_defaults">Nulstil standarder</string>
@@ -2691,4 +2690,6 @@
     <string name="detail_tmdb_fallback_title">TMDB %1$d</string>
     <string name="collections_editor_tmdb_collection_fallback">TMDB Collection %1$d</string>
     <string name="settings_vpn">VPN</string>
+    <string name="settings_home_screen_rows">Rækker på startskærmen</string>
+    <string name="settings_home_screen_rows_subtitle">Vælg rækkefølgen af rækker på din startskærm</string>
 </resources>

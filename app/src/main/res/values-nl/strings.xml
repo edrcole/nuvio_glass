@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">Verder kijken</string>
     <string name="type_movie">Film</string>
     <string name="type_movies">Films</string>
@@ -1955,7 +1955,6 @@
     <string name="subtitle_dialog_title">Ondertiteling</string>
     <string name="subtitle_no_builtin">Geen ingebouwde ondertitels beschikbaar</string>
     <string name="subtitle_loading_addon">Ondertitels laden van add-ons\u2026</string>
-    <string name="subtitle_no_addon">Geen ondertitels van add-ons beschikbaar</string>
     <string name="subtitle_text_color">Tekstkleur</string>
     <string name="subtitle_outline_color">Randkleur</string>
     <string name="subtitle_reset_defaults">Standaardwaarden herstellen</string>
@@ -3431,8 +3430,6 @@
     <string name="advanced_global_stats_overlay_subtitle">"Toon app-geheugen, vrij systeemgeheugen en de huidige afspeelbuffer op elk scherm"</string>
     <string name="playback_section_capabilities">"Apparaatmogelijkheden"</string>
     <string name="playback_section_capabilities_desc">"Wat dit apparaat kan decoderen, weergeven en doorgeven, met voorgestelde instellingen."</string>
-    <string name="playback_seek_preview">"Zoekbalkvoorbeeld (experimenteel)"</string>
-    <string name="playback_seek_preview_sub">"Toon een miniatuur boven de zoekbalk tijdens het scrubben. Apparaten uit het lagere segment kunnen vastlopen of haperen terwijl dit is ingeschakeld."</string>
     <string name="playback_info">"Afspeelinformatie"</string>
     <string name="playback_info_sub">"Toon resolutie, codec en snelheid boven de titel terwijl de bedieningselementen zichtbaar zijn."</string>
     <string name="playback_visible_buttons">"Zichtbare knoppen"</string>
@@ -3483,4 +3480,6 @@
     <string name="about_update_optimize_install_subtitle">"Snellere eerste lancering na een update, maar de app sluit ongeveer een minuut tijdens de installatie. Schakel dit uit om in plaats daarvan het Android-installatiescherm te gebruiken"</string>
     <string name="update_ready_closes">"Downloaden voltooid. De app wordt gesloten terwijl de update wordt geïnstalleerd, wat een minuut kan duren. Open het daarna opnieuw."</string>
     <string name="update_ready_closes_and_reopens">"Downloaden voltooid. De app sluit terwijl de update wordt geïnstalleerd en wordt vanzelf weer geopend, wat een minuut kan duren."</string>
+    <string name="settings_home_screen_rows">Rijen op startscherm</string>
+    <string name="settings_home_screen_rows_subtitle">Kies de volgorde van de rijen op je startscherm</string>
 </resources>

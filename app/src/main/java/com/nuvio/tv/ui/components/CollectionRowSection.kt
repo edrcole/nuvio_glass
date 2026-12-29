@@ -6,6 +6,7 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 
@@ -85,7 +86,14 @@ fun CollectionRowSection(
     onItemFocused: (itemIndex: Int) -> Unit = {},
     onFolderFocused: (collection: Collection, folder: CollectionFolder) -> Unit = { _, _ -> },
     entryFocusRequester: FocusRequester? = null,
-    rowFocusRequester: FocusRequester = remember { FocusRequester() }
+    rowFocusRequester: FocusRequester = remember { FocusRequester() },
+    rowAlignmentKey: String? = null,
+    rowAlignments: MutableMap<String, HomeRowAlignmentState>? = null,
+    savedScrollIndex: Int = 0,
+    savedScrollOffset: Int = 0,
+    hasSavedScrollState: Boolean = false,
+    savedAnchorKey: String? = null,
+    savedFocusedItemKey: String? = null
 ) {
     val currentOnFolderClick by rememberUpdatedState(onFolderClick)
     val currentOnItemFocused by rememberUpdatedState(onItemFocused)
@@ -97,6 +105,47 @@ fun CollectionRowSection(
     fun folderFocusKey(index: Int, folder: CollectionFolder): String {
         return "collection_${collection.id}_folder_${folder.id}"
     }
+
+    var rowHasFocus by remember { mutableStateOf(false) }
+    val localRowAlignments = remember { mutableMapOf<String, HomeRowAlignmentState>() }
+    val alignmentMap = rowAlignments ?: localRowAlignments
+    val alignmentKey = rowAlignmentKey ?: "collection_${collection.id}"
+    HomeRowAlignmentEffect(
+        alignmentKey = alignmentKey,
+        listState = listState,
+        savedScrollIndex = 0,
+        savedScrollOffset = 0,
+        currentFirstKey = {
+            collection.folders.firstOrNull()?.let { folderFocusKey(0, it) }
+        },
+        itemCount = { collection.folders.size },
+        hasFocus = { rowHasFocus },
+        focusRestorePending = {
+            focusedItemIndex >= 0 && focusedItemIndex < collection.folders.size &&
+                lastRequestedFocusKey != collection.folders.getOrNull(focusedItemIndex)
+                    ?.let { folderFocusKey(focusedItemIndex, it) }
+        },
+        hasPendingFocusTarget = { false },
+        alignments = alignmentMap,
+        hasSavedScrollState = hasSavedScrollState,
+        savedAnchorKey = savedAnchorKey,
+        savedFocusedItemKey = savedFocusedItemKey,
+        savedFocusedItemIndex = {
+            if (lastFocusedItemIndex >= 0) lastFocusedItemIndex else focusedItemIndex
+        },
+        pendingFocusRestoreIndex = {
+            if (focusedItemIndex in collection.folders.indices &&
+                lastRequestedFocusKey != folderFocusKey(
+                    focusedItemIndex,
+                    collection.folders[focusedItemIndex]
+                )
+            ) {
+                focusedItemIndex
+            } else {
+                -1
+            }
+        }
+    )
 
     // Clean up stale focus requesters when folders change
     LaunchedEffect(collection.folders) {
@@ -183,6 +232,7 @@ fun CollectionRowSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(rowFocusRequester)
+                    .onFocusChanged { rowHasFocus = it.hasFocus }
                     .focusRestorer {
                         val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
                         val restoreIdx = lastFocusedItemIndex.takeIf { it in visibleIndices }
@@ -202,7 +252,7 @@ fun CollectionRowSection(
                     items = collection.folders,
                     key = { index, folder -> folderFocusKey(index, folder) },
                     contentType = { _, _ -> "collection_folder" }
-                ) { index, folder ->
+                ) { index, folder -> PinWhilePresent {
                     val isEntryTarget by remember(entryFocusRequester, index) {
                         derivedStateOf {
                             val targetIndex = if (lastFocusedItemIndex >= 0) {
@@ -219,13 +269,14 @@ fun CollectionRowSection(
                         collection = collection,
                         posterCardStyle = posterCardStyle,
                         onClick = remember(collection.id, folder.id) { { currentOnFolderClick(collection.id, folder.id) } },
-                        onFocused = remember(index, folder.id) {
+                        onFocused = remember(index, folder.id, alignmentKey) {
                             {
                                 if (lastFocusedItemIndex != index) {
                                     lastFocusedItemIndex = index
                                     currentOnItemFocused(index)
                                 }
                                 currentOnFolderFocused(collection, folder)
+                                recordHomeRowUserFocus(alignmentMap, alignmentKey, index)
                             }
                         },
                         modifier = if (isEntryTarget) Modifier.focusRequester(entryFocusRequester!!) else Modifier,
@@ -233,7 +284,7 @@ fun CollectionRowSection(
                             folderFocusKey(index, folder)
                         ) { FocusRequester() }
                     )
-                }
+                } }
             }
         } // CompositionLocalProvider
     }
@@ -253,16 +304,32 @@ private fun FolderCard(
     val tileWidth: Dp
     val tileHeight: Dp
     var isFocused by remember { mutableStateOf(false) }
+    // The row's height is the shared Home tile's; the folder's shape only decides how wide it is
+    // (landscape is the tile itself).
+    val homeTile = rememberHomeTile()
     when (folder.tileShape) {
-        PosterShape.POSTER -> { tileWidth = posterCardStyle.width; tileHeight = posterCardStyle.height }
-        PosterShape.LANDSCAPE -> { tileWidth = posterCardStyle.width * (16f / 9f); tileHeight = posterCardStyle.width }
-        PosterShape.SQUARE -> { tileWidth = posterCardStyle.width; tileHeight = posterCardStyle.width }
+        PosterShape.POSTER -> {
+            tileWidth = homeTile?.let { it.height * (2f / 3f) } ?: posterCardStyle.width
+            tileHeight = homeTile?.height ?: posterCardStyle.height
+        }
+        PosterShape.LANDSCAPE -> {
+            tileWidth = homeTile?.width ?: (posterCardStyle.width * (16f / 9f))
+            tileHeight = homeTile?.height ?: posterCardStyle.width
+        }
+        PosterShape.SQUARE -> {
+            tileWidth = homeTile?.height ?: posterCardStyle.width
+            tileHeight = homeTile?.height ?: posterCardStyle.width
+        }
     }
 
     val shape = RoundedCornerShape(posterCardStyle.cornerRadius)
     val cardDepthStyle = LocalCardDepthStyle.current
+    val activeImageUrl = collectionFolderCardImageUrl(folder, isFocused)
+    val loadedCover = remember(activeImageUrl) { mutableStateOf<coil3.Image?>(null) }
+    val artworkListener = com.nuvio.tv.ui.components.homeArtworkListener()
     val cardGlow = rememberArtworkBackedCardGlow(
-        imageUrl = folder.coverImageUrl,
+        cover = loadedCover.value,
+        isFocused = isFocused,
         fallbackSeed = "${collection.title}:${folder.title}:${folder.coverEmoji.orEmpty()}",
         enabled = collection.focusGlowEnabled
     )
@@ -301,10 +368,13 @@ private fun FolderCard(
                     style = cardDepthStyle
                 )
         ) {
-            val activeImageUrl = collectionFolderCardImageUrl(folder, isFocused)
             if (!activeImageUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = activeImageUrl,
+                    model = com.nuvio.tv.ui.components.rememberCollectionFolderCover(activeImageUrl),
+                    onSuccess = { success ->
+                        loadedCover.value = success.result.image
+                        artworkListener?.invoke(success)
+                    },
                     contentDescription = if (folder.hideTitle) folder.title else null,
                     modifier = Modifier
                         .fillMaxSize()

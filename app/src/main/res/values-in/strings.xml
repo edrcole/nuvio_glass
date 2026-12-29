@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">Lanjutkan Menonton</string>
     <string name="type_movie">Film</string>
     <string name="type_movies">Film</string>
@@ -1423,7 +1423,6 @@
     <string name="subtitle_dialog_title">Subtitle</string>
     <string name="subtitle_no_builtin">Tidak ada subtitle bawaan tersedia</string>
     <string name="subtitle_loading_addon">Memuat subtitle dari addon\u2026</string>
-    <string name="subtitle_no_addon">Tidak ada subtitle addon tersedia</string>
     <string name="subtitle_text_color">Warna Teks</string>
     <string name="subtitle_outline_color">Warna Garis Tepi</string>
     <string name="subtitle_reset_defaults">Setelan Bawaan</string>
@@ -3470,4 +3469,6 @@
         <item quantity="other">Masih memuat setelah %1$d detik</item>
     </plurals>
 
+    <string name="settings_home_screen_rows">Baris Layar Beranda</string>
+    <string name="settings_home_screen_rows_subtitle">Pilih urutan baris di layar beranda Anda</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -22,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,6 +65,7 @@ import androidx.compose.ui.Alignment
 import com.nuvio.tv.ui.components.CatalogRowSection
 import com.nuvio.tv.ui.components.CollectionRowSection
 import com.nuvio.tv.ui.components.ContinueWatchingSection
+import com.nuvio.tv.ui.components.HomeRowAlignmentState
 import com.nuvio.tv.ui.components.LocalLandscapePosterMode
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
@@ -110,7 +114,8 @@ fun ClassicHomeContent(
     onSaveFocusState: (Int, Int, String?, Map<String, String>, Map<String, Int>, Map<String, String>, Int, Int) -> Unit,
     onFocusedRowKeyChanged: (String?) -> Unit = {},
     scrollToTopTrigger: Int = 0,
-    onRequestLazyCatalogLoad: (String) -> Unit = {}
+    onRequestLazyCatalogLoad: (String) -> Unit = {},
+    onPrefetchCatalogs: suspend (List<String>) -> Unit = {}
 ) {
     // Live TV fork: where the Live TV row goes (null = hidden).
     val liveTvRowAbove = com.nuvio.tv.livetv.home.rememberLiveTvHomeRowPosition()
@@ -131,20 +136,48 @@ fun ClassicHomeContent(
     val classicLandscapeCatalogWidth = classicCatalogPosterCardStyle.height
     val classicLandscapeCatalogHeight = classicLandscapeCatalogWidth / (16f / 9f)
     val globalLandscape = LocalLandscapePosterMode.current
-    val classicContinueWatchingCardWidth = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape) {
+    // The user's Tile size (Layout settings) applies to the tile every Home row shares.
+    val userTileScale = com.nuvio.tv.ui.components.rememberHomeTileScale()
+    val upcomingRowWidthScale = com.nuvio.tv.ui.components.rememberUpcomingHomeRowScale()
+    val newUpcomingRow by com.nuvio.tv.livetv.calendar.CalendarHomeFeed.newUpcomingRowFlow.collectAsState()
+    val classicContinueWatchingCardWidth = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape, userTileScale) {
         when (uiState.continueWatchingCardStyle) {
             ContinueWatchingCardStyle.POSTER -> if (globalLandscape) classicLandscapeCatalogWidth else classicCatalogPosterCardStyle.width
-            ContinueWatchingCardStyle.WIDE -> if (globalLandscape) classicLandscapeCatalogWidth else classicSecondaryPosterCardStyle.width * 2.5f
-            ContinueWatchingCardStyle.CARD -> if (globalLandscape) classicLandscapeCatalogWidth else classicSecondaryPosterCardStyle.width * (16f / 9f)
+            ContinueWatchingCardStyle.WIDE -> (if (globalLandscape) classicLandscapeCatalogWidth else classicSecondaryPosterCardStyle.width * 2.5f) * userTileScale
+            ContinueWatchingCardStyle.CARD -> (if (globalLandscape) classicLandscapeCatalogWidth else classicSecondaryPosterCardStyle.width * (16f / 9f)) * userTileScale
         }
     }
-    val classicContinueWatchingImageHeight = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape) {
+    val classicContinueWatchingImageHeight = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape, userTileScale) {
         when (uiState.continueWatchingCardStyle) {
             ContinueWatchingCardStyle.POSTER -> if (globalLandscape) classicLandscapeCatalogHeight else classicCatalogPosterCardStyle.height
-            ContinueWatchingCardStyle.WIDE -> if (globalLandscape) classicLandscapeCatalogHeight else classicSecondaryPosterCardStyle.width * 2.5f * 0.4f
-            ContinueWatchingCardStyle.CARD -> if (globalLandscape) classicLandscapeCatalogHeight else classicSecondaryPosterCardStyle.width
+            ContinueWatchingCardStyle.WIDE -> (if (globalLandscape) classicLandscapeCatalogHeight else classicSecondaryPosterCardStyle.width * 2.5f * 0.4f) * userTileScale
+            ContinueWatchingCardStyle.CARD -> (if (globalLandscape) classicLandscapeCatalogHeight else classicSecondaryPosterCardStyle.width) * userTileScale
         }
     }
+    // The tile every row shares: Continue Watching's 16:9 card size, whatever style it is set to.
+    val classicTileGap = NuvioTheme.spacing.lg
+    val classicHomeTile = remember(
+        classicSecondaryPosterCardStyle,
+        classicLandscapeCatalogWidth,
+        classicLandscapeCatalogHeight,
+        globalLandscape,
+        classicTileGap
+    ) {
+        if (globalLandscape) {
+            com.nuvio.tv.ui.components.HomeTile(
+                classicLandscapeCatalogWidth,
+                classicLandscapeCatalogHeight,
+                classicTileGap
+            )
+        } else {
+            com.nuvio.tv.ui.components.HomeTile(
+                classicSecondaryPosterCardStyle.width * (16f / 9f),
+                classicSecondaryPosterCardStyle.width,
+                classicTileGap
+            )
+        }
+    }
+    SideEffect { com.nuvio.tv.ui.components.HomeTiles.publish(classicHomeTile) }
     // Match catalog poster label style so CW poster titles look the same as catalog ones.
     val classicPosterTitleStyle = if (uiState.continueWatchingCardStyle == ContinueWatchingCardStyle.POSTER) {
         MaterialTheme.typography.titleMedium
@@ -216,6 +249,7 @@ fun ClassicHomeContent(
 
     // Store scroll state for each row to persist position during recycling
     val rowStates = remember { mutableMapOf<String, LazyListState>() }
+    val rowAlignments = remember { mutableMapOf<String, HomeRowAlignmentState>() }
     val rowFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val rowFocusedItemIndex = remember { mutableMapOf<String, Int>() }
     // Item keys of each row as they were when its focused index was last recorded, so the index
@@ -281,11 +315,12 @@ fun ClassicHomeContent(
             uiState.catalogRows.filter { it.items.isNotEmpty() }.map { HomeRow.Catalog(it) }
         }
     }
-    val visibleRowKeys = remember(visibleHomeRows) {
-        visibleHomeRows.mapTo(mutableSetOf()) { row ->
+    val visibleRowKeys: Set<String> = remember(visibleHomeRows) {
+        visibleHomeRows.mapTo(mutableSetOf<String>()) { row ->
             when (row) {
                 is HomeRow.Catalog -> row.row.stableKey()
                 is HomeRow.CollectionRow -> "collection_${row.collection.id}"
+                is HomeRow.LiveRow -> row.key
                 is HomeRow.PlaceholderCatalog -> row.stableCatalogKey
             }
         }
@@ -428,43 +463,13 @@ fun ClassicHomeContent(
         return
     }
 
-    // Lazy catalog loading: trigger load when rows approach visibility
-    val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
-    val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
-    LaunchedEffect(columnListState) {
-        val prefetchAhead = 1
-        snapshotFlow {
-            val info = columnListState.layoutInfo
-            val firstVisible = info.visibleItemsInfo.firstOrNull()?.index ?: -1
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            firstVisible to lastVisible
-        }.collectLatest { (firstVisible, lastVisible) ->
-            if (lastVisible < 0) return@collectLatest
-            // Debounce: restarts on every new emission during rapid scroll.
-            // Only fires when visible indices stabilize for 240ms.
-            delay(240)
-            val rows = latestVisibleHomeRows.value
-            // Offset for hero + Live TV + Continue Watching + On Demand + Upcoming sections
-            // that precede homeRows in LazyColumn
-            val heroOffset = if (uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()) 1 else 0
-            val cwOffset = if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0
-            val liveTvOffset = if (liveTvRowAbove != null) 1 else 0
-            val onDemandOffset = if (uiState.onDemandContinueWatchingItems.isNotEmpty()) 1 else 0
-            val youtubeOffset = if (uiState.youtubeContinueWatchingItems.isNotEmpty()) 1 else 0
-            val upcomingOffset =
-                if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0
-            val rowsOffset = heroOffset + cwOffset + liveTvOffset + onDemandOffset + youtubeOffset + upcomingOffset
-            for (idx in firstVisible.coerceAtLeast(0)..(lastVisible + prefetchAhead)) {
-                val rowIdx = idx - rowsOffset
-                val row = rows.getOrNull(rowIdx) ?: continue
-                if (row is HomeRow.Catalog && row.row.isLoading &&
-                    row.row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                ) {
-                    val key = row.row.legacyKey()
-                    latestOnRequestLazyCatalogLoad.value(key)
-                }
-            }
-        }
+    // Home rows are the final items, after the optional hero, Live TV and history rows.
+    ObserveHomeCatalogDemand(columnListState, onRequestLazyCatalogLoad, onPrefetchCatalogs) { index ->
+        val offset = columnListState.layoutInfo.totalItemsCount - visibleHomeRows.size
+        val row = (visibleHomeRows.getOrNull(index - offset) as? HomeRow.Catalog)?.row
+        if (row != null && row.isLoading && row.items.firstOrNull()?.id?.startsWith("__placeholder_") == true) {
+            row.legacyKey()
+        } else null
     }
 
     val isVerticalScrollingState = remember(columnListState) {
@@ -719,7 +724,9 @@ fun ClassicHomeContent(
                     cardStyle = uiState.continueWatchingCardStyle,
                     cornerRadius = posterCardStyle.cornerRadius,
                     posterTitleOverride = classicPosterTitleStyle,
-                    listState = cwListState
+                    listState = cwListState,
+                    rowAlignmentKey = "continue_watching",
+                    rowAlignments = rowAlignments
                 )
             }
 }
@@ -728,17 +735,25 @@ fun ClassicHomeContent(
         // YouTube fork: videos started on the YouTube page, in their own row.
         if (uiState.continueWatchingEnabled && uiState.youtubeContinueWatchingItems.isNotEmpty()) {
             item(key = "youtube_continue_watching", contentType = "youtube_continue_watching") {
+                val youtubeRowContext = androidx.compose.ui.platform.LocalContext.current
                 ContinueWatchingSection(
                     items = uiState.youtubeContinueWatchingItems,
                     title = stringResource(R.string.youtube_continue_watching),
                     showLiveTvHint = false,
-                    showOptionsMenu = false,
+                    // Hold OK: start from the beginning, or take the video off this row.
+                    showOptionsMenu = true,
+                    showDetailsOption = false,
                     onItemClick = { item -> onContinueWatchingClick(item) },
                     onStartFromBeginning = onContinueWatchingStartFromBeginning,
                     showManualPlayOption = false,
                     onPlayManually = {},
                     onDetailsClick = {},
-                    onRemoveItem = {},
+                    onRemoveItem = { item ->
+                        com.nuvio.tv.youtube.YouTubeProgress.hideFromContinueWatching(
+                            youtubeRowContext,
+                            (item as? ContinueWatchingItem.InProgress)?.progress?.contentId
+                        )
+                    },
                     focusedItemIndex = if (
                         shouldRequestInitialFocus &&
                         !heroVisible &&
@@ -748,7 +763,9 @@ fun ClassicHomeContent(
                     imageHeight = classicContinueWatchingImageHeight,
                     cardStyle = uiState.continueWatchingCardStyle,
                     cornerRadius = posterCardStyle.cornerRadius,
-                    posterTitleOverride = classicPosterTitleStyle
+                    posterTitleOverride = classicPosterTitleStyle,
+                    rowAlignmentKey = "youtube_continue_watching",
+                    rowAlignments = rowAlignments
                 )
             }
         }
@@ -759,17 +776,39 @@ fun ClassicHomeContent(
         // Live TV fork: the On Demand titles you started, in their own row.
         if (uiState.onDemandContinueWatchingItems.isNotEmpty()) {
             item(key = "on_demand_continue_watching", contentType = "on_demand_continue_watching") {
+                val onDemandVodActions = com.nuvio.tv.livetv.home.LocalHomeVodActions.current
                 ContinueWatchingSection(
                     items = uiState.onDemandContinueWatchingItems,
                     title = stringResource(R.string.on_demand_continue_watching),
                     showLiveTvHint = false,
-                    showOptionsMenu = false,
+                    showOptionsMenu = true,
                     onItemClick = { item -> onContinueWatchingClick(item) },
                     onStartFromBeginning = onContinueWatchingStartFromBeginning,
                     showManualPlayOption = showContinueWatchingManualPlayOption,
                     onPlayManually = onContinueWatchingPlayManually,
-                    onDetailsClick = {},
-                    onRemoveItem = {},
+                    onDetailsClick = { item ->
+                        val id = when (item) {
+                            is ContinueWatchingItem.InProgress -> item.progress.contentId
+                            is ContinueWatchingItem.NextUp -> item.info.contentId
+                        }
+                        onDemandVodActions.openProviderDetails(id)
+                    },
+                    onRemoveItem = { item ->
+                        val contentId = when (item) {
+                            is ContinueWatchingItem.InProgress -> item.progress.contentId
+                            is ContinueWatchingItem.NextUp -> item.info.contentId
+                        }
+                        val season = when (item) {
+                            is ContinueWatchingItem.InProgress -> item.progress.season
+                            is ContinueWatchingItem.NextUp -> item.info.seedSeason
+                        }
+                        val episode = when (item) {
+                            is ContinueWatchingItem.InProgress -> item.progress.episode
+                            is ContinueWatchingItem.NextUp -> item.info.seedEpisode
+                        }
+                        onRemoveContinueWatching(contentId, season, episode, item is ContinueWatchingItem.NextUp)
+                    },
+                    onMarkWatched = onMarkContinueWatchingWatched,
                     blurUnwatchedEpisodes = uiState.blurUnwatchedEpisodes,
                     useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
                     focusedItemIndex = if (
@@ -781,11 +820,13 @@ fun ClassicHomeContent(
                     imageHeight = classicContinueWatchingImageHeight,
                     cardStyle = uiState.continueWatchingCardStyle,
                     cornerRadius = posterCardStyle.cornerRadius,
-                    posterTitleOverride = classicPosterTitleStyle
+                    posterTitleOverride = classicPosterTitleStyle,
+                    rowAlignmentKey = "on_demand_continue_watching",
+                    rowAlignments = rowAlignments
                 )
             }
         }
-        if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) {
+        if (uiState.upcomingRowEnabled && uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) {
             item(key = "upcoming_section", contentType = "upcoming_section") {
                 LaunchedEffect(upcomingPendingScrollToStart.intValue) {
                     if (upcomingPendingScrollToStart.intValue > 0) {
@@ -858,12 +899,19 @@ fun ClassicHomeContent(
                                 ?.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled)
                         }
                     },
-                    cardWidth = classicContinueWatchingCardWidth,
+                    cardWidth = (if (newUpcomingRow) {
+                        com.nuvio.tv.ui.components.UPCOMING_SCHEDULE_CARD_WIDTH
+                    } else {
+                        classicContinueWatchingCardWidth
+                    }) * upcomingRowWidthScale,
                     imageHeight = classicContinueWatchingImageHeight,
                     cardStyle = uiState.continueWatchingCardStyle,
                     cornerRadius = posterCardStyle.cornerRadius,
                     posterTitleOverride = classicPosterTitleStyle,
-                    listState = upcomingListState
+                    listState = upcomingListState,
+                    isUpcomingSection = newUpcomingRow,
+                    rowAlignmentKey = "upcoming_section",
+                    rowAlignments = rowAlignments
                 )
             }
         }
@@ -877,6 +925,7 @@ fun ClassicHomeContent(
                         "${r.stableKey()}_$index"
                     }
                     is HomeRow.CollectionRow -> "collection_${item.collection.id}"
+                    is HomeRow.LiveRow -> item.key
                     is HomeRow.PlaceholderCatalog -> "${item.stableCatalogKey}_$index"
                 }
             },
@@ -884,25 +933,15 @@ fun ClassicHomeContent(
                 when (item) {
                     is HomeRow.Catalog -> "catalog_row"
                     is HomeRow.CollectionRow -> "collection_row"
+                    is HomeRow.LiveRow -> "live_row"
                     is HomeRow.PlaceholderCatalog -> "catalog_row"
                 }
             }
-        ) { index, homeRow ->
+        ) { index, homeRow -> PinWhilePresent {
             when (homeRow) {
                 is HomeRow.Catalog -> {
                     val catalogRow = homeRow.row
                     val catalogKey = catalogRow.stableKey()
-                    // A placeholder row that is being composed is on (or near) the screen:
-                    // request its catalog here too. The scroll-trigger further up misses the
-                    // first layout sometimes, which left rows as gray cards even though their
-                    // catalog had already been requested nowhere else.
-                    if (catalogRow.isLoading &&
-                        catalogRow.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                    ) {
-                        androidx.compose.runtime.LaunchedEffect(catalogKey) {
-                            onRequestLazyCatalogLoad(catalogRow.legacyKey())
-                        }
-                    }
                     val currentItemKeys = catalogRow.stableItemKeys()
                     rowFocusedItemIndex[catalogKey]?.let { storedIdx ->
                         previousRowItemKeys[catalogKey]
@@ -947,6 +986,7 @@ fun ClassicHomeContent(
                         focusedPosterBackdropExpandDelaySeconds = uiState.focusedPosterBackdropExpandDelaySeconds,
                         focusedPosterBackdropTrailerEnabled = uiState.focusedPosterBackdropTrailerEnabled,
                         focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
+                        descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
                         trailerPreviewUrls = stableTrailerPreviewUrls.value,
                         trailerPreviewAudioUrls = stableTrailerPreviewAudioUrls.value,
                         onRequestTrailerPreview = onRequestTrailerPreview,
@@ -969,6 +1009,12 @@ fun ClassicHomeContent(
                         enableRowFocusRestorer = true,
                         focusedItemIndex = focusedItemIndex,
                         restorerFocusedIndex = rowFocusedItemIndex[catalogKey] ?: focusedItemIndex,
+                        rowAlignmentKey = catalogKey,
+                        rowAlignments = rowAlignments,
+                        savedScrollIndex = focusState.catalogRowScrollStates[catalogKey] ?: 0,
+                        hasSavedScrollState = focusState.catalogRowScrollStates.containsKey(catalogKey),
+                        savedAnchorKey = focusState.catalogRowScrollAnchors[catalogKey],
+                        savedFocusedItemKey = focusState.focusedItemKeyByRow[catalogKey],
                         onItemFocused = { itemIndex ->
                             if (!shouldRestoreFocus || itemIndex == focusedItemIndex) {
                                 if (restoringFocus) restoringFocus = false
@@ -1007,6 +1053,12 @@ fun ClassicHomeContent(
                         posterCardStyle = classicSecondaryPosterCardStyle,
                         focusedItemIndex = collectionFocusedItemIndex,
                         rowFocusRequester = rowFocusRequesters.getOrPut(collectionKey) { FocusRequester() },
+                        rowAlignmentKey = collectionKey,
+                        rowAlignments = rowAlignments,
+                        savedScrollIndex = focusState.catalogRowScrollStates[collectionKey] ?: 0,
+                        hasSavedScrollState = focusState.catalogRowScrollStates.containsKey(collectionKey),
+                        savedAnchorKey = focusState.catalogRowScrollAnchors[collectionKey],
+                        savedFocusedItemKey = focusState.focusedItemKeyByRow[collectionKey],
                         onItemFocused = { itemIndex ->
                             if (restoringFocus) restoringFocus = false
                             currentFocusSnapshot.rowIndex = index
@@ -1023,9 +1075,28 @@ fun ClassicHomeContent(
                     )
                 }
 
+                is HomeRow.LiveRow -> {
+                    val tile = com.nuvio.tv.ui.components.rememberHomeTile()
+                        ?: classicHomeTile
+                    com.nuvio.tv.livetv.home.HomeLiveRowSection(
+                        rowKey = homeRow.key,
+                        style = com.nuvio.tv.livetv.home.HomeLiveRowStyle(
+                            landscape = globalLandscape,
+                            portraitWidth = tile.width,
+                            portraitHeight = tile.height,
+                            landscapeWidth = tile.width,
+                            landscapeHeight = tile.height,
+                            startPadding = NuvioTheme.spacing.xxxl,
+                            cornerRadius = classicCatalogPosterCardStyle.cornerRadius,
+                            cardSpacing = tile.gap,
+                            titleStyle = MaterialTheme.typography.headlineMedium
+                        )
+                    )
+                }
+
                 is HomeRow.PlaceholderCatalog -> { }
             }
-        }
+        } }
     }
     }
     } // CompositionLocalProvider

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08070b">
+<title>Nuvio One · Equalizer</title>
+<style>
+:root{--bg:#08070b;--surface:#14111c;--raised:#1c1826;--border:#2a2436;--text:#f8f6ff;--second:#b3aec2;--muted:#8d87a0;--accent:#a78bfa;--teal:#5eead4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:16px;line-height:1.4;
+ min-height:100vh;background:radial-gradient(900px 460px at 10% -8%,rgba(124,58,237,.34),transparent 62%),var(--bg);
+ padding:max(16px,env(safe-area-inset-top)) 16px max(36px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+.logo{display:block;height:58px;margin:0 auto 10px}
+.top{display:flex;align-items:center;gap:14px;margin:0 2px 18px}
+.top div{flex:1;min-width:0}
+h1{font-size:28px;letter-spacing:-.02em;line-height:1.15;margin:0}
+.now{color:var(--second);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+section{background:linear-gradient(180deg,rgba(28,24,38,.94),rgba(20,17,28,.94));border:1px solid var(--border);border-radius:22px;padding:18px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 4px}
+p{margin:0 0 14px;color:var(--second);font-size:14px}
+button,input,select{font:inherit;color:inherit}
+button{appearance:none;border:1px solid var(--border);background:var(--raised);border-radius:14px;min-height:48px;padding:10px 16px;cursor:pointer;font-weight:600}
+button:active{transform:scale(.985)} button:disabled{opacity:.45}
+button.on{background:rgba(167,139,250,.2);border-color:var(--accent)}
+button.main{background:var(--accent);border-color:var(--accent);color:#120d1e;font-weight:700}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.switch{width:64px;height:36px;min-height:36px;border-radius:99px;padding:3px;background:#332c44;border:0;flex:none;text-align:left}
+.switch i{display:block;width:30px;height:30px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch[aria-checked=true]{background:var(--accent)} .switch[aria-checked=true] i{transform:translateX(28px)}
+.setups{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.setups button{min-height:64px;text-align:left}
+.eq{position:relative;height:300px;margin:12px -6px 0;display:grid;grid-template-columns:repeat(10,1fr)}
+.eq svg{position:absolute;left:0;right:0;top:30px;width:100%;height:240px;pointer-events:none}
+.band{position:relative;touch-action:none;cursor:ns-resize;text-align:center;border-radius:12px;user-select:none;-webkit-user-select:none}
+.band b,.band span{position:absolute;left:0;right:0;font-size:12px;font-variant-numeric:tabular-nums}
+.band b{top:4px} .band span{bottom:4px;color:var(--second)}
+.band i{position:absolute;left:50%;top:30px;height:240px;width:4px;margin-left:-2px;border-radius:4px;background:rgba(255,255,255,.13)}
+.band u{position:absolute;left:50%;width:28px;height:20px;margin:-10px 0 0 -14px;border-radius:8px;background:var(--accent);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.band.held u{background:#fff} .band.held b{color:#fff}
+.hint{min-height:22px;text-align:center;font-size:14px;color:var(--second);margin:6px 0 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap} .row>*{flex:1 1 0;min-width:130px}
+.line{display:flex;align-items:center;gap:12px;margin-top:14px}.line label{flex:1}
+select,input[type=search],input[type=text]{width:100%;min-height:48px;background:#0f0c16;border:1px solid var(--border);border-radius:14px;padding:10px 14px;font-size:16px}
+.line select{width:auto;max-width:60%}
+input::placeholder{color:var(--muted)}
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 12px}
+.ab button{height:112px;font-size:40px;font-weight:800}
+.ab small{display:block;font-size:13px;font-weight:600;color:var(--second)} .ab .on small{color:var(--text)}
+.list{margin-top:10px}
+.list button{display:block;width:100%;text-align:left;margin-top:8px;overflow-wrap:anywhere}
+.list small{display:block;font-weight:400;color:var(--second);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border-radius:99px;min-height:44px}
+.saved{display:flex;gap:8px;margin-top:8px}.saved button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+.applied{display:flex;align-items:center;gap:12px;background:rgba(94,234,212,.1);border:1px solid rgba(94,234,212,.35);border-radius:14px;padding:10px 12px;margin-bottom:12px}
+.applied div{flex:1;min-width:0;overflow-wrap:anywhere}.applied small{display:block;color:var(--second)}
+#lost{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));background:#3a1720;border:1px solid #ff6b6b;border-radius:14px;padding:14px;text-align:center;max-width:560px;margin:auto}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+ <img class="logo" src="logo.png" alt="Nuvio One">
+ <div class="top"><div><h1 id="title">Equalizer</h1><div class="now" id="now"></div></div>
+  <button class="switch" id="power" role="switch" aria-checked="false" aria-label="Equalizer"><i></i></button></div>
+
+ <section><h2>What are you listening on?</h2><p>Each one keeps its own sound.</p><div class="setups" id="setups"></div></section>
+
+ <section><h2>Adjust</h2><p>Drag a slider. You hear it on the TV right away.</p>
+  <div class="eq" id="eq"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="50" y2="50" stroke="rgba(255,255,255,.25)" vector-effect="non-scaling-stroke" stroke-dasharray="4 4"/><polyline id="curve" fill="none" stroke="#5eead4" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg></div>
+  <div class="hint" id="hint"></div>
+  <div class="row"><button id="original">Hear the original</button><button id="again">Start again</button></div>
+  <div class="line"><label for="trim">Volume trim</label><select id="trim"></select></div>
+ </section>
+
+ <section><h2>Tune by ear</h2>
+  <div id="earIntro"><p id="earText"></p><button class="main" id="earStart" style="width:100%">Start</button></div>
+  <div id="earRound" hidden><p id="earTitle"></p><div class="ab"><button id="earA">A<small></small></button><button id="earB">B<small></small></button></div>
+   <button class="main" id="earPick" style="width:100%;margin-bottom:10px"></button>
+   <div class="row"><button id="earSame">They sound the same</button><button id="earBack">Go back</button></div>
+   <button id="earStop" style="width:100%;margin-top:10px">Stop tuning</button></div>
+  <div id="earDone" hidden><p>That's your sound. Compare it with how it was, then keep it if you like it.</p><div class="ab"><button id="earNew" style="font-size:20px">New sound<small></small></button><button id="earOld" style="font-size:20px">Before<small></small></button></div>
+   <div class="row"><button class="main" id="earKeep">Keep it</button><button id="earDrop">Don't keep it</button></div></div>
+ </section>
+
+ <section><h2>Find my model</h2><p>Ready-made corrections for thousands of headphones and about 1,100 speakers. Few soundbars have been measured, so tune by ear if yours isn't here.</p>
+  <div class="applied" id="applied" hidden><div><span id="appliedName"></span><small id="appliedDetail"></small></div><button id="appliedRemove">Remove</button></div>
+  <input type="search" id="q" placeholder="Brand and model" aria-label="Brand and model" autocomplete="off" autocapitalize="none">
+  <div class="hint" id="searchNote" style="margin-bottom:0" hidden></div><div class="list" id="found"></div>
+ </section>
+
+ <section><h2>Presets</h2><p>They change the sliders and leave your model's correction alone.</p><div class="chips" id="presets"></div></section>
+
+ <section><h2>Saved sounds</h2>
+  <div class="row"><input type="text" id="name" maxlength="40" placeholder="Name (optional)" aria-label="Name for this sound"><button class="main" id="save" style="flex:none">Save</button></div>
+  <div id="saved"></div></section>
+</main>
+<div id="lost" role="status" hidden>The TV isn't answering. Open the equalizer on the TV and show the code again.</div>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)},S=null,held=-1,holdUntil=0,misses=0,queue=Promise.resolve(),pending=null,timer=0,searchTimer=0,searchNo=0,built=false;
+function el(tag,text){var e=document.createElement(tag);if(text!=null)e.textContent=text;return e}
+function call(body){return fetch('api',body?{method:'POST',headers:{'Content-Type':'application/json; charset=utf-8'},body:JSON.stringify(body)}:{cache:'no-store'})
+ .then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){misses=0;$('lost').hidden=true;return j})
+ .catch(function(){if(++misses>1)$('lost').hidden=false;return null})}
+function send(op,more){var b=Object.assign({op:op},more||{});queue=queue.then(function(){return call(b)}).then(function(j){if(j&&j.state)show(j.state);return j});return queue}
+function db(v){return(v>0?'+':'')+v}
+function place(i,v){var b=$('eq').children[i+1];b.querySelector('u').style.top=(30+240*(12-v)/24)+'px';b.querySelector('b').textContent=db(v);b.setAttribute('aria-valuenow',v);b.setAttribute('aria-valuetext',db(v)+' dB')}
+function hint(i,v){$('hint').textContent=i<0?'':S.bands[i].hz+' Hz · '+S.bands[i].meaning+' · '+db(v)+' dB'}
+function build(){built=true;
+ S.bands.forEach(function(b,i){var d=el('div');d.className='band';d.tabIndex=0;d.setAttribute('role','slider');d.setAttribute('aria-label',b.hz+' hertz, '+b.meaning);d.setAttribute('aria-valuemin',-12);d.setAttribute('aria-valuemax',12);
+  d.append(el('b'),el('i'),el('u'),el('span',b.label));$('eq').append(d);
+  function set(v){v=Math.max(-12,Math.min(12,v));if(v===S.bands[i].db)return;S.bands[i].db=v;place(i,v);hint(i,v);holdUntil=Date.now()+900;pending={i:i,v:v};if(!timer)timer=setTimeout(flush,70)}
+  var startY=0,startV=0;
+  d.addEventListener('pointerdown',function(e){held=i;d.classList.add('held');d.setPointerCapture(e.pointerId);startY=e.clientY;startV=S.bands[i].db;hint(i,startV)});
+  d.addEventListener('pointermove',function(e){if(held===i)set(Math.round(startV+(startY-e.clientY)/10))});
+  function up(){if(held===i){held=-1;d.classList.remove('held');holdUntil=Date.now()+900}}
+  d.addEventListener('pointerup',up);d.addEventListener('pointercancel',up);
+  d.addEventListener('dblclick',function(){set(0)});
+  d.addEventListener('keydown',function(e){if(e.key==='ArrowUp')set(S.bands[i].db+1);else if(e.key==='ArrowDown')set(S.bands[i].db-1);else return;e.preventDefault()})});
+ S.trims.forEach(function(t){var o=el('option',t.label);o.value=t.value;$('trim').append(o)})}
+function flush(){timer=0;var p=pending;pending=null;if(p)send('band',{index:p.i,db:p.v})}
+function buttons(box,items,op,cls){box.textContent='';items.forEach(function(x){var b=el('button',x.label);if(x.on){b.className='on';b.setAttribute('aria-pressed','true')}b.onclick=function(){send(op,{id:x.id})};box.append(b)})}
+function show(s){var mine=held>=0||Date.now()<holdUntil,keep=S&&S.bands;S=s;if(!built)build();
+ if(mine&&keep)S.bands=keep;else S.bands.forEach(function(b,i){place(i,b.db)});
+ $('power').setAttribute('aria-checked',s.enabled);$('now').textContent=s.playing?'Playing: '+s.playing:'Nothing is playing on the TV';
+ $('curve').setAttribute('points',s.curve.map(function(v,i){return(100*i/(s.curve.length-1)).toFixed(1)+','+(50-Math.max(-12,Math.min(12,v))*100/24).toFixed(1)}).join(' '));
+ buttons($('setups'),s.setups,'setup');buttons($('presets'),s.presets,'preset');
+ if(document.activeElement!==$('trim'))$('trim').value=s.trim;
+ $('original').className=s.listening==='ORIGINAL'&&!s.ear?'on':'';$('original').textContent=s.listening==='ORIGINAL'&&!s.ear?'Playing the original':'Hear the original';$('original').disabled=!s.enabled||!!s.ear;
+ $('title').textContent=s.video?'Movies and shows':'Music';
+ $('earText').textContent=(s.video?'Pick a scene with people talking and some music':'Play a song you know well')+', then pick what sounds better. It takes about a minute and works with any speaker.';
+ var e=s.ear;$('earIntro').hidden=!!e;$('earRound').hidden=!e||e.finished;$('earDone').hidden=!e||!e.finished;$('earStart').disabled=!s.playing;$('earStart').textContent=s.playing?'Start':s.video?'Play a movie or show on the TV first':'Play a song on the TV first';
+ function mark(id,on){$(id).className=on?'on':'';$(id).querySelector('small').textContent=on?'Playing now':'Tap to hear'}
+ if(e&&!e.finished){var a=s.listening!=='EAR_B';$('earTitle').textContent='Round '+e.number+' of '+e.total+': listen to '+e.topic+'.';mark('earA',a);mark('earB',!a);$('earPick').textContent=(a?'A':'B')+' sounds better';$('earPick').dataset.pick=a?'A':'B';$('earBack').disabled=e.number===1}
+ if(e&&e.finished){mark('earNew',s.listening!=='ORIGINAL');mark('earOld',s.listening==='ORIGINAL')}
+ $('applied').hidden=!s.model;if(s.model){$('appliedName').textContent=s.model.name;$('appliedDetail').textContent=s.model.detail}
+ var box=$('saved');if(!box.contains(document.activeElement)||!box.querySelector('[data-sure]')){box.textContent='';s.saved.forEach(function(x){var r=el('div');r.className='saved';var u=el('button',x.name);if(x.on)u.className='on';u.onclick=function(){send('useSaved',{id:x.id})};var d=el('button','Delete');d.setAttribute('aria-label','Delete '+x.name);d.onclick=function(){if(d.dataset.sure){d.removeAttribute('data-sure');send('deleteSaved',{id:x.id})}else{d.dataset.sure=1;d.textContent='Sure?';setTimeout(function(){d.removeAttribute('data-sure');d.textContent='Delete'},3000)}};r.append(u,d);box.append(r)})}}
+function click(id,op,more){$(id).onclick=function(){send(op,typeof more==='function'?more():more)}}
+click('power','enabled',function(){return{on:!S.enabled}});click('original','original',function(){return{on:S.listening!=='ORIGINAL'}});click('again','startAgain');
+$('trim').onchange=function(){send('trim',{value:$('trim').value});$('trim').blur()};
+click('earStart','earStart');click('earA','listen',{to:'EAR_A'});click('earB','listen',{to:'EAR_B'});click('earNew','listen',{to:'EAR_RESULT'});click('earOld','listen',{to:'ORIGINAL'});
+click('earPick','choose',function(){return{pick:$('earPick').dataset.pick}});click('earSame','choose',{pick:'SAME'});click('earBack','earBack');click('earStop','earEnd',{keep:false});click('earKeep','earEnd',{keep:true});click('earDrop','earEnd',{keep:false});
+click('appliedRemove','removeModel');
+$('save').onclick=function(){send('save',{name:$('name').value});$('name').value='';$('name').blur()};
+function note(t){$('searchNote').hidden=!t;$('searchNote').textContent=t}
+$('q').oninput=function(){clearTimeout(searchTimer);var no=++searchNo,q=$('q').value.trim();if(q.length<2){$('found').textContent='';note('');return}
+ searchTimer=setTimeout(function(){note('Searching…');call({op:'search',q:q}).then(function(j){if(no!==searchNo)return;if(!j){note('The search didn\'t work. Try again.');return}
+  $('found').textContent='';note(j.missing?'The headphone list couldn\'t be downloaded, so only speakers are shown.':j.models.length?'':'Nothing found. Try fewer words, or tune by ear.');
+  j.models.forEach(function(m){var b=el('button',m.name);b.append(el('small',m.detail));b.onclick=function(){note('Getting the correction…');b.disabled=true;send('model',{key:m.key}).then(function(r){b.disabled=false;if(r&&!r.error){$('found').textContent='';$('q').value='';note('')}else note((r&&r.error)||'That didn\'t work. Try again.')})};$('found').append(b)})})},350)};
+function poll(){if(document.hidden)return;queue=queue.then(function(){return call()}).then(function(j){if(j&&j.state)show(j.state)})}
+poll();setInterval(poll,1500);document.addEventListener('visibilitychange',poll);
+})();
+</script>
+</body>
+</html>

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.ui.components.homeRowSavedUntouched
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.ContinueWatchingOptionsDialog
 import com.nuvio.tv.LocalSidebarExpanded
@@ -91,6 +93,7 @@ import com.nuvio.tv.ui.util.asStable
 import com.nuvio.tv.ui.util.formatHeroRuntime
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -134,6 +137,8 @@ fun ModernHomeContent(
     showContinueWatchingManualPlayOption: Boolean = false,
     onRequestTrailerPreview: (String, String, String?, String) -> Unit,
     onLoadMoreCatalog: (String, String, String) -> Unit,
+    /** Set when long rows should end with See all; null keeps them loading on. */
+    onSeeAllCatalog: ((String, String, String) -> Unit)? = null,
     onRemoveContinueWatching: (String, Int?, Int?, Boolean) -> Unit,
     onMarkContinueWatchingWatched: (ContinueWatchingItem) -> Unit = {},
     isCatalogItemWatched: (MetaPreview) -> Boolean = { false },
@@ -146,7 +151,8 @@ fun ModernHomeContent(
     scrollToTopTrigger: Int = 0,
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
-    blockLeftOnFirstExpandedItem: Boolean = false
+    blockLeftOnFirstExpandedItem: Boolean = false,
+    onPrefetchCatalogs: suspend (List<String>) -> Unit = {}
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -234,7 +240,10 @@ fun ModernHomeContent(
         focusState.focusedItemKeyByRow.forEach { (rowKey, savedItemKey) ->
             if (savedItemKey.isBlank()) return@forEach
             val row = rowsByKey[rowKey] ?: return@forEach
-            val itemIndex = row.items.list.indexOfFirst { it.key == savedItemKey }
+            val untouched = rowKey != focusState.focusedRowKey && homeRowSavedUntouched(
+                focusState.catalogRowScrollStates[rowKey] ?: 0, focusState.catalogRowScrollAnchors[rowKey], savedItemKey
+            )
+            val itemIndex = if (untouched) 0 else row.items.list.indexOfFirst { it.key == savedItemKey }
             if (itemIndex >= 0) focusedItemByRow[rowKey] = itemIndex
         }
     }
@@ -398,6 +407,9 @@ fun ModernHomeContent(
         Snapshot.withoutReadObservation {
             currentItemIdentitiesByRow.forEach { (rowKey, currentIdentities) ->
                 val storedIndex = focusedItemByRow[rowKey]
+                // A row waiting at its first card stays there when new cards land in front (issue #91).
+                // Only the row the highlight is in, or is about to be in, follows its card.
+                if (storedIndex == 0 && rowKey != activeRowKey.value && rowKey != pendingRowFocusKey.value) return@forEach
                 val relocatedIndex = findRelocatedItemIndex(
                     previousIdentities = itemIdentitySnapshot.byRow[rowKey]?.list,
                     currentIdentities = currentIdentities.list,
@@ -664,6 +676,10 @@ fun ModernHomeContent(
             val catalogRowScrollAnchors = latestSavedScrollAnchors.filterKeys { it in liveRowKeys } + latestCarouselRows
                 .mapNotNull { rowState ->
                     val state = rowListStates[rowState.key] ?: return@mapNotNull null
+                    // Waiting at its first card: whichever card that is now.
+                    if (state.firstVisibleItemIndex == 0 && (focusedItemByRow[rowState.key] ?: 0) == 0) {
+                        return@mapNotNull rowState.items.list.firstOrNull()?.let { rowState.key to it.key }
+                    }
                     // The card last measured there: an off-screen row is not re-measured when items land in front.
                     val anchorKey = (state.layoutInfo.visibleItemsInfo
                         .firstOrNull { it.index == state.firstVisibleItemIndex }?.key as? String)
@@ -698,16 +714,31 @@ fun ModernHomeContent(
     // Poster style reuses the portrait catalog dimensions so its artwork matches the catalogs below it.
     val continueWatchingStyle = uiState.continueWatchingCardStyle
     val continueWatchingScale = 1.34f
+    // The user's Tile size (Layout settings) applies to the tile every Home row shares.
+    val userTileScale = com.nuvio.tv.ui.components.rememberHomeTileScale()
     val continueWatchingCardWidth = when (continueWatchingStyle) {
         ContinueWatchingCardStyle.POSTER -> portraitCatalogCardWidth
         // Wide still scales with the poster width setting so it matches the rest of the row.
-        ContinueWatchingCardStyle.WIDE -> portraitBaseWidth * 2.1f
-        ContinueWatchingCardStyle.CARD -> portraitBaseWidth * 1.24f * continueWatchingScale
+        ContinueWatchingCardStyle.WIDE -> portraitBaseWidth * 2.1f * userTileScale
+        ContinueWatchingCardStyle.CARD -> portraitBaseWidth * 1.24f * continueWatchingScale * userTileScale
     }
     val continueWatchingCardHeight = when (continueWatchingStyle) {
         ContinueWatchingCardStyle.POSTER -> portraitCatalogCardHeight
         ContinueWatchingCardStyle.WIDE -> continueWatchingCardWidth * WIDE_CARD_HEIGHT_RATIO
         ContinueWatchingCardStyle.CARD -> continueWatchingCardWidth / 1.77f
+    }
+
+    // The tile every row shares: Continue Watching's 16:9 card size, whatever style it is set to.
+    val modernTileWidth = portraitBaseWidth * 1.24f * continueWatchingScale
+    val modernTileGap = NuvioTheme.spacing.md
+    androidx.compose.runtime.SideEffect {
+        com.nuvio.tv.ui.components.HomeTiles.publish(
+            com.nuvio.tv.ui.components.HomeTile(
+                modernTileWidth,
+                modernTileWidth / 1.77f,
+                modernTileGap
+            )
+        )
     }
 
     val localConfiguration = LocalConfiguration.current
@@ -990,8 +1021,31 @@ fun ModernHomeContent(
                 mutableStateOf(Snapshot.withoutReadObservation { isRapidHorizontalNav.value })
             }
 
-            val heroSceneStateLambda = remember {
+            // A highlighted franchise: its next title's picture and its own words, instead of a movie's.
+            val franchiseHeroState = com.nuvio.tv.franchise.FranchiseHomeFocus.hero.collectAsState()
+            val franchiseHeroNow = remember {
                 {
+                    franchiseHeroState.value?.takeIf {
+                        activeRowKey.value == com.nuvio.tv.livetv.home.HomeLiveRow.FRANCHISES.key
+                    }?.let { hero ->
+                        HeroPreview(
+                            title = hero.title, logo = hero.logo, description = hero.line, contentTypeText = null,
+                            yearText = hero.meta, imdbText = null, genres = emptyList<String>().asStable(),
+                            poster = null, backdrop = hero.backdrop, imageUrl = hero.backdrop
+                        )
+                    }
+                }
+            }
+            val heroSceneStateLambda = remember(fullScreenBackdrop) {
+                franchise@{
+                    franchiseHeroNow()?.let { preview ->
+                        return@franchise ModernHeroSceneState(
+                            heroBackdrop = preview.backdrop, preview = preview, enrichmentActive = false,
+                            shouldPlayTrailer = false, trailerFirstFrameRendered = false, trailerUrl = null,
+                            trailerAudioUrl = null, trailerPlaybackKey = null, trailerMuted = true,
+                            fullScreenBackdrop = fullScreenBackdrop
+                        )
+                    }
                     val currentLive = currentLiveHeroSceneStateHolder.value
                     val isScrolling = isScrollInProgressHolder.value
                     val isRapidNav = isRapidHorizontalNavHolder.value
@@ -1042,11 +1096,24 @@ fun ModernHomeContent(
             }
 
             val localDensity = LocalDensity.current
+            // The hero background stack (image, gradient, trailer bounds) stays at 100% while
+            // the section interface scale sizes everything else: it is measured and laid out at
+            // the base density, so its pixels never move when the scale changes under it.
+            val baseDensity = com.nuvio.tv.ui.scale.LocalSectionBaseDensity.current ?: localDensity
             val rowsViewportHeightFraction = if (useLandscapePosters) 0.49f else 0.52f
             val rowsViewportHeight = remember(screenHeight, rowsViewportHeightFraction) { screenHeight * rowsViewportHeightFraction }
+            // The rows viewport keeps a constant pixel height at every interface scale: its
+            // height is the base-density rows height re-expressed in scaled dp. The hero media
+            // is pinned at base density, so a scaled-px viewport would move the first row into
+            // the hero (scale up) or leave a gap under it (scale down); a constant-px viewport
+            // keeps the rows' top edge where the hero and title block expect it, bottom-anchored
+            // to the screen at every scale.
+            val rowsViewportHeightBaseDp = remember(rowsViewportHeight, localDensity, baseDensity) {
+                with(localDensity) { with(baseDensity) { rowsViewportHeight.toPx() }.toDp() }
+            }
             val rowTitleLineHeight = MaterialTheme.typography.titleMedium.lineHeight
-            val rowTitleHeight = remember(rowTitleLineHeight, localDensity) {
-                with(localDensity) {
+            val rowTitleHeight = remember(rowTitleLineHeight, baseDensity) {
+                with(baseDensity) {
                     runCatching { rowTitleLineHeight.toDp() }
                         .getOrDefault(NuvioTheme.spacing.xl)
                 }
@@ -1067,14 +1134,14 @@ fun ModernHomeContent(
                 }
             }
             val contentFocusRequester = LocalContentFocusRequester.current
-            val heroMediaWidthPx = remember(screenWidth, localDensity, fullScreenBackdrop) {
-                with(localDensity) {
+            val heroMediaWidthPx = remember(screenWidth, baseDensity, fullScreenBackdrop) {
+                with(baseDensity) {
                     if (fullScreenBackdrop) screenWidth.roundToPx()
                     else (screenWidth * MODERN_HERO_MEDIA_WIDTH_FRACTION).roundToPx()
                 }.coerceAtLeast(1)
             }
-            val heroMediaHeightPx = remember(heroBackdropHeight, screenHeight, localDensity, fullScreenBackdrop) {
-                with(localDensity) {
+            val heroMediaHeightPx = remember(heroBackdropHeight, screenHeight, baseDensity, fullScreenBackdrop) {
+                with(baseDensity) {
                     if (fullScreenBackdrop) screenHeight.roundToPx()
                     else heroBackdropHeight.roundToPx()
                 }.coerceAtLeast(1)
@@ -1088,7 +1155,7 @@ fun ModernHomeContent(
                 }
             }
 
-            val onTrailerEndedLambda = remember {
+            val onTrailerEndedLambda = remember(shouldPlayCollectionHeroVideoState, collectionHeroVideoPlaybackKey) {
                 {
                     if (shouldPlayCollectionHeroVideoState.value && collectionHeroVideoPlaybackKey != null) {
                         endedCollectionHeroVideoPlaybackKey = collectionHeroVideoPlaybackKey
@@ -1110,42 +1177,42 @@ fun ModernHomeContent(
                 }
             }
             fullscreenHeroTrailerPlaying.value = isHeroTrailerPlayingFullscreenState.value
-            stopHeroTrailer.value = remember {
-                {
-                    val collectionKey = collectionHeroVideoPlaybackKeyState.value
-                    if (shouldPlayCollectionHeroVideoState.value && collectionKey != null) {
-                        endedCollectionHeroVideoPlaybackKey = collectionKey
-                    } else {
-                        endedHeroTrailerFocusKey = expandedCatalogFocusKey.value
-                    }
-                }
+            stopHeroTrailer.value = onTrailerEndedLambda
+
+            // Only the hero *media* (art + trailer bounds) is pinned at base density — it is
+            // rendered at fixed pixel sizes above. The title block and the hero box stay in the
+            // section's scaled space, anchored to the rows viewport by their paddings, so text
+            // and row headers keep their designed relationship at every scale. (Pinning the
+            // whole hero area shifted the title block onto the first row — reverted.)
+            CompositionLocalProvider(LocalDensity provides baseDensity) {
+                ModernHeroSection(
+                    heroSceneState = heroSceneStateLambda,
+                    isFullScreen = isFullScreenLambda,
+                    heroMediaWidthPx = heroMediaWidthPx,
+                    heroMediaHeightPx = heroMediaHeightPx,
+                    modifier = heroMediaModifier,
+                    onTrailerEnded = onTrailerEndedLambda,
+                    onFirstFrameRendered = onFirstFrameRenderedLambda
+                )
             }
 
-            ModernHeroSection(
-                heroSceneState = heroSceneStateLambda,
-                isFullScreen = isFullScreenLambda,
-                heroMediaWidthPx = heroMediaWidthPx,
-                heroMediaHeightPx = heroMediaHeightPx,
-                modifier = heroMediaModifier,
-                onTrailerEnded = onTrailerEndedLambda,
-                onFirstFrameRendered = onFirstFrameRenderedLambda
-            )
-
-            val heroMetadataModifier = remember(rowHorizontalPadding, rowsViewportHeight) {
+            val heroMetadataModifier = remember(rowHorizontalPadding, rowsViewportHeightBaseDp) {
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = rowHorizontalPadding, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.none + rowsViewportHeight + NuvioTheme.spacing.lg)
+                    .padding(start = rowHorizontalPadding, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.none + rowsViewportHeightBaseDp + NuvioTheme.spacing.lg)
                     .fillMaxWidth(MODERN_HERO_TEXT_WIDTH_FRACTION)
             }
 
             HeroTitleBlock(
                 previewProvider = {
                     val state = heroSceneStateLambda()
-                    if (isRapidHorizontalNav.value || state.enrichmentActive) null
+                    val franchise = franchiseHeroNow()
+                    if (franchise != null) franchise
+                    else if (isRapidHorizontalNav.value || state.enrichmentActive) null
                     else state.preview
                 },
                 enrichmentActive = {
-                    if (isRapidHorizontalNav.value) false
+                    if (isRapidHorizontalNav.value || franchiseHeroNow() != null) false
                     else heroSceneStateLambda().enrichmentActive
                 },
                 portraitMode = !useLandscapePosters,
@@ -1212,16 +1279,18 @@ fun ModernHomeContent(
                 isFastScrolling = isFastScrolling,
                 onFastScrollingChanged = onFastScrollingChangedLambda,
                 contentFocusRequester = contentFocusRequester,
-                rowsViewportHeight = rowsViewportHeight,
+                rowsViewportHeight = rowsViewportHeightBaseDp,
                 catalogBottomPadding = NuvioTheme.spacing.none,
                 verticalRowBringIntoViewSpec = verticalRowBringIntoViewSpec,
                 onRowItemFocusedInternal = onRowItemFocusedInternalLambda,
                 onNavigateToDetail = onNavigateToDetail,
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
                 onLoadMoreCatalog = onLoadMoreCatalog,
+                onSeeAllCatalog = onSeeAllCatalog,
                 onContinueWatchingClick = onContinueWatchingClick,
                 onContinueWatchingOptions = onContinueWatchingOptionsLambda,
                 onRequestLazyCatalogLoad = stableOnRequestLazyCatalogLoad,
+                onPrefetchCatalogs = onPrefetchCatalogs,
                 onBackdropInteraction = onBackdropInteractionLambda,
                 onItemFocus = stableOnItemFocus,
                 onPreloadAdjacentItem = stableOnPreloadAdjacentItem,
@@ -1278,17 +1347,33 @@ fun ModernHomeContent(
 
     val selectedOptionsItem = optionsItem.value
     if (selectedOptionsItem != null) {
+        val optionsContentId = selectedOptionsItem.contentId()
+        val fromYoutubeRow = com.nuvio.tv.youtube.YouTubeProgress.isYouTubeId(optionsContentId)
+        val fromOnDemandRow =
+            com.nuvio.tv.livetv.ondemand.VodHomeIds.isOnDemandContentId(optionsContentId)
+        val optionsHomeVodActions = com.nuvio.tv.livetv.home.LocalHomeVodActions.current
+        fun optionsRowKey(): String? = when {
+            fromYoutubeRow -> MODERN_YOUTUBE_ROW_KEY
+            fromOnDemandRow -> MODERN_ON_DEMAND_ROW_KEY
+            else -> "continue_watching"
+        }
+        fun optionsRowItems(): List<ContinueWatchingItem> = when {
+            fromYoutubeRow -> uiState.youtubeContinueWatchingItems
+            fromOnDemandRow -> uiState.onDemandContinueWatchingItems
+            else -> uiState.continueWatchingItems
+        }
         ContinueWatchingOptionsDialog(
             item = selectedOptionsItem,
             onDismiss = { optionsItem.value = null },
             onRemove = {
-                val targetIndex = if (uiState.continueWatchingItems.size <= 1) null
-                else (lastFocusedContinueWatchingIndex.intValue).coerceAtMost(uiState.continueWatchingItems.size - 2).coerceAtLeast(0)
-                pendingRowFocusKey.value = if (targetIndex != null) "continue_watching" else null
+                val rowItems = optionsRowItems()
+                val targetIndex = if (rowItems.size <= 1) null
+                else (lastFocusedContinueWatchingIndex.intValue).coerceAtMost(rowItems.size - 2).coerceAtLeast(0)
+                pendingRowFocusKey.value = if (targetIndex != null) optionsRowKey() else null
                 pendingRowFocusIndex.value = targetIndex
                 pendingRowFocusNonce.intValue++
                 onRemoveContinueWatching(
-                    selectedOptionsItem.contentId(),
+                    optionsContentId,
                     selectedOptionsItem.season(),
                     selectedOptionsItem.episode(),
                     selectedOptionsItem is ContinueWatchingItem.NextUp
@@ -1296,7 +1381,11 @@ fun ModernHomeContent(
                 optionsItem.value = null
             },
             onDetails = {
-                onNavigateToDetail(selectedOptionsItem.contentId(), selectedOptionsItem.contentType(), "")
+                if (fromOnDemandRow) {
+                    optionsHomeVodActions.openProviderDetails(optionsContentId)
+                } else {
+                    onNavigateToDetail(optionsContentId, selectedOptionsItem.contentType(), "")
+                }
                 optionsItem.value = null
             },
             onStartFromBeginning = {
@@ -1309,14 +1398,17 @@ fun ModernHomeContent(
                 optionsItem.value = null
             },
             onMarkWatched = {
-                val targetIndex = if (uiState.continueWatchingItems.size <= 1) null
-                else lastFocusedContinueWatchingIndex.intValue.coerceAtMost(uiState.continueWatchingItems.lastIndex)
-                pendingRowFocusKey.value = if (targetIndex != null) "continue_watching" else null
+                val rowItems = optionsRowItems()
+                val targetIndex = if (rowItems.size <= 1) null
+                else lastFocusedContinueWatchingIndex.intValue.coerceAtMost(rowItems.lastIndex)
+                pendingRowFocusKey.value = if (targetIndex != null) optionsRowKey() else null
                 pendingRowFocusIndex.value = targetIndex
                 pendingRowFocusNonce.intValue++
                 onMarkContinueWatchingWatched(selectedOptionsItem)
                 optionsItem.value = null
-            }
+            },
+            // A YouTube video has no details page; On Demand opens the provider's episode browser.
+            showDetails = !fromYoutubeRow
         )
     }
 }

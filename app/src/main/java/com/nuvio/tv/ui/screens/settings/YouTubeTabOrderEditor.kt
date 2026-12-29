@@ -35,6 +35,7 @@ import com.nuvio.tv.R
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.youtube.YtTab
 
 /**
@@ -87,7 +88,7 @@ internal fun TabOrderEditor(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "Up and Down choose a tab. Press OK to pick it up, move it, then OK to put it down. Back when you're done.",
+            text = uiText("Up and Down choose a tab. Press OK to pick it up, move it, then OK to put it down. Back when you're done."),
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextSecondary,
             modifier = Modifier.padding(bottom = 4.dp)

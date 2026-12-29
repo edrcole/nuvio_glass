@@ -15,7 +15,8 @@ class PostPlayRecommendationTimingTest {
     private fun showsAt(
         positionMs: Long,
         intervals: List<SkipInterval>,
-        thresholdPercent: Int = movieThresholdPercent
+        thresholdPercent: Int = movieThresholdPercent,
+        listedCreditsStartMs: Long? = null
     ): Boolean =
         shouldShowPostPlayRecommendation(
             contentType = "movie",
@@ -25,7 +26,8 @@ class PostPlayRecommendationTimingTest {
             movieThresholdPercent = thresholdPercent,
             episodeThresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
             episodeThresholdPercent = 99f, // 72 s before the end
-            episodeThresholdMinutesBeforeEnd = 2f
+            episodeThresholdMinutesBeforeEnd = 2f,
+            listedCreditsStartMs = listedCreditsStartMs
         )
 
     private fun interval(startSec: Double, endSec: Double, type: String, provider: String) =
@@ -84,6 +86,17 @@ class PostPlayRecommendationTimingTest {
 
         assertFalse(showsAt(6_950_000L, intervals))
         assertTrue(showsAt(6_990_000L, intervals))
+    }
+
+    @Test
+    fun `suggestions come at the listed credits start, as the rating does`() {
+        assertFalse(showsAt(6_699_000L, emptyList(), listedCreditsStartMs = 6_700_000L))
+        assertTrue(showsAt(6_700_000L, emptyList(), listedCreditsStartMs = 6_700_000L))
+        // An answer that can't be the end credits is left aside.
+        assertFalse(showsAt(6_700_000L, emptyList(), listedCreditsStartMs = 60_000L))
+        // A scene after the credits still plays first.
+        val scene = listOf(interval(6_900.0, 7_000.0, "post-credits", "chapters"))
+        assertFalse(showsAt(6_990_000L, scene, listedCreditsStartMs = 6_700_000L))
     }
 
     @Test

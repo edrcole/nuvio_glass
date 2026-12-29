@@ -22,40 +22,54 @@ internal fun liveTvChannelVisibility(
     user: LiveUserState,
     settings: LiveTvSettings,
 ): LiveTvChannelVisibility {
-    val kept = user.keptChannelKeys
+    // A hidden playlist group can still supply custom groups, but never the all-channels picker.
+    // A playlist this profile doesn't show supplies nothing at all, custom groups included.
+    val kept = if (user.groupTagFilters.isEmpty()) emptySet() else user.keptChannelKeys
     val tagMatcher = user.groupTagFilters.takeIf { it.isNotEmpty() }
         ?.let { com.nuvio.tv.livetv.model.LiveTvGroupTags.Matcher(it) }
-    // A hidden playlist group can still supply custom groups, but never the all-channels picker.
-    // A playlist hidden for this profile is removed at the source, before groups are built.
-    val notHidden = channels.filter {
-        it.sourceId !in user.hiddenPlaylists &&
-            it.key !in user.hiddenChannels &&
+    val notHidden = if (user.hiddenChannels.isEmpty() && user.hiddenPlaylists.isEmpty() && tagMatcher == null)
+        channels else channels.filterOrSame {
+        it.key !in user.hiddenChannels && !user.hidesPlaylistOf(it) &&
             (tagMatcher == null || it.key in kept || !tagMatcher.matches(it.group))
     }
-    // Older setups (and the Drive backup) keep plain group names, while a TV with more than
-    // one playlist uses "playlistId::group" ids. Match both, or restored hidden groups look
-    // listed in Settings but stay visible in the guide.
-    val shown = notHidden.filter {
-        it.groupId !in user.hiddenGroups &&
-            it.group !in user.hiddenGroups &&
-            it.groupId.substringAfter("::") !in user.hiddenGroups
+    // Older setups (and the Drive backup) keep plain group names; match those too.
+    val shown = if (user.hiddenGroups.isEmpty()) {
+        notHidden
+    } else {
+        notHidden.filterOrSame {
+            it.groupId !in user.hiddenGroups &&
+                it.group !in user.hiddenGroups &&
+                it.groupId.substringAfter("::") !in user.hiddenGroups
+        }
     }
     val lockedIds = HashSet<String>()
-    notHidden.distinctBy { it.groupId }.forEach { channel ->
-        if (ParentalControls.isLocked(channel.groupId, channel.group, settings, user.lockedGroups)) {
+    val seenGroups = HashSet<String>()
+    notHidden.forEach { channel ->
+        if (seenGroups.add(channel.groupId) && ParentalControls.isLocked(channel.groupId, channel.group, settings, user.lockedGroups)) {
             lockedIds += channel.groupId
         }
     }
     user.customGroups.forEach { group ->
         if (ParentalControls.isLocked(group.id, group.name, settings, user.lockedGroups)) lockedIds += group.id
     }
-    return LiveTvChannelVisibility(notHidden, shown, lockedIds, shown.filter { it.groupId !in lockedIds })
+    val visible = if (lockedIds.isEmpty()) shown else shown.filterOrSame { it.groupId !in lockedIds }
+    return LiveTvChannelVisibility(notHidden, shown, lockedIds, visible)
+}
+
+/** [filter], but the list itself when every item passes (no copy of a huge channel list). */
+internal inline fun <T> List<T>.filterOrSame(keep: (T) -> Boolean): List<T> {
+    val firstOut = indexOfFirst { !keep(it) }
+    if (firstOut < 0) return this
+    val out = ArrayList<T>(minOf(size - 1, maxOf(firstOut, 256)))
+    for (i in 0 until firstOut) out += this[i]
+    for (i in firstOut + 1 until size) this[i].let { if (keep(it)) out += it }
+    return out
 }
 
 internal fun sortLiveTvChannels(channels: List<LiveChannel>, sort: ChannelSort): List<LiveChannel> = when (sort) {
     ChannelSort.PLAYLIST -> channels
     ChannelSort.NUMBER -> channels.sortedBy { it.number }
-    ChannelSort.NAME -> channels.sortedBy { it.name.lowercase() }
+    ChannelSort.NAME -> ChannelNameSort.sort(channels)
 }
 
 /** Exactly the guide's allVisibleChannels policy without building groups, programs or timers. */
@@ -74,8 +88,8 @@ internal fun allowedLiveTvChannelsFlow(
     channels,
     user.distinctUntilChanged { previous, next ->
         previous.hiddenChannels == next.hiddenChannels && previous.hiddenGroups == next.hiddenGroups &&
-            previous.hiddenPlaylists == next.hiddenPlaylists &&
-            previous.groupTagFilters == next.groupTagFilters &&
+            previous.hiddenPlaylists == next.hiddenPlaylists && previous.groupTagFilters == next.groupTagFilters &&
+            (next.groupTagFilters.isEmpty() || previous.keptChannelKeys == next.keptChannelKeys) &&
             previous.lockedGroups == next.lockedGroups && previous.customGroups == next.customGroups
     },
     settings.distinctUntilChanged { previous, next ->
@@ -85,4 +99,39 @@ internal fun allowedLiveTvChannelsFlow(
     unlocked,
 ) { currentChannels, currentUser, currentSettings, _ ->
     allowedLiveTvChannels(currentChannels, currentUser, currentSettings)
+}
+
+// Numbered channels are display copies. Retain just a few pages, even when the
+// user enables sequential numbering on a six-figure All Channels list.
+internal fun numberedChannels(source: List<LiveChannel>): List<LiveChannel> {
+    if (source.size < 1024) return source.mapIndexed { i, c -> c.copy(number = i + 1) }
+    return NumberedChannels(source)
+}
+
+internal class NumberedChannels(val original: List<LiveChannel>) : AbstractList<LiveChannel>(), java.util.RandomAccess {
+    private val source get() = original
+    override val size = original.size
+    private val pages = object : LinkedHashMap<Int, List<LiveChannel>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, List<LiveChannel>>?) = this.size > 4
+    }
+    override fun get(index: Int): LiveChannel {
+        if (index !in source.indices) throw IndexOutOfBoundsException()
+        val start = index and 63.inv()
+        val page = synchronized(pages) {
+            pages.getOrPut(start) {
+                List(minOf(64, source.size - start)) { offset ->
+                    val at = start + offset
+                    val c = source[at]
+                    if (c.number == at + 1) c else c.copy(number = at + 1)
+                }
+            }
+        }
+        return page[index - start]
+    }
+}
+
+
+internal fun List<LiveChannel>.positionOfKey(key: String?): Int {
+    if (key == null) return -1
+    return (if (this is NumberedChannels) original else this).indexOfFirst { it.key == key }
 }

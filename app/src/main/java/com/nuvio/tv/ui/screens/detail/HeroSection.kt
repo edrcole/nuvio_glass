@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import android.content.Context
 import android.util.Log
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingRatingState
@@ -82,6 +83,7 @@ import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.MDBListRatings
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.NextToWatch
+import com.nuvio.tv.domain.model.isSeriesWithWatchableEpisodes
 import com.nuvio.tv.domain.model.isWatchedAsOneItem
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
@@ -96,6 +98,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.painter.Painter
@@ -103,6 +106,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
 import java.util.Locale
@@ -115,6 +119,8 @@ fun HeroContentSection(
     meta: Meta,
     nextEpisode: Video?,
     nextToWatch: NextToWatch?,
+    /** The source Play starts, named under the buttons; null shows no line. */
+    bestSource: DetailBestSource? = null,
     onPlayClick: () -> Unit,
     isPlayEnabled: Boolean = true,
     onPlayLongPress: (() -> Unit)? = null,
@@ -126,6 +132,11 @@ fun HeroContentSection(
     onToggleMovieWatched: () -> Unit,
     ratingState: TrackingRatingState = TrackingRatingState(),
     onRateClick: () -> Unit = {},
+    /** Curio rating: the Rate control, for films and series Curio ranks. */
+    showRate: Boolean = false,
+    onRate: (com.nuvio.tv.core.curio.CurioReaction) -> Unit = {},
+    /** The rating the title already has, shown on the Rate button in place of "Rate". */
+    curioRating: com.nuvio.tv.core.curio.CurioReaction? = null,
     trailerAvailable: Boolean = false,
     onTrailerClick: () -> Unit = {},
     showRandomEpisodeButton: Boolean = false,
@@ -151,7 +162,10 @@ fun HeroContentSection(
     val isSeriesApi = remember(meta.apiType) {
         meta.apiType.equals("series", ignoreCase = true) || meta.apiType.equals("tv", ignoreCase = true)
     }
-    val logoModel = remember(context, meta.logo) {
+    val canToggleWatched = remember(meta) {
+        meta.isWatchedAsOneItem() || meta.isSeriesWithWatchableEpisodes()
+    }
+    val logoModel =remember(context, meta.logo) {
         meta.logo?.let { logo ->
             ImageRequest.Builder(context)
                 .data(logo)
@@ -300,12 +314,29 @@ fun HeroContentSection(
                             onFocused = onHeroActionFocused
                         )
 
+                        // Live TV fork: add this title to a 24/7 channel (opens the channel card).
+                        com.nuvio.tv.livetv.series.rememberSeriesChannelButton(meta)?.let { seriesChannel ->
+                            ActionIconButton(
+                                icon = Icons.Default.LiveTv,
+                                contentDescription = stringResource(
+                                    if (seriesChannel.pending) R.string.series_channel_adding
+                                    else R.string.channel_add_to_button
+                                ),
+                                onClick = seriesChannel.openDialog,
+                                enabled = !seriesChannel.pending,
+                                selected = seriesChannel.on,
+                                selectedContainerColor = Color.White,
+                                selectedContentColor = Color.Black,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
+
                         // Live TV fork: the bell puts it on your Calendar (new episodes on Home).
                         com.nuvio.tv.livetv.calendar.rememberCalendarBell(meta)?.let { bell ->
                             ActionIconButton(
                                 icon = if (bell.on) Icons.Default.NotificationsActive
                                 else Icons.Default.NotificationsNone,
-                                contentDescription = if (bell.on) "Turn off the bell" else "Ring the bell: new episodes on Home and in your Calendar",
+                                contentDescription = if (bell.on) uiText("Turn off the bell") else uiText("Ring the bell: new episodes on Home and in your Calendar"),
                                 onClick = bell.toggle,
                                 selected = bell.on,
                                 selectedContainerColor = Color.White,
@@ -314,7 +345,7 @@ fun HeroContentSection(
                             )
                         }
 
-                        if (meta.isWatchedAsOneItem()) {
+                        if (canToggleWatched) {
                             ActionIconButton(
                                 icon = if (isMovieWatched) {
                                     Icons.Default.Visibility
@@ -353,6 +384,11 @@ fun HeroContentSection(
                             )
                         }
 
+                        // Rate sits to the right of the trailer button, and its ratings open to its right.
+                        if (showRate) {
+                            com.nuvio.tv.ui.screens.curio.CurioRateChoices(onRate = onRate, currentRating = curioRating)
+                        }
+
                         if (showRandomEpisodeButton) {
                             ActionIconButton(
                                 icon = if (episodeShuffle.enabled) Icons.Default.Stop else Icons.Default.Shuffle,
@@ -364,6 +400,11 @@ fun HeroContentSection(
                                 onFocused = onHeroActionFocused
                             )
                         }
+                    }
+
+                    if (bestSource != null) {
+                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+                        DetailBestSourceLine(bestSource)
                     }
 
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
@@ -545,10 +586,10 @@ internal fun PlayButton(
             )
         } else {
             ButtonDefaults.colors(
-                containerColor = androidx.compose.ui.graphics.Color.White,
-                focusedContainerColor = androidx.compose.ui.graphics.Color.White,
-                contentColor = androidx.compose.ui.graphics.Color.Black,
-                focusedContentColor = androidx.compose.ui.graphics.Color.Black
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContentColor = NuvioTheme.colors.OnSecondary
             )
         },
         shape = ButtonDefaults.shape(
@@ -681,7 +722,7 @@ private fun ActionIconButtonPainter(
         },
         scale = if (liquidGlassEnabled) IconButtonDefaults.scale(focusedScale = 1f) else IconButtonDefaults.scale(),
         shape = IconButtonDefaults.shape(
-            shape = CircleShape
+            shape = RoundedCornerShape(NuvioTheme.radii.md)
         )
     ) {
         Icon(
@@ -838,7 +879,7 @@ private fun ActionIconButton(
         },
         scale = if (liquidGlassEnabled) IconButtonDefaults.scale(focusedScale = 1f) else IconButtonDefaults.scale(),
         shape = IconButtonDefaults.shape(
-            shape = CircleShape
+            shape = RoundedCornerShape(NuvioTheme.radii.md)
         )
     ) {
         when {
@@ -870,7 +911,7 @@ private fun MetaInfoRow(
             .take(MAX_VISIBLE_HERO_GENRES)
             .joinToString(" • ") { localizedGenreLabel(context, it) }
     }
-    val runtimeText = remember(meta.runtime) { meta.runtime?.let { formatRuntime(it) } }
+    val runtimeText = remember(meta.runtime, context) { meta.runtime?.let { formatRuntime(it, context) } }
     val yearText = remember(meta.releaseInfo, meta.released, meta.type, showFullReleaseDate) {
         if (showFullReleaseDate && meta.type == ContentType.MOVIE) {
             meta.released
@@ -1139,7 +1180,7 @@ private fun formatYearRange(releaseInfo: String?): String? {
  * every branch below could reach the end with a total of zero and render a literal "0m" in the
  * metadata row. The caller already drops a null.
  */
-private fun formatRuntime(runtime: String): String? {
+private fun formatRuntime(runtime: String, context: Context): String? {
     val trimmed = runtime.trim()
     // Already in "Xh Ym" or "Xh" format
     if (trimmed.contains('h') || trimmed.contains('m')) {
@@ -1148,8 +1189,8 @@ private fun formatRuntime(runtime: String): String? {
         val total = hours * 60 + mins
         if (total > 0) return if (total >= 60) {
             val h = total / 60; val m = total % 60
-            if (m > 0) "${h}h ${m}m" else "${h}h"
-        } else "${total}m"
+            if (m > 0) uiText(context, "%1\$dh %2\$dm", h, m) else uiText(context, "%1\$dh", h)
+        } else uiText(context, "%1\$dm", total)
     }
     // "H:MM" or "HH:MM" format
     if (trimmed.contains(':')) {
@@ -1159,8 +1200,8 @@ private fun formatRuntime(runtime: String): String? {
         val total = hours * 60 + mins
         if (total > 0) return if (total >= 60) {
             val m = total % 60
-            if (m > 0) "${hours}h ${m}m" else "${hours}h"
-        } else "${total}m"
+            if (m > 0) uiText(context, "%1\$dh %2\$dm", hours, m) else uiText(context, "%1\$dh", hours)
+        } else uiText(context, "%1\$dm", total)
     }
     // Plain number (minutes)
     val minutes = trimmed.filter { it.isDigit() }.toIntOrNull() ?: return runtime
@@ -1168,9 +1209,9 @@ private fun formatRuntime(runtime: String): String? {
     return if (minutes >= 60) {
         val hours = minutes / 60
         val mins = minutes % 60
-        if (mins > 0) "${hours}h ${mins}m" else "${hours}h"
+        if (mins > 0) uiText(context, "%1\$dh %2\$dm", hours, mins) else uiText(context, "%1\$dh", hours)
     } else {
-        "${minutes}m"
+        uiText(context, "%1\$dm", minutes)
     }
 }
 

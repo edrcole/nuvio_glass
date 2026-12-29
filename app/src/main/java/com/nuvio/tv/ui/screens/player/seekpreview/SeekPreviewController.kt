@@ -61,6 +61,7 @@ class SeekPreviewController(
     private var releaseJob: Job? = null
     private var consecutiveFailures = 0
     private var hasSucceeded = false
+    private var settled = false
 
     @Volatile
     private var source: SeekPreviewFrameSource? = null
@@ -75,7 +76,15 @@ class SeekPreviewController(
     /** Asks for the picture at [positionMs] of a title [durationMs] long. */
     fun request(positionMs: Long, durationMs: Long) {
         if (isUnavailable || durationMs <= 0L) return
+        // OneTube previews are storyboard tiles: until they arrive there is nothing to show,
+        // and falling back to a second player on the manifest would only fail slowly. The
+        // caller recreates this controller when the storyboard lands and requests again.
+        if (storyboardVideoId != null && storyboard == null) {
+            frame = null
+            return
+        }
         releaseJob?.cancel()
+        settled = false
         val bucket = bucketFor(positionMs.coerceIn(0L, durationMs), durationMs)
         val cached = cache.remove(bucket)?.also { cache[bucket] = it }
         if (cached != null) {
@@ -93,6 +102,20 @@ class SeekPreviewController(
     fun warmUp(positionMs: Long, durationMs: Long) {
         if (isUnavailable || durationMs <= 0L || source != null || requests.value != null) return
         request(positionMs, durationMs)
+    }
+
+    /**
+     * The press ended but the picture stays up. A box with little memory gives its second player back as
+     * soon as the picture asked for is there, instead of keeping it open beside the video.
+     */
+    fun settle() {
+        if (!releaseAfterScrub || keepAlive) return
+        settled = true
+        val wanted = requests.value ?: return
+        if (cache.containsKey(wanted)) {
+            releaseJob?.cancel()
+            releaseConnection()
+        }
     }
 
     /** The scrub ended: hide the picture and let the hidden player go after a while. */
@@ -155,6 +178,7 @@ class SeekPreviewController(
             val latest = requests.value
             if (latest == bucket) {
                 frame = SeekPreviewFrame(bucket, bitmap)
+                if (settled) releaseConnection()
             } else if (latest != null && frame?.positionMs != latest) {
                 frame = nearestCached(latest) ?: SeekPreviewFrame(bucket, bitmap)
             }

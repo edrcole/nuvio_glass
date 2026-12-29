@@ -12,6 +12,7 @@ import com.nuvio.tv.data.local.LibassRenderMode
 import com.nuvio.tv.data.local.NightMode
 import com.nuvio.tv.data.local.PlayerControlButton
 import com.nuvio.tv.data.local.StreamAutoPlayMode
+import com.nuvio.tv.data.local.SecondSubtitleStyle
 import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
@@ -64,7 +65,10 @@ sealed interface PostPlayMode {
 
 data class PlayerUiState(
     val isPlaying: Boolean = false,
+    /** Live TV fork: the current movie or episode is looping instead of ending. */
+    val repeatOne: Boolean = false,
     val isBuffering: Boolean = true,
+    val isExoBufferingWithPlayIntent: Boolean = false,
     val playbackEnded: Boolean = false,
     val pendingExitReason: PlayerExitReason? = null,
     val title: String = "",
@@ -81,9 +85,24 @@ data class PlayerUiState(
     val logo: String? = null,
     val description: String? = null,
     val castMembers: List<MetaCastMember> = emptyList(),
+    /** Creators, directors and writers from TMDB, shown before the cast. */
+    val titleInfoCrew: List<MetaCastMember> = emptyList(),
+    /** The TMDB cast, used for the photos and names an add-on leaves out. */
+    val titleInfoTmdbCast: List<MetaCastMember> = emptyList(),
+    val titleInfoFacts: TitleInfoFacts = TitleInfoFacts(),
+    /** The movie and cast panel, opened with Down from the controls or the pause screen. */
+    val showTitleInfo: Boolean = false,
+    /** "How was it?" is up over the credits: skipping them and "watch next" wait for it. */
+    val ratingCardUp: Boolean = false,
+    val titleInfoFromPause: Boolean = false,
+    val titleInfoPerson: TitleInfoPerson? = null,
     val showControls: Boolean = true,
     val showSeekOverlay: Boolean = false,
     val pendingPreviewSeekPosition: Long? = null,
+    /** Where the seek thumbnail points. It outlives the press by a few seconds, so it can be looked at. */
+    val seekThumbPositionMs: Long? = null,
+    /** OneTube: the last picture shown, held on screen while the same video has to start again. */
+    val heldFrame: HeldVideoFrame? = null,
     val playbackSpeed: Float = 1f,
     val loadingOverlayEnabled: Boolean = true,
     val showPlayerLoadingStatus: Boolean = false,
@@ -91,8 +110,9 @@ data class PlayerUiState(
     val showPlaybackInfo: Boolean = false,
     /** Control-row buttons turned off in Playback settings. */
     val hiddenPlayerControls: Set<PlayerControlButton> = PlayerControlButton.defaultHidden,
+    /** Order of the movable control-row buttons, set in Playback > Player Interface. */
+    val playerControlOrder: List<PlayerControlButton> = PlayerControlButton.defaultOrder,
     /** Experimental seek-bar thumbnails, off unless the viewer turns them on. */
-    val seekPreviewEnabled: Boolean = false,
     val playbackIssueReportsEnabled: Boolean = false,
     val showLoadingOverlay: Boolean = true,
     val loadingMessage: String? = null,
@@ -120,6 +140,9 @@ data class PlayerUiState(
     val showChapterTitle: Boolean = true,
     val showChaptersPanel: Boolean = false,
     val audioDelayMs: Int = 0,
+    val isAudioDelayAvailable: Boolean = true,
+    /** How surround sound is sent out; null when the playing engine has no such choice. */
+    val soundOutput: com.nuvio.tv.data.local.SoundOutput? = null,
     val audioAmplificationDb: Int = 0,
     val isAudioAmplificationAvailable: Boolean = false,
     val persistAudioAmplification: Boolean = false,
@@ -136,6 +159,10 @@ data class PlayerUiState(
     val youTubePanelStartWithRecommendations: Boolean = false,
     /** The panel was opened by the player's Comments button. */
     val youTubePanelStartWithComments: Boolean = false,
+    /** The panel was opened by the player's Save to playlist button. */
+    val youTubePanelStartWithPlaylists: Boolean = false,
+    /** The panel was opened by the player's Chapters button. */
+    val youTubePanelStartWithChapters: Boolean = false,
     /** 0 = video full screen, 1 = recommendations fill the screen and the video is scrolled away. */
     val youTubeScrollFraction: Float = 0f,
     /** The chosen video height; 0 is automatic. */
@@ -161,6 +188,9 @@ data class PlayerUiState(
     val addonSubtitles: List<Subtitle> = emptyList(),
     val isLoadingAddonSubtitles: Boolean = false,
     val selectedAddonSubtitle: Subtitle? = null,
+    /** Dual subtitles: the second track shown above (or at the top), null when off. */
+    val secondAddonSubtitle: Subtitle? = null,
+    val secondSubtitleStyle: SecondSubtitleStyle = SecondSubtitleStyle(),
     val addonSubtitlesError: String? = null,
     val installedSubtitleAddonOrder: List<String> = emptyList(),
     // Episodes/streams side panel (for series)
@@ -196,6 +226,12 @@ data class PlayerUiState(
     val partyBehind: Boolean = false,
     val partyBehindMs: Long? = null,
     // Stream sources side panel (for switching streams during playback)
+    /** The link that is playing stopped like a placeholder: the card offers the next best source. */
+    val deadLinkCardVisible: Boolean = false,
+    /** The link keeps buffering and this lighter one is offered in its place. */
+    val lighterLinkOffer: LighterLinkOffer? = null,
+    /** The Anime4K passes running on this video; null when there are none. */
+    val animeShaders: AnimeShaderStatus? = null,
     val showSourcesPanel: Boolean = false,
     val isLoadingSourceStreams: Boolean = false,
     val sourceStreamsError: String? = null,
@@ -208,11 +244,15 @@ data class PlayerUiState(
     val showAddonLogo: Boolean = true,
     val streamBadgePlacement: StreamBadgePlacement = StreamBadgePlacement.BOTTOM,
     val playerBadgeFilters: List<CompiledStreamBadgeFilter> = emptyList(),
+    /** "Show in player" is on: built-in badges show, and the user's pack replaces them when it matches. */
+    val showPlayerBadges: Boolean = false,
     val error: String? = null,
     val showSwitchToMpvErrorAction: Boolean = false,
     val playbackIssueReportStatus: PlaybackIssueReportStatus = PlaybackIssueReportStatus.Idle,
     val playbackIssueReportId: String? = null,
     val playbackIssueReportError: String? = null,
+    /** The report button was pressed: the confirm dialog is up, nothing sent yet. */
+    val showReportConfirm: Boolean = false,
     val pendingSeekPosition: Long? = null, // For resuming from saved progress
     // Parental guide overlay
     val parentalWarnings: List<ParentalWarning> = emptyList(),
@@ -250,6 +290,8 @@ data class PlayerUiState(
     // Aspect ratio / resize mode
     val resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     val aspectMode: AspectMode = AspectMode.ORIGINAL,
+    /** The fine-adjust card's edge crops, used while [aspectMode] is CUSTOM. */
+    val customAspectCrop: AspectCrop = AspectCrop.Zero,
     /** A vertical video (such as a Short): its aspect is fixed to the video's own shape. */
     val isPortraitVideo: Boolean = false,
     val tunneledSurfaceFill: Boolean = false,
@@ -363,6 +405,7 @@ data class SubtitleSyncCue(
 
 sealed class PlayerEvent {
     data object OnPlayPause : PlayerEvent()
+    data class OnSetPlaybackPaused(val paused: Boolean) : PlayerEvent()
     data object OnSeekForward : PlayerEvent()
     data object OnSeekBackward : PlayerEvent()
     data class OnSeekBy(val deltaMs: Long) : PlayerEvent()
@@ -379,16 +422,23 @@ sealed class PlayerEvent {
     data class OnSetPersistAudioAmplification(val enabled: Boolean) : PlayerEvent()
     data class OnSetCenterMixLevelDb(val db: Int) : PlayerEvent()
     data class OnSetNightMode(val mode: NightMode) : PlayerEvent()
+    data class OnSetSoundOutput(val output: com.nuvio.tv.data.local.SoundOutput) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
     data class OnSelectAddonSubtitle(val subtitle: Subtitle) : PlayerEvent()
+    /** Dual subtitles: pick (or clear, with null) the second track. */
+    data class OnSelectSecondAddonSubtitle(val subtitle: Subtitle?) : PlayerEvent()
+    data class OnSetSecondSubtitleStyle(
+        val change: (SecondSubtitleStyle) -> SecondSubtitleStyle
+    ) : PlayerEvent()
     data class OnSetPlaybackSpeed(val speed: Float) : PlayerEvent()
     data object OnToggleControls : PlayerEvent()
     data object OnShowAudioOverlay : PlayerEvent()
     data object OnShowQualityOverlay : PlayerEvent()
-    data object OnShowYouTubePanel : PlayerEvent()
     data object OnShowYouTubeRecommendations : PlayerEvent()
     data object OnShowYouTubeComments : PlayerEvent()
+    data object OnShowYouTubeChapters : PlayerEvent()
+    data object OnShowYouTubePlaylists : PlayerEvent()
     data class OnSetYouTubeScrollFraction(val fraction: Float) : PlayerEvent()
     data class OnSelectVideoQuality(val height: Int) : PlayerEvent()
     data object OnShowSubtitleOverlay : PlayerEvent()
@@ -421,9 +471,20 @@ sealed class PlayerEvent {
     data object OnReloadSourceStreams : PlayerEvent()
     data class OnSourceAddonFilterSelected(val addonName: String?) : PlayerEvent()
     data class OnSourceStreamSelected(val stream: Stream) : PlayerEvent()
+    data class OnSourceStreamMarkedNotWorking(val stream: Stream) : PlayerEvent()
+    /** Mark the link that is playing now as not working (the player's Mark link button). */
+    object OnCurrentLinkMarkedNotWorking : PlayerEvent()
+    /** Dead-link card: play the next best source instead of the link that stopped. */
+    data object OnDeadLinkPlayNextBest : PlayerEvent()
+    /** Dead-link card: keep the current link playing (it stays marked). */
+    data object OnDeadLinkKeepWatching : PlayerEvent()
+    data object OnSwitchToLighterLink : PlayerEvent()
+    data object OnDismissLighterLink : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
     data object OnRetry : PlayerEvent()
     data object OnReportPlaybackIssue : PlayerEvent()
+    data object OnConfirmPlaybackIssueReport : PlayerEvent()
+    data object OnDismissPlaybackIssueReport : PlayerEvent()
     data object OnParentalGuideHide : PlayerEvent()
     data class OnShowDisplayModeInfo(val info: DisplayModeInfo) : PlayerEvent()
     data object OnHideDisplayModeInfo : PlayerEvent()
@@ -451,8 +512,16 @@ sealed class PlayerEvent {
     data class OnSetSubtitleShadowSize(val size: Int) : PlayerEvent()
     data object OnResetSubtitleDefaults : PlayerEvent()
     data object OnToggleAspectRatio : PlayerEvent()
+    /** The fine-adjust card moved an edge: CUSTOM aspect with this crop. */
+    data class OnCustomAspectCropChanged(val crop: AspectCrop) : PlayerEvent()
+    /** The fine-adjust card's Reset: back to the fit preset with no crop. */
+    data object OnResetAspectCustom : PlayerEvent()
     data object OnSwitchInternalPlayerEngine : PlayerEvent()
     data object OnSwitchToMpvPlayer : PlayerEvent()
+    data object OnShowTitleInfo : PlayerEvent()
+    data object OnDismissTitleInfo : PlayerEvent()
+    data class OnOpenTitleInfoPerson(val member: MetaCastMember) : PlayerEvent()
+    data object OnCloseTitleInfoPerson : PlayerEvent()
     data object OnShowStreamInfo : PlayerEvent()
     data object OnDismissStreamInfo : PlayerEvent()
     data object OnTogglePlayerStatsHud : PlayerEvent()

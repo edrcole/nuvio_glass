@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -96,8 +97,8 @@ private fun rememberMovieBell(meta: Meta): CalendarBell? {
         scope.launch {
             val on = repo.toggleFollow(follow)
             LiveTvNotice.show(
-                if (on) "Bell on: you'll get a card on Home when ${meta.name} is out to watch at home"
-                else "Bell turned off for ${meta.name}"
+                if (on) uiText(context, "Bell on: you'll get a card on Home when %1\$s is out to watch at home", meta.name)
+                else uiText(context, "Bell turned off for %1\$s", meta.name)
             )
         }
     })
@@ -108,7 +109,18 @@ private fun rememberMovieBell(meta: Meta): CalendarBell? {
  * episodes on the Calendar and on Home. Null when the Calendar is switched off.
  */
 @Composable
-fun rememberShowBell(id: String, imdbId: String?, name: String, poster: String?, background: String?): CalendarBell? {
+fun rememberShowBell(
+    id: String,
+    imdbId: String?,
+    name: String,
+    poster: String?,
+    background: String?,
+    /**
+     * The scope the save runs in. A caller that dismisses itself on tap (the search hold-OK menu) must pass
+     * a scope that outlives that dismissal, or the save is cancelled before it is written.
+     */
+    scope: kotlinx.coroutines.CoroutineScope? = null,
+): CalendarBell? {
     val context = LocalContext.current
     val repo = remember { repoOf(context) } ?: return null
     val follows by repo.follows.collectAsState()
@@ -117,12 +129,13 @@ fun rememberShowBell(id: String, imdbId: String?, name: String, poster: String?,
     if (SideMenuPages.CALENDAR in SideMenuPages.hidden(settings.sideMenuHidden)) return null
     val imdb = imdbId?.takeIf { it.startsWith("tt") } ?: id.takeIf { it.startsWith("tt") }
     val existing = follows.firstOrNull { it.id == id || (imdb != null && (it.imdbId == imdb || it.id == imdb)) }
-    val scope = rememberCoroutineScope()
+    val ownScope = rememberCoroutineScope()
+    val bellScope = scope ?: ownScope
     return CalendarBell(on = existing != null, toggle = {
         val follow = existing ?: CalendarFollow(id = imdb ?: id, type = "series", name = name, poster = poster, background = background, imdbId = imdb)
-        scope.launch {
+        bellScope.launch {
             val on = repo.toggleFollow(follow)
-            LiveTvNotice.show(if (on) "Bell on: new episodes of $name will show on Home and in your Calendar" else "Bell turned off for $name")
+            LiveTvNotice.show(if (on) uiText(context, "Bell on: new episodes of %1\$s will show on Home and in your Calendar", name) else uiText(context, "Bell turned off for %1\$s", name))
         }
     })
 }
@@ -163,11 +176,11 @@ fun CalendarNextLine(meta: Meta, onFocused: () -> Unit = {}) {
             val today = LocalDate.now()
             fun fmt(x: LocalDate) = x.format(DateTimeFormatter.ofPattern(if (x.year == today.year) "MMM d" else "MMM d, yyyy"))
             val parts = buildList {
-                d.theater?.let { add((if (it.isAfter(today)) "In theaters " else "Was in theaters ") + fmt(it)) }
+                d.theater?.let { add(if (it.isAfter(today)) uiText(context, "In theaters %1\$s", fmt(it)) else uiText(context, "Was in theaters %1\$s", fmt(it))) }
                 when {
-                    d.digital != null -> add((if (d.digital.isAfter(today)) "Out to watch at home " else "Out at home since ") + fmt(d.digital))
-                    d.disc != null -> add((if (d.disc.isAfter(today)) "On disc " else "On disc since ") + fmt(d.disc))
-                    d.theater != null && !d.theater.isBefore(today.minusDays(120)) -> add("No date yet to watch at home")
+                    d.digital != null -> add(if (d.digital.isAfter(today)) uiText(context, "Out to watch at home %1\$s", fmt(d.digital)) else uiText(context, "Out at home since %1\$s", fmt(d.digital)))
+                    d.disc != null -> add(if (d.disc.isAfter(today)) uiText(context, "On disc %1\$s", fmt(d.disc)) else uiText(context, "On disc since %1\$s", fmt(d.disc)))
+                    d.theater != null && !d.theater.isBefore(today.minusDays(120)) -> add(uiText(context, "No date yet to watch at home"))
                 }
             }
             // Only worth a line while it's new.
@@ -198,11 +211,11 @@ fun CalendarNextLine(meta: Meta, onFocused: () -> Unit = {}) {
         if (settings.pageLiveTvOptions && e != null && hasLiveTv && series) {
             GuideChip(
                 text = when {
-                    st.recording && g != null -> "Recording on ${repo.channelLabel(g)}"
-                    st.series -> "Recording new episodes"
-                    g != null && g.stopMs > now -> "Record on ${repo.channelLabel(g)}"
-                    st.waitRecord -> "Records when it's in your guide"
-                    else -> "Live TV options"
+                    st.recording && g != null -> uiText("Recording on %1\$s", repo.channelLabel(g))
+                    st.series -> uiText("Recording new episodes")
+                    g != null && g.stopMs > now -> uiText("Record on %1\$s", repo.channelLabel(g))
+                    st.waitRecord -> uiText("Records when it's in your guide")
+                    else -> uiText("Live TV options")
                 },
                 onFocused = onFocused,
                 onClick = { live.entry = e; live.menu = true },
@@ -212,9 +225,9 @@ fun CalendarNextLine(meta: Meta, onFocused: () -> Unit = {}) {
         } else Spacer(Modifier.width(6.dp))
         androidx.tv.material3.Icon(Icons.Default.DateRange, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
-        androidx.tv.material3.Text(text, color = Color.White, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+        androidx.tv.material3.Text(if (e != null) describeText(e) else text, color = Color.White, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
     }
-    LiveMenuHost(live, kicker = "LIVE TV · NEXT EPISODE")
+    LiveMenuHost(live, kicker = uiText("LIVE TV · NEXT EPISODE"))
 }
 
 /**
@@ -240,7 +253,7 @@ fun rememberEpisodeLiveTv(videoId: String?, season: Int?, episode: Int?): List<P
         found = repo.episodeEntry(videoId, season, episode)
     }
     // The pop-ups stay up after the episode's menu closes.
-    LiveMenuHost(live, kicker = "LIVE TV · THIS EPISODE")
+    LiveMenuHost(live, kicker = uiText("LIVE TV · THIS EPISODE"))
     if (videoId == null || SideMenuPages.CALENDAR in SideMenuPages.hidden(settings.sideMenuHidden)) return emptyList()
     val e = found?.takeIf { it.season == season } ?: return emptyList()
     val now = System.currentTimeMillis()
@@ -253,11 +266,11 @@ fun rememberEpisodeLiveTv(videoId: String?, season: Int?, episode: Int?): List<P
     return buildList {
         if (g != null && g.stopMs > now) {
             add(
-                (if (st.recording) "Cancel the recording" else "Record on ${repo.channelLabel(g)} · ${whenLabel(g.startMs, now, false)}") to
+                (if (st.recording) uiText(context, "Cancel the recording") else uiText(context, "Record on %1\$s · %2\$s", repo.channelLabel(g), whenText(context, g.startMs, now, false))) to
                     { liveAct(repo, entryPoint, live, scope, e, record = true) }
             )
         }
-        add("Live TV options (record, remind, channel…)" to { live.entry = e; live.menu = true })
+        add(uiText(context, "Live TV options (record, remind, channel…)") to { live.entry = e; live.menu = true })
     }
 }
 
@@ -302,6 +315,33 @@ private fun describe(e: CalendarEntry): String {
         CalendarTag.SEASON_PREMIERE in e.tags -> "Season ${e.season} premieres"
         CalendarTag.SEASON_FINALE in e.tags || CalendarTag.SERIES_FINALE in e.tags -> "Next episode (finale)"
         else -> "Next episode"
+    }
+    return buildString {
+        append(lead).append(": ")
+        if (CalendarTag.SEASON_PREMIERE !in e.tags) e.episodeCode?.let { append(it).append(" · ") }
+        append(day)
+        time?.let { append(", ").append(it) }
+        e.network?.let { append(" · ").append(it) }
+    }
+}
+
+@Composable
+private fun describeText(e: CalendarEntry): String {
+    val today = LocalDate.now()
+    val day = when (ChronoUnit.DAYS.between(today, e.day)) {
+        0L -> uiText("Today")
+        1L -> uiText("Tomorrow")
+        in 2L..6L -> e.day.format(DateTimeFormatter.ofPattern("EEEE"))
+        else -> e.day.format(DateTimeFormatter.ofPattern(if (e.day.year == today.year) "EEE MMM d" else "EEE MMM d, yyyy"))
+    }
+    val time = e.airMs?.takeIf { !e.streaming }?.let {
+        DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
+    }
+    val lead = when {
+        CalendarTag.SERIES_PREMIERE in e.tags -> uiText("Series premiere")
+        CalendarTag.SEASON_PREMIERE in e.tags -> uiText("Season %1\$s premieres", e.season)
+        CalendarTag.SEASON_FINALE in e.tags || CalendarTag.SERIES_FINALE in e.tags -> uiText("Next episode (finale)")
+        else -> uiText("Next episode")
     }
     return buildString {
         append(lead).append(": ")

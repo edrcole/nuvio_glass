@@ -46,6 +46,7 @@ import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.livetv.ui.liveCorner
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -120,17 +121,20 @@ fun OnDemandSearchRow(
             )
         }
     }
+    var fixMatchItem by remember { mutableStateOf<VodItem?>(null) }
+    fixMatchItem?.let { item -> FixMatchFor(item, viewModel) { fixMatchItem = null } }
     providerItem?.let { item ->
         ProviderDetailDialog(
             item = item,
             viewModel = viewModel,
             onDismiss = { providerItem = null },
-            onPlay = { url, title, poster, season, episode, episodeName ->
+            onFixMatch = { providerItem = null; fixMatchItem = item },
+            onPlay = { url, title, poster, season, episode, episodeName, adult ->
                 providerItem = null
                 // Played with the title's id, so Nuvio tracks progress: resumes, and Continue Watching.
                 onPlay(
                     url, title, if (item.kind == VodKind.SERIES) "series" else "movie", poster,
-                    VodHomeIds.metaId(item.uid), OnDemandDatabase.displayTitle(item.name), season, episode, episodeName
+                    if (adult) "" else VodHomeIds.metaId(item.uid), OnDemandDatabase.displayTitle(item.name), season, episode, episodeName
                 )
             }
         )
@@ -154,7 +158,7 @@ private fun OnDemandSearchCard(
     com.nuvio.tv.livetv.ui.SearchResultCard(
         title = OnDemandDatabase.displayTitle(item.name),
         lines = listOf(
-            listOfNotNull(if (item.kind == VodKind.SERIES) "Series" else "Movie", item.year?.toString()).joinToString(" · ")
+            listOfNotNull(if (item.kind == VodKind.SERIES) uiText("Series") else uiText("Movie"), item.year?.toString()).joinToString(" · ")
         ),
         poster = poster,
         logo = null,

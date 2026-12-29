@@ -4,8 +4,10 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
+import com.nuvio.tv.core.curio.curioHomeKey
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.Collection
 import com.nuvio.tv.domain.model.HomeLayout
@@ -17,23 +19,27 @@ import com.nuvio.tv.domain.model.nextCatalogSkip
 import com.nuvio.tv.domain.model.skipStep
 import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.domain.model.WatchedItem
-import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.supportsExtra
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
 import com.nuvio.tv.core.util.filterReleasedItems
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 private data class CatalogUpdateResult(
@@ -42,6 +48,81 @@ private data class CatalogUpdateResult(
     val gridItems: List<GridItem>,
     val fullRows: List<CatalogRow>
 )
+
+internal class OpeningCatalogLoad(val keys: List<String>) {
+    // The repository may emit a cached row followed by a refreshed page.
+    // Only normal flow completion makes the last emission eligible for persistence.
+    val completed = mutableSetOf<String>()
+    val fresh = mutableMapOf<String, CatalogRow>()
+    val provisional = mutableSetOf<String>()
+    var cacheKey: HomeOpeningCatalogCache.Key? = null
+}
+
+private fun HomeViewModel.startOpeningCatalogLoad(
+    eager: List<Pair<Addon, CatalogDescriptor>>,
+    generation: Long,
+    signature: String,
+    showSnapshot: Boolean
+) {
+    val cache = openingCatalogCache ?: return
+    if (!cache.isEnabled()) return
+    val keys = eager.asSequence()
+        .filterNot { (addon, _) -> ServerCatalog.isServerAddon(addon.baseUrl) }
+        .map { (addon, catalog) -> catalogKey(addon.id, catalog.apiType, catalog.id) }
+        .distinct().take(HomeOpeningCatalogCache.MAX_ROWS).toList()
+    if (keys.isEmpty()) return
+    val load = OpeningCatalogLoad(keys)
+    openingCatalogLoad = load
+    val profile = profileManager.activeProfileId.value
+    val locale = com.nuvio.tv.LocaleCache.localeTag
+    openingCatalogJob = viewModelScope.launch {
+        val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+        val posterScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+        val cacheKey = cache.key(profile, listOf(
+            signature, locale, keys, currentHeroCatalogKeys, _uiState.value.homeLayout,
+            posterPattern, posterScreens.map { it.name }.sorted()
+        ).joinToString("\n")) ?: return@launch
+        if (generation != catalogLoadGeneration || profileManager.activeProfileId.value != profile) return@launch
+        load.cacheKey = cacheKey
+        saveOpeningCatalogLoad(load)
+        if (showSnapshot) {
+            // Let a fast catalog win without also parsing and publishing a provisional row.
+            delay(400)
+            if (openingCatalogLoad !== load || keys.all { it in load.completed }) return@launch
+            val rows = cache.read(cacheKey)
+            if (openingCatalogLoad !== load || generation != catalogLoadGeneration ||
+                profileManager.activeProfileId.value != profile ||
+                !cache.belongsToCurrentAccount(cacheKey)) return@launch
+            for (row in rows) {
+                val key = row.legacyKey()
+                if (key !in keys || key in load.completed || readCatalogRow(key) != null) continue
+                load.provisional.add(key)
+                replaceCatalogRow(key, row)
+            }
+            if (load.provisional.isNotEmpty()) {
+                Log.i(HomeViewModel.TAG, "Home opening snapshot used for ${load.provisional.size} rows")
+                scheduleUpdateCatalogRows()
+            }
+        }
+    }
+}
+
+private fun HomeViewModel.saveOpeningCatalogLoad(load: OpeningCatalogLoad) {
+    val cache = openingCatalogCache ?: return
+    val key = load.cacheKey ?: return
+    if (openingCatalogLoad !== load || load.keys.any { it !in load.completed } ||
+        load.provisional.isNotEmpty() || profileManager.activeProfileId.value != key.profileId) return
+    val rows = load.keys.mapNotNull(load.fresh::get)
+    openingCatalogLoad = null
+    // On a network failure leave the last successful disk copy for the next attempt.
+    if (rows.isNotEmpty()) {
+        openingCatalogWriteJob = viewModelScope.launch {
+            // Keep persistence away from first draw and the first set of poster requests.
+            delay(2_500)
+            if (profileManager.activeProfileId.value == key.profileId) cache.write(key, rows)
+        }
+    }
+}
 
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeCollectionsPipeline() {
@@ -54,6 +135,44 @@ internal fun HomeViewModel.observeCollectionsPipeline() {
                 // duplicate LazyColumn keys when users import overlapping collections.
                 collectionsCache = collections.associateBy { it.id }.values.toList()
                 rebuildCatalogOrder(addonsCache)
+                scheduleUpdateCatalogRows()
+            }
+    }
+}
+
+private data class LiveRowsInput(
+    val rows: List<Pair<String, String>>,
+    val vodKeys: Set<String>,
+    val empty: Set<String>,
+    val vod: Map<String, CatalogRow>
+)
+
+/** Watches row configuration and refreshes the ordered Home model. */
+@OptIn(FlowPreview::class)
+internal fun HomeViewModel.observeLiveRowsPipeline() {
+    homeLiveRows.keepPlaces()
+    viewModelScope.launch {
+        combine(homeLiveRows.shownRows, homeLiveRows.names, homeLiveRows.emptyRowIds, homeLiveRows.vodRows) {
+                rows, names, empty, vod ->
+            LiveRowsInput(
+                rows = rows.map { it.key to (names[it.id] ?: it.title) },
+                vodKeys = rows.filter { it.kind == com.nuvio.tv.livetv.home.HomeLiveRow.KIND_VOD }
+                    .mapTo(HashSet()) { it.key },
+                empty = rows.filter { it.id in empty }.mapTo(HashSet()) { it.key },
+                vod = rows.mapNotNull { row ->
+                    vod[row.id]?.let { row.key to it.copy(catalogName = names[row.id] ?: it.catalogName) }
+                }.toMap()
+            )
+        }
+            .distinctUntilChanged()
+            .debounce(300)
+            .collectLatest { input ->
+                val orderChanged = input.rows.map { it.first } != liveRowsCache.map { it.first }
+                liveRowsCache = input.rows
+                vodRowKeys = input.vodKeys
+                emptyLiveRowKeys = input.empty
+                vodRowsCache = input.vod
+                if (orderChanged) rebuildCatalogOrder(addonsCache)
                 scheduleUpdateCatalogRows()
             }
     }
@@ -154,13 +273,23 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         return
     }
 
+    // The layout preference flow is debounced, so on a cold start the saved hero
+    // sources are still unknown when the first catalogs publish, and the hero
+    // falls back to whichever catalog answered first. Read them before loading
+    // so the hero only ever renders its own sources.
+    layoutPreferenceDataStore.heroCatalogSelections.firstOrNull()?.let { currentHeroCatalogKeys = it }
+
     activeCatalogLoadSignature = signature
     catalogsLoadInProgress = true
     // A full load leaves every catalog fresh, so the next return to Home has nothing to do.
     lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
     catalogLoadGeneration += 1
+    resetRowWork()
     val generation = catalogLoadGeneration
+    cancelCatalogMaintenanceJobs()
     cancelInFlightCatalogLoads()
+    discardOpeningCatalogLoad()
+    clearFailedCatalogKeys()
 
     // On reload (not first load), keep existing UI data visible while new
     // catalogs load in the background to avoid a flash of empty content.
@@ -178,7 +307,6 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     reconcilePosterStatusObserversPipeline(emptyList())
     _fullCatalogRows.value = emptyList()
     hasRenderedFirstCatalog = false
-    trailerPreviewLoadingIds.clear()
     trailerPreviewNegativeCache.clear()
     trailerPreviewUrlsState.clear()
     trailerPreviewAudioUrlsState.clear()
@@ -190,8 +318,6 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     externalMetaPrefetchJob?.cancel()
     pendingExternalMetaPrefetchItemId = null
     prefetchedTmdbIds.clear()
-    tmdbEnrichFocusJob?.cancel()
-    pendingTmdbEnrichItemId = null
     clearEnrichmentFailures()
     lastHeroEnrichmentSignature = null
     lastHeroEnrichedItems = emptyList()
@@ -267,9 +393,6 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         }
 
         // ── Lazy loading: split into eager and deferred ──
-        val heroOnlyKeys = heroOnlyCatalogs.map { (addon, catalog) ->
-            catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
-        }.toSet()
 
         // Build display title helper (respects custom titles)
         val titlesSnapshot = customCatalogTitles
@@ -295,11 +418,21 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         // placeholder shimmer rows — all content must be available upfront.
         // Wait for layout preferences if not yet ready, to avoid wrong eager/lazy split.
         if (!_uiState.value.layoutPreferencesReady) {
-            _uiState.first { it.layoutPreferencesReady }
+            // Bounded wait: the full layout-prefs combine (17 DataStore flows behind a
+            // debounce) took ~3.7s on the test TV, during which no catalog could start.
+            // Past the bound, load with what's known; the prefs pipeline corrects the
+            // eager/lazy split and hero keys when it lands.
+            withTimeoutOrNull(700L) { _uiState.first { it.layoutPreferencesReady } }
         }
         val isGridLayout = _uiState.value.homeLayout == HomeLayout.GRID
-        val eagerHomeCatalogs = if (isGridLayout) catalogsToLoad else catalogsToLoad.take(eagerCatalogLoadCount)
-        val lazyHomeCatalogs = if (isGridLayout) emptyList() else catalogsToLoad.drop(eagerCatalogLoadCount)
+        // Honor the user's display order and explicit hero selections even far below the fold.
+        val priorityKeys = synchronized(catalogStateLock) {
+            catalogOrder.asSequence().filter { it in alreadyLoadingKeys }
+                .take(eagerCatalogLoadCount).toSet() + heroCatalogSet
+        }
+        val (eagerHomeCatalogs, lazyHomeCatalogs) = catalogsToLoad.partition { (addon, catalog) ->
+            isGridLayout || catalogKey(addon.id, catalog.apiType, catalog.id) in priorityKeys
+        }
 
         // Build placeholder descriptors for lazy catalogs
         synchronized(catalogStateLock) {
@@ -339,6 +472,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
         val eagerCatalogs = eagerHomeCatalogs + heroOnlyCatalogs
         pendingCatalogLoads = eagerCatalogs.size
+        startOpeningCatalogLoad(eagerCatalogs, generation, signature, showSnapshot = !isReload)
         Log.w(
             HomeViewModel.TAG,
             "HomeDiag load addons=${addons.size} eager=${eagerHomeCatalogs.size} lazy=${lazyHomeCatalogs.size} heroOnly=${heroOnlyCatalogs.size} " +
@@ -364,9 +498,13 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
                 }
             }
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
-        catalogsLoadInProgress = false
-        _uiState.update { it.copy(isLoading = false, error = e.message) }
+        if (generation == catalogLoadGeneration) {
+            catalogsLoadInProgress = false
+            _uiState.update { it.copy(isLoading = false, error = e.message) }
+        }
     }
 }
 
@@ -419,12 +557,43 @@ internal fun HomeViewModel.loadCatalogPipeline(
     /** True only for the ON_RESUME refresh, where a row already on screen must be merged into. */
     isRefresh: Boolean = false,
     requestedByUser: Boolean = false,
-    forceReplace: Boolean = false
+    forceReplace: Boolean = false,
+    /** Scheduled retry ownership token; null for normal/initial/manual loads. */
+    retryToken: Long? = null
 ) {
     val loadJob = viewModelScope.launch {
+        val loadKey = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
         var hasCountedCompletion = false
-        catalogLoadSemaphore.withPermit {
-            if (generation != catalogLoadGeneration) return@withPermit
+        var resultHandled = false
+        var permitAcquired = false
+        var permitReleased = false
+        val releasePermit = {
+            if (permitAcquired && !permitReleased) {
+                permitReleased = true
+                catalogLoadSemaphore.release()
+            }
+        }
+        val owner = HomeViewModel.CatalogLoadOwner(
+            generation = generation,
+            token = catalogLoadOwnershipSequence.incrementAndGet()
+        )
+        fun currentRetry() = retryToken == null || synchronized(catalogFailureLock) {
+            failedCatalogStates[loadKey]?.inFlightToken == retryToken
+        }
+        fun ownsLoad() = generation == catalogLoadGeneration &&
+            catalogLoadInFlightOwners[loadKey] === owner && currentRetry()
+        try {
+            if (generation != catalogLoadGeneration || !currentRetry()) return@launch
+            // Claim the key under a unique ownership token; a stale job can only remove its own token.
+            val installedOwner = catalogLoadInFlightOwners.compute(loadKey) { _, existing ->
+                if (existing != null && (existing.generation > generation || (retryToken != null && existing.generation == generation))) existing else owner
+            }
+            if (installedOwner !== owner) return@launch
+            // The permit covers only the network fetch: it's released as soon as the response is in, so the
+            // next catalog's request runs while this one's rows are drawn. The queue keeps the addon order.
+            catalogLoadSemaphore.acquire()
+            permitAcquired = true
+            if (!isActive || !ownsLoad()) return@launch
             Log.w(
                 HomeViewModel.TAG,
                 "HomeDiag start addon=${addon.id} name=${addon.name} type=${catalog.apiType} catalog=${catalog.id} base=${addon.baseUrl.take(120)}"
@@ -444,9 +613,13 @@ internal fun HomeViewModel.loadCatalogPipeline(
                 type = catalog.apiType,
                 skip = 0,
                 skipStep = skipStep,
-                supportsSkip = supportsSkip
+                supportsSkip = supportsSkip,
+                // A manual refresh always reaches the add-on past the disk cache.
+                forceRefresh = requestedByUser && isRefresh
             ).collect { result ->
-                if (generation != catalogLoadGeneration) return@collect
+                // The response is in (or failed): the next catalog may start its request now.
+                if (result !is NetworkResult.Loading) releasePermit()
+                if (!isActive || !ownsLoad()) return@collect
                 when (result) {
                     is NetworkResult.Success -> {
                         val key = catalogKey(
@@ -454,13 +627,30 @@ internal fun HomeViewModel.loadCatalogPipeline(
                             type = catalog.apiType,
                             catalogId = catalog.id
                         )
-                        if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
+                        val previous = readCatalogRow(key)
+                        if (previous != result.data &&
+                            (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace))
+                        ) {
                             replaceCatalogRow(key, result.data)
                         }
-                        // Trigger MDBList batch for newly loaded catalog data.
-                        onCatalogRowItemsChanged(key)
-                        // Remove placeholder descriptor now that real data is available
-                        synchronized(catalogStateLock) {
+                        openingCatalogLoad?.let { load ->
+                            if (key in load.keys) {
+                                val wasProvisional = load.provisional.remove(key)
+                                // A refresh merge may have kept the provisional row in place;
+                                // the real page 1 is here now, so replace it if that happened.
+                                if (wasProvisional && readCatalogRow(key) == previous && previous != result.data) {
+                                    replaceCatalogRow(key, result.data)
+                                }
+                                if (result.data.items.isEmpty()) load.fresh.remove(key)
+                                else openingCatalogCache?.let { load.fresh[key] = it.boundedRow(result.data) }
+                            }
+                        }
+                        val changed = previous !== readCatalogRow(key)
+                        catalogLastFetchedAtMs[key] = android.os.SystemClock.elapsedRealtime()
+                        clearCatalogLoadFailure(key, generation)
+                        resultHandled = true
+                        if (changed) onCatalogRowItemsChanged(key)
+                        val removedPlaceholder = synchronized(catalogStateLock) {
                             placeholderDescriptors.removeAll { it.catalogKey == key }
                         }
                         if (!hasCountedCompletion) {
@@ -478,21 +668,11 @@ internal fun HomeViewModel.loadCatalogPipeline(
                             HomeViewModel.TAG,
                             "HomeDiag ok addon=${addon.id} type=${catalog.apiType} catalog=${catalog.id} items=${result.data.items.size} pending=$pendingCatalogLoads"
                         )
-                        // Always redraw. The old code waited for pendingCatalogLoads to
-                        // reach zero, but a cancelled eager load can leave that counter
-                        // above zero forever: the catalog was in memory (the hero showed
-                        // it) while its row stayed as gray loading cards. The update is
-                        // debounced, so a burst of arrivals still coalesces.
-                        scheduleUpdateCatalogRows()
-                        if (pendingCatalogLoads == 0) {
-                            catalogsLoadInProgress = false
-                            // The final redraw above can be cancelled by a burst of arrivals.
-                            // Schedule one more after everything settled, so the last rows are
-                            // never left as gray cards.
-                            viewModelScope.launch {
-                                delay(400L)
-                                scheduleUpdateCatalogRows()
-                            }
+                        // Cache then network can emit the same row twice. Complete accounting
+                        // above on both paths, but only rebuild when the displayed data changed.
+                        if (changed || removedPlaceholder) scheduleUpdateCatalogRows()
+                        if (pendingCatalogLoads == 0 && !hasRenderedFirstCatalog && !hasPlayableHomeRow()) {
+                            startCatalogSweepPipeline()
                         }
                     }
                     is NetworkResult.Error -> {
@@ -504,6 +684,12 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         // Remove placeholder on error so it doesn't show forever
                         synchronized(catalogStateLock) {
                             placeholderDescriptors.removeAll { it.catalogKey == errorKey }
+                        }
+                        openingCatalogLoad?.let { load ->
+                            if (errorKey in load.keys) {
+                                if (load.provisional.remove(errorKey)) removeCatalogRow(errorKey)
+                                load.fresh.remove(errorKey)
+                            }
                         }
                         if (!hasCountedCompletion) {
                             pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
@@ -520,11 +706,37 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         // even while other catalogs are still loading. Waiting for the last
                         // one left gray cards on screen when an addon never answered.
                         scheduleUpdateCatalogRows()
+                        markCatalogLoadFailed(errorKey, generation)
+                        resultHandled = true
+                        if (pendingCatalogLoads == 0) {
+                            catalogsLoadInProgress = false
+                            if (!hasRenderedFirstCatalog && !hasPlayableHomeRow()) startCatalogSweepPipeline()
+                        }
                     }
                     NetworkResult.Loading -> {
                         /* Handled by individual row */
                     }
                 }
+            }
+            if (resultHandled && isActive && ownsLoad()) {
+                openingCatalogLoad?.let { load ->
+                    if (loadKey in load.keys) {
+                        load.completed.add(loadKey)
+                        saveOpeningCatalogLoad(load)
+                    }
+                }
+            }
+        } finally {
+            releasePermit()
+            catalogLoadInFlightOwners.remove(loadKey, owner)
+            if (!hasCountedCompletion && generation == catalogLoadGeneration) {
+                // A cancelled or skipped job still owns the pending slot its caller reserved.
+                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                hasCountedCompletion = true
+                if (pendingCatalogLoads == 0) catalogsLoadInProgress = false
+            }
+            if (retryToken != null) {
+                finishCatalogRetryAttempt(loadKey, generation, retryToken, handled = resultHandled)
             }
         }
     }
@@ -589,6 +801,9 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
 }
 
 internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
+    val rowGeneration = catalogLoadGeneration
+    val rowProfile = profileManager.activeProfileId.value
+    fun staleRows() = rowGeneration != catalogLoadGeneration || rowProfile != profileManager.activeProfileId.value
     val (orderedKeys, catalogSnapshot) = snapshotCatalogState()
     val collectionsSnapshot = collectionsCache.associateBy { "collection_${it.id}" }
     val heroCatalogKeys = currentHeroCatalogKeys
@@ -597,12 +812,16 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val heroSectionEnabled = _uiState.value.heroSectionEnabled
     val hideUnreleased = _uiState.value.hideUnreleasedContent
     val titlesSnapshot = customCatalogTitles
+    // Titles marked Not for me in Curio are left out of every row and the hero.
+    val curioHidden = curioHomePicks?.hiddenNow().orEmpty()
 
     val (displayRows, baseHeroItems, baseGridItems, fullRowsFiltered) = withContext(Dispatchers.Default) {
         val rawRows = orderedKeys.mapNotNull { key ->
             val row = catalogSnapshot[key] ?: return@mapNotNull null
             val custom = titlesSnapshot[key]
-            if (!custom.isNullOrBlank()) row.copy(catalogName = custom) else row
+            val named = if (!custom.isNullOrBlank()) row.copy(catalogName = custom) else row
+            if (curioHidden.isEmpty()) named
+            else named.copy(items = named.items.filterNot { com.nuvio.tv.core.curio.curioRatingKey(it.apiType, it.id) in curioHidden })
         }
         val orderedRows = if (hideUnreleased) {
             val today = LocalDate.now()
@@ -728,9 +947,11 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         CatalogUpdateResult(computedDisplayRows, computedHeroItems, emptyList(), orderedRows)
     }
 
+    if (staleRows()) return
     _fullCatalogRows.update { rows ->
         if (rows == fullRowsFiltered) rows else fullRowsFiltered
     }
+    curioCatalogFeed.publish(fullRowsFiltered)
 
     heroItemOrder = baseHeroItems.map { it.id }
 
@@ -742,14 +963,35 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                 placeholderDescriptors.associateBy { it.catalogKey }
             }
             val addedCollectionIds = mutableSetOf<String>()
+            val liveTitles = liveRowsCache.toMap()
+            val liveVodKeys = vodRowKeys
+            val emptyLiveKeys = emptyLiveRowKeys
+            val liveVodCatalogs = vodRowsCache
+            val curioRows = curioHomeRowsCache
             collectionsCache.forEach { collection ->
                 val key = "collection_${collection.id}"
             if (collection.pinToTop && key !in disabledHomeCatalogKeys && addedCollectionIds.add(collection.id)) {
                 add(HomeRow.CollectionRow(collection))
             }
-        }
-        for (key in orderedKeys) {
+            }
+            for (key in orderedKeys) {
             if (key in disabledHomeCatalogKeys) continue
+            if (com.nuvio.tv.core.curio.isCurioHomeKey(key)) {
+                // A Curio mood row sits where Home's order (and Reorder Home Catalogs) puts it.
+                curioRows.firstOrNull { it.curioHomeKey() == key }
+                    ?.takeIf { it.items.isNotEmpty() }
+                    ?.let { add(HomeRow.Catalog(it)) }
+                continue
+            }
+            val liveTitle = liveTitles[key]
+            if (liveTitle != null) {
+                if (key in liveVodKeys) {
+                    liveVodCatalogs[key]?.takeIf { it.items.isNotEmpty() }?.let { add(HomeRow.Catalog(it)) }
+                } else if (key !in emptyLiveKeys) {
+                    add(HomeRow.LiveRow(key, liveTitle))
+                }
+                continue
+            }
             val collectionEntry = collectionsSnapshot[key]
             if (collectionEntry != null) {
                 if (!collectionEntry.pinToTop && addedCollectionIds.add(collectionEntry.id)) {
@@ -880,6 +1122,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                             ))
                         }
                     }
+                    is HomeRow.LiveRow -> add(GridItem.LiveRow(homeRow.key, homeRow.title))
                     is HomeRow.PlaceholderCatalog -> {
                         // Grid layout: skip placeholders (grid loads all at once)
                     }
@@ -893,6 +1136,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         computedHomeRows to nextGridItems
     }
 
+    if (staleRows()) return
     // Clear any stale error when content is now available (e.g., hero
     // catalogs loaded after the initial startup race set an error).
     val hasContent = computedHomeRows.isNotEmpty() || baseHeroItems.isNotEmpty() || displayRows.isNotEmpty()
@@ -908,6 +1152,9 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         )
     }
 
+    if (baseHeroItems.isNotEmpty() || displayRows.any { it.items.isNotEmpty() }) {
+        hasRenderedFirstCatalog = true
+    }
     val tmdbSettings = currentTmdbSettings
     val tmdbEnabledForCurrentLayout = tmdbSettings.enabled &&
         (currentLayout != HomeLayout.MODERN || tmdbSettings.modernHomeEnabled)
@@ -917,6 +1164,12 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     if (shouldUseEnrichedHeroItems && baseHeroItems.isNotEmpty()) {
         heroEnrichmentJob?.cancel()
         heroEnrichmentJob = viewModelScope.launch {
+            // Same grace the focus enrichment obeys: TMDB/MDBList lookups per hero item must
+            // not run on top of the first poster decodes. The unenriched hero is already shown.
+            val grace = remainingStartupGraceMs()
+            if (grace > 0) delay(grace)
+            // And not into first playback either.
+            com.nuvio.tv.livetv.data.BackgroundWork.awaitIdle()
             val enrichmentSignature = heroEnrichmentSignaturePipeline(baseHeroItems, tmdbSettings)
             if (lastHeroEnrichmentSignature == enrichmentSignature) {
                 val cached = lastHeroEnrichedItems
@@ -973,33 +1226,10 @@ internal fun HomeViewModel.schedulePosterStatusReconcilePipeline(rows: List<Cata
 }
 
 internal fun HomeViewModel.reconcilePosterStatusObserversPipeline(rows: List<CatalogRow>) {
-    // Movies and every other one-video type (an add-on's "youtube", say) are watched as a whole.
-    val allMovieItemsByKey = linkedMapOf<String, String>()
-    rows.asSequence()
-        .flatMap { row -> row.items.asSequence() }
-        .filterNot { isSeriesLikeType(it.apiType) }
-        .forEach { item ->
-            val key = homeItemStatusKey(item.id, item.apiType)
-            if (key !in allMovieItemsByKey) {
-                allMovieItemsByKey[key] = item.id
-            }
-        }
+    val (allMovieItemsByKey, allSeriesItemsByKey) = posterRowIndex.resolve(rows)
     val desiredMovieKeys = allMovieItemsByKey.keys
-
-    val allSeriesItemsByKey = linkedMapOf<String, String>()
-    rows.asSequence()
-        .flatMap { row -> row.items.asSequence() }
-        .filter { it.apiType.equals("series", ignoreCase = true) || it.apiType.equals("tv", ignoreCase = true) }
-        .forEach { item ->
-            val key = homeItemStatusKey(item.id, item.apiType)
-            if (key !in allSeriesItemsByKey) {
-                allSeriesItemsByKey[key] = item.id
-            }
-        }
-
-
-    if (desiredMovieKeys != lastMovieWatchedItemKeys) {
-        lastMovieWatchedItemKeys = desiredMovieKeys
+    if (allMovieItemsByKey != lastMovieWatchIds) {
+        lastMovieWatchIds = allMovieItemsByKey
         movieWatchedObserverJobs.values.forEach { it.cancel() }
         movieWatchedObserverJobs.clear()
         movieWatchedBatchJob?.cancel()
@@ -1030,7 +1260,10 @@ internal fun HomeViewModel.reconcilePosterStatusObserversPipeline(rows: List<Cat
 
     // Update series watched status from CW pipeline's fully-watched resolution.
     // This piggybacks on the meta lookups CW already performs — no extra network calls.
-    if (allSeriesItemsByKey.isNotEmpty()) {
+    if (allSeriesItemsByKey.isNotEmpty() &&
+        (lastSeriesWatchIds != allSeriesItemsByKey || seriesWatchedObserverJob?.isActive != true)
+    ) {
+        lastSeriesWatchIds = allSeriesItemsByKey
         seriesWatchedObserverJob?.cancel()
         seriesWatchedObserverJob = viewModelScope.launch {
             combine(
@@ -1063,7 +1296,8 @@ internal fun HomeViewModel.reconcilePosterStatusObserversPipeline(rows: List<Cat
                 }
             }
         }
-    } else {
+    } else if (allSeriesItemsByKey.isEmpty()) {
+        lastSeriesWatchIds = emptyMap()
         seriesWatchedObserverJob?.cancel()
         seriesWatchedObserverJob = null
     }
@@ -1182,7 +1416,6 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
             HomeViewModel.TAG,
             "Home catalog refresh: +${added.size} item(s) catalogId=${fresh.catalogId}"
         )
-        onCatalogRowItemsChanged(key)
         return true
     }
 
@@ -1196,6 +1429,16 @@ internal fun HomeViewModel.refreshVisibleCatalogsPipeline(requestedByUser: Boole
     val loadedKeys = synchronized(catalogStateLock) { catalogsMap.keys.toSet() }
     if (loadedKeys.isEmpty()) return
 
+    // Background triggers (resume, a settings flow settling at startup) must not re-fetch
+    // catalogs fetched moments ago — that doubled the eager load's network and rating work
+    // right on top of it. A manual refresh (requestedByUser) always goes through.
+    val now = android.os.SystemClock.elapsedRealtime()
+    val usableKeys = if (requestedByUser) loadedKeys else loadedKeys.filter { key ->
+        val at = catalogLastFetchedAtMs[key]
+        at == null || now - at >= HomeViewModel.CATALOG_REFRESH_MIN_INTERVAL_MS
+    }.toSet()
+    if (usableKeys.isEmpty()) return
+
     val toRefresh = addonsCache.flatMap { addon ->
         addon.catalogs
             .filter { catalog ->
@@ -1203,7 +1446,7 @@ internal fun HomeViewModel.refreshVisibleCatalogsPipeline(requestedByUser: Boole
                     addonId = addon.id,
                     type = catalog.apiType,
                     catalogId = catalog.id
-                ) in loadedKeys
+                ) in usableKeys
             }
             .map { catalog -> addon to catalog }
     }
@@ -1214,5 +1457,104 @@ internal fun HomeViewModel.refreshVisibleCatalogsPipeline(requestedByUser: Boole
     pendingCatalogLoads += toRefresh.size
     toRefresh.forEach { (addon, catalog) ->
         loadCatalogPipeline(addon, catalog, generation, isRefresh = true, requestedByUser = requestedByUser, forceReplace = forceReplace)
+    }
+}
+
+private fun HomeViewModel.hasPlayableHomeRow(): Boolean =
+    synchronized(catalogStateLock) { catalogsMap.values.any { it.items.isNotEmpty() } }
+
+// Recovery only: if every initial catalog failed or was empty, the UI may still be
+// behind its loading gate. Stop as soon as one catalog can populate Home.
+internal fun HomeViewModel.startCatalogSweepPipeline() {
+    val generation = catalogLoadGeneration
+    val existing = catalogSweepJob
+    if (existing?.isActive == true && catalogSweepGeneration == generation) return
+    // A sweep from an older generation (or a replaced job) must not block this one.
+    existing?.cancel()
+    catalogSweepGeneration = generation
+    catalogSweepJob = viewModelScope.launch {
+        delay(5_000L)
+        if (generation != catalogLoadGeneration) return@launch
+        val constrained = com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier
+        if (constrained) com.nuvio.tv.livetv.startup.startupWork.awaitReveal(10_000L)
+        while (isActive && generation == catalogLoadGeneration && !hasRenderedFirstCatalog && !hasPlayableHomeRow()) {
+            val nextKey = synchronized(catalogStateLock) { pendingLazyCatalogs.keys.firstOrNull() }
+                ?: return@launch
+            if (!canPrefetchHomeCatalog(1)) {
+                delay(1_000L)
+                continue
+            }
+            requestLazyCatalogLoad(nextKey)
+            delay(1_000L)
+        }
+    }
+}
+
+private fun HomeViewModel.canPrefetchHomeCatalog(limit: Int): Boolean {
+    val work = com.nuvio.tv.livetv.data.BackgroundWork
+    val runtime = Runtime.getRuntime()
+    return !work.nuvioPlaying.value && !work.liveHold.value && work.heavyJobs.value == 0 &&
+        catalogLoadInFlightKeys.size < limit &&
+        runtime.totalMemory() - runtime.freeMemory() < runtime.maxMemory() * 4 / 5
+}
+
+// Runs in the scrolling list's collectLatest scope. Moving away cancels queued work.
+// Already dispatched loads belong to the ViewModel, so moving onto a row reuses its load.
+internal suspend fun HomeViewModel.prefetchHomeCatalogs(keys: List<String>) {
+    if (keys.isEmpty()) return
+    val generation = catalogLoadGeneration
+    val constrained = com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier
+    val limit = if (constrained) 1 else 2
+    delay(240L)
+    com.nuvio.tv.livetv.startup.startupWork.awaitReveal(10_000L)
+    for (key in keys) {
+        while (generation == catalogLoadGeneration &&
+            synchronized(catalogStateLock) { key in pendingLazyCatalogs }
+        ) {
+            if (canPrefetchHomeCatalog(limit)) {
+                requestLazyCatalogLoad(key)
+                break
+            }
+            delay(500L)
+        }
+    }
+}
+
+/** Per-catalog retry backoff: 30, 60, 120, 240, 480 then 600 seconds capped. */
+internal fun failedCatalogRetryDelayMs(attempt: Int): Long =
+    minOf(30_000L shl attempt.coerceIn(0, 5), 10 * 60_000L)
+
+/**
+ * Curio's mood rows. When the moods switched on change, their place in the order is rebuilt; when
+ * the rows change, the Home rows are refreshed.
+ */
+internal fun HomeViewModel.observeCurioHomePipeline() {
+    val picks = curioHomePicks ?: return
+    // Curio's rows are ranked after Home has drawn and settled, not while its catalogs are still
+    // loading: each catalog that arrives restarted a full ranking pass, on a slow box that made Home stutter.
+    viewModelScope.launch {
+        com.nuvio.tv.livetv.startup.AppSettled.awaitDrawn(maxWaitMs = 30_000)
+        kotlinx.coroutines.delay(4_000)
+        // Pauses while a movie/episode plays, like the other background waves: starting
+        // the ranking pass into first playback was part of the early jank.
+        com.nuvio.tv.livetv.data.BackgroundWork.awaitIdle()
+        picks.start(viewModelScope)
+    }
+    viewModelScope.launch {
+        picks.homeRowKeys.collectLatest {
+            rebuildCatalogOrder(addonsCache)
+            scheduleUpdateCatalogRows()
+        }
+    }
+    // A title marked Not for me disappears from Home's rows at once, and Undo brings it back.
+    viewModelScope.launch {
+        picks.hidden.collectLatest { scheduleUpdateCatalogRows() }
+    }
+    viewModelScope.launch {
+        picks.rows.collectLatest { rows ->
+            if (rows == curioHomeRowsCache) return@collectLatest
+            curioHomeRowsCache = rows
+            scheduleUpdateCatalogRows()
+        }
     }
 }

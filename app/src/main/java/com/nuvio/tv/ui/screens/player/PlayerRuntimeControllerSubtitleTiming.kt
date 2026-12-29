@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.nuvio.tv.core.network.IPv4FirstDns
-import com.nuvio.tv.core.player.SubtitleCharsetDetector
+import com.nuvio.tv.core.player.SubtitleArchiveException
+import com.nuvio.tv.core.player.SubtitleDownloadBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -177,11 +178,12 @@ private fun PlayerRuntimeController.maybeLoadSubtitleAutoSyncCues(force: Boolean
                 selectedSubtitle.lang,
                 selectedSubtitle.headers
             )
-            val parsedCues = PlayerSubtitleCueParser.parseFromText(
-                rawText = rawSubtitleBody,
-                sourceUrl = selectedSubtitle.url
+            val parsedCues = PlayerSubtitleRtlFix.fixSyncCues(
+                PlayerSubtitleCueParser.parseFromText(
+                    rawText = rawSubtitleBody,
+                    sourceUrl = selectedSubtitle.url
+                ).filter { cue -> cue.text.isNotBlank() }
             )
-                .filter { cue -> cue.text.isNotBlank() }
 
             if (_uiState.value.selectedAddonSubtitle?.autoSyncTrackKey() != selectedTrackKey) {
                 return@launch
@@ -233,6 +235,8 @@ internal suspend fun PlayerRuntimeController.downloadSubtitleBody(
             try {
                 return@withContext executeSubtitleDownload(url, languageHint, headers)
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: SubtitleArchiveException) {
                 throw e
             } catch (e: Exception) {
                 lastError = e
@@ -402,12 +406,13 @@ internal fun buildSubtitleRequest(
 internal fun executeSubtitleRequest(
     request: Request,
     validated: OkHttpClient = subtitleHttpClient,
-    permissive: OkHttpClient = subtitleUnvalidatedTlsHttpClient
+    permissive: OkHttpClient = subtitleUnvalidatedTlsHttpClient,
+    callFactory: (OkHttpClient) -> okhttp3.Call.Factory = { com.nuvio.vpn.android.VpnHttpClient.wrap(it) }
 ): okhttp3.Response =
     try {
-        com.nuvio.vpn.android.VpnHttpClient.wrap(validated).newCall(request).execute()
+        callFactory(validated).newCall(request).execute()
     } catch (e: SSLException) {
-        com.nuvio.vpn.android.VpnHttpClient.wrap(permissive).newCall(request.withoutCredentialHeaders()).execute()
+        callFactory(permissive).newCall(request.withoutCredentialHeaders()).execute()
     }
 
 private fun PlayerRuntimeController.executeSubtitleDownload(
@@ -431,12 +436,7 @@ private fun PlayerRuntimeController.executeSubtitleDownload(
         if (!response.isSuccessful) {
             error(context.getString(com.nuvio.tv.R.string.subtitle_download_failed_http, response.code))
         }
-        val bodyBytes = response.body?.bytes()
-            ?: error(context.getString(com.nuvio.tv.R.string.subtitle_download_empty_content))
-        if (bodyBytes.isEmpty()) {
-            error(context.getString(com.nuvio.tv.R.string.subtitle_download_empty_content))
-        }
-        val body = SubtitleCharsetDetector.decode(bodyBytes, languageHint = languageHint)
+        val body = response.body?.let { SubtitleDownloadBody.decode(it, languageHint) }.orEmpty()
         if (body.isBlank()) {
             error(context.getString(com.nuvio.tv.R.string.subtitle_download_empty_content))
         }

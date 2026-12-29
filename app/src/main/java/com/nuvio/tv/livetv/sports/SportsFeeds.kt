@@ -10,6 +10,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import com.nuvio.tv.livetv.data.ForkHttp
+import com.nuvio.tv.livetv.model.LiveTvLoadReport
 
 /** A goal, touchdown or basket worth listing on the game page. */
 data class ScoringPlay(val clock: String, val teamAbbr: String?, val text: String, val awayScore: String?, val homeScore: String?)
@@ -18,43 +19,76 @@ data class ScoringPlay(val clock: String, val teamAbbr: String?, val text: Strin
  * The free data sources: ESPN's public scoreboard feed (scores, clocks, logos, team colors and
  * US networks; no key) and sporting-events.org (dates of events ESPN doesn't cover).
  */
-internal class SportsFeeds {
-
+internal class SportsFeeds(
     private val http: OkHttpClient = ForkHttp.builder()
+        // Outside the app's VPN (the same bypass OneTube uses; it never throws): ESPN turns many
+        // VPN addresses away (HTTP 403), and scores aren't private.
+        .socketFactory(com.nuvio.vpn.android.VpnBypassSockets.factory(com.nuvio.tv.core.network.NoDelaySocketFactory))
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(40, TimeUnit.SECONDS)
         .followRedirects(true)
         .retryOnConnectionFailure(true)
-        .build()
+        .build(),
+) {
 
-    private fun get(url: String): String {
+    private val scoreboardRefusals = SportsScoreRefusals()
+
+    private fun get(url: String, scoreLeague: League? = null): String {
         val req = Request.Builder().url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
+            // No made-up browser name: ESPN's network turns away requests that claim to be Chrome
+            // but don't connect like it (HTTP 403 for every league in some countries).
             .build()
+        val espnLeague = scoreLeague?.id?.takeIf { req.url.host.endsWith(".espn.com") }
+        if (espnLeague != null) {
+            scoreboardRefusals.codeFor(espnLeague, SportsScoreProvider.ESPN, System.currentTimeMillis())?.let { code ->
+                throw java.io.IOException("HTTP $code")
+            }
+        }
         http.newCall(req).execute().use { r ->
+            if (espnLeague != null) scoreboardRefusals.record(espnLeague, r.code, System.currentTimeMillis())
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             return r.body?.string() ?: throw java.io.IOException("empty answer")
         }
     }
 
+    fun scoreboardRefusal(league: League, now: Long): Int? =
+        scoreboardRefusals.codeFor(league.id, SportsScoreProvider.forPath(league.espnPath), now)
+
     // ------------------------------------------------------------------ ESPN
 
     /** Raw scoreboard for [league] over the days [fromDay]..[toDay] ("yyyyMMdd", US Eastern days). */
     fun scoreboardRaw(league: League, fromDay: String, toDay: String): String =
-        if (OtherFeeds.handles(league.espnPath)) OtherFeeds.scoreboard(league.espnPath!!, fromDay, toDay) { get(it) }
-        else get("$ESPN${league.espnPath}/scoreboard?dates=$fromDay-$toDay&limit=1000${league.espnQuery}")
+        if (OtherFeeds.handles(league.espnPath)) otherScoreboard(league) { read ->
+            OtherFeeds.scoreboard(league.espnPath!!, fromDay, toDay, read)
+        }
+        else get("$ESPN${league.espnPath}/scoreboard?dates=$fromDay-$toDay&limit=1000${league.espnQuery}", league)
 
     /** One day only (for leagues whose feed won't take a range of days). */
     fun scoreboardDayRaw(league: League, day: String): String =
-        if (OtherFeeds.handles(league.espnPath)) OtherFeeds.scoreboard(league.espnPath!!, day, day) { get(it) }
-        else get("$ESPN${league.espnPath}/scoreboard?dates=$day&limit=1000${league.espnQuery}")
+        if (OtherFeeds.handles(league.espnPath)) otherScoreboard(league) { read ->
+            OtherFeeds.scoreboard(league.espnPath!!, day, day, read)
+        }
+        else get("$ESPN${league.espnPath}/scoreboard?dates=$day&limit=1000${league.espnQuery}", league)
 
     /** The feed's own pick of days (no date asked for): the last resort. */
     fun scoreboardDefaultRaw(league: League): String =
-        if (OtherFeeds.handles(league.espnPath)) OtherFeeds.scoreboardNow(league.espnPath!!) { get(it) }
-        else get("$ESPN${league.espnPath}/scoreboard?limit=1000${league.espnQuery}")
+        if (OtherFeeds.handles(league.espnPath)) otherScoreboard(league) { read ->
+            OtherFeeds.scoreboardNow(league.espnPath!!, read)
+        }
+        else get("$ESPN${league.espnPath}/scoreboard?limit=1000${league.espnQuery}", league)
+
+    private fun otherScoreboard(league: League, read: ((String) -> String) -> String): String {
+        val raw = read { get(it, league) }
+        // Cricket combines several requests. If there was a refusal and none yielded a game,
+        // keep the saved games and try the shared copy instead of publishing an empty scoreboard.
+        val refusal = scoreboardRefusal(league, System.currentTimeMillis())
+        if (refusal != null && runCatching { JSONObject(raw).optJSONArray("events")?.length() }.getOrNull() == 0) {
+            throw java.io.IOException("HTTP $refusal")
+        }
+        return raw
+    }
 
     fun teamsRaw(league: League): String =
         if (OtherFeeds.handles(league.espnPath)) OtherFeeds.teams(league.espnPath!!) { get(it) }
@@ -90,47 +124,49 @@ internal class SportsFeeds {
     fun fixturesRaw(slug: String): String = get("https://sporting-events.org/data/$slug.json")
 
     /**
-     * The wrestling schedule (WWE, AEW, TNA and boxing): a file the data job makes from those
-     * promotions' own listings, so the app never asks them itself.
+     * The wrestling schedule (WWE, AEW…): a file a daily GitHub job makes from TheSportsDB, so
+     * the app never asks TheSportsDB itself.
      */
-    fun wrestlingRaw(): String = if (!SportsCatalog.SHARED_DATA_ENABLED) "" else get(WRESTLING_URL)
+    fun wrestlingRaw(): String = get(WRESTLING_URL)
 
     /**
-     * Every extra league from the shared data job: FotMob's leagues, their teams and badges.
-     * There is no older folder to fall back to any more.
+     * Every sport from TheSportsDB (the same GitHub job, from its leagues.txt): the leagues and
+     * their teams. The sportsdb folder; the older football folder while that's all there is.
      */
-    fun footballIndexRaw(): String {
-        if (!SportsCatalog.SHARED_DATA_ENABLED) return ""
-        return get(DATA_URL + "sportsdb/index.json")
-    }
+    fun footballIndexRaw(): String =
+        runCatching { get(DATA_URL + "sportsdb/index.json").also { tsdbFolder = "sportsdb/" } }.getOrElse {
+            get(DATA_URL + "football/index.json").also { tsdbFolder = "football/" }
+        }
 
     /** One league's games or events (a few weeks back to the end of the season). */
     fun footballLeagueRaw(tsdbId: String): String {
-        if (!SportsCatalog.SHARED_DATA_ENABLED) return ""
-        return get(DATA_URL + "sportsdb/$tsdbId.json")
+        val first = tsdbFolder
+        return runCatching { get(DATA_URL + first + "$tsdbId.json") }.getOrElse { e ->
+            if (e !is java.io.IOException || e.message?.startsWith("HTTP 404") != true) throw e
+            val other = if (first == "sportsdb/") "football/" else "sportsdb/"
+            get(DATA_URL + other + "$tsdbId.json").also { tsdbFolder = other }
+        }
     }
 
-    /**
-     * Every game of the next week with its TV channels by country. The new data job does not
-     * build this file yet, so keep the call off instead of asking for a 404 every four hours.
-     */
-    fun tvListingsRaw(): String =
-        if (!SportsCatalog.SHARED_DATA_ENABLED || !TV_LISTINGS_ENABLED) "" else get(DATA_URL + "sportsdb/tv.json")
+    @Volatile private var tsdbFolder = "sportsdb/"
 
-    /** The list of teams that have players (not built by the new data job yet). */
-    fun playersIndexRaw(): String =
-        if (!SportsCatalog.SHARED_DATA_ENABLED || !PLAYERS_ENABLED) "" else get(DATA_URL + "sportsdb/players/index.json")
+    /** Every game of the next week with its TV channels by country (TheSportsDB's TV listings, kept by the nuvio-data job). */
+    fun tvListingsRaw(): String = get(DATA_URL + "sportsdb/tv.json")
 
-    /** Team colours from TheSportsDB for every team-sport league (not built by our data job yet). */
-    fun teamColorsRaw(): String =
-        if (!SportsCatalog.SHARED_DATA_ENABLED || !TEAM_COLORS_ENABLED) "" else get(DATA_URL + "sportsdb/colors.json")
+    /** Team colours from TheSportsDB for every team-sport league in nuvio-data (re-read weekly by its job). */
+    fun teamColorsRaw(): String = get(DATA_URL + "colors.json")
 
-    /** One team's players, by team id (not built by the new data job yet). */
-    fun playersRaw(teamId: String): String =
-        if (!SportsCatalog.SHARED_DATA_ENABLED || !PLAYERS_ENABLED) "" else get(DATA_URL + "sportsdb/players/$teamId.json")
+    /** TheSportsDB's rugby games on now, with the match minute (the nuvio-data scores job, every few minutes). */
+    fun rugbyLiveRaw(): String = get(DATA_URL + "sportsdb/rugby-live.json")
 
-    fun tsdbGameRaw(tsdbEventId: String): String =
-        if (!SportsCatalog.SHARED_DATA_ENABLED) "" else get(DATA_URL + "sportsdb/games/$tsdbEventId.json")
+    /** A TheSportsDB game's goals, cards, stats and line-ups (the nuvio-data job writes them). */
+    /** The list of teams that have players (kept by the nuvio-data job). */
+    fun playersIndexRaw(): String = get(DATA_URL + "sportsdb/players/index.json")
+
+    /** One team's players, by TheSportsDB's team id. */
+    fun playersRaw(teamId: String): String = get(DATA_URL + "sportsdb/players/$teamId.json")
+
+    fun tsdbGameRaw(tsdbEventId: String): String = get(DATA_URL + "sportsdb/games/$tsdbEventId.json")
 
     /** Any of our own data files by its full address (see [DATA_URL]). */
     fun dataRaw(url: String): String = get(url)
@@ -141,9 +177,7 @@ internal class SportsFeeds {
      * One league's whole shared-cache file: a daily GitHub job asks ESPN so every TV doesn't have
      * to. Null when the job hasn't reached this league yet, or nuvio-data can't be reached.
      */
-    fun espnSharedRaw(leagueId: String): String? =
-        if (!SportsCatalog.SHARED_DATA_ENABLED) null
-        else runCatching { get(DATA_URL + "espn/" + safeFileId(leagueId) + ".json") }.getOrNull()
+    fun espnSharedRaw(leagueId: String): String? = runCatching { get(DATA_URL + "espn/" + safeFileId(leagueId) + ".json") }.getOrNull()
 
     /**
      * One day's ESPN scoreboard JSON out of a shared-cache file (as [espnSharedRaw] returns), if
@@ -173,8 +207,11 @@ internal class SportsFeeds {
         }.getOrDefault(emptyMap())
     }
 
-    /** What [espnSharedRead] found: the days' scoreboards, or [unchanged] when it's the same as last time. */
-    class SharedDays(val raws: Map<String, String>, val unchanged: Boolean)
+    /**
+     * What [espnSharedRead] found: the days' scoreboards, or [unchanged] when it's the same as last
+     * time. [problem] says why the shared copy couldn't be had (null when it could).
+     */
+    class SharedDays(val raws: Map<String, String>, val unchanged: Boolean, val problem: String? = null)
 
     /** The last full read of a league's shared file, per window ("day" / "week"). */
     private class SharedMemo(val etag: String, val stamps: Map<String, Long>, val days: List<String>)
@@ -188,7 +225,6 @@ internal class SportsFeeds {
      * as before. Null when the file can't be had.
      */
     fun espnSharedRead(leagueId: String, window: String, days: List<String>, now: Long, maxAgeFor: (Int) -> Long): SharedDays? {
-        if (!SportsCatalog.SHARED_DATA_ENABLED) return null
         val key = "$window|$leagueId"
         val memo = sharedMemo[key]
         val url = DATA_URL + "espn/" + safeFileId(leagueId) + ".json"
@@ -207,7 +243,11 @@ internal class SportsFeeds {
         return runCatching {
             val req = Request.Builder().url(url).header("Accept", "application/json").build()
             http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) return@runCatching null
+                if (!r.isSuccessful) {
+                    reportSharedFailure("Shared scores file (${safeFileId(leagueId)}): HTTP ${r.code}")
+                    return@runCatching SharedDays(emptyMap(), false,
+                        if (r.code == 404) "this league isn't in the shared copy" else "the shared copy answered HTTP ${r.code}")
+                }
                 val body = r.body?.string() ?: return@runCatching null
                 val all = runCatching { JSONObject(body).optJSONObject("days") }.getOrNull()
                 if (all == null) { sharedMemo.remove(key); return@runCatching SharedDays(emptyMap(), false) }
@@ -223,9 +263,25 @@ internal class SportsFeeds {
                 // Only remembered when every day wanted was there: otherwise next time reads it again.
                 if (etag != null && out.size == days.size) sharedMemo[key] = SharedMemo(etag, stamps, days)
                 else sharedMemo.remove(key)
-                SharedDays(out, false)
+                SharedDays(out, false, if (out.isEmpty()) "the shared copy is out of date" else null)
             }
-        }.getOrNull()
+        }.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val why = when (e) {
+                is java.net.UnknownHostException -> "address not found"
+                is java.net.SocketTimeoutException -> "timed out"
+                else -> e.message?.take(60)?.ifBlank { null } ?: e.javaClass.simpleName
+            }
+            SharedDays(emptyMap(), false, "the shared copy couldn't be reached ($why)")
+        }
+    }
+
+    /** Says a shared file (or the index) couldn't be had, at most once every 30 minutes. */
+    private fun reportSharedFailure(text: String) {
+        val now = System.currentTimeMillis()
+        if (now - sharedFailureLoggedAt < 30 * 60_000L) return
+        sharedFailureLoggedAt = now
+        LiveTvLoadReport.add(text)
     }
 
     /** Forget what [espnSharedRead] remembered for this league, so the next read is a full one. */
@@ -245,22 +301,31 @@ internal class SportsFeeds {
     /** One ready-made file: its games, the league's logo, and the fingerprint of what came. */
     class CompactFile(val games: List<SportsEvent>, val logo: String?, val hash: String)
 
+    /** When the shared score files were found missing (see [compactIndex]); 0 when they're there. */
+    @Volatile private var sharedDeadAt = 0L
+
+    /**
+     * The shared score files aren't there for this build (a 404 within the last 6 hours).
+     * Callers can switch to the league's provider without repeating the missing index request.
+     */
+    fun sharedDead(now: Long): Boolean = sharedDeadAt != 0L && now - sharedDeadAt < 6 * 3_600_000L
+
     @Volatile private var compactIndexKept: CompactIndex? = null
     @Volatile private var compactIndexEtag: String? = null
     @Volatile private var compactIndexAt = 0L
 
     /**
-     * The index, asked again at most once a minute (one small request for every league in a
+     * The index, asked again at most every [maxAgeMs] (one small request for every league in a
      * round), and only downloaded when it changed. The last copy when it can't be reached for a
      * little while; null when there is none, or it's old (the caller then reads the old way).
      */
-    fun compactIndex(now: Long): CompactIndex? {
-        if (!SportsCatalog.SHARED_DATA_ENABLED || !COMPACT_FILES_ENABLED) return null
+    fun compactIndex(now: Long, maxAgeMs: Long = 60_000L): CompactIndex? {
+        if (sharedDead(now)) return null
         val kept = compactIndexKept
-        if (kept != null && now - compactIndexAt < 60_000L) return kept
+        if (kept != null && now - compactIndexAt < maxAgeMs) return kept
         synchronized(this) {
             val again = compactIndexKept
-            if (again != null && now - compactIndexAt < 60_000L) return again
+            if (again != null && now - compactIndexAt < maxAgeMs) return again
             val fresh = runCatching {
                 val b = Request.Builder().url(DATA_URL + "espn/compact/index.json").header("Accept", "application/json")
                 val tag = compactIndexEtag
@@ -268,8 +333,15 @@ internal class SportsFeeds {
                 http.newCall(b.build()).execute().use { r ->
                     when {
                         r.code == 304 && again != null -> again
-                        !r.isSuccessful -> null
+                        !r.isSuccessful -> {
+                            // A build without the app key reads the public nuvio-data files, which no longer
+                            // have the score files (they're served only to keyed builds): don't ask again for a while.
+                            if (r.code == 404) sharedDeadAt = now
+                            reportSharedFailure("Ready-made sports index: HTTP ${r.code}")
+                            null
+                        }
                         else -> {
+                            sharedDeadAt = 0L
                             val parsed = parseCompactIndex(r.body?.string() ?: return@use null)
                             compactIndexEtag = if (parsed != null) r.header("ETag") else null
                             parsed
@@ -288,16 +360,13 @@ internal class SportsFeeds {
     }
 
     /** One league's ready-made file ("day" or "week"); null when it can't be had or read. */
-    fun compactFile(leagueId: String, window: String): CompactFile? {
-        if (!SportsCatalog.SHARED_DATA_ENABLED || !COMPACT_FILES_ENABLED) return null
-        return runCatching {
-            val text = get(DATA_URL + "espn/compact/$window/" + safeFileId(leagueId) + ".json")
-            val o = JSONObject(text)
-            if (o.optInt("v") != 1) return@runCatching null
-            val games = SportsEventCodec.decode(o.optJSONArray("g")?.toString() ?: return@runCatching null) ?: return@runCatching null
-            CompactFile(games, o.optString("lg").takeIf { it.startsWith("http") }, compactHash(text))
-        }.getOrNull()
-    }
+    fun compactFile(leagueId: String, window: String): CompactFile? = runCatching {
+        val text = get(DATA_URL + "espn/compact/$window/" + safeFileId(leagueId) + ".json")
+        val o = JSONObject(text)
+        if (o.optInt("v") != 1) return@runCatching null
+        val games = SportsEventCodec.decode(o.optJSONArray("g")?.toString() ?: return@runCatching null) ?: return@runCatching null
+        CompactFile(games, o.optString("lg").takeIf { it.startsWith("http") }, compactHash(text))
+    }.getOrNull()
 
     /** The fingerprint nuvio-data gives a ready-made file (the start of its SHA-256). */
     private fun compactHash(text: String): String =
@@ -322,23 +391,19 @@ internal class SportsFeeds {
 
     companion object {
         private const val ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
-        /** Our own generated sports data repo. The flag in [SportsCatalog] decides whether it is read. */
+        /** Last time a failed ready-made index or shared file was reported (at most every 30 min). */
+        @Volatile private var sharedFailureLoggedAt = 0L
         const val DATA_URL = "https://raw.githubusercontent.com/zoga2o3-ops/nuvioone-sports-data/data/"
         const val WRESTLING_URL = DATA_URL + "wrestling.json"
-
-        /** The new data job does not build these files yet. */
-        const val TV_LISTINGS_ENABLED = false
-        const val PLAYERS_ENABLED = false
-        const val TEAM_COLORS_ENABLED = false
-        /** Ready-made compact score files are not built either; the raw espn/ cache is used. */
-        const val COMPACT_FILES_ENABLED = false
+        /** An event with a date only counts as over this long after that day began (the day and a late night). */
+        private const val DATE_ONLY_OVER_MS = 30 * 3_600_000L
 
         /** A league id as the shared ESPN cache file is named ("football/nfl" -> "football_nfl"). */
         fun safeFileId(id: String): String = id.replace(Regex("[^a-zA-Z0-9]+"), "_")
 
         /**
-         * A league from the shared data files, with its teams (for Pick Your Teams). [tsdbId] is
-         * its file id; for one that fills one of the app's own leagues (WWE, MotoGP...)
+         * A league from the nuvio-data files, with its teams (for Pick Your Teams). [tsdbId] is
+         * its TheSportsDB id; for one that fills one of the app's own leagues (WWE, MotoGP...)
          * [league] is that league and [alias] is true.
          */
         class TsdbLeague(val league: League, val teams: List<TeamInfo>, val tsdbId: String = league.id.removePrefix("tsdb/"), val alias: Boolean = false)
@@ -441,7 +506,8 @@ internal class SportsFeeds {
                         startMs = start,
                         hasTime = hasTime,
                         state = when {
-                            !hasTime -> GameState.PRE
+                            // A date only (Zuffa Boxing's cards): over once that day is.
+                            !hasTime -> if (now >= start + DATE_ONLY_OVER_MS) GameState.POST else GameState.PRE
                             now >= end -> GameState.POST
                             now >= start -> GameState.LIVE
                             else -> GameState.PRE
@@ -452,7 +518,7 @@ internal class SportsFeeds {
                         away = null, home = null,
                         source = EventSource.FIXTURES,
                         endMs = end,
-                        note = if (!hasTime) "Time to be confirmed" else listOfNotNull(e.str("venue"), e.str("city")).joinToString(" · ").ifBlank { null },
+                        note = if (!hasTime && now < start + DATE_ONLY_OVER_MS) "Time to be confirmed" else listOfNotNull(e.str("venue"), e.str("city")).joinToString(" · ").ifBlank { null },
                         about = e.str("about"),
                         // A race's finishing order (or a fight card's results), once it's in.
                         standings = e.optJSONArray("results")?.let { r ->
@@ -508,12 +574,14 @@ internal class SportsFeeds {
         }
 
         /**
-         * An extra-league game file (see [tsdbGameRaw]) in the shape of ESPN's game summary, so
-         * the game page shows its goals, team stats and line-ups like any other game's.
+         * A TheSportsDB game file (see [tsdbGameRaw]) in the shape of ESPN's game summary, so the
+         * game page shows its goals, team stats and line-ups like any other game's.
          */
         fun tsdbSummary(raw: String, ev: SportsEvent): JSONObject {
             val g = JSONObject(raw)
             val out = JSONObject()
+                .put(SportsMatchIncidents.SOURCE_FIELD, MatchIncidentSource.THE_SPORTS_DB.name)
+                .put(SportsMatchIncidents.MOMENTS_FIELD, g.optJSONArray("moments"))
             val homeAbbr = ev.home?.team?.abbr ?: "HOME"
             val awayAbbr = ev.away?.team?.abbr ?: "AWAY"
             var hs = 0
@@ -541,6 +609,40 @@ internal class SportsFeeds {
             out.put("scoringPlays", plays)
             val homeId = ev.home?.team?.id.orEmpty()
             val awayId = ev.away?.team?.id.orEmpty()
+            // The Events list (goals, cards, substitutions) in the shape of ESPN's key events.
+            val keyEvents = JSONArray()
+            g.optJSONArray("moments")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val m = a.optJSONObject(i) ?: continue
+                    val kind = m.str("kind").orEmpty()
+                    val detail = m.str("detail").orEmpty()
+                    val words = "$kind $detail".lowercase(Locale.ROOT)
+                    val type = when {
+                        words.contains("subst") -> "Substitution"
+                        words.contains("red") && words.contains("card") -> "Red Card"
+                        words.contains("card") -> "Yellow Card"
+                        Regex("(?i)miss|disallow|saved").containsMatchIn(words) -> continue
+                        words.contains("own goal") -> "Own Goal"
+                        words.contains("penalty") && words.contains("goal") -> "Goal - Penalty"
+                        words.contains("goal") || words.contains("try") -> "Goal"
+                        else -> continue
+                    }
+                    val home = m.optBoolean("home")
+                    val player = m.str("player")
+                    val assist = m.str("assist")
+                    // Who came on and who went off isn't told apart in TheSportsDB's list: both, on one line.
+                    val people = if (type == "Substitution") listOfNotNull(listOfNotNull(player, assist).joinToString(" / ").ifBlank { null })
+                        else listOfNotNull(player, assist)
+                    keyEvents.put(JSONObject()
+                        .put("type", JSONObject().put("type", type.lowercase(Locale.ROOT).replace(" ", "-")).put("text", type))
+                        .put("clock", JSONObject().put("displayValue", m.str("min")?.let { "$it'" } ?: ""))
+                        .put("team", JSONObject().put("id", if (home) homeId else awayId))
+                        .put("homeAway", if (home) "home" else "away")
+                        .put("scoringPlay", type.contains("Goal"))
+                        .put("participants", JSONArray(people.map { JSONObject().put("athlete", JSONObject().put("displayName", it)) })))
+                }
+            }
+            if (keyEvents.length() > 0) out.put("keyEvents", keyEvents)
             g.optJSONArray("stats")?.let { a ->
                 fun side(home: Boolean) = JSONArray((0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { st ->
                     val name = st.str("name") ?: return@mapNotNull null
@@ -569,8 +671,8 @@ internal class SportsFeeds {
         private fun wrestlingLeague(key: String?): String = when (key) {
             "wwe" -> "guide/wwe"
             "aew" -> "guide/aew"
-            "tna" -> "guide/tna"
             "boxing" -> "guide/boxing"
+            "tna" -> "guide/tna"
             else -> "guide/wrestling"
         }
 
@@ -619,7 +721,7 @@ internal class SportsFeeds {
                     startMs = start,
                     hasTime = hasTime,
                     state = when {
-                        !hasTime -> GameState.PRE
+                        !hasTime -> if (now >= start + DATE_ONLY_OVER_MS) GameState.POST else GameState.PRE
                         now >= end -> GameState.POST
                         now >= start -> GameState.LIVE
                         else -> GameState.PRE
@@ -630,7 +732,7 @@ internal class SportsFeeds {
                     away = null, home = null,
                     source = EventSource.FIXTURES,
                     endMs = end,
-                    note = if (!hasTime) "Time to be confirmed" else listOfNotNull(e.str("venue"), e.str("city")).joinToString(" · ").ifBlank { null },
+                    note = if (!hasTime && now < start + DATE_ONLY_OVER_MS) "Time to be confirmed" else listOfNotNull(e.str("venue"), e.str("city")).joinToString(" · ").ifBlank { null },
                     about = e.str("about")
                 )
             }
@@ -760,7 +862,7 @@ internal class SportsFeeds {
             return out
         }
 
-        fun parseScoreboard(league: League, raw: String): List<SportsEvent> {
+        fun parseScoreboard(league: League, raw: String, requireEvents: Boolean = false): List<SportsEvent> {
             val root = JSONObject(raw)
             if (!leagueLogos.containsKey(league.id)) runCatching {
                 val logos = root.optJSONArray("leagues")?.optJSONObject(0)?.optJSONArray("logos")
@@ -776,13 +878,70 @@ internal class SportsFeeds {
                     pick?.let { leagueLogos[league.id] = it }
                 }
             }
-            val events = root.optJSONArray("events") ?: return emptyList()
+            val events = if (requireEvents) root.getJSONArray("events")
+                else root.optJSONArray("events") ?: return emptyList()
             val out = ArrayList<SportsEvent>()
             for (i in 0 until events.length()) {
-                val ev = events.optJSONObject(i) ?: continue
-                runCatching { parseEvent(league, ev) }.getOrNull()?.let { out += it }
+                if (requireEvents) {
+                    // A failed optional refresh must leave today's saved events intact.
+                    out += requireNotNull(parseEvent(league, events.getJSONObject(i)))
+                } else {
+                    val ev = events.optJSONObject(i) ?: continue
+                    runCatching { parseEvent(league, ev) }.getOrNull()?.let { out += it }
+                }
             }
             return out
+        }
+
+        private fun overallRecord(records: JSONArray?): String? {
+            var untyped: String? = null
+            for (i in 0 until (records?.length() ?: 0)) {
+                val entry = records?.optJSONObject(i) ?: continue
+                val summary = entry.str("summary") ?: continue
+                val type = entry.str("type")
+                val name = entry.str("name")
+                if (type.equals("total", true) || type.equals("overall", true) || name.equals("overall", true)) return summary
+                if (type == null && name == null && records.length() == 1) untyped = summary
+            }
+            return untyped
+        }
+
+        private val battingInning = Regex("""^(Top|Bot|Bottom)\s+(?:of\s+(?:the\s+)?)?\d+(?:st|nd|rd|th)?$""", RegexOption.IGNORE_CASE)
+
+        private fun offensiveTeam(
+            league: League, competition: JSONObject, type: JSONObject?,
+            competitors: JSONArray, away: Side, home: Side
+        ): String? {
+            if (away.team.id == home.team.id) return null
+            return when (league.sport) {
+                Sport.AMERICAN_FOOTBALL -> {
+                    if (type?.str("name") != "STATUS_IN_PROGRESS" || type.str("description")?.let { !it.equals("In Progress", true) } == true) return null
+                    competition.optJSONObject("situation")?.str("possession")
+                        ?.takeIf { it == away.team.id || it == home.team.id }
+                }
+                Sport.BASEBALL -> {
+                    val phase = type?.str("description")
+                    if (phase != null && !phase.equals("In Progress", true) && !phase.equals("Live", true)) return null
+                    val description = type?.str("shortDetail") ?: type?.str("detail") ?: return null
+                    val half = battingInning.matchEntire(description)?.groupValues?.get(1) ?: return null
+                    val battingSide = if (half.equals("Top", true)) "away" else "home"
+                    (0 until competitors.length()).mapNotNull { competitors.optJSONObject(it) }
+                        .singleOrNull { it.str("homeAway") == battingSide }?.optJSONObject("team")?.str("id")
+                }
+                Sport.CRICKET -> {
+                    val phase = type?.str("description")
+                    if (!phase.equals("Live", true) && !phase.equals("In Progress", true)) return null
+                    (0 until competitors.length()).mapNotNull { competitors.optJSONObject(it) }.singleOrNull { side ->
+                        val innings = side.optJSONArray("linescores")
+                        (0 until (innings?.length() ?: 0)).any { i ->
+                            val inning = innings?.optJSONObject(i) ?: return@any false
+                            (inning.optInt("isCurrent", 0) == 1 || inning.optBoolean("isCurrent")) &&
+                                inning.optBoolean("isBatting")
+                        }
+                    }?.optJSONObject("team")?.str("id")
+                }
+                else -> null
+            }
         }
 
         private fun parseEvent(league: League, ev: JSONObject): SportsEvent? {
@@ -905,7 +1064,10 @@ internal class SportsFeeds {
                 val side = Side(
                     team = team,
                     score = score,
-                    record = co.optJSONArray("records")?.optJSONObject(0)?.str("summary"),
+                    record = if (league.sport == Sport.AMERICAN_FOOTBALL) overallRecord(co.optJSONArray("records"))
+                             else co.optJSONArray("records")?.optJSONObject(0)?.str("summary"),
+                    collegeRank = if (league.id == "football/college-football")
+                        co.optJSONObject("curatedRank")?.optInt("current", 0)?.takeIf { it in 1..25 } else null,
                     winner = co.optBoolean("winner", false),
                     home = co.str("homeAway") == "home",
                     periods = periods
@@ -914,11 +1076,12 @@ internal class SportsFeeds {
             }
             val h: Side = home ?: return null
             val a: Side = away ?: return null
+            val offense = if (state == GameState.LIVE) offensiveTeam(league, comp, type, competitors, a, h) else null
 
             val situation = comp?.optJSONObject("situation")?.let { s ->
                 val dd = s.str("downDistanceText") ?: s.str("shortDownDistanceText")
-                val pos = s.str("possession")
-                val who = listOf(h, a).firstOrNull { it.team.id == pos }?.team?.abbr
+                val who = if (league.sport == Sport.AMERICAN_FOOTBALL)
+                    listOf(h, a).firstOrNull { it.team.id == offense }?.team?.let { it.abbr.ifBlank { it.name } } else null
                 when {
                     dd != null && who != null -> "$who ball · $dd"
                     dd != null -> dd
@@ -937,8 +1100,8 @@ internal class SportsFeeds {
                 title = title,
                 subtitle = listOfNotNull(headline, week, venue).joinToString(" · ").ifBlank { null },
                 status = status,
-                away = a,
-                home = h,
+                away = if (offense == a.team.id) a.copy(onOffense = true) else a,
+                home = if (offense == h.team.id) h.copy(onOffense = true) else h,
                 broadcasts = broadcasts.toList(),
                 situation = situation,
                 progress = progress,
@@ -1104,7 +1267,11 @@ internal class SportsFeeds {
                 val score = fs.zip(ss).joinToString(" ") { (x, y) -> "$x-$y" }
                 val round = (c.optJSONObject("round")?.str("displayName") ?: c.optJSONObject("type")?.str("abbreviation"))?.let { r ->
                     // Short, for the narrow column: "Quarterfinal" -> "QF", "Round of 16" -> "R16".
+                    // A fight's weight class is kept readable ("Middleweight", "W Flyweight")
+                    // and gets a wider column (it was cut to "Midd").
                     when {
+                        r.contains("weight", true) -> r.replace(Regex("""(?i)^women'?s\s+"""), "W ")
+                            .replace(Regex("""(?i)light heavyweight"""), "Light Heavy")
                         r.contains("quarter", true) -> "QF"
                         r.contains("semi", true) -> "SF"
                         r.equals("final", true) || r.equals("finals", true) -> "F"
@@ -1638,7 +1805,7 @@ internal object OtherFeeds {
         val inning = line?.let { l -> listOf(l.optString("inningState").ifBlank { l.optString("inningHalf") }, l.optString("currentInningOrdinal")).filter { it.isNotBlank() }.joinToString(" ") }.orEmpty()
         val type = JSONObject().put("state", state)
             .put("name", if (off) "STATUS_POSTPONED" else "")
-            .put("description", if (off) detailed else "")
+            .put("description", detailed)
             .put("shortDetail", when (state) { "in" -> inning.ifBlank { "Live" }; "post" -> "Final"; else -> "" })
         val status = JSONObject().put("type", type)
         val teams = g.optJSONObject("teams") ?: return null
@@ -1759,7 +1926,7 @@ internal object OtherFeeds {
         val visId = vis.optString("id").ifBlank { vis.optString("team_id") }
         val homeCode = home.optString("code").ifBlank { home.optString("team_code") }
         val visCode = vis.optString("code").ifBlank { vis.optString("team_code") }
-        val out = JSONObject()
+        val out = JSONObject().put(SportsMatchIncidents.SOURCE_FIELD, MatchIncidentSource.HOCKEYTECH.name)
 
         // Goals, in order, with the score after each.
         var hs = 0
@@ -1919,7 +2086,7 @@ internal object OtherFeeds {
         val pk = eventId.removePrefix("milb-")
         val box = JSONObject(get("${MLB}game/$pk/boxscore"))
         val pbp = runCatching { JSONObject(get("${MLB}game/$pk/playByPlay")) }.getOrNull()
-        val out = JSONObject()
+        val out = JSONObject().put(SportsMatchIncidents.SOURCE_FIELD, MatchIncidentSource.MILB.name)
         val teams = box.optJSONObject("teams") ?: JSONObject()
         val home = teams.optJSONObject("home") ?: JSONObject()
         val away = teams.optJSONObject("away") ?: JSONObject()

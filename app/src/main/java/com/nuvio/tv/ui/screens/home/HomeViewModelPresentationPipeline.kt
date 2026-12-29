@@ -11,6 +11,7 @@ import com.nuvio.tv.core.poster.patternForScreen
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.core.tmdb.TmdbEnrichment
 import com.nuvio.tv.data.mediaserver.ServerItemRef
+import com.nuvio.tv.data.trailer.TrailerPlaybackSource
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,6 +40,7 @@ private data class CoreLayoutPrefs(
     val heroCatalogKeys: List<String>,
     val heroSectionEnabled: Boolean,
     val posterLabelsEnabled: Boolean,
+    val modernPosterLabelsEnabled: Boolean,
     val catalogAddonNameEnabled: Boolean,
     val catalogTypeSuffixEnabled: Boolean,
     val classicFocusGradientEnabled: Boolean,
@@ -57,6 +61,7 @@ private data class LayoutUiPrefs(
     val heroCatalogKeys: List<String>,
     val heroSectionEnabled: Boolean,
     val posterLabelsEnabled: Boolean,
+    val modernPosterLabelsEnabled: Boolean,
     val catalogAddonNameEnabled: Boolean,
     val catalogTypeSuffixEnabled: Boolean,
     val classicFocusGradientEnabled: Boolean,
@@ -75,7 +80,8 @@ private data class LayoutUiPrefs(
     val focusedBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget,
     val posterCardWidthDp: Int,
     val posterCardHeightDp: Int,
-    val posterCardCornerRadiusDp: Int
+    val posterCardCornerRadiusDp: Int,
+    val upcomingRowEnabled: Boolean = true
 )
 
 private data class ModernLayoutPrefs(
@@ -93,14 +99,19 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             layoutPreferenceDataStore.selectedLayout,
             layoutPreferenceDataStore.heroCatalogSelections,
             layoutPreferenceDataStore.heroSectionEnabled,
-            layoutPreferenceDataStore.posterLabelsEnabled,
+            combine(
+                layoutPreferenceDataStore.posterLabelsEnabled,
+                layoutPreferenceDataStore.modernPosterLabelsEnabled,
+                ::Pair
+            ),
             layoutPreferenceDataStore.catalogAddonNameEnabled
-        ) { layout, heroCatalogKeys, heroSectionEnabled, posterLabelsEnabled, catalogAddonNameEnabled ->
+        ) { layout, heroCatalogKeys, heroSectionEnabled, (posterLabelsEnabled, modernPosterLabelsEnabled), catalogAddonNameEnabled ->
             CoreLayoutPrefs(
                 layout = layout,
                 heroCatalogKeys = heroCatalogKeys,
                 heroSectionEnabled = heroSectionEnabled,
                 posterLabelsEnabled = posterLabelsEnabled,
+                modernPosterLabelsEnabled = modernPosterLabelsEnabled,
                 catalogAddonNameEnabled = catalogAddonNameEnabled,
                 catalogTypeSuffixEnabled = true,
                 classicFocusGradientEnabled = false,
@@ -165,6 +176,7 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             heroCatalogKeys = corePrefs.heroCatalogKeys,
             heroSectionEnabled = corePrefs.heroSectionEnabled,
             posterLabelsEnabled = corePrefs.posterLabelsEnabled,
+            modernPosterLabelsEnabled = corePrefs.modernPosterLabelsEnabled,
             catalogAddonNameEnabled = corePrefs.catalogAddonNameEnabled,
             catalogTypeSuffixEnabled = corePrefs.catalogTypeSuffixEnabled,
             classicFocusGradientEnabled = corePrefs.classicFocusGradientEnabled,
@@ -189,8 +201,9 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
         combine(
             baseLayoutUiPrefsFlow,
             modernLayoutPrefsFlow,
-            layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled
-        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled ->
+            layoutPreferenceDataStore.heroDescriptionAutoScrollEnabled,
+            layoutPreferenceDataStore.upcomingRowEnabled
+        ) { basePrefs, modernPrefs, heroDescriptionAutoScrollEnabled, upcomingRowEnabled ->
             basePrefs.copy(
                 modernLandscapePostersEnabled = modernPrefs.landscapePosters,
                 modernHeroFullScreenBackdropEnabled = modernPrefs.fullScreenBackdrop,
@@ -198,17 +211,27 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                 alwaysShowLandscapeClearlogo = modernPrefs.alwaysShowLandscapeClearlogo,
                 detailImdbRatingsVisibility = modernPrefs.detailImdbRatingsVisibility,
                 heroDescriptionAutoScrollEnabled = heroDescriptionAutoScrollEnabled,
+                upcomingRowEnabled = upcomingRowEnabled,
             )
         }
             .distinctUntilChanged()
             .debounce(300)
             .collectLatest { prefs ->
                 val effectivePosterLabelsEnabled = if (prefs.layout == HomeLayout.MODERN) {
-                    false
+                    prefs.modernPosterLabelsEnabled
                 } else {
                     prefs.posterLabelsEnabled
                 }
                 val previousState = _uiState.value
+                upcomingRowShown = prefs.upcomingRowEnabled
+                // Turning the Upcoming row on or off moves its items to the right list straight away (issue 65).
+                val resplit = if (previousState.upcomingRowEnabled != prefs.upcomingRowEnabled) {
+                    val mode = layoutPreferenceDataStore.continueWatchingSortMode.first()
+                    val all = previousState.continueWatchingItems + previousState.upcomingItems
+                    splitUpcomingItems(sortContinueWatchingItems(all, mode), mode, prefs.upcomingRowEnabled)
+                } else {
+                    null
+                }
                 val heroKeysChanged = currentHeroCatalogKeys != prefs.heroCatalogKeys
                 val shouldRefreshCatalogPresentation =
                     heroKeysChanged ||
@@ -216,7 +239,8 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         previousState.homeLayout != prefs.layout ||
                         previousState.hideUnreleasedContent != prefs.hideUnreleasedContent ||
                         previousState.posterCardWidthDp != prefs.posterCardWidthDp ||
-                        previousState.homeImdbRatingsVisibility != prefs.homeImdbRatingsVisibility
+                        previousState.homeImdbRatingsVisibility != prefs.homeImdbRatingsVisibility ||
+                        previousState.upcomingRowEnabled != prefs.upcomingRowEnabled
                 currentHeroCatalogKeys = prefs.heroCatalogKeys
                 // Reset focus state when layout changes so the outgoing
                 // layout's onDispose doesn't poison the incoming layout
@@ -253,7 +277,10 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                         focusedPosterBackdropTrailerPlaybackTarget = prefs.focusedBackdropTrailerPlaybackTarget,
                         posterCardWidthDp = prefs.posterCardWidthDp,
                         posterCardHeightDp = prefs.posterCardHeightDp,
-                        posterCardCornerRadiusDp = prefs.posterCardCornerRadiusDp
+                        posterCardCornerRadiusDp = prefs.posterCardCornerRadiusDp,
+                        upcomingRowEnabled = prefs.upcomingRowEnabled,
+                        continueWatchingItems = resplit?.first ?: it.continueWatchingItems,
+                        upcomingItems = resplit?.second ?: it.upcomingItems,
                     )
                 }
                 if (shouldRefreshCatalogPresentation) {
@@ -337,7 +364,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     continueWatchingItems = overlay.continueWatchingItems,
                     onDemandItems = overlay.onDemandItems,
                     youtubeItems = overlay.youtubeItems,
-                    upcomingItems = overlay.upcomingItems,
+                    upcomingItems = if (state.upcomingRowEnabled) overlay.upcomingItems else emptyList(),
                     useLandscapePosters = state.modernLandscapePostersEnabled,
                     showCatalogTypeSuffix = state.catalogTypeSuffixEnabled,
                     showFullReleaseDate = state.showFullReleaseDate,
@@ -367,7 +394,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                 // Use a longer debounce while catalogs are still loading to
                 // avoid repeated expensive presentation builds during the
                 // initial burst of catalog arrivals.
-                if (catalogsLoadInProgress) 300L else 80L
+                if (catalogsLoadInProgress) 600L else 80L
             }
             .collectLatest { input ->
                 val shouldWarmStart = _modernHomePresentation.value.rows.list.isEmpty()
@@ -386,6 +413,10 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     if (_modernHomePresentation.value != warmStartPresentation) {
                         _modernHomePresentation.value = warmStartPresentation
                     }
+                    // Let the warm-started rows draw and their posters start decoding before
+                    // the full build (every row + placeholder) takes the CPU. A newer input
+                    // cancels this delay and rebuilds then, as before.
+                    delay(700L)
                 }
 
                 val presentation = withContext(Dispatchers.Default) {
@@ -422,7 +453,8 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(item: MetaPreview) {
         title = item.name,
         releaseInfo = item.releaseInfo,
         apiType = item.apiType,
-        fallbackYtId = item.trailerYtIds.firstOrNull()
+        fallbackYtId = item.trailerYtIds.firstOrNull(),
+        fallbackUrl = item.trailerUrls.firstOrNull()
     )
 }
 
@@ -431,7 +463,8 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     title: String,
     releaseInfo: String?,
     apiType: String,
-    fallbackYtId: String? = null
+    fallbackYtId: String? = null,
+    fallbackUrl: String? = null
 ) {
     if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
     if (startupGracePeriodActive) return
@@ -439,88 +472,95 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
 
     // Resolve fallbackYtId from catalog item if not provided
     val resolvedFallbackYtId = fallbackYtId ?: findCatalogItemById(itemId)?.trailerYtIds?.firstOrNull()
+    val resolvedFallbackUrl = fallbackUrl ?: findCatalogItemById(itemId)?.trailerUrls?.firstOrNull()
 
-    // Always bump version — only the latest request (highest version) will proceed after debounce
+    // Reuse the current request on duplicate focus events.
+    if (loadingTrailerId == itemId && trailerPreviewJob?.isActive == true) return
     activeTrailerPreviewItemId = itemId
-    trailerPreviewRequestVersion++
-    val requestVersion = trailerPreviewRequestVersion
-
-    if (trailerPreviewNegativeCache.contains(itemId)) return
-    if (trailerPreviewUrlsState.containsKey(itemId)) return
-    if (!trailerPreviewLoadingIds.add(itemId)) return
-
+    val requestVersion = ++trailerPreviewRequestVersion
     trailerPreviewJob?.cancel()
-    trailerPreviewJob = viewModelScope.launch(Dispatchers.IO) {
-        try {
-            // Debounce: wait for focus to settle before hitting network
-            delay(180)
+    loadingTrailerId = null
+    if (trailerPreviewNegativeCache.contains(itemId) || trailerPreviewUrlsState.containsKey(itemId)) return
 
-            // Only the LATEST request proceeds — all earlier ones are stale
-            if (trailerPreviewRequestVersion != requestVersion) {
-                return@launch
-            }
+    loadingTrailerId = itemId
+    val request = viewModelScope.launch(Dispatchers.IO) {
+        // Debounce: wait for focus to settle before hitting network
+        delay(180)
 
-            val tmdbId = try {
-                tmdbService.ensureTmdbId(itemId, apiType)
-            } catch (_: Exception) {
-                null
-            }
+        // Only the LATEST request proceeds — all earlier ones are stale
+        if (trailerPreviewRequestVersion != requestVersion) {
+            return@launch
+        }
 
-            val trailerSource = trailerService.getTrailerPlaybackSource(
-                title = title,
-                year = extractYear(releaseInfo),
-                tmdbId = tmdbId,
-                type = apiType
-            )
+        val tmdbId = try {
+            tmdbService.ensureTmdbId(itemId, apiType)
+        } catch (_: Exception) {
+            null
+        }
 
-            withContext(Dispatchers.Main) {
-                if (trailerSource?.videoUrl.isNullOrBlank()) {
-                    val fallbackSource = resolvedFallbackYtId?.let { ytId ->
-                        trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
-                            youtubeUrl = "https://www.youtube.com/watch?v=$ytId",
-                            title = title,
-                            year = extractYear(releaseInfo)
-                        )
+        val trailerSource = trailerService.getTrailerPlaybackSource(
+            title = title,
+            year = extractYear(releaseInfo),
+            tmdbId = tmdbId,
+            type = apiType
+        )
+
+        withContext(Dispatchers.Main) {
+            if (requestVersion != trailerPreviewRequestVersion) return@withContext
+            if (trailerSource?.videoUrl.isNullOrBlank()) {
+                val fallbackSource = resolvedFallbackUrl?.let { url ->
+                    TrailerPlaybackSource(videoUrl = url)
+                } ?: resolvedFallbackYtId?.let { ytId ->
+                    trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
+                        youtubeUrl = "https://www.youtube.com/watch?v=$ytId",
+                        title = title,
+                        year = extractYear(releaseInfo)
+                    )
+                }
+                coroutineContext.ensureActive()
+                if (requestVersion != trailerPreviewRequestVersion) return@withContext
+                if (fallbackSource?.videoUrl != null) {
+                    if (trailerPreviewUrlsState[itemId] != fallbackSource.videoUrl) {
+                        trailerPreviewUrlsState[itemId] = fallbackSource.videoUrl
                     }
-                    if (fallbackSource?.videoUrl != null) {
-                        if (trailerPreviewUrlsState[itemId] != fallbackSource.videoUrl) {
-                            trailerPreviewUrlsState[itemId] = fallbackSource.videoUrl
-                        }
-                        fallbackSource.youtubeKey?.let { trailerPreviewYoutubeKeys[itemId] = it }
-                            ?: trailerPreviewYoutubeKeys.remove(itemId)
-                        val fallbackAudio = fallbackSource.audioUrl
-                        if (fallbackAudio.isNullOrBlank()) {
-                            trailerPreviewAudioUrlsState.remove(itemId)
-                        } else if (trailerPreviewAudioUrlsState[itemId] != fallbackAudio) {
-                            trailerPreviewAudioUrlsState[itemId] = fallbackAudio
-                        }
-                    } else {
-                        // While YouTube is rate limiting, a miss isn't remembered, so the
-                        // trailer comes back on a later focus once the pause is over.
-                        if (!trailerService.isRateLimited()) {
-                            trailerPreviewNegativeCache.add(itemId)
-                        }
-                        trailerPreviewUrlsState.remove(itemId)
+                    fallbackSource.youtubeKey?.let { trailerPreviewYoutubeKeys[itemId] = it }
+                        ?: trailerPreviewYoutubeKeys.remove(itemId)
+                    val fallbackAudio = fallbackSource.audioUrl
+                    if (fallbackAudio.isNullOrBlank()) {
                         trailerPreviewAudioUrlsState.remove(itemId)
-                        trailerPreviewYoutubeKeys.remove(itemId)
+                    } else if (trailerPreviewAudioUrlsState[itemId] != fallbackAudio) {
+                        trailerPreviewAudioUrlsState[itemId] = fallbackAudio
                     }
                 } else {
-                    val videoUrl = trailerSource.videoUrl
-                    if (trailerPreviewUrlsState[itemId] != videoUrl) {
-                        trailerPreviewUrlsState[itemId] = videoUrl
+                    // While YouTube is rate limiting, a miss isn't remembered, so the
+                    // trailer comes back on a later focus once the pause is over.
+                    if (!trailerService.isRateLimited()) {
+                        trailerPreviewNegativeCache.add(itemId)
                     }
-                    trailerSource.youtubeKey?.let { trailerPreviewYoutubeKeys[itemId] = it }
-                        ?: trailerPreviewYoutubeKeys.remove(itemId)
-                    val audioUrl = trailerSource.audioUrl
-                    if (audioUrl.isNullOrBlank()) {
-                        trailerPreviewAudioUrlsState.remove(itemId)
-                    } else if (trailerPreviewAudioUrlsState[itemId] != audioUrl) {
-                        trailerPreviewAudioUrlsState[itemId] = audioUrl
-                    }
+                    trailerPreviewUrlsState.remove(itemId)
+                    trailerPreviewAudioUrlsState.remove(itemId)
+                    trailerPreviewYoutubeKeys.remove(itemId)
+                }
+            } else {
+                val videoUrl = trailerSource.videoUrl
+                if (trailerPreviewUrlsState[itemId] != videoUrl) {
+                    trailerPreviewUrlsState[itemId] = videoUrl
+                }
+                trailerSource.youtubeKey?.let { trailerPreviewYoutubeKeys[itemId] = it }
+                    ?: trailerPreviewYoutubeKeys.remove(itemId)
+                val audioUrl = trailerSource.audioUrl
+                if (audioUrl.isNullOrBlank()) {
+                    trailerPreviewAudioUrlsState.remove(itemId)
+                } else if (trailerPreviewAudioUrlsState[itemId] != audioUrl) {
+                    trailerPreviewAudioUrlsState[itemId] = audioUrl
                 }
             }
-        } finally {
-            trailerPreviewLoadingIds.remove(itemId)
+        }
+    }
+    trailerPreviewJob = request
+    request.invokeOnCompletion {
+        viewModelScope.launch {
+            if (trailerPreviewJob === request) loadingTrailerId = null
         }
     }
 }
@@ -607,15 +647,7 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
             }
             if (_enrichingItemId.value == item.id) setEnrichingItemId(null)
             // Still prefetch full meta in background for instant detail screen.
-            if (item.id !in backgroundMetaPrefetchedIds) {
-                backgroundMetaPrefetchedIds.add(item.id)
-                viewModelScope.launch {
-                    metaRepository.getMetaFromAllAddons(
-                        type = item.apiType,
-                        id = item.id
-                    ).first { it !is NetworkResult.Loading }
-                }
-            }
+            warmDetail(item)
             return
         }
     }
@@ -630,9 +662,9 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
         (_uiState.value.homeLayout != HomeLayout.MODERN || currentTmdbSettings.modernHomeEnabled)
     val willEnrich = tmdbEnabledForCurrentLayout || externalMetaPrefetchEnabled
 
-    pendingTmdbEnrichItemId = item.id
     tmdbEnrichFocusJob?.cancel()
-    tmdbEnrichFocusJob = viewModelScope.launch(Dispatchers.IO) {
+    pendingTmdbEnrichItemId = item.id
+    val focused = viewModelScope.launch(Dispatchers.IO) {
         delay(HomeViewModel.EXTERNAL_META_PREFETCH_FOCUS_DEBOUNCE_MS)
         if (pendingTmdbEnrichItemId != item.id) {
             if (_enrichingItemId.value == item.id) setEnrichingItemId(null)
@@ -646,111 +678,110 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
             if (!externalEnrichmentOutstanding(item.id)) {
                 if (_enrichingItemId.value == item.id) setEnrichingItemId(null)
                 // Still prefetch full meta in background for instant detail screen.
-                if (item.id !in backgroundMetaPrefetchedIds) {
-                    backgroundMetaPrefetchedIds.add(item.id)
-                    launch {
-                        metaRepository.getMetaFromAllAddons(
-                            type = item.apiType,
-                            id = item.id
-                        ).first { it !is NetworkResult.Loading }
-                    }
-                }
+                warmDetail(item)
                 return@launch
             }
         }
 
-        try {
-            // Launch TMDB and external meta addon fetch in parallel.
-            // Which sources are used depends on settings:
-            // - tmdbEnabledForCurrentLayout: controls TMDB enrichment
-            // - externalMetaPrefetchEnabled: controls external meta addon fetch
-            val tmdbDeferred = if (tmdbEnabledForCurrentLayout && item.id !in prefetchedTmdbIds) {
-                val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
-                if (tmdbId != null) async {
-                    runCatching {
-                        tmdbMetadataService.fetchEnrichment(
-                            tmdbId = tmdbId,
-                            contentType = item.type,
-                            language = currentTmdbSettings.language
-                        )
-                    }.getOrNull()
-                } else null
+        // Launch TMDB and external meta addon fetch in parallel.
+        // Which sources are used depends on settings:
+        // - tmdbEnabledForCurrentLayout: controls TMDB enrichment
+        // - externalMetaPrefetchEnabled: controls external meta addon fetch
+        val tmdbDeferred = if (tmdbEnabledForCurrentLayout && item.id !in prefetchedTmdbIds) {
+            val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
+            if (tmdbId != null) async {
+                runCatching {
+                    tmdbMetadataService.fetchEnrichment(
+                        tmdbId = tmdbId,
+                        contentType = item.type,
+                        language = currentTmdbSettings.language
+                    )
+                }.getOrNull()
             } else null
+        } else null
 
 
-            val externalMetaDeferred = if (externalMetaPrefetchEnabled &&
-                item.id !in prefetchedExternalMetaIds &&
-                externalMetaPrefetchInFlightIds.add(item.id)
-            ) {
-                // The id is claimed here, in the enclosing coroutine, but released when the
-                // deferred completes rather than inside its body. A focus that moves on during
-                // the debounce cancels this job before the body runs, and a body that never runs
-                // never reaches its own finally, which would strand the id in the in-flight set
-                // and block every later fetch for that item.
-                async { fetchExternalMetaOutcome(item) }
-                    .also { d -> d.invokeOnCompletion { externalMetaPrefetchInFlightIds.remove(item.id) } }
-            } else null
+        val externalMetaDeferred = if (externalMetaPrefetchEnabled &&
+            item.id !in prefetchedExternalMetaIds &&
+            externalMetaPrefetchInFlightIds.add(item.id)
+        ) {
+            // The id is claimed here, in the enclosing coroutine, but released when the
+            // deferred completes rather than inside its body. A focus that moves on during
+            // the debounce cancels this job before the body runs, and a body that never runs
+            // never reaches its own finally, which would strand the id in the in-flight set
+            // and block every later fetch for that item.
+            async { fetchExternalMetaOutcome(item) }
+                .also { d -> d.invokeOnCompletion { externalMetaPrefetchInFlightIds.remove(item.id) } }
+        } else null
 
-            // Await both results
-            val tmdbEnrichment = tmdbDeferred?.await()
-            val externalOutcome = externalMetaDeferred?.await()
-            val externalMeta = (externalOutcome as? ExternalMetaOutcome.Resolved)?.meta
+        // Await both results
+        val tmdbEnrichment = tmdbDeferred?.await()
+        val externalOutcome = externalMetaDeferred?.await()
+        val externalMeta = (externalOutcome as? ExternalMetaOutcome.Resolved)?.meta
 
-            // Mark as prefetched
-            if (tmdbEnrichment != null) prefetchedTmdbIds.add(item.id)
-            if (externalOutcome != null && externalOutcome != ExternalMetaOutcome.Failed) {
-                prefetchedExternalMetaIds.add(item.id)
+        coroutineContext.ensureActive()
+        // Mark as prefetched
+        if (tmdbEnrichment != null) prefetchedTmdbIds.add(item.id)
+        if (externalOutcome != null && externalOutcome != ExternalMetaOutcome.Failed) {
+            prefetchedExternalMetaIds.add(item.id)
+        }
+
+        // Merge results: apply external meta first (base layer), then TMDB on top
+        // respecting which TMDB settings are enabled.
+        if (externalMeta != null) {
+            updateCatalogItemWithMeta(item.id, externalMeta)
+        }
+        if (tmdbEnrichment != null) {
+            updateCatalogItemWithTmdb(item.id, tmdbEnrichment)
+        }
+
+        // If neither source produced anything, mark enrichment in previews
+        // so UI doesn't keep showing spinner. Skip titles a merge already reached: a row
+        // loaded after that merge carries raw data, and publishing it would downgrade them.
+        if (tmdbEnrichment == null && externalMeta == null && item.id !in enrichmentMergedIds) {
+            var preview = findCatalogItemById(item.id) ?: item
+            // Preserve MDBList ratings from batch prefetch.
+            if (preview.mdbListRatings == null) {
+                val existing = _enrichedPreviews.value[item.id]
+                if (existing?.mdbListRatings != null) {
+                    preview = preview.copy(
+                        mdbListRatings = existing.mdbListRatings,
+                        mdbListRatingOrder = existing.mdbListRatingOrder,
+                        imdbRating = existing.mdbListRatings.imdb?.toFloat() ?: preview.imdbRating
+                    )
+                }
             }
+            if (_enrichedPreviews.value[item.id] != preview) addEnrichedPreview(item.id, preview)
+        }
 
-            // Merge results: apply external meta first (base layer), then TMDB on top
-            // respecting which TMDB settings are enabled.
-            if (externalMeta != null) {
-                updateCatalogItemWithMeta(item.id, externalMeta)
-            }
-            if (tmdbEnrichment != null) {
-                updateCatalogItemWithTmdb(item.id, tmdbEnrichment)
-            }
+        // Always prefetch full meta in background for instant detail screen loading.
+        warmDetail(item)
 
-            // If neither source produced anything, mark enrichment in previews
-            // so UI doesn't keep showing spinner. Skip titles a merge already reached: a row
-            // loaded after that merge carries raw data, and publishing it would downgrade them.
-            if (tmdbEnrichment == null && externalMeta == null && item.id !in enrichmentMergedIds) {
-                var preview = findCatalogItemById(item.id) ?: item
-                // Preserve MDBList ratings from batch prefetch.
-                if (preview.mdbListRatings == null) {
-                    val existing = _enrichedPreviews.value[item.id]
-                    if (existing?.mdbListRatings != null) {
-                        preview = preview.copy(
-                            mdbListRatings = existing.mdbListRatings,
-                            mdbListRatingOrder = existing.mdbListRatingOrder,
-                            imdbRating = existing.mdbListRatings.imdb?.toFloat() ?: preview.imdbRating
-                        )
+        // Warm up watch progress pipeline so detail screen reads are fast.
+        withContext(Dispatchers.Main.immediate) {
+            progressWarmup?.cancel()
+            progressWarmup = viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                        watchProgressRepository.getAllEpisodeProgress(item.id.substringBefore(":")).firstOrNull()
                     }
-                }
-                if (_enrichedPreviews.value[item.id] != preview) addEnrichedPreview(item.id, preview)
-            }
-
-            // Always prefetch full meta in background for instant detail screen loading.
-            if (item.id !in backgroundMetaPrefetchedIds) {
-                backgroundMetaPrefetchedIds.add(item.id)
-                viewModelScope.launch {
-                    metaRepository.getMetaFromAllAddons(
-                        type = item.apiType,
-                        id = item.id
-                    ).first { it !is NetworkResult.Loading }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A speculative read must never prevent opening Details.
                 }
             }
-
-            // Warm up watch progress pipeline so detail screen reads are fast.
-            viewModelScope.launch {
-                watchProgressRepository.getAllEpisodeProgress(item.id.substringBefore(":")).first()
-            }
-
-        } finally {
-            // Release the claim only if it is still ours: a later focus may have claimed another item.
-            if (pendingTmdbEnrichItemId == item.id) pendingTmdbEnrichItemId = null
+        }
+    }
+    tmdbEnrichFocusJob = focused
+    focused.invokeOnCompletion { cause ->
+        viewModelScope.launch {
+            if (tmdbEnrichFocusJob !== focused) return@launch
+            tmdbEnrichFocusJob = null
+            pendingTmdbEnrichItemId = null
             if (_enrichingItemId.value == item.id) {
                 setEnrichingItemId(null)
+                if (cause is CancellationException) return@launch
                 // If enrichment completed but no enriched data exists for this item,
                 // mark it as failed so the UI can show addon data immediately.
                 if (item.id !in _enrichedPreviews.value &&
@@ -775,7 +806,7 @@ internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
 
     pendingAdjacentPrefetchItemId = item.id
     adjacentItemPrefetchJob?.cancel()
-    adjacentItemPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+    val adjacent = viewModelScope.launch(Dispatchers.IO) {
         val tmdbEnabledForCurrentLayout = currentTmdbSettings.enabled &&
             (_uiState.value.homeLayout != HomeLayout.MODERN || currentTmdbSettings.modernHomeEnabled)
         delay(HomeViewModel.EXTERNAL_META_PREFETCH_ADJACENT_DEBOUNCE_MS)
@@ -783,71 +814,66 @@ internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
 
         if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return@launch
 
-        try {
-            // Launch TMDB and external meta addon fetch in parallel (same as focused pipeline).
-            val tmdbDeferred = if (tmdbEnabledForCurrentLayout) {
-                val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
-                if (tmdbId != null) async {
-                    runCatching {
-                        tmdbMetadataService.fetchEnrichment(
-                            tmdbId = tmdbId,
-                            contentType = item.type,
-                            language = currentTmdbSettings.language
-                        )
-                    }.getOrNull()
-                } else null
+        // Launch TMDB and external meta addon fetch in parallel (same as focused pipeline).
+        val tmdbDeferred = if (tmdbEnabledForCurrentLayout) {
+            val tmdbId = runCatching { tmdbService.ensureTmdbId(item.id, item.apiType) }.getOrNull()
+            if (tmdbId != null) async {
+                runCatching {
+                    tmdbMetadataService.fetchEnrichment(
+                        tmdbId = tmdbId,
+                        contentType = item.type,
+                        language = currentTmdbSettings.language
+                    )
+                }.getOrNull()
             } else null
+        } else null
 
-            val externalMetaDeferred = if (externalMetaPrefetchEnabled &&
-                item.id !in prefetchedExternalMetaIds &&
-                externalMetaPrefetchInFlightIds.add(item.id)
-            ) {
-                // The id is claimed here, in the enclosing coroutine, but released when the
-                // deferred completes rather than inside its body. A focus that moves on during
-                // the debounce cancels this job before the body runs, and a body that never runs
-                // never reaches its own finally, which would strand the id in the in-flight set
-                // and block every later fetch for that item.
-                async { fetchExternalMetaOutcome(item) }
-                    .also { d -> d.invokeOnCompletion { externalMetaPrefetchInFlightIds.remove(item.id) } }
-            } else null
+        val externalMetaDeferred = if (externalMetaPrefetchEnabled &&
+            item.id !in prefetchedExternalMetaIds &&
+            externalMetaPrefetchInFlightIds.add(item.id)
+        ) {
+            // The id is claimed here, in the enclosing coroutine, but released when the
+            // deferred completes rather than inside its body. A focus that moves on during
+            // the debounce cancels this job before the body runs, and a body that never runs
+            // never reaches its own finally, which would strand the id in the in-flight set
+            // and block every later fetch for that item.
+            async { fetchExternalMetaOutcome(item) }
+                .also { d -> d.invokeOnCompletion { externalMetaPrefetchInFlightIds.remove(item.id) } }
+        } else null
 
-            val tmdbEnrichment = tmdbDeferred?.await()
-            val externalOutcome = externalMetaDeferred?.await()
-            val externalMeta = (externalOutcome as? ExternalMetaOutcome.Resolved)?.meta
+        val tmdbEnrichment = tmdbDeferred?.await()
+        val externalOutcome = externalMetaDeferred?.await()
+        val externalMeta = (externalOutcome as? ExternalMetaOutcome.Resolved)?.meta
 
-            if (tmdbEnrichment != null) prefetchedTmdbIds.add(item.id)
-            if (externalOutcome != null && externalOutcome != ExternalMetaOutcome.Failed) {
-                prefetchedExternalMetaIds.add(item.id)
-            }
+        coroutineContext.ensureActive()
+        if (tmdbEnrichment != null) prefetchedTmdbIds.add(item.id)
+        if (externalOutcome != null && externalOutcome != ExternalMetaOutcome.Failed) {
+            prefetchedExternalMetaIds.add(item.id)
+        }
 
-            if (externalMeta != null) {
-                updateCatalogItemWithMeta(item.id, externalMeta)
-            }
-            if (tmdbEnrichment != null) {
-                updateCatalogItemWithTmdb(item.id, tmdbEnrichment)
-            }
+        if (externalMeta != null) {
+            updateCatalogItemWithMeta(item.id, externalMeta)
+        }
+        if (tmdbEnrichment != null) {
+            updateCatalogItemWithTmdb(item.id, tmdbEnrichment)
+        }
 
-            // MDBList ratings are handled by batch row prefetch
-            // (see HomeViewModelMdbListBatchPrefetch.kt).
+        // MDBList ratings are handled by batch row prefetch
+        // (see HomeViewModelMdbListBatchPrefetch.kt).
 
-            if (tmdbEnrichment == null && externalMeta == null) {
-                addEnrichedPreview(item.id, item)
-            }
+        if (tmdbEnrichment == null && externalMeta == null) {
+            addEnrichedPreview(item.id, item)
+        }
 
-            // Background prefetch for detail screen cache.
-            if (item.id !in backgroundMetaPrefetchedIds) {
-                backgroundMetaPrefetchedIds.add(item.id)
-                viewModelScope.launch {
-                    metaRepository.getMetaFromAllAddons(
-                        type = item.apiType,
-                        id = item.id
-                    ).first { it !is NetworkResult.Loading }
-                }
-            }
-
-        } finally {
-            if (pendingAdjacentPrefetchItemId == item.id) {
+        // Background prefetch for detail screen cache.
+        if (!com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier) warmDetail(item)
+    }
+    adjacentItemPrefetchJob = adjacent
+    adjacent.invokeOnCompletion {
+        viewModelScope.launch {
+            if (adjacentItemPrefetchJob === adjacent) {
                 pendingAdjacentPrefetchItemId = null
+                adjacentItemPrefetchJob = null
             }
         }
     }
@@ -1020,6 +1046,7 @@ internal fun HomeViewModel.updateCatalogItemImdbRating(itemId: String, rating: F
 private fun HomeViewModel.updateCatalogItemWithMeta(itemId: String, meta: Meta) {
     enrichmentMergedIds.add(itemId)
     val incomingTrailerYtIds = meta.trailerYtIds
+    val incomingTrailerUrls = meta.trailerUrls
     val seasonCount = meta.videos
         .asSequence()
         .mapNotNull { it.season }
@@ -1040,7 +1067,8 @@ private fun HomeViewModel.updateCatalogItemWithMeta(itemId: String, meta: Meta) 
         language = meta.language ?: currentItem.language,
         country = meta.country ?: currentItem.country,
         seasonCount = seasonCount ?: currentItem.seasonCount,
-        trailerYtIds = if (incomingTrailerYtIds.isNotEmpty()) incomingTrailerYtIds else currentItem.trailerYtIds
+        trailerYtIds = if (incomingTrailerYtIds.isNotEmpty()) incomingTrailerYtIds else currentItem.trailerYtIds,
+        trailerUrls = if (incomingTrailerUrls.isNotEmpty()) incomingTrailerUrls else currentItem.trailerUrls
     )
 
     updateIndexedCatalogItem(itemId, ::mergeItem)
@@ -1054,14 +1082,16 @@ private fun HomeViewModel.updateCatalogItemWithMeta(itemId: String, meta: Meta) 
 
     // If external meta brought new trailerYtIds and the item has no trailer resolved yet, retry.
     // Only retry if this item is currently focused — avoid prefetching trailers for adjacent items.
-    if (incomingTrailerYtIds.isNotEmpty() && !trailerPreviewUrlsState.containsKey(itemId) && activeTrailerPreviewItemId == itemId) {
-        trailerPreviewNegativeCache.remove(itemId)
-        trailerPreviewLoadingIds.remove(itemId)
-        // Bump version so any in-flight pipeline for this item treats itself as stale
-        // and won't overwrite the retry result with a negative cache entry.
-        trailerPreviewRequestVersion++
-        val currentItem = findCatalogItemById(itemId) ?: return
-        requestTrailerPreviewPipeline(currentItem)
+    if ((incomingTrailerYtIds.isNotEmpty() || incomingTrailerUrls.isNotEmpty()) && activeTrailerPreviewItemId == itemId) {
+        val generation = catalogLoadGeneration
+        viewModelScope.launch {
+            if (generation != catalogLoadGeneration || activeTrailerPreviewItemId != itemId ||
+                trailerPreviewUrlsState.containsKey(itemId)) return@launch
+            val currentItem = findCatalogItemById(itemId) ?: return@launch
+            trailerPreviewNegativeCache.remove(itemId)
+            loadingTrailerId = null
+            requestTrailerPreviewPipeline(currentItem)
+        }
     }
 }
 
@@ -1137,5 +1167,53 @@ internal fun HomeViewModel.heroEnrichmentSignaturePipeline(
         append(settings.useDetails)
         append("::")
         append(itemSignature)
+    }
+}
+
+private const val DETAIL_RETRY_DELAY_NANOS = 30_000_000_000L
+
+// Reservations and cleanup run on Main. Only speculative reads count toward this limit.
+private fun HomeViewModel.warmDetail(item: MetaPreview) {
+    if (com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying.value) return
+    val generation = catalogLoadGeneration
+    val profile = profileManager.activeProfileId.value
+    viewModelScope.launch {
+        fun current() = generation == catalogLoadGeneration && profile == profileManager.activeProfileId.value
+        val key = "$profile/$generation/" + item.apiType + "/" + item.id
+        if (!current() || key in backgroundMetaPrefetchedIds || key in detailWarmups) return@launch
+        if (detailRetryAfter[key]?.let { System.nanoTime() - it < 0L } == true) return@launch
+        val constrained = com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier
+        val limit = if (constrained) 1 else 3
+        while (detailWarmups.size >= limit) detailWarmups.remove(detailWarmups.keys.first())?.cancel()
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                if (constrained) delay(120L)
+                val result = kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                    withContext(Dispatchers.IO) {
+                        metaRepository.getMetaFromAllAddons(type = item.apiType, id = item.id)
+                            .firstOrNull { it !is NetworkResult.Loading }
+                    }
+                }
+                coroutineContext.ensureActive()
+                if (current() && detailWarmups[key] === coroutineContext[kotlinx.coroutines.Job]) {
+                    if (result is NetworkResult.Success) {
+                        detailRetryAfter.remove(key)
+                        backgroundMetaPrefetchedIds.add(key)
+                    } else detailRetryAfter[key] = System.nanoTime() + DETAIL_RETRY_DELAY_NANOS
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Cancellation and explicit Details opens never incur this speculative cooldown.
+                coroutineContext.ensureActive()
+                if (current() && detailWarmups[key] === coroutineContext[kotlinx.coroutines.Job]) {
+                    detailRetryAfter[key] = System.nanoTime() + DETAIL_RETRY_DELAY_NANOS
+                }
+            } finally {
+                if (detailWarmups[key] === coroutineContext[kotlinx.coroutines.Job]) detailWarmups.remove(key)
+            }
+        }
+        detailWarmups[key] = job
+        job.start()
     }
 }

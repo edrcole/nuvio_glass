@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 @Composable
 fun Modifier.shimmer(active: Boolean = true): Modifier {
     if (!active) return this
+    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) return graphicsLayer { alpha = 0.6f }
     val progress = rememberInfiniteTransition(label = "shimmer").animateFloat(
         initialValue = 0f,
         targetValue = 1f,

@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.core.player.VlcEngineUiState
+import com.nuvio.tv.data.local.InternalPlayerEngine
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.ui.components.P2pConsentDialog
 
@@ -31,11 +33,13 @@ internal fun PlaybackSettingsSections(
     playerSettings: PlayerSettings,
     p2p: P2pSettingsUi,
     transparentLetterbox: Boolean,
+    zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
     onMemorySettingChanged: () -> Unit,
     onClearTorrentCache: () -> Unit,
+    vlcEngineState: VlcEngineUiState = VlcEngineUiState(installed = true),
     initialFocusRequester: FocusRequester? = null,
     initialSection: PlaybackSection? = null
 ) {
@@ -54,7 +58,8 @@ internal fun PlaybackSettingsSections(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        SettingsPageList(
+ sections = sections.associate { it.name to SettingsPart(stringResource(it.title), stringResource(it.description)) },
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.xxl),
@@ -82,11 +87,13 @@ internal fun PlaybackSettingsSections(
                         playerSettings = playerSettings,
                         p2p = p2p,
                         transparentLetterbox = transparentLetterbox,
+                        zeroDoviLevel5 = zeroDoviLevel5,
                         releaseDecoderOnBackground = releaseDecoderOnBackground,
                         onUpdate = onUpdate,
                         onOpenDialog = onOpenDialog,
                         onMemorySettingChanged = onMemorySettingChanged,
-                        onClearTorrentCache = onClearTorrentCache
+                        onClearTorrentCache = onClearTorrentCache,
+                        vlcEngineState = vlcEngineState
                     )
                 }
             }
@@ -101,14 +108,22 @@ private fun PlaybackSectionContent(
     playerSettings: PlayerSettings,
     p2p: P2pSettingsUi,
     transparentLetterbox: Boolean,
+    zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
     onMemorySettingChanged: () -> Unit,
-    onClearTorrentCache: () -> Unit
+    onClearTorrentCache: () -> Unit,
+    vlcEngineState: VlcEngineUiState
 ) {
     when (section) {
-        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, releaseDecoderOnBackground, onUpdate, onOpenDialog)
+        PlaybackSection.PLAYER -> PlaybackPlayerSection(
+            settings = playerSettings,
+            releaseDecoderOnBackground = releaseDecoderOnBackground,
+            onUpdate = onUpdate,
+            onOpenDialog = onOpenDialog,
+            vlcEngineState = vlcEngineState
+        )
         PlaybackSection.STREAM_SELECTION -> PlaybackStreamSelectionSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.UP_NEXT -> PlaybackUpNextSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SKIP_SEGMENTS -> PlaybackSkipSegmentsSection(playerSettings, onUpdate)
@@ -116,7 +131,7 @@ private fun PlaybackSectionContent(
         PlaybackSection.SEEK_THUMBNAILS -> PlaybackSeekThumbnailSection()
         PlaybackSection.AUDIO -> PlaybackAudioSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SUBTITLES -> PlaybackSubtitlesSection(playerSettings, onUpdate, onOpenDialog)
-        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, onUpdate, onOpenDialog)
+        PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, zeroDoviLevel5, onUpdate, onOpenDialog)
         PlaybackSection.CAPABILITIES -> PlaybackCapabilitySection(playerSettings, onUpdate)
         PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, onMemorySettingChanged)
         PlaybackSection.P2P -> PlaybackP2pSection(p2p, onUpdate, onOpenDialog, onClearTorrentCache)
@@ -131,7 +146,10 @@ internal fun PlaybackSettingsDialogs(
     installedAddonNames: List<String>,
     enabledPluginNames: List<String>,
     onUpdate: PlaybackSettingsUpdate,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    vlcEngineState: VlcEngineUiState = VlcEngineUiState(installed = true),
+    onInstallVlcEngine: (Boolean) -> Unit = {},
+    onOpenDialog: (PlaybackDialog) -> Unit = {}
 ) {
     when (dialog) {
         null -> Unit
@@ -145,8 +163,22 @@ internal fun PlaybackSettingsDialogs(
         )
         PlaybackDialog.INTERNAL_ENGINE -> InternalPlayerEngineDialog(
             currentEngine = settings.internalPlayerEngine,
+            vlcInstalled = vlcEngineState.installed,
             onEngineSelected = { engine ->
-                onUpdate { setInternalPlayerEngine(engine) }
+                if (engine == InternalPlayerEngine.VLC_PLAYER && !vlcEngineState.installed) {
+                    onOpenDialog(PlaybackDialog.VLC_ENGINE)
+                } else {
+                    onUpdate { setInternalPlayerEngine(engine) }
+                    onDismiss()
+                }
+            },
+            onDismiss = onDismiss
+        )
+        PlaybackDialog.VLC_ENGINE -> VlcEngineDialog(
+            state = vlcEngineState,
+            onDownload = { onInstallVlcEngine(true) },
+            onUseVlc = {
+                onUpdate { setInternalPlayerEngine(InternalPlayerEngine.VLC_PLAYER) }
                 onDismiss()
             },
             onDismiss = onDismiss

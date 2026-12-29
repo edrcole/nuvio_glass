@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="type_movie">Filmas</string>
     <string name="type_series">Serialas</string>
     <string name="type_unknown">Nežinoma</string>
@@ -721,7 +721,6 @@
     <string name="subtitle_dialog_title">Subtitrai</string>
     <string name="subtitle_no_builtin">Integruotų subtitrų nėra</string>
     <string name="subtitle_loading_addon">Įkeliami subtitrai iš priedų…</string>
-    <string name="subtitle_no_addon">Priedų subtitrų nėra</string>
     <string name="subtitle_text_color">Teksto spalva</string>
     <string name="subtitle_outline_color">Kontūro spalva</string>
     <string name="subtitle_reset_defaults">Atkurti numatytuosius</string>
@@ -3339,4 +3338,6 @@
     <string name="autosync_label_synced">Sinchronizuota automatiškai</string>
     <string name="stream_resume_from_time">Tęsti nuo %1$s</string>
     <string name="stream_resume_from_percent">Tęsti nuo %1$d%%</string>
+    <string name="settings_home_screen_rows">Pradžios ekrano eilutės</string>
+    <string name="settings_home_screen_rows_subtitle">Pasirinkite eilučių tvarką pradžios ekrane</string>
 </resources>

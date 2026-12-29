@@ -41,6 +41,8 @@ import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
+import android.content.Context
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.nuvio.tv.livetv.record.LiveTvNotice
@@ -80,41 +82,42 @@ internal fun liveActions(
     now: Long,
     use24h: Boolean,
     canWait: Boolean,
-    h: LiveMenuHandlers
+    h: LiveMenuHandlers,
+    context: Context
 ): List<MenuAction> = buildList {
     val onNow = channels.firstOrNull { it == best && now in it.startMs until it.stopMs } ?: channels.firstOrNull { now in it.startMs until it.stopMs }
     val replay = channels.firstOrNull { it.catchup && it.startMs <= now }
     // Already aired: nothing about this airing can be recorded or picked any more; only the
     // show-wide things (every new episode, the show's channel) still mean something.
     val over = e.airMs?.let { it + (e.runtimeMin ?: 30) * 60_000L <= now } ?: e.day.isBefore(java.time.LocalDate.now())
-    if (onNow != null) add(MenuAction("Watch live on ${onNow.channelName}", if (channels.size > 1) "Or choose the channel below" else null, h.watch))
-    if (replay != null) add(MenuAction("Watch from the start", "Through ${replay.channelName}'s catch-up", h.fromStart))
-    if (st.recordedId != null && h.playRecording != null) add(MenuAction("Play the recording", null, h.playRecording))
+    if (onNow != null) add(MenuAction(uiText(context, "Watch live on %1\$s", onNow.channelName), if (channels.size > 1) uiText(context, "Or choose the channel below") else null, h.watch))
+    if (replay != null) add(MenuAction(uiText(context, "Watch from the start"), uiText(context, "Through %1\$s's catch-up", replay.channelName), h.fromStart))
+    if (st.recordedId != null && h.playRecording != null) add(MenuAction(uiText(context, "Play the recording"), null, h.playRecording))
     if (best != null && best.stopMs > now) {
         add(
-            if (st.recording) MenuAction("Cancel the recording", null, h.record)
-            else MenuAction("Record this ${when (e.kind) { CalendarKind.MOVIE -> "movie"; CalendarKind.GAME -> "game"; else -> "episode" }}",
-                "On ${best.channelName} · ${whenLabel(best.startMs, now, use24h)}", h.record)
+            if (st.recording) MenuAction(uiText(context, "Cancel the recording"), null, h.record)
+            else MenuAction(uiText(context, "Record this %1\$s", when (e.kind) { CalendarKind.MOVIE -> "movie"; CalendarKind.GAME -> "game"; else -> "episode" }),
+                uiText(context, "On %1\$s · %2\$s", best.channelName, whenText(context, best.startMs, now, use24h)), h.record)
         )
     }
     if (e.kind == CalendarKind.EPISODE) {
         add(
-            if (st.series) MenuAction("Stop recording new episodes", "Recordings already made are kept", h.series)
-            else MenuAction("Record every new episode",
-                if (over) "From now on: each new one, as it shows up in your guide (not repeats)" else "Each new one, as it shows up in your guide (not repeats)", h.series)
+            if (st.series) MenuAction(uiText(context, "Stop recording new episodes"), uiText(context, "Recordings already made are kept"), h.series)
+            else MenuAction(uiText(context, "Record every new episode"),
+                uiText(context, if (over) "From now on: each new one, as it shows up in your guide (not repeats)" else "Each new one, as it shows up in your guide (not repeats)"), h.series)
         )
     }
     if (best != null && best.startMs > now) {
-        add(if (st.reminder) MenuAction("Cancel the reminder", null, h.remind) else MenuAction("Remind me when it starts", "A message a minute before, with Watch", h.remind))
+        add(if (st.reminder) MenuAction(uiText(context, "Cancel the reminder"), null, h.remind) else MenuAction(uiText(context, "Remind me when it starts"), uiText(context, "A message a minute before, with Watch"), h.remind))
     }
     if (!over && (e.kind != CalendarKind.GAME || channels.size > 1) && (channels.isEmpty() || channels.any { it.stopMs > now })) {
         add(
             MenuAction(
-                "Choose the channel",
+                uiText(context, "Choose the channel"),
                 when (channels.size) {
-                    0 -> "Not found in your guide: search all your channels"
-                    1 -> "Found on 1 of your channels · or search all of them"
-                    else -> "Found on ${channels.size} of your channels · or search all of them"
+                    0 -> uiText(context, "Not found in your guide: search all your channels")
+                    1 -> uiText(context, "Found on 1 of your channels · or search all of them")
+                    else -> uiText(context, "Found on %1\$d of your channels · or search all of them", channels.size)
                 },
                 h.choose
             )
@@ -123,21 +126,21 @@ internal fun liveActions(
     if (h.setChannel != null && e.kind == CalendarKind.EPISODE && !e.streaming) {
         add(
             MenuAction(
-                if (h.myChannel != null) "Change the channel for this show" else "Set the channel for this show",
-                if (h.myChannel != null) "Now: ${h.myChannel} (pick \"Use the guide's channels\" to undo)"
-                else "When it isn't found in your guide, or on the wrong channel",
+                if (h.myChannel != null) uiText(context, "Change the channel for this show") else uiText(context, "Set the channel for this show"),
+                if (h.myChannel != null) uiText(context, "Now: %1\$s (pick \"Use the guide's channels\" to undo)", h.myChannel)
+                else uiText(context, "When it isn't found in your guide, or on the wrong channel"),
                 h.setChannel
             )
         )
     }
     if (canWait || st.waitRecord || st.waitRemind) {
         add(
-            if (st.waitRecord) MenuAction("Don't record it when it's in my guide", null, h.waitRecord)
-            else MenuAction("Record it when it's in my guide", "Your guide doesn't go that far ahead yet: it's set the moment it does", h.waitRecord)
+            if (st.waitRecord) MenuAction(uiText(context, "Don't record it when it's in my guide"), null, h.waitRecord)
+            else MenuAction(uiText(context, "Record it when it's in my guide"), uiText(context, "Your guide doesn't go that far ahead yet: it's set the moment it does"), h.waitRecord)
         )
         add(
-            if (st.waitRemind) MenuAction("Don't remind me when it's in my guide", null, h.waitRemind)
-            else MenuAction("Remind me when it's in my guide", null, h.waitRemind)
+            if (st.waitRemind) MenuAction(uiText(context, "Don't remind me when it's in my guide"), null, h.waitRemind)
+            else MenuAction(uiText(context, "Remind me when it's in my guide"), null, h.waitRemind)
         )
     }
 }
@@ -156,16 +159,30 @@ internal fun whenLabel(ms: Long, now: Long, use24h: Boolean): String {
     }
 }
 
+/** [whenLabel] for display: the same wording, translated. */
+internal fun whenText(context: Context, ms: Long, now: Long, use24h: Boolean): String {
+    if (ms <= now) return uiText(context, "now")
+    val day = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val d = ChronoUnit.DAYS.between(LocalDate.now(), day)
+    val clock = formatClock(ms, use24h)
+    return when (d) {
+        0L -> uiText(context, "today %1\$s", clock)
+        1L -> uiText(context, "tomorrow %1\$s", clock)
+        in 2L..6L -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEE")) + " " + clock
+        else -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEE MMM d")) + " " + clock
+    }
+}
+
 /** Little tags for where an entry stands with Live TV: REC, SERIES, REMINDER, WAITING FOR GUIDE, RECORDED. */
 @Composable
 internal fun LiveBadges(st: CalendarLiveStatus, compact: Boolean = false) {
     val dim = Color.Black.copy(alpha = 0.78f)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (st.recording) LiveTag("● REC", LIVE_RED, Color.White)
-        if (st.series) LiveTag(if (compact) "SERIES" else "● SERIES", if (st.recording) dim else LIVE_RED.copy(alpha = 0.85f), Color.White)
-        if (st.reminder) LiveTag(if (compact) "⏰" else "⏰ REMINDER", dim, Color.White)
-        if (st.waitRecord || st.waitRemind) LiveTag(if (compact) "WAITING" else "WAITING FOR GUIDE", dim, Color(0xFFFFD27A))
-        if (st.recordedId != null) LiveTag("▶ RECORDED", Color(0xFF1C6B45), Color.White)
+        if (st.recording) LiveTag(uiText("● REC"), LIVE_RED, Color.White)
+        if (st.series) LiveTag(if (compact) uiText("SERIES") else uiText("● SERIES"), if (st.recording) dim else LIVE_RED.copy(alpha = 0.85f), Color.White)
+        if (st.reminder) LiveTag(if (compact) "⏰" else uiText("⏰ REMINDER"), dim, Color.White)
+        if (st.waitRecord || st.waitRemind) LiveTag(if (compact) uiText("WAITING") else uiText("WAITING FOR GUIDE"), dim, Color(0xFFFFD27A))
+        if (st.recordedId != null) LiveTag(uiText("▶ RECORDED"), Color(0xFF1C6B45), Color.White)
     }
 }
 
@@ -198,8 +215,8 @@ internal fun CalendarMenu(
                     onClick = a.onClick
                 ) { focused ->
                     Column {
-                        LiveText(a.text, size = 15.sp, weight = if (focused) FontWeight.SemiBold else FontWeight.Medium, color = focusedTextColor(focused))
-                        a.hint?.let { LiveText(it, size = 12.sp, color = focusedTextColor(focused).copy(alpha = 0.65f), maxLines = 2) }
+                        LiveText(uiText(a.text), size = 15.sp, weight = if (focused) FontWeight.SemiBold else FontWeight.Medium, color = focusedTextColor(focused))
+                        a.hint?.let { LiveText(uiText(it), size = 12.sp, color = focusedTextColor(focused).copy(alpha = 0.65f), maxLines = 2) }
                     }
                 }
             }
@@ -234,15 +251,16 @@ internal fun ChannelPicker(
     onSearchAll: (() -> Unit)? = null
 ) {
     var always by remember { mutableStateOf(pickedKey != null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
     LiveDialog(onDismiss = onDismiss, width = 600.dp) {
-        LiveText(if (record) "RECORD · CHOOSE THE CHANNEL" else "WATCH · CHOOSE THE CHANNEL", size = 11.sp, weight = FontWeight.Bold, color = NuvioTheme.colors.TextSecondary)
+        LiveText(if (record) uiText("RECORD · CHOOSE THE CHANNEL") else uiText("WATCH · CHOOSE THE CHANNEL"), size = 11.sp, weight = FontWeight.Bold, color = NuvioTheme.colors.TextSecondary)
         LiveText(entry.title, size = 21.sp, weight = FontWeight.Bold, maxLines = 2)
         LiveText(
             listOfNotNull(
                 entry.episodeCode,
-                entry.airMs?.let { whenLabel(it, now, use24h).replaceFirstChar { c -> c.uppercase() } },
+                entry.airMs?.let { whenText(context, it, now, use24h).replaceFirstChar { c -> c.uppercase() } },
                 if (options.isEmpty()) stringResource(R.string.iptv_cal_not_in_guide) else stringResource(R.string.iptv_cal_found_on, options.size)
             ).joinToString(" · "),
             size = 13.sp, color = NuvioTheme.colors.TextSecondary
@@ -292,7 +310,7 @@ internal fun ChannelPicker(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (isRecording(h)) LiveTag("● REC", LIVE_RED, Color.White)
+                        if (isRecording(h)) LiveTag(uiText("● REC"), LIVE_RED, Color.White)
                         when {
                             h.mine -> LiveTag(stringResource(R.string.iptv_cal_your_channel), Color.White.copy(alpha = 0.16f), focusedTextColor(focused))
                             h.channelKey == pickedKey -> LiveTag(stringResource(R.string.iptv_cal_your_channel), Color.White.copy(alpha = 0.16f), focusedTextColor(focused))
@@ -393,7 +411,7 @@ internal fun ShowChannelPicker(
                     onClick = { onPick(ch) }
                 ) { focused ->
                     Box(Modifier.size(width = 52.dp, height = 30.dp), contentAlignment = Alignment.Center) {
-                        com.nuvio.tv.livetv.ui.ChannelLogo(ch.logo, 26.dp)
+                        com.nuvio.tv.livetv.ui.ChannelLogo(ch.logo, backup = ch.logoBackup, size = 26.dp)
                     }
                     Column(Modifier.weight(1f)) {
                         LiveText(ch.name, size = 15.sp, weight = FontWeight.SemiBold, color = focusedTextColor(focused))
@@ -461,6 +479,13 @@ internal fun liveSubtitle(e: CalendarEntry, now: Long, use24h: Boolean): String 
     e.guide?.channelName ?: e.network
 ).joinToString(" · ")
 
+/** [liveSubtitle] for display: the same wording, translated. */
+internal fun liveSubtitleText(context: Context, e: CalendarEntry, now: Long, use24h: Boolean): String = listOfNotNull(
+    e.episodeCode,
+    e.airMs?.takeIf { !e.streaming }?.let { whenText(context, it, now, use24h).replaceFirstChar { c -> c.uppercase() } },
+    e.guide?.channelName ?: e.network
+).joinToString(" · ")
+
 /** The Live TV menu, channel list and channel search for one episode, on a show's page. */
 @Composable
 internal fun LiveMenuHost(state: LiveMenuState, kicker: String) {
@@ -492,7 +517,7 @@ internal fun LiveMenuHost(state: LiveMenuState, kicker: String) {
                         )
                     )
                     CalendarNav.openLiveTv()
-                } else LiveTvNotice.show("This channel can't replay it from the start")
+                } else LiveTvNotice.show(uiText(context, "This channel can't replay it from the start"))
             },
             record = { close(); liveAct(repo, entryPoint, state, scope, e, record = true) },
             series = { close(); scope.launch { LiveTvNotice.show(repo.toggleSeries(e)) } },
@@ -506,9 +531,9 @@ internal fun LiveMenuHost(state: LiveMenuState, kicker: String) {
         CalendarMenu(
             kicker = kicker,
             title = e.title,
-            subtitle = liveSubtitle(e, now, use24h),
+            subtitle = liveSubtitleText(context, e, now, use24h),
             status = st,
-            actions = liveActions(e, st, repo.channelsOf(e), repo.bestHit(e), now, use24h, repo.canWaitForGuide(e), h),
+            actions = liveActions(e, st, repo.channelsOf(e), repo.bestHit(e), now, use24h, repo.canWaitForGuide(e), h, context),
             onDismiss = close
         )
     }
@@ -540,7 +565,7 @@ internal fun LiveMenuHost(state: LiveMenuState, kicker: String) {
                 scope.launch {
                     repo.forgetSaved(saved.second)
                     state.entry = repo.rematch(e)
-                    LiveTvNotice.show("Forgotten: the Calendar picks the channel itself again")
+                    LiveTvNotice.show(uiText(context, "Forgotten: the Calendar picks the channel itself again"))
                 }
             }),
             onSearchAll = { state.picker = null; state.search = true }
@@ -557,7 +582,7 @@ internal fun LiveMenuHost(state: LiveMenuState, kicker: String) {
                 scope.launch {
                     repo.setShowChannel(e.contentId, ch?.key)
                     state.entry = repo.rematch(e)
-                    LiveTvNotice.show(if (ch != null) "${e.title} uses ${ch.name} from now on" else "${e.title} uses the channels found in your guide again")
+                    LiveTvNotice.show(if (ch != null) uiText(context, "%1\$s uses %2\$s from now on", e.title, ch.name) else uiText(context, "%1\$s uses the channels found in your guide again", e.title))
                 }
             },
             onDismiss = { state.search = false }
@@ -591,10 +616,10 @@ fun CalendarSavedChannelsDialog(onDismiss: () -> Unit) {
                         onClick = { scope.launch { repo.forgetSaved(c.pickKey) } }
                     ) { focused ->
                         Column(Modifier.weight(1f)) {
-                            LiveText(if (c.forShow) c.label else "${c.label} (network)", size = 15.sp, weight = FontWeight.SemiBold, color = focusedTextColor(focused))
+                            LiveText(if (c.forShow) c.label else uiText("%1\$s (network)", c.label), size = 15.sp, weight = FontWeight.SemiBold, color = focusedTextColor(focused))
                             LiveText(c.channel, size = 12.sp, color = focusedTextColor(focused).copy(alpha = 0.7f))
                         }
-                        LiveText(if (focused) "OK: forget" else "", size = 11.sp, color = focusedTextColor(focused).copy(alpha = 0.7f))
+                        LiveText(if (focused) uiText("OK: forget") else "", size = 11.sp, color = focusedTextColor(focused).copy(alpha = 0.7f))
                     }
                 }
             }

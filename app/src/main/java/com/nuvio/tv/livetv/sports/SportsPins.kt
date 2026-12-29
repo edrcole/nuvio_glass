@@ -30,10 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.navigation.Screen
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
 
@@ -46,10 +48,18 @@ import kotlinx.coroutines.delay
 @Composable
 fun SportsPinsHost(navController: NavController) {
     val context = LocalContext.current
-    val repo = remember {
-        runCatching { EntryPointAccessors.fromApplication(context.applicationContext, SportsEntryPoint::class.java).sportsRepository() }.getOrNull()
+    val sportsEntry = remember {
+        runCatching { EntryPointAccessors.fromApplication(context.applicationContext, SportsEntryPoint::class.java) }.getOrNull()
     } ?: return
-    val settings by repo.settings.collectAsState()
+    val store = remember { sportsEntry.sportsSettingsStore() }
+    val state by store.state.collectAsStateWithLifecycle()
+    if (!state.loaded || !state.settings.showInSidebar) return
+    SportsPinsActive(navController, sportsEntry, state.settings)
+}
+
+@Composable
+private fun SportsPinsActive(navController: NavController, sportsEntry: SportsEntryPoint, settings: SportsSettings) {
+    val repo = remember { sportsEntry.sportsRepository() }
     val pins by SportsLive.pins.collectAsState()
     val hidden by SportsLive.pinsHidden.collectAsState()
     val events by repo.events.collectAsState()
@@ -134,11 +144,11 @@ private fun PinStrip(ev: SportsEvent) {
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(4.dp))
-                    ScoreLabel(s.score.orEmpty(), dim = false, size = 12.sp)
+                    ScoreLabel(ev.id, s.score.orEmpty(), dim = false, size = 12.sp, teamId = s.team.id)
                 }
             }
         }
-        val status = if (ev.state == GameState.POST) "Final" else ev.status
+        val status = if (ev.state == GameState.POST) uiText("Final") else ev.status
         if (!status.isNullOrBlank()) {
             LiveText(
                 status,
@@ -156,10 +166,10 @@ private fun PinStrip(ev: SportsEvent) {
 @Composable
 fun rememberPinnableGame(channelKey: String?): SportsEvent? {
     val context = LocalContext.current
-    val repo = remember {
-        runCatching { EntryPointAccessors.fromApplication(context.applicationContext, SportsEntryPoint::class.java).sportsRepository() }.getOrNull()
+    val store = remember {
+        runCatching { EntryPointAccessors.fromApplication(context.applicationContext, SportsEntryPoint::class.java).sportsSettingsStore() }.getOrNull()
     }
-    val settings = repo?.settings?.collectAsState()?.value
+    val settings = store?.settings?.collectAsState()?.value
     val game = rememberLiveGameOn(channelKey)
     if (settings == null || !settings.pinnedScores || settings.hideScores) return null
     return game?.takeIf { it.state == GameState.LIVE }

@@ -7,17 +7,32 @@ import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.data.repository.segmentCategory
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.domain.model.MetaCastMember
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.resolveContentLanguage
 import com.nuvio.tv.domain.model.normalizeLanguageCode
 import com.nuvio.tv.data.local.AudioLanguageOption
+import com.nuvio.tv.livetv.ondemand.VodHomeIds
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal fun PlayerRuntimeController.fetchMetaDetails(id: String?, type: String?) {
     if (id.isNullOrBlank() || type.isNullOrBlank()) return
+    // Provider-only On Demand IDs are not catalog-addon IDs. Looking them up here returns the
+    // addon's raw validation error instead of useful player metadata, so use the provider's own
+    // episodes for series and mark movies resolved without waiting for any addon.
+    if (VodHomeIds.isOnDemandContentId(id)) {
+        if (type.lowercase() in listOf("series", "tv")) {
+            loadOnDemandProviderEpisodes()
+        } else {
+            _uiState.update { it.copy(isNextEpisodeMetadataResolved = true) }
+        }
+        return
+    }
 
     metaFetchJob = scope.launch {
         when (
@@ -36,6 +51,64 @@ internal fun PlayerRuntimeController.fetchMetaDetails(id: String?, type: String?
 
     scope.launch {
         enrichDescriptionFromTmdb(id, type)
+    }
+}
+
+internal fun PlayerRuntimeController.loadOnDemandProviderEpisodes() {
+    val type = contentType?.lowercase()
+    val id = contentId
+    if (type !in listOf("series", "tv") || id.isNullOrBlank()) return
+    if (!VodHomeIds.isOnDemandContentId(id)) return
+    if (providerEpisodesJob?.isActive == true) return
+
+    providerEpisodesJob = scope.launch {
+        _uiState.update { it.copy(isLoadingEpisodes = true, episodesError = null) }
+        val uid = VodHomeIds.uidOfProgress(id)
+        val info = if (uid == null) null else runCatching {
+            val repo = com.nuvio.tv.livetv.ondemand.onDemandRepository(context)
+            val item = repo.itemByUid(uid)
+            if (item == null || item.kind != com.nuvio.tv.livetv.ondemand.VodKind.SERIES) null else repo.info(item)
+        }.getOrNull()
+        val episodes = info?.episodes.orEmpty()
+        if (episodes.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    isLoadingEpisodes = false,
+                    episodesError = null,
+                    isNextEpisodeMetadataResolved = true
+                )
+            }
+            return@launch
+        }
+
+        val videos = com.nuvio.tv.livetv.ondemand.providerEpisodeVideos(id, episodes)
+        metaVideos = videos
+        val seasons = videos.mapNotNull { it.season }.distinct().sorted()
+        val preferredSeason = when {
+            currentSeason != null && currentSeason in seasons -> currentSeason
+            initialSeason != null && initialSeason in seasons -> initialSeason
+            else -> seasons.firstOrNull() ?: 1
+        }
+        val selectedEpisodes = videos
+            .filter { it.season == preferredSeason }
+            .sortedBy { it.episode }
+        val currentVideo = videos.firstOrNull {
+            it.season == currentSeason && it.episode == currentEpisode
+        }
+
+        recomputeNextEpisode(resetVisibility = false)
+        _uiState.update { state ->
+            state.copy(
+                isLoadingEpisodes = false,
+                episodesError = null,
+                episodesAll = videos,
+                episodesAvailableSeasons = seasons,
+                episodesSelectedSeason = preferredSeason,
+                episodes = selectedEpisodes,
+                description = currentVideo?.overview ?: state.description,
+                isNextEpisodeMetadataResolved = true
+            )
+        }
     }
 }
 
@@ -72,7 +145,10 @@ internal fun PlayerRuntimeController.applyMetaDetails(meta: Meta) {
     _uiState.update { state ->
         state.copy(
             description = description ?: state.description,
-            castMembers = if (meta.castMembers.isNotEmpty()) meta.castMembers else state.castMembers,
+            castMembers = meta.castMembers
+                .ifEmpty { meta.cast.filter { it.isNotBlank() }.map { MetaCastMember(name = it) } }
+                .ifEmpty { state.castMembers },
+            titleInfoFacts = meta.titleInfoFacts().orElse(state.titleInfoFacts),
             isNextEpisodeMetadataResolved = true
         )
     }
@@ -111,6 +187,7 @@ internal fun PlayerRuntimeController.updateEpisodeDescription() {
 
 private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String?, type: String?) {
     if (id.isNullOrBlank() || type.isNullOrBlank()) return
+    if (VodHomeIds.isOnDemandContentId(id)) return
     val settings = tmdbSettingsDataStore.settings.first()
     if (!settings.enabled || !settings.useBasicInfo) return
 
@@ -169,6 +246,14 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
         if (!tmdbEpisodeTitle.isNullOrBlank()) {
             _uiState.update { it.copy(currentEpisodeTitle = tmdbEpisodeTitle) }
         }
+    }
+
+    _uiState.update { state ->
+        state.copy(
+            titleInfoFacts = state.titleInfoFacts.orElse(enrichment.titleInfoFacts()),
+            titleInfoCrew = if (settings.useCredits) enrichment.directorMembers + enrichment.writerMembers else emptyList(),
+            titleInfoTmdbCast = if (settings.useCredits) enrichment.castMembers else emptyList()
+        )
     }
 
     // Enrich cast from TMDB if addon didn't provide any.
@@ -337,6 +422,24 @@ private fun PlayerRuntimeController.applyRecomputedNextEpisode(
     }
 }
 
+private const val THROUGHPUT_SAMPLE_INTERVAL_MS = 10_000L
+private var lastThroughputSampleMs = 0L
+
+/** Records how fast this source is delivering data, while the picture is playing and not waiting on the network. */
+private fun PlayerRuntimeController.sampleThroughput() {
+    // What a link that keeps running dry delivers in between must not raise its source's average again.
+    if (linkKeepsBuffering) return
+    val meter = throughputMeter ?: return
+    val state = _uiState.value
+    if (!state.isPlaying || state.isBuffering) return
+    val now = android.os.SystemClock.elapsedRealtime()
+    if (now - lastThroughputSampleMs < THROUGHPUT_SAMPLE_INTERVAL_MS) return
+    lastThroughputSampleMs = now
+    val bps = meter.bitrateEstimate
+    if (bps <= 0L) return
+    com.nuvio.tv.core.player.StreamThroughputStore.record(currentAddonName, bps / 1_000_000.0)
+}
+
 internal fun PlayerRuntimeController.resetPostPlayOverlayState(clearEpisode: Boolean = false) {
     nextEpisodeAutoPlayJob?.cancel()
     nextEpisodeAutoPlayJob = null
@@ -356,6 +459,10 @@ internal fun PlayerRuntimeController.resetPostPlayOverlayState(clearEpisode: Boo
 
 internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionMs: Long, durationMs: Long) {
     if (_playbackTimeline.value.isLive) return
+    // A link far shorter than its title is a placeholder: mark it so Play best skips it next time.
+    // The card offers the next best source; the link stays marked, so Play best skips it too.
+    if (com.nuvio.tv.core.player.PlaybackLinkCheck.onDuration(durationMs)) showDeadLinkCard()
+    sampleThroughput()
     if (!hasRenderedFirstFrame) return
     // Short debrid/error clips must never arm next-episode auto-play (see #2819).
     // Prefer the largest known duration; the per-poll value can drop transiently.
@@ -401,7 +508,13 @@ internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionM
         )
         val shouldPreloadByEnd = effectiveDuration > 0L &&
             (effectiveDuration - positionMs) <= preloadLeadMs
-        if (shouldPreloadByCard || shouldPreloadByEnd) {
+        val postCreditsSkipStartMs = PlayerNextEpisodeRules.postCreditsSkipStartMs(
+            skipIntervals = skipIntervals,
+            durationMs = effectiveDuration
+        )
+        val shouldPreloadByPostCreditsSkip = postCreditsSkipStartMs != null &&
+            positionMs + preloadLeadMs >= postCreditsSkipStartMs
+        if (shouldPreloadByCard || shouldPreloadByEnd || shouldPreloadByPostCreditsSkip) {
             preloadNextEpisodeSources()
         }
     }
@@ -452,7 +565,7 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
     _uiState.update {
         it.copy(
             showStreamSourceIndicator = true,
-            streamSourceIndicatorText = "Source: $chosenSource"
+            streamSourceIndicatorText = uiText(context, "Source: %1\$s", chosenSource)
         )
     }
     hideStreamSourceIndicatorJob = scope.launch {
@@ -462,6 +575,7 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
+    askForRatingAtCredits(positionMs)
     if (skipIntervals.isEmpty()) {
         if (_uiState.value.activeSkipInterval != null) {
             _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
@@ -527,6 +641,8 @@ private fun SkipInterval.autoSkipKey(): String =
 
 internal fun PlayerRuntimeController.tryShowParentalGuide() {
     val state = _uiState.value
+    if (!state.isPlaying || state.playbackEnded) return
+    if (isUsingMpvEngine() && (!hasRenderedFirstFrame || state.isBuffering)) return
     if (!state.parentalGuideHasShown && state.parentalWarnings.isNotEmpty() && !playbackStartedForParentalGuide) {
         playbackStartedForParentalGuide = true
         _uiState.update { it.copy(showParentalGuide = true, parentalGuideHasShown = true) }

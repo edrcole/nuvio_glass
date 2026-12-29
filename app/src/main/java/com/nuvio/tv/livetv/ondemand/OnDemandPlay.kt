@@ -35,7 +35,12 @@ object OnDemandPlay {
     /** Saved-state key on the details page's back stack entry. */
     const val KEY = "livetv_on_demand_uid"
 
-    data class Resolved(val url: String, val title: String, val poster: String?)
+    data class Resolved(
+        val url: String,
+        val title: String,
+        val poster: String?,
+        val episodeTitle: String? = null
+    )
 
     /** The "Play Straight from My Provider" setting. */
     suspend fun playDirect(context: Context): Boolean = runCatching {
@@ -47,11 +52,19 @@ object OnDemandPlay {
     suspend fun versions(context: Context, uid: String): List<OnDemandRepository.Version> {
         val repo = onDemandRepository(context)
         val item = repo.itemByUid(uid) ?: return emptyList()
-        return repo.versions(item)
+        return repo.versions(item, VodTwins.of(uid).mapNotNull { repo.itemByUid(it) })
     }
 
-    /** The provider link for [uid] (and, for series, the chosen episode), or null. */
-    suspend fun resolve(context: Context, uid: String, season: Int?, episode: Int?): Resolved? {
+    /**
+     * The provider link for [uid] (and, for series, the chosen episode), or null. [preferDownload]:
+     * a finished download of it plays from the saved file instead (Continue Watching).
+     */
+    suspend fun resolve(context: Context, uid: String, season: Int?, episode: Int?, preferDownload: Boolean = false): Resolved? {
+        if (preferDownload) {
+            runCatching { vodDownloads(context).savedCopy(uid, season, episode) }.getOrNull()?.let {
+                return Resolved(it.uri.toString(), it.title, it.poster)
+            }
+        }
         val repo = onDemandRepository(context)
         val item = repo.itemByUid(uid) ?: return null
         val name = OnDemandDatabase.displayTitle(item.name)
@@ -59,11 +72,20 @@ object OnDemandPlay {
             repo.movieUrl(item)?.let { Resolved(it, name, item.icon) }
         } else {
             val info = repo.info(item) ?: return null
-            val ep = info.episodes.firstOrNull { it.season == season && it.episode == episode }
-                ?: if (season == null && episode == null) info.episodes.firstOrNull() else null
-            ep?.let { Resolved(it.url, "$name · S${it.season}E${it.episode}", ep.image ?: item.icon) }
+            val ep = findVodEpisode(info.episodes, season, episode)
+            ep?.let {
+                Resolved(
+                    url = episodeUrl(repo, it),
+                    title = "$name · S${it.season}E${it.episode}",
+                    poster = it.image ?: item.icon,
+                    episodeTitle = it.title
+                )
+            }
         }
     }
+
+    private suspend fun episodeUrl(repo: OnDemandRepository, episode: VodEpisode): String =
+        repo.episodeUrl(episode) ?: episode.url
 }
 
 /**
@@ -91,4 +113,23 @@ fun OnDemandVersionPicker(
         }
     }
     LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
+}
+
+/**
+ * Copies of one title that On Demand shows as a single card because both matched the same title
+ * in Nuvio (their names or TMDB ids didn't say so). Play offers all of them.
+ */
+object VodTwins {
+    private val twins = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+
+    fun note(a: String, b: String) {
+        if (a == b) return
+        if (twins.size > 5_000) twins.clear()
+        val group = (twins[a].orEmpty() + twins[b].orEmpty() + a + b).toMutableSet()
+        val shared = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>()).apply { addAll(group) }
+        group.forEach { twins[it] = shared }
+    }
+
+    /** The other copies of [uid] found this way. */
+    fun of(uid: String): Set<String> = twins[uid]?.minus(uid).orEmpty()
 }

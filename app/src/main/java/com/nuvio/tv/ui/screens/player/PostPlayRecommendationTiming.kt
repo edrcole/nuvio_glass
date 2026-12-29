@@ -14,7 +14,8 @@ internal fun postPlayRecommendationPrefetchProgress(
     skipIntervals: List<SkipInterval> = emptyList(),
     episodeThresholdMode: NextEpisodeThresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
     episodeThresholdPercent: Float = 99f,
-    episodeThresholdMinutesBeforeEnd: Float = 2f
+    episodeThresholdMinutesBeforeEnd: Float = 2f,
+    listedCreditsStartMs: Long? = null
 ): Float {
     if (resolvePostPlayContentType(contentType) != ContentType.MOVIE) {
         return POST_PLAY_RECOMMENDATION_PREFETCH_PROGRESS
@@ -26,7 +27,7 @@ internal fun postPlayRecommendationPrefetchProgress(
     val triggerProgress = if (durationMs > 0L) {
         movieRecommendationTriggerPositionMs(
             durationMs, threshold, skipIntervals, episodeThresholdMode,
-            episodeThresholdPercent, episodeThresholdMinutesBeforeEnd
+            episodeThresholdPercent, episodeThresholdMinutesBeforeEnd, listedCreditsStartMs
         ).toFloat() / durationMs
     } else {
         threshold / 100f
@@ -42,7 +43,8 @@ internal fun shouldShowPostPlayRecommendation(
     movieThresholdPercent: Int,
     episodeThresholdMode: NextEpisodeThresholdMode,
     episodeThresholdPercent: Float,
-    episodeThresholdMinutesBeforeEnd: Float
+    episodeThresholdMinutesBeforeEnd: Float,
+    listedCreditsStartMs: Long? = null
 ): Boolean {
     return when (resolvePostPlayContentType(contentType)) {
         ContentType.MOVIE -> shouldShowMovieRecommendation(
@@ -52,7 +54,8 @@ internal fun shouldShowPostPlayRecommendation(
             skipIntervals = skipIntervals,
             episodeThresholdMode = episodeThresholdMode,
             episodeThresholdPercent = episodeThresholdPercent,
-            episodeThresholdMinutesBeforeEnd = episodeThresholdMinutesBeforeEnd
+            episodeThresholdMinutesBeforeEnd = episodeThresholdMinutesBeforeEnd,
+            listedCreditsStartMs = listedCreditsStartMs
         )
         ContentType.SERIES -> PlayerNextEpisodeRules.shouldShowNextEpisodeCard(
             positionMs = positionMs,
@@ -73,13 +76,14 @@ private fun shouldShowMovieRecommendation(
     skipIntervals: List<SkipInterval>,
     episodeThresholdMode: NextEpisodeThresholdMode,
     episodeThresholdPercent: Float,
-    episodeThresholdMinutesBeforeEnd: Float
+    episodeThresholdMinutesBeforeEnd: Float,
+    listedCreditsStartMs: Long? = null
 ): Boolean {
     if (durationMs <= 0L) return false
     val position = positionMs.coerceIn(0L, durationMs)
     return position >= movieRecommendationTriggerPositionMs(
         durationMs, thresholdPercent, skipIntervals, episodeThresholdMode,
-        episodeThresholdPercent, episodeThresholdMinutesBeforeEnd
+        episodeThresholdPercent, episodeThresholdMinutesBeforeEnd, listedCreditsStartMs
     )
 }
 
@@ -89,7 +93,8 @@ private fun movieRecommendationTriggerPositionMs(
     skipIntervals: List<SkipInterval>,
     episodeThresholdMode: NextEpisodeThresholdMode,
     episodeThresholdPercent: Float,
-    episodeThresholdMinutesBeforeEnd: Float
+    episodeThresholdMinutesBeforeEnd: Float,
+    listedCreditsStartMs: Long?
 ): Long {
     val threshold = thresholdPercent.coerceIn(
         PlayerSettings.MIN_POST_PLAY_MOVIE_THRESHOLD_PERCENT,
@@ -113,7 +118,10 @@ private fun movieRecommendationTriggerPositionMs(
         // Keep a playable scene even when its submitted end exceeds this release's runtime.
         return (scenes.maxOf { it.endTime } * 1_000.0).toLong().coerceAtMost(durationMs)
     }
-    if (credits.isEmpty()) return fallbackPositionMs
+    if (credits.isEmpty()) {
+        // The online lists' own answer, which the rating card goes by too: the two belong together.
+        return listedCreditsStartMs?.takeIf { it >= durationMs / 2 && it < durationMs } ?: fallbackPositionMs
+    }
 
     val latestCreditsEndMs = (credits.maxOf { it.endTime } * 1_000.0).toLong()
     val postCreditsGapMs = durationMs - latestCreditsEndMs

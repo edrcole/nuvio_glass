@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">দেখা চালিয়ে যান</string>
     <string name="type_movie">মুভি</string>
     <string name="type_movies">সিনেমা</string>
@@ -1830,7 +1830,6 @@
     <string name="subtitle_dialog_title">সাবটাইটেল</string>
     <string name="subtitle_no_builtin">কোনো বিল্ট-ইন সাবটাইটেল উপলব্ধ নেই</string>
     <string name="subtitle_loading_addon">অ্যাডন থেকে সাবটাইটেল লোড করা হচ্ছে…</string>
-    <string name="subtitle_no_addon">কোনো অ্যাডন সাবটাইটেল উপলব্ধ নেই</string>
     <string name="subtitle_text_color">টেক্সট কালার</string>
     <string name="subtitle_outline_color">আউটলাইনের রঙ</string>
     <string name="subtitle_reset_defaults">ডিফল্ট রিসেট করুন</string>
@@ -3215,4 +3214,6 @@
         <item quantity="one">%1$d মিনিট</item>
         <item quantity="other">%1$d মিনিট</item>
     </plurals>
-    </resources>
+    <string name="settings_home_screen_rows">হোম স্ক্রিনের সারি</string>
+    <string name="settings_home_screen_rows_subtitle">আপনার হোম স্ক্রিনে সারিগুলোর ক্রম বেছে নিন</string>
+</resources>

@@ -142,7 +142,7 @@ class SearchViewModel @Inject constructor(
                             discoverResults = emptyList(),
                             pendingDiscoverResults = emptyList(),
                             discoverHasMore = true,
-                            discoverPage = 1
+                            discoverNextSkip = 0
                         )
                     }
                 }
@@ -234,6 +234,7 @@ class SearchViewModel @Inject constructor(
     fun onEvent(event: SearchEvent) {
         when (event) {
             is SearchEvent.QueryChanged -> onQueryChanged(event.query)
+            SearchEvent.ClearQuery -> onQueryChanged("")
             SearchEvent.SubmitSearch -> submitSearch()
             SearchEvent.RememberSearchFromTextInput -> rememberSearchFromTextInput()
             SearchEvent.ClearRecentSearches -> clearRecentSearches()
@@ -955,7 +956,7 @@ class SearchViewModel @Inject constructor(
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
                 discoverHasMore = true,
-                discoverPage = 1
+                discoverNextSkip = 0
             )
         }
         selectedCatalog?.let { catalog ->
@@ -981,7 +982,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = selectedGenre,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1002,7 +1003,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = null,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1018,7 +1019,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = genre,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1069,7 +1070,7 @@ class SearchViewModel @Inject constructor(
                         discoverLoading = true,
                         discoverResults = emptyList(),
                         pendingDiscoverResults = emptyList(),
-                        discoverPage = 1,
+                        discoverNextSkip = 0,
                         discoverHasMore = true
                     )
                 }
@@ -1077,8 +1078,7 @@ class SearchViewModel @Inject constructor(
                 _uiState.update { it.copy(discoverLoadingMore = true) }
             }
 
-            val currentPage = if (reset) 1 else state.discoverPage + 1
-            val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
+            val skip = if (reset) 0 else state.discoverNextSkip
             val visibleCountBeforeRequest = state.discoverResults.size
             val extraArgs = buildMap<String, String> {
                 state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
@@ -1139,7 +1139,7 @@ class SearchViewModel @Inject constructor(
                                 discoverResults = visible,
                                 pendingDiscoverResults = pending,
                                 discoverHasMore = if (shouldStopPagination) false else result.data.hasMore,
-                                discoverPage = if (shouldStopPagination) it.discoverPage else currentPage
+                                discoverNextSkip = if (shouldStopPagination) it.discoverNextSkip else result.data.nextCatalogSkip()
                             )
                         }
                         revealBatchAfterNextDiscoverFetch = false

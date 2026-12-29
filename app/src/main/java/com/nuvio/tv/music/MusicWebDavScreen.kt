@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -71,8 +72,10 @@ internal fun MusicWebDavScreen(
     onClose: () -> Unit,
     onPlay: (List<Song>, Int) -> Unit
 ) {
+    StageWashEffect("webdav") { "webdav" }
     val context = LocalContext.current
     val config by MusicWebDav.config.collectAsState()
+    val dislikedKeys by MusicSettings.disliked.collectAsState()
     val closeFocus = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
     var showPhone by remember { mutableStateOf(false) }
@@ -81,6 +84,12 @@ internal fun MusicWebDavScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    val visibleEntries = remember(entries, dislikedKeys) {
+        entries.filter { entry ->
+            entry.isDirectory || !MusicWebDav.isAudio(entry.name) ||
+                !webDavSong(entry).isDisliked(dislikedKeys)
+        }
+    }
 
     LaunchedEffect(Unit) {
         MusicWebDav.init(context)
@@ -104,7 +113,7 @@ internal fun MusicWebDavScreen(
         error = null
         MusicWebDav.list(context, browseUrl).fold(
             onSuccess = { entries = it },
-            onFailure = { error = it.message ?: "Couldn't read that folder." }
+            onFailure = { error = it.message ?: uiText(context, "Couldn't read that folder.") }
         )
         loading = false
     }
@@ -177,7 +186,7 @@ internal fun MusicWebDavScreen(
                 )
             } else {
                 WebDavBrowser(
-                    entries = entries,
+                    entries = visibleEntries,
                     loading = loading,
                     error = error,
                     browseUrl = browseUrl,
@@ -189,12 +198,12 @@ internal fun MusicWebDavScreen(
                     },
                     onFolder = { browseUrl = it.url },
                     onFile = { entry ->
-                        val audio = entries.filter { !it.isDirectory && MusicWebDav.isAudio(it.name) }
+                        val audio = visibleEntries.filter { !it.isDirectory && MusicWebDav.isAudio(it.name) }
                         val index = audio.indexOfFirst { it.url == entry.url }
                         if (index >= 0) onPlay(audio.map(::webDavSong), index)
                     },
                     onPlayAll = {
-                        val audio = entries.filter { !it.isDirectory && MusicWebDav.isAudio(it.name) }
+                        val audio = visibleEntries.filter { !it.isDirectory && MusicWebDav.isAudio(it.name) }
                         if (audio.isNotEmpty()) onPlay(audio.map(::webDavSong), 0)
                     },
                     onRetry = { reload++ }
@@ -384,7 +393,7 @@ private fun WebDavBrowser(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${entries.count { it.isDirectory }} folders · ${audio.size} tracks",
+                text = uiText("%1\$d folders · %2\$d tracks", entries.count { it.isDirectory }, audio.size),
                 color = MusicPalette.textMuted,
                 fontSize = 11.sp
             )
@@ -439,52 +448,13 @@ private fun WebDavBrowser(
 
 @Composable
 private fun WebDavRow(entry: WebDavEntry, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(58.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (focused) MusicPalette.surfaceFocused else MusicPalette.surface)
-            .border(
-                2.dp,
-                if (focused) Color.White else Color.Transparent,
-                RoundedCornerShape(11.dp)
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            if (entry.isDirectory) Icons.Default.Folder else Icons.Default.MusicNote,
-            contentDescription = null,
-            tint = if (entry.isDirectory) MusicPalette.accent else MusicPalette.accentTeal,
-            modifier = Modifier.size(20.dp)
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = if (entry.isDirectory) entry.name else entry.name.substringBeforeLast('.'),
-                color = MusicPalette.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = if (entry.isDirectory) "Folder" else formatDownloadBytes(entry.size),
-                color = MusicPalette.textMuted,
-                fontSize = 10.sp
-            )
-        }
-        Text(
-            text = if (entry.isDirectory) "Open" else "Play",
-            color = MusicPalette.textSecondary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    StageTrackRow(
+        title = if (entry.isDirectory) entry.name else entry.name.substringBeforeLast('.'),
+        artist = if (entry.isDirectory) uiText("Folder") else formatDownloadBytes(entry.size),
+        artUrl = null,
+        right = if (entry.isDirectory) uiText("Open") else uiText("Play"),
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -495,75 +465,12 @@ private fun WebDavPill(
     primary: Boolean = false,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    focused -> MusicPalette.text
-                    primary -> MusicPalette.accent
-                    else -> MusicPalette.surfaceRaised
-                }
-            )
-            .border(
-                2.dp,
-                if (focused) MusicPalette.text else MusicPalette.border,
-                RoundedCornerShape(50)
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = when {
-                focused -> MusicPalette.background
-                primary -> MusicPalette.background
-                else -> MusicPalette.text
-            },
-            modifier = Modifier.size(17.dp)
-        )
-        Text(
-            text = label,
-            color = when {
-                focused -> MusicPalette.background
-                primary -> MusicPalette.background
-                else -> MusicPalette.text
-            },
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    StagePill(icon = icon, label = label, modifier = modifier, primary = primary, onClick = onClick)
 }
 
 @Composable
 private fun WebDavCloseButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(if (focused) Color.White else MusicPalette.surfaceRaised)
-            .border(
-                2.dp,
-                if (focused) Color.White else MusicPalette.border,
-                CircleShape
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.action_close),
-            tint = if (focused) MusicPalette.background else MusicPalette.text,
-            modifier = Modifier.size(20.dp)
-        )
-    }
+    StageCloseButton(onClick = onClick, modifier = modifier)
 }
 
 private fun webDavSong(entry: WebDavEntry): Song = Song(
@@ -574,10 +481,11 @@ private fun webDavSong(entry: WebDavEntry): Song = Song(
     localUri = entry.url
 )
 
+@Composable
 private fun folderLabel(url: String, rootUrl: String): String {
-    if (url == rootUrl) return "Music library"
+    if (url == rootUrl) return uiText("Music library")
     val decoded = runCatching { java.net.URLDecoder.decode(url, "UTF-8") }.getOrDefault(url)
-    return decoded.trimEnd('/').substringAfterLast('/').ifBlank { "Folder" }
+    return decoded.trimEnd('/').substringAfterLast('/').ifBlank { uiText("Folder") }
 }
 
 private fun parentUrl(url: String): String {

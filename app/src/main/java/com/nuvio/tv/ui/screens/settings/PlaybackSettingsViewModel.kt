@@ -1,7 +1,10 @@
 package com.nuvio.tv.ui.screens.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
+import com.nuvio.tv.core.player.VlcEngineManager
+import com.nuvio.tv.core.player.VlcEngineUiState
 import com.nuvio.tv.core.plugin.PluginManager
 import com.nuvio.tv.data.local.DeviceLocalPlayerPreferences
 import com.nuvio.tv.data.local.LibassRenderScale
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
@@ -53,11 +57,46 @@ class PlaybackSettingsViewModel @Inject constructor(
     private val addonRepository: AddonRepository,
     private val pluginManager: PluginManager,
     private val torrentSettings: TorrentSettings,
-    private val torrentService: TorrentService
+    private val torrentService: TorrentService,
+    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
+    private val vlcEngineManager: VlcEngineManager
 ) : ViewModel() {
+
+    val vlcEngineState: StateFlow<VlcEngineUiState> = vlcEngineManager.state
+    private var selectVlcAfterInstall = false
+
+    init {
+        vlcEngineManager.refresh()
+    }
+
+    fun refreshVlcEngineState() {
+        vlcEngineManager.refresh()
+        if (vlcEngineManager.state.value.installed && selectVlcAfterInstall) {
+            selectVlcAfterInstall = false
+            viewModelScope.launch {
+                playerSettingsDataStore.setInternalPlayerEngine(InternalPlayerEngine.VLC_PLAYER)
+            }
+        }
+    }
+
+    fun installVlcEngine(selectAfterInstall: Boolean = true) {
+        if (vlcEngineManager.state.value.installed) {
+            if (selectAfterInstall) {
+                viewModelScope.launch {
+                    setInternalPlayerEngine(InternalPlayerEngine.VLC_PLAYER)
+                }
+            }
+            return
+        }
+        selectVlcAfterInstall = selectVlcAfterInstall || selectAfterInstall
+        viewModelScope.launch {
+            vlcEngineManager.downloadAndInstall()
+        }
+    }
 
     val playerSettings: Flow<PlayerSettings> = playerSettingsDataStore.playerSettings
     val transparentLetterbox: Flow<Boolean> = deviceLocalPlayerPreferences.transparentLetterbox
+    val zeroDoviLevel5: Flow<Boolean> = deviceLocalPlayerPreferences.zeroDoviLevel5
     val releaseDecoderOnBackground: Flow<Boolean> = deviceLocalPlayerPreferences.releaseDecoderOnBackground
     val trailerSettings: Flow<TrailerSettings> = trailerSettingsDataStore.settings
     val torrentSettingsFlow: Flow<TorrentSettingsData> = torrentSettings.settings
@@ -80,6 +119,9 @@ class PlaybackSettingsViewModel @Inject constructor(
                 }
             }
             .map { it.displayName }
+            // Auto-play counts built-in Usenet among the addons, so it can be allowed like one.
+            .plus(listOfNotNull(com.nuvio.tv.core.usenet.BuiltInUsenetService.GROUP_NAME
+                .takeIf { runCatching { usenetSourceSettings.read().enabled }.getOrDefault(false) }))
             .distinct()
             .sorted()
     }
@@ -99,6 +141,14 @@ class PlaybackSettingsViewModel @Inject constructor(
     }
 
     suspend fun setInternalPlayerEngine(engine: InternalPlayerEngine) {
+        if (engine == InternalPlayerEngine.VLC_PLAYER) {
+            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                vlcEngineManager.loadForUse()
+            }
+            if (loaded.isFailure) return
+        } else {
+            selectVlcAfterInstall = false
+        }
         playerSettingsDataStore.setInternalPlayerEngine(engine)
     }
 
@@ -148,8 +198,14 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setTunnelingEnabled(enabled)
     }
 
-    suspend fun setForceOpticalPassthrough(enabled: Boolean) {
-        playerSettingsDataStore.setForceOpticalPassthrough(enabled)
+    suspend fun setSoundOutput(output: com.nuvio.tv.data.local.SoundOutput) {
+        playerSettingsDataStore.setSoundOutput(output)
+        com.nuvio.tv.ui.screens.player.AudioRejectionReverifier.ledger.invalidate()
+        com.nuvio.tv.ui.screens.player.AudioChainProbe.invalidate()
+    }
+
+    suspend fun setUseSystemPassthrough(enabled: Boolean) {
+        playerSettingsDataStore.setUseSystemPassthrough(enabled)
     }
 
     suspend fun setSkipSilence(enabled: Boolean) {
@@ -176,10 +232,6 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setLoadingOverlayEnabled(enabled)
     }
 
-    suspend fun setSeekPreviewEnabled(enabled: Boolean) {
-        playerSettingsDataStore.setSeekPreviewEnabled(enabled)
-    }
-
     suspend fun setShowPlayerLoadingStatus(enabled: Boolean) {
         playerSettingsDataStore.setShowPlayerLoadingStatus(enabled)
     }
@@ -190,6 +242,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setHiddenPlayerControls(controls: Set<PlayerControlButton>) {
         playerSettingsDataStore.setHiddenPlayerControls(controls)
+    }
+
+    suspend fun setPlayerControlOrder(order: List<PlayerControlButton>) {
+        playerSettingsDataStore.setPlayerControlOrder(order)
     }
 
     suspend fun setPauseOverlayEnabled(enabled: Boolean) {
@@ -237,6 +293,30 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setMpvHardwareDecodeMode(mode)
     }
 
+    suspend fun setPlayBestOnDetails(enabled: Boolean) {
+        playerSettingsDataStore.setPlayBestOnDetails(enabled)
+    }
+
+    suspend fun setPlayBestStrictAddonOrder(enabled: Boolean) {
+        playerSettingsDataStore.setPlayBestStrictAddonOrder(enabled)
+    }
+
+    suspend fun setPlayBestEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setPlayBestEnabled(enabled)
+    }
+
+    suspend fun setMpvAnimeLineSharpenEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setMpvAnimeLineSharpenEnabled(enabled)
+    }
+
+    suspend fun setMpvAnimeSharpenLevel(level: com.nuvio.tv.data.local.AnimeSharpenLevel) {
+        playerSettingsDataStore.setMpvAnimeSharpenLevel(level)
+    }
+
+    suspend fun setMpvAnimeUpscalerEnabled(enabled: Boolean) {
+        playerSettingsDataStore.setMpvAnimeUpscalerEnabled(enabled)
+    }
+
     suspend fun setMpvHi10pGnextSoftwareFallbackEnabled(enabled: Boolean) {
         playerSettingsDataStore.setMpvHi10pGnextSoftwareFallbackEnabled(enabled)
     }
@@ -266,6 +346,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setStripHdr10PlusSei(enabled: Boolean) {
         playerSettingsDataStore.setStripHdr10PlusSei(enabled)
+    }
+
+    suspend fun setZeroDoviLevel5(enabled: Boolean) {
+        deviceLocalPlayerPreferences.setZeroDoviLevel5(enabled)
     }
 
     suspend fun setExoChaptersEnabled(enabled: Boolean) {
@@ -354,6 +438,10 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setSubtitleShadowEnabled(enabled: Boolean) {
         playerSettingsDataStore.setSubtitleShadowEnabled(enabled)
+    }
+
+    suspend fun setSubtitleOverrideFileColors(enabled: Boolean) {
+        playerSettingsDataStore.setSubtitleOverrideFileColors(enabled)
     }
 
     suspend fun setSubtitleShadowOpacity(opacity: Int) {
@@ -548,6 +636,22 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setStreamAutoPlayMode(mode: StreamAutoPlayMode) {
         playerSettingsDataStore.setStreamAutoPlayMode(mode)
+    }
+
+    suspend fun setStreamListSort(sort: com.nuvio.tv.data.local.StreamListSort) {
+        playerSettingsDataStore.setStreamListSort(sort)
+    }
+
+    suspend fun setStreamQualityRules(rules: com.nuvio.tv.domain.model.DebridStreamPreferences) {
+        playerSettingsDataStore.setStreamQualityRules(rules)
+    }
+
+    suspend fun setStreamLowQualityGroups(value: com.nuvio.tv.core.player.LowQualityGroups) {
+        playerSettingsDataStore.setStreamLowQualityGroups(value)
+    }
+
+    suspend fun resetStreamQualityRules() {
+        playerSettingsDataStore.resetStreamQualityRules()
     }
 
     suspend fun setStreamAutoPlaySource(source: StreamAutoPlaySource) {

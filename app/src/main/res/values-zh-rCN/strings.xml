@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="tv_channel_continue_watching">继续观看</string>
     <string name="type_movie">电影</string>
     <string name="type_movies">电影</string>
@@ -1829,7 +1829,6 @@
     <string name="subtitle_dialog_title">字幕</string>
     <string name="subtitle_no_builtin">没有可用的内置字幕</string>
     <string name="subtitle_loading_addon">正在从扩展加载字幕…</string>
-    <string name="subtitle_no_addon">没有可用的扩展字幕</string>
     <string name="subtitle_text_color">文字颜色</string>
     <string name="subtitle_outline_color">外框颜色</string>
     <string name="subtitle_reset_defaults">重置为默认</string>
@@ -3220,4 +3219,6 @@
     <string name="stream_test_video_bitrate">平均视频比特率：%1$s</string>
     <string name="stream_test_error_connection">连接失败。上次播放的流链接可能已过期或无法访问。请重新播放视频并重试。</string>
 
+    <string name="settings_home_screen_rows">主屏幕行</string>
+    <string name="settings_home_screen_rows_subtitle">选择主屏幕上各行的顺序</string>
 </resources>

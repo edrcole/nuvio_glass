@@ -46,6 +46,7 @@ import com.nuvio.tv.livetv.record.RecordingSchedule
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -122,7 +123,7 @@ internal fun RecordDialog(
                 SportsMenuRow(
                     (if (i == pick) "✓  " else "     ") + m.channel.name,
                     if (i == 0) Modifier.focusRequester(first) else Modifier,
-                    detail = listOfNotNull(src, if (m.sure) "SHOWING IT" else "MAYBE").joinToString(" · ")
+                    detail = listOfNotNull(src, if (m.sure) uiText("SHOWING IT") else uiText("MAYBE")).joinToString(" · ")
                 ) { pick = i }
             }
         }
@@ -130,14 +131,14 @@ internal fun RecordDialog(
         LengthPicker(minutes) { minutes = it }
         Spacer(Modifier.height(8.dp))
         LiveText(
-            (if (live) "Starts now" else "Starts ${formatClock(startAt, use24h)} (${early / 60_000} min early)") +
-                "  ·  Ends ${formatClock(endAt, use24h)}" + (if (postMin > 0) " (with $postMin min extra)" else ""),
+            (if (live) uiText("Starts now") else uiText("Starts %1\$s (%2\$d min early)", formatClock(startAt, use24h), early / 60_000)) +
+                uiText("  ·  Ends %1\$s", formatClock(endAt, use24h)) + (if (postMin > 0) uiText(" (with %1\$d min extra)", postMin) else ""),
             color = SportsLook.Dim, size = 12.sp
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SportsAction("●  Record") { channels.getOrNull(pick)?.let { onRecord(it, minutes) } }
-            SportsAction("Cancel") { onDismiss() }
+            SportsAction(uiText("●  Record")) { channels.getOrNull(pick)?.let { onRecord(it, minutes) } }
+            SportsAction(uiText("Cancel")) { onDismiss() }
         }
     }
     LaunchedEffect(ev.id) { delay(80); runCatching { first.requestFocus() } }
@@ -184,4 +185,4 @@ private fun LengthPicker(minutes: Int, onChange: (Int) -> Unit) {
 
 /** The red "● REC" tag. */
 @Composable
-internal fun RecBadge() = SportsBadge("● REC", Color(0xFFE53935), Color.White)
+internal fun RecBadge() = SportsBadge(uiText("● REC"), Color(0xFFE53935), Color.White)

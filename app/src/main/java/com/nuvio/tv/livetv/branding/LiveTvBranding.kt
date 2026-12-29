@@ -1,10 +1,7 @@
 package com.nuvio.tv.livetv.branding
 
-import com.nuvio.tv.R
-
 /**
- * Nuvio One branding. The fork's own logo images sit next to Nuvio's (they don't replace
- * them), so Nuvio's artwork stays untouched and future Nuvio updates merge cleanly.
+ * Nuvio One branding for the Live TV fork.
  */
 object LiveTvBranding {
     const val APP_NAME = "Nuvio Glass"

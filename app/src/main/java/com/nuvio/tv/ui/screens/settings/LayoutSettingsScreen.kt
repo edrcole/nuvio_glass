@@ -92,7 +92,8 @@ fun LayoutSettingsContent(
             SettingsGroupCard(modifier = Modifier.fillMaxSize()) {
                 val listState = rememberLazyListState()
                 Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
+                    SettingsPageList(
+                        sections = sections.associate { it.name to SettingsPart(stringResource(it.title), stringResource(it.description)) },
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 18.dp),
@@ -174,6 +175,7 @@ private fun LayoutSectionContent(
     when (section) {
         LayoutSection.HOME_LAYOUT -> LayoutHomeLayoutSection(uiState, onEvent)
         LayoutSection.HOME_CONTENT -> LayoutHomeContentSection(uiState, onEvent)
+        LayoutSection.HOME_ROWS -> LayoutHomeRowsSection()
         LayoutSection.SIDEBAR -> LayoutSidebarSection(uiState, onEvent)
         LayoutSection.CONTINUE_WATCHING -> LayoutContinueWatchingSection(uiState, onEvent)
         LayoutSection.FOCUSED_POSTER -> LayoutFocusedPosterSection(uiState, onEvent)

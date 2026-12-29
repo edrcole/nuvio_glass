@@ -498,8 +498,16 @@ object SportsCatalog {
         else -> leagueId
     }
 
+    /**
+     * The TV's own country. The app's language choice replaces the default locale and often names no
+     * country (Arabic, German); the TV's setting says where it is then.
+     */
+    private fun deviceCountry(): String = Locale.getDefault().country.ifEmpty {
+        runCatching { android.content.res.Resources.getSystem().configuration.locales[0].country }.getOrNull().orEmpty()
+    }
+
     /** The TV's country, as a Sports region. */
-    fun deviceRegion(): String = when (Locale.getDefault().country.uppercase()) {
+    fun deviceRegion(): String = when (deviceCountry().uppercase()) {
         "US", "PR" -> "US"
         "GB", "UK" -> "UK"
         "IE" -> "IE"
@@ -553,6 +561,16 @@ object SportsCatalog {
         return s.copy(hiddenLeagues = set)
     }
 
+    /**
+     * Turns every one of [leagues] on or off for All Events in one go. Leagues you follow are left
+     * as they are (they always show, see [shown]).
+     */
+    fun setShown(leagues: Collection<League>, on: Boolean, followed: Set<String>, s: SportsSettings): SportsSettings {
+        var out = s
+        for (l in leagues) if (l.id !in followed && shown(l, out) != on) out = toggleShown(l, out)
+        return out
+    }
+
     /** Leagues in the order the region cares about them. */
     fun ordered(s: SportsSettings): List<League> {
         val region = regionOf(s)
@@ -599,13 +617,51 @@ object SportsCatalog {
         else s.replace(SMALL_RUN) { m -> if (plainOf(m.value).split(' ').filter { it.isNotBlank() }.all { it in SMALL_MARKS }) " " else m.value }
             .replace(Regex("\\s+"), " ").trim()
 
-    fun norm(s: String): String {
+    fun norm(raw: String): String {
+        val s = joinInitials(raw)
         // Plain English text (nearly every guide title and description): the same result in one
         // quick pass. The full way below, for letters with accents and the like, is much slower,
         // and Sports runs this for every show in the guide.
         if (s.all { it.code < 128 }) return asciiNorm(s)
         val plain = Normalizer.normalize(plainSmall(s), Normalizer.Form.NFD).replace(MARKS, "")
         return " " + plain.lowercase(Locale.ROOT).replace("&", " and ").replace(NOT_WORD, " ").trim().replace(SPACES, " ") + " "
+    }
+
+    /**
+     * [s] with letters written with dots between them joined up ("N.E.C." -> "NEC", "U.S.A." ->
+     * "USA"), so they match the plain spelling. Only runs of two or more single letters, each with a
+     * dot after it (the last dot may be left off); "St. Louis" or "A. Smith" stay as they are.
+     * The native guide-text scan (sports_text.c) does the same: keep the two alike.
+     */
+    internal fun joinInitials(s: String): String {
+        if ('.' !in s) return s
+        val n = s.length
+        var sb: StringBuilder? = null
+        var i = 0
+        while (i < n) {
+            val c = s[i]
+            if (c.isLetter() && (i == 0 || !s[i - 1].isLetterOrDigit())) {
+                var j = i
+                var last = i
+                var count = 0
+                while (j < n && s[j].isLetter() && (j + 1 == n || !s[j + 1].isLetterOrDigit())) {
+                    count++
+                    last = j
+                    if (j + 2 < n && s[j + 1] == '.' && s[j + 2].isLetter()) j += 2 else break
+                }
+                j = last
+                if (count >= 2) {
+                    val out = sb ?: StringBuilder(n).append(s, 0, i).also { sb = it }
+                    var k = i
+                    while (k <= j) { out.append(s[k]); k += 2 }
+                    i = j + 1
+                    continue
+                }
+            }
+            sb?.append(c)
+            i++
+        }
+        return sb?.toString() ?: s
     }
 
     /** [norm] for text with no letters outside plain ASCII: the same result, without the slow steps. */
@@ -667,6 +723,38 @@ object SportsCatalog {
     private val NOT_WORD = Regex("[^a-z0-9]+")
     private val SPACES = Regex(" +")
 
+    /**
+     * Wrestling's real live programmes and big events. A WWE or AEW show the guide doesn't call
+     * live only counts as a live event when its title names one of these (so "WWE's Greatest
+     * Moments" or a talk show with a wrestler on it isn't one).
+     */
+    val WRESTLING_SHOWS = listOf(
+        "raw", "smackdown", "nxt", "evolution", "dynamite", "collision", "rampage", "battle of the belts",
+        "impact", "tna", "njpw"
+    )
+
+    /** Big wrestling events (WrestleMania, All In…): live shows, and the Premium Live Event label. */
+    val PREMIUM_EVENTS = listOf(
+        "wrestlemania", "royal rumble", "summerslam", "survivor series", "elimination chamber", "money in the bank",
+        "saturday night's main event", "saturday nights main event", "night of champions", "crown jewel", "backlash",
+        "bad blood", "clash in paris", "wrestlepalooza", "all in", "all out", "full gear", "revolution", "double or nothing",
+        "worlds end", "forbidden door", "grand slam", "bound for glory", "slammiversary", "hard to kill", "rebellion",
+        "halloween havoc", "wargames", "dynasty", "great american bash", "stand and deliver", "vengeance day"
+    )
+
+    /** Wrestling titles that are looks back, documentaries or talk shows, never the show itself. */
+    val WRESTLING_NOT_LIVE = listOf(
+        "greatest moments", "moments", "documentary", "countdown", "top 10", "top 25", "top 50", "story of",
+        "the deal with", "legends", "icons", "rivals", "chronicle", "most wanted", "in the 70s", "in the 80s",
+        "in the 90s", "in the 2000s", "ruthless aggression", "table for 3", "broken skull", "break it down",
+        "wwe 24", "behind the", "inside the", "retrospective", "anthology", "unreleased"
+    )
+
+    /** A wrestling title that's a real live show or big event, not a look back or a talk show. */
+    fun wrestlingLiveShow(normTitle: String): Boolean =
+        WRESTLING_NOT_LIVE.none { hasWord(normTitle, norm(it).trim()) } &&
+            (WRESTLING_SHOWS + PREMIUM_EVENTS).any { hasWord(normTitle, norm(it).trim()) }
+
     /** Words that make a show a replay or a highlights show rather than the game itself. */
     val NOT_LIVE_WORDS = listOf(
         "highlights", "replay", "classic", "classics", "rewind", "recap", "review", "reaction",
@@ -717,6 +805,9 @@ object SportsCatalog {
     /** "FC", "AFC" and similar on the end or start of names: guides often leave them off. */
     private val CLUB_BITS = Regex("""^(fc|afc|cf|sc|ac|ss|ssc|as|rc|cd|ca|sv|vfb|vfl|tsg|1 fc) | (fc|afc|cf|sc)$""")
 
+    /** Handball club letters and words that guides leave off ("THW", "SG", "HSG", "Handball", "HB"). */
+    private val HANDBALL_BITS = Regex("""^(thw|sg|hsg|tbv|tvb|tsv|mt|sc|hc|hb|hbc|rk|ks|kc|vfl|fc|tus|sv|bsv|gwd|ehv|usam|pauc) |\b(handball club|handball|hbc|hb|hc)\b""")
+
     /**
      * How a guide might name [team]: strong names (enough on their own, with the other team) and
      * weak ones (a city: Detroit plays four sports). College teams go by their school.
@@ -734,6 +825,16 @@ object SportsCatalog {
             nick?.let { if (loc == null || nick != loc) weak += it }
         } else if (league.sport == Sport.FOOTBALL) {
             nick?.let { strong += it; strong += it.replace(CLUB_BITS, "").trim() }
+            loc?.let { if (loc != nick) weak += it }
+        } else if (league.sport == Sport.HANDBALL) {
+            // "Fenix Toulouse Handball", "SG Flensburg-Handewitt", "THW Kiel": guides usually
+            // drop the club letters and "Handball" ("Toulouse v Montpellier", "Flensburg-Handewitt").
+            nick?.let { n ->
+                strong += n
+                val core = n.replace(HANDBALL_BITS, " ").trim().replace(Regex(" +"), " ")
+                if (core.length >= 4) strong += core
+                core.split(' ').filter { it.length >= 4 && it != core }.forEach { weak += it }
+            }
             loc?.let { if (loc != nick) weak += it }
         } else {
             nick?.let { if (it != loc) strong += it }
@@ -771,7 +872,7 @@ internal fun withoutAirDate(title: String): String {
  * -> "Fright Night Collision", "RAW #1743" -> "RAW", "WWE Friday Night SmackDown" -> "Friday Night SmackDown".
  */
 internal fun wrestlingHeadline(title: String): String {
-    val t = withoutAirDate(title).replace(Regex("""(?i)^\s*(wwe|aew|tna|njpw)\s*[:\-–]?\s*"""), "").trim()
+    val t = withoutAirDate(title).replace(Regex("""(?i)^\s*(wwe|aew|tna|njpw)(?![\w'’])\s*[:\-–]?\s*"""), "").trim()
     val m = Regex("""^(.*?)\s*#\s*\d+\s*(.*)$""").find(t)
     val out = if (m != null) m.groupValues[2].trim().ifBlank { m.groupValues[1].trim() } else t
     return out.ifBlank { title }

@@ -91,4 +91,26 @@ class BackgroundWorkPlaybackTest {
         assertTrue(reading.isCancelled)
         assertFalse(attempted)
     }
+
+    @Test
+    fun `a music video or Short holds work like a movie until it ends`() {
+        val video = Any()
+        val next = Any()
+        try {
+            BackgroundWork.sideVideo(video, hold = true)
+            assertTrue(BackgroundWork.onDemandPlaying.value)
+            assertTrue(BackgroundWork.nuvioPlaying.value)
+            // Moving between screens doesn't let go of it, and neither does the next video starting first.
+            BackgroundWork.updatePlaybackRoute("music")
+            BackgroundWork.sideVideo(next, hold = true)
+            BackgroundWork.endSideVideo(video)
+            assertTrue(BackgroundWork.onDemandPlaying.value)
+            BackgroundWork.sideVideo(next, hold = false)
+            assertFalse(BackgroundWork.onDemandPlaying.value)
+        } finally {
+            BackgroundWork.endSideVideo(video)
+            BackgroundWork.endSideVideo(next)
+        }
+        assertFalse(BackgroundWork.nuvioPlaying.value)
+    }
 }

@@ -60,7 +60,7 @@ internal fun MediaServersSettingsContent(
         ) {
             val listState = rememberLazyListState()
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
+                SettingsPageList(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),

@@ -10,6 +10,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 
 private const val ROW_FOCUS_DEBOUNCE_MS = 250L
 
@@ -29,7 +30,13 @@ internal fun HomeViewModel.onFocusedRowChangedForMdbBatch(rowKey: String?) {
 internal fun HomeViewModel.onCatalogRowItemsChanged(rowKey: String) {
     if (!isMdbBatchPrefetchEnabled()) return
 
+    val profile = profileManager.activeProfileId.value
     viewModelScope.launch(Dispatchers.IO) {
+        // Ratings are garnish: never let them compete with the first posters/decodes.
+        val grace = remainingStartupGraceMs()
+        if (grace > 0) delay(grace)
+        com.nuvio.tv.livetv.startup.startupWork.awaitReveal(3_500L)
+        if (profileManager.activeProfileId.value != profile || !isMdbBatchPrefetchEnabled()) return@launch
         val row = readCatalogRow(rowKey) ?: return@launch
         val newItems = row.items.filter { it.mdbListRatings == null && it.id !in mdbBatchNegativeIds }
         if (newItems.isEmpty()) return@launch
@@ -80,30 +87,48 @@ private suspend fun HomeViewModel.batchFetchRatingsForRowAndNext(focusedRowKey: 
 private suspend fun HomeViewModel.batchFetchRatingsForItems(items: List<MetaPreview>) {
     if (items.isEmpty()) return
 
+    // One fetch per item at a time across all batches, and only a few at once: a whole row
+    // arriving used to fire a request per item, all at once, on top of poster decoding.
+    val freshItems = items.filter {
+        it.id !in mdbBatchNegativeIds && mdbBatchInFlightIds.add(it.id)
+    }
+    if (freshItems.isEmpty()) return
+    val profile = profileManager.activeProfileId.value
+    val cursor = java.util.concurrent.atomic.AtomicInteger()
     try {
         coroutineScope {
-            items.map { item ->
+            // Keep only a handful of workers alive even for very wide catalogs.
+            List(minOf(freshItems.size, ratingsParallelism)) {
                 async(Dispatchers.IO) {
-                    try {
-                        val result = mdbListRepository.getRatingsForMeta(
-                            meta = item.toMdbMeta(),
-                            fallbackItemId = item.id,
-                            fallbackItemType = item.apiType
-                        )
-                        if (result != null) {
-                            updateCatalogItemMdbListRatings(item.id, result.ratings)
-                        } else {
-                            mdbBatchNegativeIds.add(item.id)
+                    while (true) {
+                        val item = freshItems.getOrNull(cursor.getAndIncrement()) ?: break
+                        ratingsPermits.withPermit {
+                            if (profileManager.activeProfileId.value != profile || !isMdbBatchPrefetchEnabled()) return@async
+                            try {
+                                val result = mdbListRepository.getRatingsForMeta(
+                                    meta = item.toMdbMeta(),
+                                    fallbackItemId = item.id,
+                                    fallbackItemType = item.apiType
+                                )
+                                if (profileManager.activeProfileId.value != profile) return@async
+                                if (result != null) {
+                                    updateCatalogItemMdbListRatings(item.id, result.ratings)
+                                } else {
+                                    mdbBatchNegativeIds.add(item.id)
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) { }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) { }
+                    }
                 }
             }.awaitAll()
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) { }
+    } catch (_: Exception) { } finally {
+        freshItems.forEach { mdbBatchInFlightIds.remove(it.id) }
+    }
 }
 
 private fun HomeViewModel.isMdbBatchPrefetchEnabled(): Boolean {

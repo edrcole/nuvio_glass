@@ -5,6 +5,8 @@ import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.draw.drawWithContent
@@ -116,6 +118,7 @@ fun LightweightCard(
     modifier: Modifier = Modifier,
     focusedBorder: Border = Border.None,
     focusedGlow: Glow = Glow.None,
+    focusedScale: Float = 1f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val appleTvStyle = LocalAppleTvCardStyleEnabled.current
@@ -130,11 +133,19 @@ fun LightweightCard(
         label = "zIndex"
     )
     val cardScale by animateFloatAsState(
-        targetValue = if (appleTvStyle && focused) 1.09f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (appleTvStyle) {
+            if (focused) 1.09f else 1f
+        } else {
+            if (focused && !pressed) focusedScale else 1f
+        },
+        animationSpec = if (appleTvStyle) {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            tween(
+                durationMillis = if (focused && !pressed) FOCUS_SCALE_DURATION_MS else UNFOCUS_SCALE_DURATION_MS,
+                easing = SCALE_EASING
+            )
+        },
         label = "appleTvCardScale"
     )
     val border = if (appleTvStyle) {
@@ -241,6 +252,9 @@ fun LightweightCard(
 }
 
 private const val FOCUSED_Z_INDEX = 0.5f
+private const val FOCUS_SCALE_DURATION_MS = 300
+private const val UNFOCUS_SCALE_DURATION_MS = 150
+private val SCALE_EASING = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 private const val NON_FOCUSED_Z_INDEX = 0f
 
 private val SELECT_KEY_CODES = intArrayOf(

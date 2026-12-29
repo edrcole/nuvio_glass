@@ -25,10 +25,15 @@ import com.nuvio.tv.R
 internal fun ProfileSettingsContent(
     onManageProfiles: () -> Unit,
     initialFocusRequester: FocusRequester? = null,
+    onOpenStats: () -> Unit = {},
     insightsViewModel: ProfileInsightsViewModel = hiltViewModel()
 ) {
     val insights by insightsViewModel.insights.collectAsState()
-    LazyColumn(
+    SettingsPageList(
+        sections = settingsParts(
+            "profiles" to SettingsPart(stringResource(R.string.profile_title), stringResource(R.string.profile_subtitle)),
+            "insights" to SettingsPart(stringResource(R.string.profile_insights_title), stringResource(R.string.profile_insights_subtitle), heading = true)
+        ),
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
@@ -38,7 +43,7 @@ internal fun ProfileSettingsContent(
                 subtitle = stringResource(R.string.profile_subtitle)
             )
         }
-        item {
+        item(key = "profiles") {
             SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsActionRow(
                     title = stringResource(R.string.profile_manage_button),
@@ -50,6 +55,11 @@ internal fun ProfileSettingsContent(
                         Modifier
                     }
                 )
+                SettingsActionRow(
+                    title = stringResource(R.string.profile_stats_open),
+                    subtitle = stringResource(R.string.profile_stats_open_hint),
+                    onClick = onOpenStats
+                )
             }
         }
         if (insights.loaded) {
@@ -59,7 +69,7 @@ internal fun ProfileSettingsContent(
                     subtitle = stringResource(R.string.profile_insights_subtitle)
                 )
             }
-            item {
+            item(key = "insights") {
                 SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                     InsightRow(stringResource(R.string.profile_insights_continue), insights.continueWatching.toString())
                     InsightRow(stringResource(R.string.profile_insights_started), insights.inProgress.toString())

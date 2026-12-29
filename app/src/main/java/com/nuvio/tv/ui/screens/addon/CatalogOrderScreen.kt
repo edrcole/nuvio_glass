@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,7 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -67,6 +68,9 @@ import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
+import com.nuvio.tv.ui.screens.settings.SettingsToggleRow
+import com.nuvio.tv.ui.screens.settings.settingsSideEdge
 import kotlinx.coroutines.delay
 
 @Composable
@@ -75,6 +79,8 @@ fun CatalogOrderScreen(
     onBackPress: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val rowsSetup: com.nuvio.tv.livetv.home.HomeRowsSetupViewModel = hiltViewModel()
+    val emptyRowIds by rowsSetup.emptyRowIds.collectAsState()
     val pinToMoveNotice = stringResource(R.string.catalog_order_pin_to_move_toast)
     var pinnedNoticeMessage by remember { mutableStateOf<String?>(null) }
     var pinnedNoticeNonce by remember { mutableIntStateOf(0) }
@@ -100,7 +106,7 @@ fun CatalogOrderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+                        .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl),
                 ) {
                     CatalogOrderHeader(
                         followAddonsOrder = uiState.followAddonsOrder,
@@ -126,7 +132,7 @@ fun CatalogOrderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+                        .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl),
                 ) {
                     CatalogOrderHeader(
                         followAddonsOrder = uiState.followAddonsOrder,
@@ -163,8 +169,8 @@ fun CatalogOrderScreen(
                     modifier = Modifier.fillMaxSize(),
                     scrollState = reorderScrollState,
                     contentPadding = PaddingValues(
-                        start = NuvioTheme.spacing.xxxl,
-                        end = NuvioTheme.spacing.xxxl,
+                        start = settingsSideEdge(NuvioTheme.spacing.xxxl),
+                        end = settingsSideEdge(NuvioTheme.spacing.xxxl),
                         top = NuvioTheme.spacing.xl,
                         bottom = NuvioTheme.spacing.xxxl,
                     ),
@@ -193,6 +199,7 @@ fun CatalogOrderScreen(
                         },
                         onToggleEnabled = { viewModel.toggleCatalogEnabled(item.disableKey) },
                         actionsEnabled = uiState.movingKey == null || isMoving,
+                        hiddenEmpty = item.liveRow?.id?.let { it in emptyRowIds } == true,
                     )
                 }
                 SettingsVerticalScrollIndicators(
@@ -212,7 +219,7 @@ fun CatalogOrderScreen(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl),
+                .padding(horizontal = settingsSideEdge(NuvioTheme.spacing.xxxl), vertical = NuvioTheme.spacing.xl),
         ) {
             val visibleMessage = pinnedNoticeMessage ?: return@AnimatedVisibility
             Surface(
@@ -254,6 +261,20 @@ private fun CatalogOrderHeader(
     unlinkedFromHome: Boolean = false,
     onToggleUnlinkFromHome: () -> Unit = {},
 ) {
+    // On the right side of Settings: a smaller title, and the switch in a box like any other.
+    if (LocalSettingsPane.current != null) return Column(Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm)) {
+        Text(stringResource(R.string.catalog_order_title), style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary)
+        Text(
+            stringResource(R.string.catalog_order_subtitle), style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.catalog_order_follow_addons),
+            subtitle = stringResource(R.string.catalog_order_follow_addons_desc),
+            checked = followAddonsOrder,
+            onToggle = { if (movingKey == null) onToggleFollowAddons(!followAddonsOrder) }
+        )
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
     Text(
         text = if (isCustomPageMode && !customPageTitle.isNullOrBlank()) {
@@ -361,6 +382,7 @@ private fun CatalogOrderCard(
     onPinnedMoveAttempt: () -> Unit,
     onToggleEnabled: () -> Unit,
     actionsEnabled: Boolean,
+    hiddenEmpty: Boolean = false,
 ) {
     val cardColor by animateColorAsState(
         targetValue = if (isMoving) {
@@ -397,14 +419,34 @@ private fun CatalogOrderCard(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
             ) {
                 Column {
+                    val live = item.liveRow
+                    val typeName = when (live?.kind) {
+                        com.nuvio.tv.livetv.home.HomeLiveRow.KIND_CHANNELS -> stringResource(R.string.home_rows_type_live)
+                        com.nuvio.tv.livetv.home.HomeLiveRow.KIND_SPORTS -> stringResource(R.string.home_rows_type_sports)
+                        com.nuvio.tv.livetv.home.HomeLiveRow.KIND_VOD -> stringResource(R.string.home_rows_type_vod)
+                        com.nuvio.tv.livetv.home.HomeLiveRow.KIND_FRANCHISES -> stringResource(R.string.franchise_row_type)
+                        else -> item.typeLabel.toDisplayTypeLabel()
+                    }
                     Text(
-                        text = "${item.catalogName} - ${item.typeLabel.toDisplayTypeLabel()}",
+                        text = if (typeName.isBlank()) item.catalogName else "${item.catalogName} - $typeName",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = if (item.isDisabled) NuvioTheme.colors.TextSecondary else NuvioTheme.colors.TextPrimary
                     )
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
                     val subtitle = if (item.isPinnedToTop) {
                         "${item.addonName} • ${stringResource(R.string.catalog_order_pinned_to_top)}"
+                    } else if (live?.kind == com.nuvio.tv.livetv.home.HomeLiveRow.KIND_FRANCHISES) {
+                        stringResource(R.string.franchise_row_desc)
+                    } else if (live != null) {
+                        stringResource(
+                            when (live.kind) {
+                                com.nuvio.tv.livetv.home.HomeLiveRow.KIND_CHANNELS -> R.string.home_rows_desc_channels
+                                com.nuvio.tv.livetv.home.HomeLiveRow.KIND_SPORTS -> R.string.home_rows_desc_sports
+                                else -> R.string.home_rows_desc_vod
+                            },
+                            typeName,
+                            live.limit
+                        )
                     } else {
                         item.addonName
                     }
@@ -413,6 +455,10 @@ private fun CatalogOrderCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = NuvioTheme.colors.TextSecondary
                     )
+                    if (hiddenEmpty && !item.isDisabled) {
+                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+                        Text(stringResource(R.string.home_rows_hidden_empty), style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextTertiary)
+                    }
                     if (item.isDisabled) {
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
                         Text(

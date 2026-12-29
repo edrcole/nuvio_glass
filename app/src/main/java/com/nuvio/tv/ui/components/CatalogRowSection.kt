@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
+import com.nuvio.tv.ui.util.PinWhilePresent
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -97,6 +98,7 @@ fun CatalogRowSection(
     focusedPosterBackdropExpandDelaySeconds: Int = 3,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
+    descriptionAutoScrollEnabled: Boolean = false,
     trailerPreviewUrls: Map<String, String> = emptyMap(),
     trailerPreviewAudioUrls: Map<String, String> = emptyMap(),
     onRequestTrailerPreview: (MetaPreview) -> Unit = {},
@@ -120,7 +122,14 @@ fun CatalogRowSection(
      *  Wide elements above (CW, collections) can point their D-pad down here. */
     entryFocusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
-    listState: LazyListState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex)
+    listState: LazyListState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex),
+    rowAlignmentKey: String? = null,
+    rowAlignments: MutableMap<String, HomeRowAlignmentState>? = null,
+    savedScrollIndex: Int = 0,
+    savedScrollOffset: Int = 0,
+    hasSavedScrollState: Boolean = false,
+    savedAnchorKey: String? = null,
+    savedFocusedItemKey: String? = null
 ) {
     val catalogRowKey = remember(catalogRow) { catalogRow.stableKey() }
     val rowItemIdentities = remember(catalogRow.items) { catalogRow.stableItemKeys() }
@@ -233,6 +242,57 @@ fun CatalogRowSection(
         if (lastRequestedFocusItemKey !in validKeys) {
             lastRequestedFocusItemKey = null
         }
+    }
+
+    // A refresh that changes the first item can anchor the persisted scroll state to the
+    // displaced item, leaving the row shifted left. Reconcile rows that are meant to stay at
+    // the start; user-scrolled/focused rows keep their explicit intent. The state can live in
+    // the parent so recycling the row doesn't lose it. Non-Home callers (library, search)
+    // don't pass a row alignment key and keep their own scroll behavior.
+    val localRowAlignments = remember { mutableMapOf<String, HomeRowAlignmentState>() }
+    val alignmentMap = rowAlignments ?: localRowAlignments
+    val alignmentKey = rowAlignmentKey ?: catalogRowKey
+    if (rowAlignmentKey != null) {
+        HomeRowAlignmentEffect(
+            alignmentKey = alignmentKey,
+            listState = listState,
+            savedScrollIndex = savedScrollIndex,
+            savedScrollOffset = savedScrollOffset,
+            currentFirstKey = { rowItemIdentities.firstOrNull() },
+            itemCount = { catalogRow.items.size },
+            hasFocus = { rowHasFocusRef.value },
+            focusRestorePending = {
+                focusedItemIndex >= 0 && focusedItemIndex < catalogRow.items.size &&
+                    lastRequestedFocusItemKey != rowItemFocusKey(
+                        focusedItemIndex,
+                        catalogRow.items[focusedItemIndex]
+                    )
+            },
+            hasPendingFocusTarget = { false },
+            alignments = alignmentMap,
+            hasSavedScrollState = hasSavedScrollState,
+            savedAnchorKey = savedAnchorKey,
+            savedFocusedItemKey = savedFocusedItemKey,
+            savedFocusedItemIndex = {
+                maxOf(
+                    lastFocusedItemIndex.intValue,
+                    restorerFocusedIndex,
+                    focusedItemIndex
+                )
+            },
+            pendingFocusRestoreIndex = {
+                if (focusedItemIndex in catalogRow.items.indices &&
+                    lastRequestedFocusItemKey != rowItemFocusKey(
+                        focusedItemIndex,
+                        catalogRow.items[focusedItemIndex]
+                    )
+                ) {
+                    focusedItemIndex
+                } else {
+                    -1
+                }
+            }
+        )
     }
 
     // Restore focus from saved state when focusedItemIndex is set.
@@ -401,7 +461,7 @@ fun CatalogRowSection(
                     rowItemFocusKey(index, item)
                 },
                 contentType = { _, item -> item.apiType } // Group items by apiType for better recycling
-            ) { index, item ->
+            ) { index, item -> PinWhilePresent {
                 val isEntryTarget by remember(entryFocusRequester, index) {
                     derivedStateOf {
                         val targetIndex = if (lastFocusedItemIndex.intValue >= 0) {
@@ -424,11 +484,14 @@ fun CatalogRowSection(
                 val onItemLongPressStable = remember(item.id, catalogRow.addonBaseUrl) {
                     { if (!isPlaceholder) latestOnItemLongPress(item, catalogRow.addonBaseUrl) }
                 }
-                val onFocusStable = remember(index) {
+                val onFocusStable = remember(index, rowAlignmentKey, alignmentKey) {
                     { focusedItem: MetaPreview ->
                         latestOnItemFocus(focusedItem)
                         lastFocusedItemIndex.intValue = index
                         latestOnItemFocused(index)
+                        if (rowAlignmentKey != null) {
+                            recordHomeRowUserFocus(alignmentMap, alignmentKey, index)
+                        }
                     }
                 }
 
@@ -442,6 +505,7 @@ fun CatalogRowSection(
                     focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
                     focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled,
                     focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
+                    descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
                     trailerPreviewUrl = trailerPreviewUrls[item.id],
                     trailerPreviewAudioUrl = trailerPreviewAudioUrls[item.id],
                     onRequestTrailerPreview = latestOnRequestTrailerPreview,
@@ -461,7 +525,7 @@ fun CatalogRowSection(
                         ),
                     focusRequester = cardFocusRequester
                 )
-            }
+            } }
 
             if (!showSeeAll && catalogRow.isLoading) {
                 item(key = "${catalogRow.type}_${catalogRow.catalogId}_loading") {

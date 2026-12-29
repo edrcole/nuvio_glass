@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_copy_all_label">Copiar para todos os perfis</string>
+    <string name="profile_copy_all_title">Copiar %1$s para todos os perfis</string>
+    <string name="profile_copy_all_subtitle">Todos os outros perfis recebem as configurações de TV compatíveis deste perfil no lugar das próprias.</string>
+    <string name="profile_copy_all_success">Configurações copiadas de %1$s para todos os perfis.</string>
+    <string name="profile_copy_live_tv_what">A TV ao vivo copia playlists, guias, canais 24/7 personalizados, favoritos, grupos, ordem dos canais, canais ocultos, escolhas de Sob demanda e Esportes, séries do Calendário e páginas do menu lateral. As playlists que o outro perfil já tem são mantidas. PINs e grupos bloqueados não são copiados.</string>
+    <string name="profile_copy_profile_pin">Digite o PIN do perfil %1$s</string>
+    <string name="profile_copy_live_tv_pin">Digite o PIN da TV ao vivo de %1$s</string>
+    <string name="profile_delete_hold">Segure OK para excluir o perfil</string>
+    <string name="hold_keep_holding">Continue segurando…</string>
+    <string name="pin_forgot">Esqueceu o PIN?</string>
+    <string name="pin_forgot_sub">Escolha um novo PIN com seu código de recuperação</string>
+    <string name="pin_new_code">Obter um novo código de recuperação</string>
+    <string name="pin_new_code_sub">Permite escolher um novo PIN se você esquecer o seu. O código anterior deixa de funcionar.</string>
+    <string name="pin_code_none">Não definido</string>
+    <string name="pin_code_title">Anote seu código de recuperação</string>
+    <string name="pin_code_text">Se você esquecer seu PIN, este código permite escolher um novo. Ele só aparece uma vez, então guarde-o em um lugar seguro, longe das pessoas para quem o PIN foi criado.</string>
+    <string name="pin_code_done">Já anotei</string>
+    <string name="pin_code_enter">Digite seu código de recuperação de 12 dígitos</string>
+    <string name="pin_code_wrong">Esse código não está certo. Tente novamente</string>
+    <string name="pin_code_hint">Código de recuperação</string>
+    <string name="pin_code_lost">Não tenho meu código</string>
+    <string name="pin_reset_title">Redefinir a TV ao vivo neste perfil?</string>
+    <string name="pin_reset_text">Sem o PIN ou o código de recuperação, a única forma de remover o PIN é apagar a TV ao vivo deste perfil. Isso exclui playlists, guias, favoritos, grupos, canais 24/7 personalizados, lembretes e bloqueios.\n\nSeu perfil, histórico, biblioteca, add-ons e gravações são mantidos, assim como seus outros perfis. As playlists salvas na sua conta ou no Google Drive podem voltar quando a TV ao vivo sincronizar. Caso contrário, você precisará do login da sua playlist para adicioná-las novamente.</string>
+    <string name="pin_reset_hold">Segure OK para apagar a TV ao vivo</string>
+</resources>

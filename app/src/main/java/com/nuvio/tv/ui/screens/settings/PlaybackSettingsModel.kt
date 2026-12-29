@@ -56,6 +56,7 @@ internal val PlayerSettings.usesMpvEngine: Boolean
 internal enum class PlaybackDialog {
     PLAYER_PREFERENCE,
     INTERNAL_ENGINE,
+    VLC_ENGINE,
     STREAM_AUTO_PLAY_MODE,
     STREAM_AUTO_PLAY_SOURCE,
     STREAM_AUTO_PLAY_ADDONS,
@@ -69,6 +70,7 @@ internal enum class PlaybackDialog {
     AUDIO_OUTPUT_CHANNELS,
     DOWNMIX_LFE_LEVEL,
     NIGHT_MODE,
+    SOUND_OUTPUT,
     SUBTITLE_LANGUAGE,
     SECONDARY_SUBTITLE_LANGUAGE,
     SUBTITLE_APPEARANCE,
@@ -79,6 +81,7 @@ internal enum class PlaybackDialog {
     FRAME_RATE_MATCHING,
     DV7_HANDLING_MODE,
     MPV_HARDWARE_DECODE_MODE,
+    ANIME_SHARPEN_LEVEL,
     P2P_CONSENT,
     TORRENT_PROFILE,
     TORRENT_CACHE_SIZE,

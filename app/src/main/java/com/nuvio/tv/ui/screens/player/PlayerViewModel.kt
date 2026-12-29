@@ -17,6 +17,7 @@ import com.nuvio.tv.core.player.StreamAutoPlayPolicy
 import com.nuvio.tv.core.tracking.TrackingScrobbleCoordinator
 import com.nuvio.tv.core.torrent.TorrentService
 import com.nuvio.tv.core.torrent.TorrentSettings
+import com.nuvio.tv.core.downloads.VodDownloads
 import com.nuvio.tv.data.local.AudioDelayRouteDataStore
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.DeviceLocalPlayerPreferences
@@ -40,9 +41,12 @@ import com.nuvio.tv.data.local.TrailerSettingsDataStore
 import com.nuvio.tv.data.local.WatchedSeriesStateHolder
 import com.nuvio.tv.data.repository.TraktRelatedService
 import com.nuvio.tv.data.trailer.TrailerService
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -87,6 +91,8 @@ class PlayerViewModel @Inject constructor(
     private val traktRelatedService: TraktRelatedService,
     private val traktAuthDataStore: TraktAuthDataStore,
     private val traktSettingsDataStore: TraktSettingsDataStore,
+    private val curioPicksSource: com.nuvio.tv.core.curio.contract.CurioPicksSource,
+    private val curioStore: com.nuvio.tv.core.curio.CurioStore,
     private val simklRelatedService: com.nuvio.tv.data.simkl.SimklRelatedService,
     private val simklAuthRepository: com.nuvio.tv.data.simkl.SimklAuthRepository,
     private val directDebridResolver: DirectDebridResolver,
@@ -102,10 +108,16 @@ class PlayerViewModel @Inject constructor(
     private val tvRecommendationManager: com.nuvio.tv.core.recommendations.TvRecommendationManager,
     private val serverPlayback: com.nuvio.tv.data.mediaserver.ServerPlayback,
     private val serverStreams: com.nuvio.tv.data.mediaserver.ServerStreams,
+    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
     partyRepository: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    themeDataStore: com.nuvio.tv.data.local.ThemeDataStore
 ) : ViewModel() {
+
+    /** Whether the older full-screen subtitle and audio pickers are on (Appearance settings). */
+    val legacyTrackMenus: StateFlow<Boolean> = themeDataStore.legacyTrackMenus
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         // Release trailer player codec resources so the full-screen player can
@@ -156,6 +168,7 @@ class PlayerViewModel @Inject constructor(
         tvRecommendationManager = tvRecommendationManager,
         serverPlayback = serverPlayback,
         serverStreams = serverStreams,
+        usenetSourceSettings = usenetSourceSettings,
         party = partyRepository,
         profileId = savedStateHandle.get<String>("profileId")?.toIntOrNull()
             ?: profileManager.activeProfileId.value,
@@ -207,6 +220,8 @@ class PlayerViewModel @Inject constructor(
         trailerService = trailerService,
         trailerSettingsDataStore = trailerSettingsDataStore,
         trailerPlayerPool = trailerPlayerPool,
+        curioPicksSource = curioPicksSource,
+        curioStore = curioStore,
         scope = viewModelScope
     )
 
@@ -236,6 +251,38 @@ class PlayerViewModel @Inject constructor(
 
     fun getCurrentHeaders(): Map<String, String> = controller.getCurrentHeaders()
 
+    fun currentVodDownloadSupported(): Boolean = VodDownloads.canDownload(currentVodDownloadRequest())
+
+    fun startCurrentVodDownload(destinationId: String, permissionConfirmed: Boolean): Boolean =
+        VodDownloads.start(context, currentVodDownloadRequest(), destinationId, permissionConfirmed) { url, headers, method, connectTimeout, readTimeout ->
+            PlayerPlaybackNetworking.openConnection(url, headers, method, connectTimeout, readTimeout)
+        }
+
+    /** The equalizer is for movies and shows; OneTube and live TV don't offer it. */
+    fun usesEqualizer(): Boolean = controller.usesEqualizer(controller.playbackTimeline.value.isLive)
+
+    private fun currentVodDownloadRequest() = VodDownloads.Request(
+        url = controller.getCurrentStreamUrl(),
+        headers = controller.getCurrentHeaders(),
+        title = controller.currentEpisodeTitle?.takeIf { it.isNotBlank() } ?: controller.title,
+        filename = controller.currentFilename,
+        isLive = controller.youtubeLive || controller.contentType.equals("live", ignoreCase = true),
+        isYoutube = isYouTubePlayback(),
+        knownDrm = exoPlayer?.currentTracks?.groups?.any { group ->
+            (0 until group.length).any { index ->
+                group.getTrackFormat(index).cryptoType != androidx.media3.common.C.CRYPTO_TYPE_NONE
+            }
+        } == true,
+        // Without these a download started while watching lands ungrouped, with no artwork and
+        // nothing tying it back to its show.
+        poster = controller.poster,
+        contentType = controller.contentType?.takeIf { it.isNotBlank() },
+        contentId = controller.contentId,
+        season = controller.currentSeason,
+        episode = controller.currentEpisode,
+        episodeTitle = controller.currentEpisodeTitle
+    )
+
     fun getCurrentFileSizeBytes(): Long? = controller.currentVideoSize
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -243,6 +290,9 @@ class PlayerViewModel @Inject constructor(
         val allocator = controller._loadControl?.allocator as? androidx.media3.exoplayer.upstream.DefaultAllocator ?: return null
         return allocator.totalBytesAllocated.toLong().coerceAtLeast(0L)
     }
+
+    /** Call before [stopAndRelease] when the viewer is done with this title. */
+    fun askForRatingOnExit() = controller.askForRatingOnExit()
 
     fun stopAndRelease() {
         postPlayRecommendationController.stop()
@@ -265,12 +315,8 @@ class PlayerViewModel @Inject constructor(
         postPlayRecommendationController.onTrailerEnded()
     }
 
-    fun showPreviousPostPlayRecommendation() {
-        postPlayRecommendationController.showPreviousRecommendation()
-    }
-
-    fun showNextPostPlayRecommendation() {
-        postPlayRecommendationController.showNextRecommendation()
+    fun showPostPlayRecommendation(index: Int) {
+        postPlayRecommendationController.showRecommendation(index)
     }
 
     fun returnToPlayerFromPostPlay() {
@@ -284,6 +330,10 @@ class PlayerViewModel @Inject constructor(
     fun onUserInteraction() {
         controller.onUserInteraction()
     }
+
+    fun setRemotePaused(paused: Boolean) = controller.setRemotePaused(paused)
+
+    fun cancelRemoteNativeGesture() = controller.cancelRemoteNativeGesture()
 
     fun hideControls() {
         controller.hideControls()
@@ -347,7 +397,9 @@ class PlayerViewModel @Inject constructor(
      * which are still available since the controller hasn't been cleared yet.
      */
     fun saveExternalPlayerProgress(positionMs: Long, durationMs: Long?) {
-        val effectiveDuration = durationMs ?: controller.playbackTimeline.value.duration
+        val effectiveDuration = durationMs?.takeIf { it > 0L }
+            ?: controller.playbackTimeline.value.duration.takeIf { it > 0L }
+            ?: 0L
         controller.saveWatchProgressInternal(
             position = positionMs,
             duration = effectiveDuration
@@ -369,7 +421,7 @@ class PlayerViewModel @Inject constructor(
         val url = controller.getCurrentStreamUrl()
         if (com.nuvio.tv.core.player.isStalkerPlaybackAddress(url)) {
             android.widget.Toast.makeText(activityContext,
-                com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE,
+                uiText(activityContext, com.nuvio.tv.core.player.STALKER_EXTERNAL_PLAYBACK_UNAVAILABLE),
                 android.widget.Toast.LENGTH_LONG).show()
             onResult(false)
             return

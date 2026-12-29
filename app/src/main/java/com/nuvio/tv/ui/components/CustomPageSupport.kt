@@ -249,6 +249,13 @@ fun filterHomeUiStateForCustomPage(
                     null
                 }
             }
+            is HomeRow.LiveRow -> {
+                if (page.category == CustomPageCategory.ALL && page.subMode == CustomPageSubMode.ALL && !page.unlinkedFromHome) {
+                    homeRow
+                } else {
+                    null
+                }
+            }
         }
     }
     val filteredHomeRows = sortByCustomCatalogOrder(rawFilteredHomeRows, page.catalogOrderKeys) { homeRow ->
@@ -256,6 +263,7 @@ fun filterHomeUiStateForCustomPage(
             is HomeRow.Catalog -> com.nuvio.tv.core.sync.homeCatalogKey(homeRow.row.addonId, homeRow.row.apiType, homeRow.row.catalogId)
             is HomeRow.PlaceholderCatalog -> com.nuvio.tv.core.sync.homeCatalogKey(homeRow.addonId, homeRow.apiType, homeRow.catalogId)
             is HomeRow.CollectionRow -> null
+            is HomeRow.LiveRow -> null
         }
     }
     val filteredHeroItems = uiState.heroItems.filter { item ->

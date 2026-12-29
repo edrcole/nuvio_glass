@@ -84,9 +84,13 @@ class NuvioVlcSurfaceView @JvmOverloads constructor(
 
     private var libVlc: LibVLC? = null
     private var mediaPlayer: MediaPlayer? = null
+    @Volatile
+    private var equalizerCurve = com.nuvio.tv.music.MusicEqCurve.FLAT
+    private var activeEqualizer: MediaPlayer.Equalizer? = null
     private var initialized = false
     private var viewsAttached = false
     private var aspectMode: AspectMode = AspectMode.ORIGINAL
+    private var customCrop: AspectCrop = AspectCrop.Zero
     @Volatile
     private var currentMediaHasPlayed = false
     @Volatile
@@ -157,6 +161,14 @@ class NuvioVlcSurfaceView @JvmOverloads constructor(
     fun ensureInitialized() {
         if (initialized) return
         initialized = true
+        val engineLoad = com.nuvio.tv.core.player.VlcEngineRuntime.ensureLoaded(context)
+        if (engineLoad.isFailure) {
+            val message = engineLoad.exceptionOrNull()?.message
+                ?: "The VLC engine add-on isn't installed"
+            Log.e(TAG, "VLC engine unavailable: $message", engineLoad.exceptionOrNull())
+            update { it.copy(isBuffering = false, error = message) }
+            return
+        }
         val vlc = obtainLibVlc(context)
         libVlc = vlc
         if (vlc == null) {
@@ -175,6 +187,7 @@ class NuvioVlcSurfaceView @JvmOverloads constructor(
         val audioOutputSet = player.setAudioOutput(audioOutput)
         Log.i(TAG, "audio output $audioOutput=$audioOutputSet")
         mediaPlayer = player
+        applyEqualizerCurve(player, equalizerCurve)
         runCatching {
             // attachViews(layout, displayManager, subtitles, textureView). A TextureView renders
             // inside the Compose hierarchy; subtitles need libVLC's separate subtitle surface.
@@ -346,6 +359,32 @@ class NuvioVlcSurfaceView @JvmOverloads constructor(
         update { it.copy(isPlaying = !paused) }
     }
 
+    internal fun setEqualizerCurve(curve: com.nuvio.tv.music.MusicEqCurve) {
+        equalizerCurve = curve
+        mediaPlayer?.let { applyEqualizerCurve(it, curve) }
+    }
+
+    /** VLC has ten bands of its own, so each is set to where the curve is at its pitch. */
+    private fun applyEqualizerCurve(player: MediaPlayer, curve: com.nuvio.tv.music.MusicEqCurve) {
+        if (curve.isFlat) {
+            runCatching { player.setEqualizer(null) }
+            activeEqualizer = null
+            return
+        }
+        runCatching {
+            val equalizer = MediaPlayer.Equalizer.create() ?: return
+            val response = com.nuvio.tv.music.MusicEqResponse(curve.filters)
+            for (band in 0 until MediaPlayer.Equalizer.getBandCount()) {
+                val gain = response.gainDbAt(MediaPlayer.Equalizer.getBandFrequency(band).toDouble())
+                equalizer.setAmp(band, gain.coerceIn(-20.0, 20.0).toFloat())
+            }
+            equalizer.setPreAmp((VLC_UNCHANGED_PREAMP_DB + curve.preampDb).coerceIn(-20.0, 20.0).toFloat())
+            if (player.setEqualizer(equalizer)) activeEqualizer = equalizer
+        }.onFailure {
+            Log.w(TAG, "Failed to apply the equalizer in VLC: ${it.message}", it)
+        }
+    }
+
     fun isPlayingNow(): Boolean = mediaPlayer?.isPlaying == true || state.isPlaying
 
     fun isBufferingNow(): Boolean = state.isBuffering
@@ -479,8 +518,9 @@ class NuvioVlcSurfaceView @JvmOverloads constructor(
         ) == true
     }.getOrDefault(false)
 
-    fun setAspectMode(mode: AspectMode) {
+    fun setAspectMode(mode: AspectMode, crop: AspectCrop = AspectCrop.Zero) {
         aspectMode = mode
+        customCrop = crop.clamped()
         applyAspectMode()
     }
 
@@ -493,8 +533,37 @@ class NuvioVlcSurfaceView @JvmOverloads constructor(
             AspectMode.HORIZONTAL_STRETCH -> MediaPlayer.ScaleType.SURFACE_FILL
             AspectMode.SLIGHT_ZOOM,
             AspectMode.CINEMA_ZOOM -> MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
+            // The fine-adjust card's crop is a view transform on top of the plain fit.
+            AspectMode.CUSTOM -> MediaPlayer.ScaleType.SURFACE_BEST_FIT
         }
         runCatching { mediaPlayer?.videoScale = scale }
+        applyCustomTransform()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw || h != oldh) post { applyCustomTransform() }
+    }
+
+    /** The fine-adjust card was scrapped: CUSTOM applies as fit, so the layout stays identity. */
+    private fun applyCustomTransform() {
+        videoLayout.scaleX = 1f
+        videoLayout.scaleY = 1f
+        videoLayout.translationX = 0f
+        videoLayout.translationY = 0f
+    }
+
+    /** The picture's display aspect from the selected video track, when VLC knows it yet. */
+    private fun videoAspect(): Float? {
+        val media = runCatching { mediaPlayer?.media }.getOrNull() ?: return null
+        val videos = runCatching {
+            (0 until media.trackCount).mapNotNull { media.getTrack(it) as? org.videolan.libvlc.interfaces.IMedia.VideoTrack }
+        }.getOrNull().orEmpty()
+        val selectedId = runCatching { mediaPlayer?.videoTrack }.getOrNull()
+        val track = videos.firstOrNull { it.id == selectedId } ?: videos.firstOrNull() ?: return null
+        if (track.width <= 0 || track.height <= 0) return null
+        val sar = if (track.sarNum > 0 && track.sarDen > 0) track.sarNum.toFloat() / track.sarDen else 1f
+        return (track.width * sar) / track.height
     }
 
     fun releasePlayer() {

@@ -43,9 +43,11 @@ class TrackingSettingsOverviewTest {
         composeRule.onNodeWithTag(TrackingSettingsTestTags.TRAKT_PROVIDER).assertIsDisplayed()
         composeRule.onNodeWithTag(TrackingSettingsTestTags.SIMKL_PROVIDER).assertIsDisplayed()
         composeRule.onNodeWithTag(TrackingSettingsTestTags.MDBLIST_PROVIDER).assertIsDisplayed()
+        composeRule.onNodeWithTag(TrackingSettingsTestTags.WETRAKR_PROVIDER).assertIsDisplayed()
+        composeRule.onNodeWithTag(TrackingSettingsTestTags.ANILIST_PROVIDER).assertIsDisplayed()
         composeRule.onAllNodesWithText(
             context.getString(R.string.tracking_status_disconnected)
-        ).assertCountEquals(3)
+        ).assertCountEquals(5)
 
         val traktTop = composeRule
             .onNodeWithTag(TrackingSettingsTestTags.TRAKT_PROVIDER)
@@ -188,7 +190,8 @@ class TrackingSettingsOverviewTest {
                     onContinueWatchingWindowClick = {},
                     onCommentsChanged = {},
                     onMoreLikeThisClick = {},
-                    onAnimeIdClick = {}
+                    onAnimeIdClick = {},
+                    onPromptToRateChanged = {}
                 )
             }
         }
@@ -211,6 +214,7 @@ class TrackingSettingsOverviewTest {
                     state = TraktUiState(),
                     onStartConnection = {},
                     onRetryPolling = {},
+                    onSync = {},
                     onDisconnect = {},
                     onDismiss = {}
                 )
@@ -233,6 +237,7 @@ class TrackingSettingsOverviewTest {
                     ),
                     onStartConnection = {},
                     onRetryPolling = {},
+                    onSync = {},
                     onDisconnect = {},
                     onDismiss = {}
                 )
@@ -271,7 +276,8 @@ class TrackingSettingsOverviewTest {
                     onContinueWatchingWindowClick = {},
                     onCommentsChanged = {},
                     onMoreLikeThisClick = {},
-                    onAnimeIdClick = {}
+                    onAnimeIdClick = {},
+                    onPromptToRateChanged = {}
                 )
             }
         }

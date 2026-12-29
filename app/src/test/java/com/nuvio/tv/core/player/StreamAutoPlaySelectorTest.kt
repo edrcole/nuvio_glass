@@ -31,6 +31,36 @@ class StreamAutoPlaySelectorTest {
     }
 
     @Test
+    fun `orderAddonStreams puts the watched addon before installed order and servers`() {
+        val server = addonStreams("Server")
+        val addonA = addonStreams("AddonA")
+        val addonB = addonStreams("AddonB")
+
+        val ordered = StreamAutoPlaySelector.orderAddonStreams(
+            streams = listOf(server, addonA, addonB),
+            installedOrder = listOf("AddonA", "AddonB"),
+            preferredNames = setOf("Server"),
+            firstAddonName = "AddonB"
+        )
+
+        assertEquals(listOf(addonB, server, addonA), ordered)
+    }
+
+    @Test
+    fun `orderAddonStreams keeps the usual order when the watched addon has not answered`() {
+        val addonA = addonStreams("AddonA")
+        val addonB = addonStreams("AddonB")
+
+        val ordered = StreamAutoPlaySelector.orderAddonStreams(
+            streams = listOf(addonB, addonA),
+            installedOrder = listOf("AddonA", "AddonB"),
+            firstAddonName = "Missing"
+        )
+
+        assertEquals(listOf(addonA, addonB), ordered)
+    }
+
+    @Test
     fun `bingeGroup-first selects matching stream before first stream mode`() {
         val first = stream(
             addonName = "AddonA",
@@ -451,7 +481,7 @@ class StreamAutoPlaySelectorTest {
             selectedPlugins = emptySet()
         )
 
-        if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+        if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
             assertEquals(youTube, selected)
         } else {
             // Without in-app playback the video would open externally, like the watch page.
@@ -492,7 +522,7 @@ class StreamAutoPlaySelectorTest {
             selectedPlugins = emptySet()
         )
 
-        if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+        if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
             assertEquals(youTube, selected)
         } else {
             assertNull(selected)
@@ -523,6 +553,31 @@ class StreamAutoPlaySelectorTest {
         )
 
         assertEquals(listOf(regular, cachedDebrid), ordered)
+    }
+
+    @Test
+    fun `built-in Usenet is an addon source for the auto-play scope`() {
+        val usenet = stream(addonName = com.nuvio.tv.core.usenet.BuiltInUsenetService.GROUP_NAME, name = "4K • Usenet • A")
+            .copy(nzbUrl = "https://indexer.test/nzb/1", servers = listOf("nntps://news.test:563/20"))
+        val plugin = stream(addonName = "Plugin", url = "https://example.com/plugin.m3u8")
+        fun select(source: StreamAutoPlaySource, addons: Set<String> = emptySet(), plugins: Set<String> = emptySet()) =
+            StreamAutoPlaySelector.selectAutoPlayStream(
+                streams = listOf(usenet, plugin),
+                mode = StreamAutoPlayMode.FIRST_STREAM,
+                regexPattern = "",
+                source = source,
+                installedAddonNames = setOf("AddonA"),
+                selectedAddons = addons,
+                selectedPlugins = plugins
+            )
+        assertEquals(usenet, select(StreamAutoPlaySource.INSTALLED_ADDONS_ONLY))
+        if (AppFeaturePolicy.pluginsEnabled) {
+            assertEquals(plugin, select(StreamAutoPlaySource.ENABLED_PLUGINS_ONLY))
+        }
+        // Allowed like an addon; a plugin selection no longer leaves it out.
+        assertEquals(plugin, select(StreamAutoPlaySource.ALL_SOURCES, addons = setOf("AddonA")))
+        assertEquals(usenet, select(StreamAutoPlaySource.ALL_SOURCES,
+            addons = setOf(com.nuvio.tv.core.usenet.BuiltInUsenetService.GROUP_NAME), plugins = setOf("Other")))
     }
 
     private fun stream(

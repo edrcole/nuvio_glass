@@ -92,20 +92,35 @@ private val localOnlyPlayerProfileSettingsKeys = setOf(
     "downmix_normalization_enabled",
     "tunneling_enabled",
     "force_optical_passthrough",
+    "use_system_passthrough",
     "audio_amplification_db",
     "center_mix_level_db",
     "night_mode",
     "persist_audio_amplification",
     "remember_audio_delay_per_device",
+    "surround_format_mode",
+    "surround_channel_target",
+    "allow_ac3_passthrough",
+    "allow_eac3_passthrough",
+    "allow_truehd_passthrough",
+    "allow_dts_passthrough",
+    "allow_dtshd_passthrough",
+    "denied_codec_handling",
+    "audio_rejections_seen",
+    "audio_rejections_confirmed",
+    "tunnel_dead_audio_classes",
+    "tunnel_dead_audio_signature",
     "experimental_dv5_to_dv81_enabled",
     "experimental_dv7_to_dv81_preserve_mapping_enabled",
     "dv7_handling_mode",
     "map_dv7_to_hevc",
     "dv7_libdovi_mode_override",
     "strip_hdr10plus_sei",
-    "exo_chapters_enabled",
     "chapter_title_enabled",
     "mpv_hardware_decode_mode",
+    "mpv_anime_upscaler_enabled",
+    "mpv_anime_line_sharpen_enabled",
+    "mpv_anime_sharpen_level",
     "frame_rate_matching",
     "frame_rate_matching_mode",
     "resolution_matching_enabled",
@@ -146,7 +161,10 @@ private val localOnlyPlayerProfileSettingsKeys = setOf(
     "migration_allow_large_target_buffer_off_done",
     "migration_buffer_budget_managed_exo_done",
     "migration_vod_cache_back_buffer_zeroed_done",
-    "nuvio_performance_mode_enabled"
+    "nuvio_performance_mode_enabled",
+    // The stream Filters (codec, resolution, HDR, debrid-first) are per device: a 1080p-only filter on a
+    // 4K TV must not follow the profile to the TV that plays 4K.
+    "stream_list_filters"
 )
 
 // 4K trailers depend on the device's RAM, so a choice made on one device must not reach another.
@@ -244,7 +262,7 @@ class ProfileSettingsSyncService @Inject constructor(
                 Log.d(TAG, "Pushed profile settings blob for profile $profileId")
                 Result.success(Unit)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to push profile settings blob", e)
+                Log.e(TAG, "Failed to push profile settings blob: ${sanitizeSyncError(e)}")
                 Result.failure(e)
             }
         }
@@ -275,7 +293,7 @@ class ProfileSettingsSyncService @Inject constructor(
                 Log.d(TAG, "Applied remote profile settings blob for profile $profileId")
                 Result.success(true)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to pull profile settings blob", e)
+                Log.e(TAG, "Failed to pull profile settings blob: ${sanitizeSyncError(e)}")
                 Result.failure(e)
             }
         }
@@ -369,11 +387,23 @@ class ProfileSettingsSyncService @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to copy profile setup from $sourceProfileId to $targetProfileId", e)
+                    Log.e(TAG, "Failed to copy profile setup from $sourceProfileId to $targetProfileId: ${sanitizeSyncError(e)}")
                     Result.failure(e)
                 }
             }
         }
+
+    /** A profile's synced settings, for the backup file. The same parts the account sync carries. */
+    internal suspend fun exportForBackup(profileId: Int): JsonObject = exportSettingsBlob(profileId)
+
+    /** Puts a profile's settings back from a backup file, and saves them to the account when signed in. */
+    internal suspend fun restoreFromBackup(profileId: Int, blob: JsonObject): Unit = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            val features = blob["features"] as? JsonObject ?: return@withLock
+            importSettingsBlob(profileId, features)
+            if (authManager.isAuthenticated) pushProfileToRemote(profileId)
+        }
+    }
 
     fun requestForegroundPull(force: Boolean = false) {
         providerCredentialSyncService.requestForegroundPull(force)

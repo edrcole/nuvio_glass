@@ -84,6 +84,7 @@ import coil3.request.transformations
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
+import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -341,9 +342,10 @@ private fun EpisodeStreamsView(
         val season = uiState.episodeStreamsSeason
         val episode = uiState.episodeStreamsEpisode
         val title = uiState.episodeStreamsTitle
+        val seasonEpisodeLabel = if (season != null && episode != null) uiText("S%1\$d E%2\$d", season, episode) else null
         Text(
             text = buildString {
-                if (season != null && episode != null) append("S$season E$episode")
+                if (seasonEpisodeLabel != null) append(seasonEpisodeLabel)
                 if (!title.isNullOrBlank()) {
                     if (isNotEmpty()) append(" • ")
                     append(title)

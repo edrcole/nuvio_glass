@@ -1,5 +1,5 @@
 <resources>
-  <string name="app_name">Nuvio Glass</string>
+  <string name="app_name">Nuvio One</string>
   <string name="tv_channel_continue_watching">Συνέχεια παρακολούθησης</string>
   <string name="type_movie">Ταινία</string>
   <string name="type_movies">Ταινίες</string>
@@ -1791,7 +1791,6 @@
   <string name="subtitle_dialog_title">Υπότιτλοι</string>
   <string name="subtitle_no_builtin">Δεν υπάρχουν ενσωματωμένοι υπότιτλοι</string>
   <string name="subtitle_loading_addon">Φόρτωση υποτίτλων από πρόσθετα…</string>
-  <string name="subtitle_no_addon">Δεν υπάρχουν υπότιτλοι από πρόσθετα</string>
   <string name="subtitle_text_color">Χρώμα κειμένου</string>
   <string name="subtitle_outline_color">Χρώμα περιγράμματος</string>
   <string name="subtitle_reset_defaults">Επαναφορά προεπιλογών</string>
@@ -3332,4 +3331,6 @@
   <string name="autosync_label_synced">Αυτόματα συγχρονισμένος</string>
   <string name="stream_resume_from_time">Συνέχεια από %1$s</string>
   <string name="stream_resume_from_percent">Συνέχεια από %1$d%%</string>
+    <string name="settings_home_screen_rows">Σειρές αρχικής οθόνης</string>
+    <string name="settings_home_screen_rows_subtitle">Επιλέξτε τη σειρά των σειρών στην αρχική οθόνη</string>
 </resources>

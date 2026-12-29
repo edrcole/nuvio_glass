@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_file_title">ملف النسخة الاحتياطية</string>
+    <string name="backup_file_summary">احفظ نسخة من إعدادك بالكامل على هاتفك</string>
+    <string name="backup_file_with_phone">النسخ الاحتياطي أو الاستعادة بالهاتف</string>
+    <string name="backup_file_with_phone_help">امسح رمزًا لحفظ كل شيء في ملف واحد على هاتفك، أو لإرسال ملف محفوظ إلى هذا التلفاز</string>
+    <string name="backup_file_steps">1. صِل هاتفك بشبكة Wi-Fi نفسها المتصل بها هذا التلفاز.\n2. امسح الرمز بكاميرا هاتفك.\n3. احفظ ملف النسخة أو اختر ملفًا لإرساله هنا.</string>
+    <string name="backup_file_contents">في الملف: كل ملف شخصي بإعداداته وإضافاته وملحقاته ومجموعاته وخرائط الطريق والمكتبة وسجل المشاهدة، إضافة إلى إعداد Live TV. ليس فيه: حساباتك وتسجيلات الدخول إلى الخدمات ورموز PIN للملفات الشخصية.</string>
+    <string name="backup_file_private">يحتوي الملف على بيانات دخول قوائم التشغيل. احتفظ به خاصًا.</string>
+    <string name="backup_file_sent_to_phone">أُرسلت النسخة الاحتياطية إلى هاتفك.</string>
+    <string name="backup_file_restore_title">استعادة هذه النسخة؟</string>
+    <string name="backup_file_saved_on">حُفظت %1$s</string>
+    <string name="backup_file_saved_on_device">حُفظت %1$s على %2$s</string>
+    <plurals name="backup_file_profiles">
+        <item quantity="zero">%1$d ملف شخصي: %2$s</item>
+        <item quantity="one">ملف شخصي واحد (%1$d): %2$s</item>
+        <item quantity="two">ملفان شخصيان (%1$d): %2$s</item>
+        <item quantity="few">%1$d ملفات شخصية: %2$s</item>
+        <item quantity="many">%1$d ملفًا شخصيًا: %2$s</item>
+        <item quantity="other">%1$d ملف شخصي: %2$s</item>
+    </plurals>
+    <string name="backup_file_replaces">تُستبدل الإعدادات وقوائم التشغيل والإضافات والملحقات والمجموعات على هذا التلفاز. وتُضاف المكتبة وسجل المشاهدة إلى الموجود هنا.</string>
+    <string name="backup_file_replaces_live_tv">هذا الملف يحتوي على إعداد Live TV فقط. سيحل محل الموجود على هذا التلفاز.</string>
+    <string name="backup_file_other_tvs">Setup Sync مفعّل، لذا ستتغيّر أجهزة التلفاز الأخرى لديك أيضًا.</string>
+    <string name="backup_file_restoring">جارٍ الاستعادة…</string>
+    <string name="backup_file_restoring_note">قد يستغرق هذا دقيقة. سيتابع إذا أغلقت هذه الشاشة.</string>
+    <string name="backup_file_restored">تمت استعادة النسخة</string>
+    <string name="backup_file_done">عاد إعدادك. لا تزال القنوات والأدلة قيد التحميل.</string>
+    <string name="backup_file_partly">عاد معظمه، لكن تعذّرت استعادة بعض الأجزاء. تحقق من اتصالك بالإنترنت ثم أرسل الملف مجددًا.</string>
+    <string name="backup_file_not_a_backup">هذا ليس ملف نسخة احتياطية من هذا التطبيق.</string>
+    <string name="backup_file_too_new">حُفظ هذا الملف بإصدار أحدث من التطبيق. حدّث هذا التلفاز أولًا.</string>
+    <string name="backup_file_too_large">هذا الملف كبير جدًا.</string>
+    <string name="backup_file_phone_title">نسخة Nuvio الاحتياطية</string>
+    <string name="backup_file_phone_save_heading">حفظ نسخة احتياطية</string>
+    <string name="backup_file_phone_save_text">يحفظ إعداد هذا التلفاز بالكامل على هاتفك كملف .json.</string>
+    <string name="backup_file_phone_save_button">حفظ ملف النسخة</string>
+    <string name="backup_file_phone_restore_heading">استعادة نسخة</string>
+    <string name="backup_file_phone_restore_text">اختر ملف .json محفوظًا لإرساله إلى التلفاز. لن يتغيّر شيء حتى تؤكد على التلفاز.</string>
+    <string name="backup_file_phone_check_tv">تم الإرسال. اختر «استعادة» على التلفاز للإنهاء.</string>
+</resources>

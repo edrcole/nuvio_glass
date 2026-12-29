@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_copy_all_label">Copier vers tous les profils</string>
+    <string name="profile_copy_all_title">Copier %1$s vers tous les profils</string>
+    <string name="profile_copy_all_subtitle">Tous les autres profils reçoivent les paramètres TV compatibles de ce profil à la place des leurs.</string>
+    <string name="profile_copy_all_success">Paramètres copiés de %1$s vers tous les profils.</string>
+    <string name="profile_copy_live_tv_what">La TV en direct copie les playlists, les guides, les chaînes 24h/24 personnalisées, les favoris, les groupes, l’ordre des chaînes, les chaînes masquées, les choix À la demande et Sports, les séries du Calendrier et les pages du menu latéral. Les playlists que l’autre profil possède déjà sont conservées. Les codes PIN et les groupes verrouillés ne sont pas copiés.</string>
+    <string name="profile_copy_profile_pin">Saisissez le code PIN du profil %1$s</string>
+    <string name="profile_copy_live_tv_pin">Saisissez le code PIN de la TV en direct de %1$s</string>
+    <string name="profile_delete_hold">Maintenez OK pour supprimer le profil</string>
+    <string name="hold_keep_holding">Continuez à maintenir…</string>
+    <string name="pin_forgot">Code PIN oublié ?</string>
+    <string name="pin_forgot_sub">Choisissez un nouveau code PIN avec votre code de récupération</string>
+    <string name="pin_new_code">Obtenir un nouveau code de récupération</string>
+    <string name="pin_new_code_sub">Il vous permet de choisir un nouveau code PIN si vous oubliez le vôtre. L’ancien code ne fonctionne plus.</string>
+    <string name="pin_code_none">Non défini</string>
+    <string name="pin_code_title">Notez votre code de récupération</string>
+    <string name="pin_code_text">Si vous oubliez votre code PIN, ce code vous permet d’en choisir un nouveau. Il n’est affiché qu’une seule fois : gardez-le en lieu sûr, loin des personnes concernées par le code PIN.</string>
+    <string name="pin_code_done">Je l’ai noté</string>
+    <string name="pin_code_enter">Saisissez votre code de récupération à 12 chiffres</string>
+    <string name="pin_code_wrong">Ce code est incorrect. Réessayez</string>
+    <string name="pin_code_hint">Code de récupération</string>
+    <string name="pin_code_lost">Je n’ai pas mon code</string>
+    <string name="pin_reset_title">Réinitialiser la TV en direct sur ce profil ?</string>
+    <string name="pin_reset_text">Sans le code PIN ou son code de récupération, la seule façon de retirer le code PIN est d’effacer la TV en direct sur ce profil. Cela supprime ses playlists, guides, favoris, groupes, chaînes 24h/24 personnalisées, rappels et verrous.\n\nVotre profil, votre historique, votre bibliothèque, vos add-ons et vos enregistrements sont conservés, tout comme vos autres profils. Les playlists enregistrées sur votre compte ou Google Drive peuvent revenir lors de la synchronisation de la TV en direct. Sinon, il vous faudra les identifiants de votre playlist pour les ajouter à nouveau.</string>
+    <string name="pin_reset_hold">Maintenez OK pour effacer la TV en direct</string>
+</resources>

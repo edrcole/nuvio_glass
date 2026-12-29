@@ -22,7 +22,11 @@ import java.util.UUID
 enum class MusicPhoneTarget(val label: String, val path: String) {
     WEBDAV("WebDAV", "webdav"),
     LASTFM("Last.fm", "lastfm"),
-    SPOTIFY("Spotify", "spotify")
+    SPOTIFY("Spotify", "spotify"),
+    EMBY("Emby / Jellyfin", "emby"),
+    GEMINI("Gemini", "gemini"),
+    SOURCES("Music sources", "sources"),
+    LINKS("Apple Music / Tidal", "links")
 }
 
 data class MusicPhoneSetupState(
@@ -46,6 +50,10 @@ object MusicPhoneSetup {
     private val _state = MutableStateFlow(MusicPhoneSetupState())
     val state: StateFlow<MusicPhoneSetupState> = _state.asStateFlow()
 
+    /** Set by the Gemini screen while it is open; takes the key typed on the phone. */
+    @Volatile
+    var geminiKeySink: ((String) -> Unit)? = null
+
     private var server: PhoneSetupServer? = null
     private var appContext: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -65,6 +73,8 @@ object MusicPhoneSetup {
         val app = context.applicationContext
         appContext = app
         MusicWebDav.init(app)
+        MusicEmby.init(app)
+        MusicAddonRegistry.init(app)
         MusicScrobbler.init(app)
         val token = UUID.randomUUID().toString().replace("-", "").take(12)
         val candidate = PhoneSetupServer(app, token, target)
@@ -152,16 +162,65 @@ object MusicPhoneSetup {
                     app.withAppLocale().getString(R.string.music_phone_lastfm_signed_in, account)
                 }
             }
-            MusicPhoneTarget.SPOTIFY -> {
+            MusicPhoneTarget.EMBY -> {
+                val serverUrl = fields.optString("embyServer").trim()
+                if (serverUrl.isBlank()) {
+                    Result.failure(IllegalArgumentException("Enter the server address."))
+                } else {
+                    runBlocking {
+                        MusicEmby.connect(
+                            app,
+                            serverUrl,
+                            fields.optString("embyUser").trim(),
+                            fields.optString("embyPassword"),
+                            fields.optString("embyKind") == "jellyfin"
+                        )
+                    }.map {
+                        val message = "Connected to ${MusicEmby.config.value.server}."
+                        _state.update { it.copy(connected = true, message = message) }
+                        handler.postDelayed({ closeServer() }, 1_500L)
+                        message
+                    }
+                }
+            }
+            MusicPhoneTarget.GEMINI -> {
+                val key = fields.optString("geminiKey").trim()
+                val sink = geminiKeySink
+                when {
+                    key.isBlank() -> Result.failure(IllegalArgumentException("Paste the Gemini API key."))
+                    sink == null -> Result.failure(IllegalStateException("Open Gemini on the TV first."))
+                    else -> {
+                        sink(key)
+                        val message = "The key is saved on the TV."
+                        _state.update { it.copy(connected = true, message = message) }
+                        handler.postDelayed({ closeServer() }, 1_500L)
+                        Result.success(message)
+                    }
+                }
+            }
+            MusicPhoneTarget.SOURCES -> {
+                val addonUrl = fields.optString("addonUrl").trim()
+                if (addonUrl.isBlank()) {
+                    Result.failure(IllegalArgumentException("Paste the addon link."))
+                } else {
+                    runBlocking { MusicAddonRegistry.add(addonUrl) }.map { addon ->
+                        val message = "Added ${addon.name}."
+                        _state.update { it.copy(connected = true, message = message) }
+                        handler.postDelayed({ closeServer() }, 1_500L)
+                        message
+                    }
+                }
+            }
+            MusicPhoneTarget.SPOTIFY, MusicPhoneTarget.LINKS -> {
                 val playlist = fields.optString("playlist").trim()
                 if (playlist.isBlank()) {
-                    Result.failure(IllegalArgumentException("Paste a Spotify playlist link."))
+                    Result.failure(IllegalArgumentException("Paste a playlist link."))
                 } else {
                     _state.update {
                         it.copy(progress = "Reading playlist…", error = null, result = null)
                     }
                     scope.launch {
-                        MusicSpotifyImport.import(
+                        MusicLinkImport.import(
                             app,
                             playlist,
                             onProgress = { done, total ->
@@ -240,7 +299,7 @@ private class PhoneSetupServer(
                 json(
                     JSONObject()
                         .put("ok", true)
-                        .put("status", if (target == MusicPhoneTarget.SPOTIFY) "started" else "connected")
+                        .put("status", if (target == MusicPhoneTarget.SPOTIFY || target == MusicPhoneTarget.LINKS) "started" else "connected")
                         .put("message", message)
                 )
             },

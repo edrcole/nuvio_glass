@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="iptv_seekr_title">استخدام Seekr</string>
+    <string name="iptv_seekr_subtitle">يعرض صور Seekr حيث لا توجد صورة بعد، في الأفلام والمسلسلات. يرسل العنوان وموضعك إلى seekr.tv</string>
+    <string name="iptv_seekr_key">مفتاح Seekr API</string>
+    <string name="iptv_seekr_key_desc">احصل على مفتاح مجاني من app.seekr.tv. يبقى على هذا التلفاز</string>
+    <string name="iptv_seekr_key_set">تم الحفظ</string>
+    <string name="iptv_seekr_key_none">غير مضبوط</string>
+    <string name="iptv_seekr_key_hint">اكتب مفتاحك أو الصقه</string>
+    <string name="iptv_seekr_phone">الإدخال من الهاتف</string>
+    <string name="iptv_seekr_phone_scan">امسح بهاتف على الشبكة نفسها، ثم الصق مفتاحك</string>
+    <string name="iptv_seekr_key_bad">تعذّر على Seekr تأكيد هذا المفتاح</string>
+    <string name="iptv_seekr_page_label">مفتاح Seekr API</string>
+    <string name="iptv_seekr_page_saved">تم الحفظ. يمكنك إغلاق هذه الصفحة</string>
+    <string name="iptv_seekr_page_invalid">هذا لا يبدو مفتاحًا</string>
+    <string name="licenses_attributions_seekr_title">Seekr لنظام Android</string>
+    <string name="licenses_attributions_seekr_body">يبحث عن صور Seekr وينزّلها من seekr.tv عند تفعيل «استخدام Seekr». مرخّص بموجب رخصة Apache، الإصدار 2.0. Nuvio غير تابع لـ Seekr.</string>
+</resources>

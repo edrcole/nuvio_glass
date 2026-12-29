@@ -72,7 +72,8 @@ internal fun RatingActionButton(
     val liquidGlassEnabled = com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current
     val hazeState = com.nuvio.tv.ui.components.LocalLiquidGlassHazeState.current
     val showBorder = com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled.current
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(if (liquidGlassEnabled) 50 else 0)
+        .let { if (liquidGlassEnabled) RoundedCornerShape(percent = 50) else RoundedCornerShape(NuvioTheme.radii.md) }
     val label = rating?.let { stringResource(R.string.rating_value, formatRating(it)) }
         ?: stringResource(R.string.rating_rate)
     val description = "${stringResource(R.string.rating_your_rating)}, $label"

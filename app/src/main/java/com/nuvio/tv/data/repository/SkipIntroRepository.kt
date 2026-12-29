@@ -17,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
+import retrofit2.Response
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.firstOrNull
 
@@ -33,7 +34,8 @@ internal fun IntroDbSegmentsResponse.toSkipIntervals(movie: Boolean): List<SkipI
         recap.toSkipIntervalOrNull("recap"),
         outro.toSkipIntervalOrNull("outro")
     )
-    val credits = outro.toSkipIntervalOrNull("movie-credits")
+    // Some entries start at 0, which would offer to skip the whole film.
+    val credits = outro.toSkipIntervalOrNull("movie-credits")?.takeIf { it.startTime > 0.0 }
     val scene = postCredits.toSkipIntervalOrNull("post-credits")
     // Skipping credits must not also skip the post-credits scene.
     val safeCredits = if (credits != null && scene != null &&
@@ -62,10 +64,16 @@ class SkipIntroRepository @Inject constructor(
     private val tmdbService: TmdbService
 ) {
     private val cache = ConcurrentHashMap<String, List<SkipInterval>>()
+    /** Credits start by the id asked with; 0 when it isn't listed. */
+    private val creditTimes = ConcurrentHashMap<String, Long>()
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
     private val introDbConfigured = BuildConfig.INTRODB_API_URL.isNotEmpty()
 
-    suspend fun getMovieSkipIntervals(contentId: String?, videoId: String? = null): List<SkipInterval> {
+    suspend fun getMovieSkipIntervals(contentId: String?, videoId: String? = null): List<SkipInterval> =
+        getMovieSkipIntervalsOrNull(contentId, videoId).orEmpty()
+
+    /** The same, but null when the lookup failed and is worth trying again. */
+    suspend fun getMovieSkipIntervalsOrNull(contentId: String?, videoId: String? = null): List<SkipInterval>? {
         if (!introDbConfigured) return emptyList()
         val ids = listOfNotNull(contentId, videoId).distinct()
         val imdbId = ids.firstNotNullOfOrNull { id ->
@@ -81,7 +89,65 @@ class SkipIntroRepository @Inject constructor(
         } ?: return emptyList()
         val key = "movie:$imdbId"
         cache[key]?.let { return it }
-        return fetchFromIntroDb(imdbId, isMovie = true).also { cache[key] = it }
+        // Only an answer is kept: a failed lookup would hide the times until the app restarts.
+        return fetchMovieFromIntroDb(imdbId)?.also { cache[key] = it }
+    }
+
+    private suspend fun fetchMovieFromIntroDb(imdbId: String): List<SkipInterval>? = try {
+        val response = introDbApi.getSegments(imdbId, isMovie = true)
+        when {
+            response.isSuccessful -> response.body()?.toSkipIntervals(movie = true).orEmpty()
+            response.code() == 404 -> emptyList()
+            else -> null
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.d("SkipIntro", "IntroDB: movie lookup failed: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /**
+     * Where a movie's credits start: from IntroDB, or from two other lists when it has none. Null when no list
+     * knows, or when a lookup failed; answers are kept, so asking again only repeats what failed.
+     */
+    suspend fun findMovieCreditsStartMs(contentId: String?, videoId: String? = null): Long? = coroutineScope {
+        getMovieSkipIntervalsOrNull(contentId, videoId).orEmpty()
+            .filter { it.type == "movie-credits" }
+            .minOfOrNull { (it.startTime * 1000.0).toLong() }
+            ?.let { return@coroutineScope it }
+        val ids = listOfNotNull(contentId, videoId).distinct()
+        val givenTmdb = ids.firstNotNullOfOrNull { id ->
+            id.takeIf { it.startsWith("tmdb:") }?.split(':')?.getOrNull(1)?.toIntOrNull()
+        }
+        val givenImdb = ids.firstNotNullOfOrNull { id ->
+            id.substringBefore(':').takeIf { it.matches(Regex("tt[0-9]+")) }
+        }
+        val byImdb = async {
+            (givenImdb ?: givenTmdb?.let { tmdbService.tmdbToImdb(it, "movie") })
+                ?.let { id -> creditTime(id) { introDbApi.getSkipDbSegments(id).let { r -> r to r.body()?.segments?.outro?.startMs } } }
+        }
+        val byTmdb = async {
+            (givenTmdb ?: givenImdb?.let { tmdbService.imdbToTmdb(it, "movie") })
+                ?.let { id -> creditTime("tmdb:$id") { introDbApi.getMovieCreditTimes(id).let { r -> r to r.body()?.startMs() } } }
+        }
+        // When they disagree, the later one: asking a little late beats asking over the film.
+        listOfNotNull(byImdb.await(), byTmdb.await()).maxOrNull()
+    }
+
+    /** One list's answer, kept once it has given one. Null when it has no time or could not be asked. */
+    private suspend fun creditTime(key: String, ask: suspend () -> Pair<Response<*>, Long?>): Long? {
+        creditTimes[key]?.let { known -> return known.takeIf { it > 0L } }
+        return try {
+            val (response, startMs) = ask()
+            if (!response.isSuccessful && response.code() != 404) return null
+            startMs?.takeIf { it > 0L }.also { creditTimes[key] = it ?: 0L }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d("SkipIntro", "Credit times lookup failed: ${e.javaClass.simpleName}")
+            null
+        }
     }
 
     /**

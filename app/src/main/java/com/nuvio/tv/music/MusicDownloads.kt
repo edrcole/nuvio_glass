@@ -5,7 +5,9 @@ import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import androidx.media3.common.C
+import androidx.media3.datasource.DataSpec
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.TrackSelectionParameters
@@ -13,8 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -128,23 +129,31 @@ object MusicDownloads {
     /** One stream lookup and manifest preparation at a time; a playlist can queue 100. */
     private val prepareMutex = Mutex()
 
+    /** The song files and their indexes. Slow to open, so [MusicStartup] does it off the main thread. */
+    @Synchronized
+    internal fun openStores(context: Context) {
+        if (cache != null) return
+        val app = context.applicationContext
+        val root = app.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+            ?: File(app.filesDir, "Music")
+        val dir = File(root, CACHE_FOLDER).apply { mkdirs() }
+        // Downloads stay until they are removed; streamed songs have a store of their own with a size limit.
+        val simpleCache = SimpleCache(dir, NoOpCacheEvictor())
+        val db = StandaloneDatabaseProvider(app)
+        MusicSongCache.open(app, db, STREAM_CACHE_BYTES, downloadUpstreamFactory())
+        database = db
+        cache = simpleCache
+    }
+
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
         val app = context.applicationContext
         appContext = app
         MusicSettings.init(app)
-
-        val root = app.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
-            ?: File(app.filesDir, "Music")
-        val dir = File(root, CACHE_FOLDER).apply { mkdirs() }
-        // Streamed tracks use the same store as downloads, so cap the disposable part.
-        // Pinned download spans are kept even when the budget is reached.
-        val simpleCache = SimpleCache(
-            dir,
-            LeastRecentlyUsedCacheEvictor(STREAM_CACHE_BYTES)
-        )
-        val db = StandaloneDatabaseProvider(app)
+        openStores(app)
+        val simpleCache = cache ?: return
+        val db = database ?: return
         val downloadManager = DownloadManager(
             app,
             db,
@@ -156,13 +165,21 @@ object MusicDownloads {
         downloadManager.minRetryCount = 3
         downloadManager.addListener(listener)
 
-        cache = simpleCache
-        database = db
+        MusicCachedSongs.init(app)
         manager = downloadManager
         initialized = true
         updateRequirements()
         refresh()
 
+        scope.launch {
+            // once: streams from before they had their own store
+            val marks = app.getSharedPreferences("music_song_cache", Context.MODE_PRIVATE)
+            if (!marks.getBoolean("moved", false) &&
+                MusicSongCache.clearOldStreams(simpleCache, downloads().map { it.request })
+            ) {
+                marks.edit().putBoolean("moved", true).apply()
+            }
+        }
         scope.launch {
             MusicSettings.wifiOnlyDownloads.collect {
                 updateRequirements()
@@ -173,11 +190,11 @@ object MusicDownloads {
 
     fun cacheDataSourceFactory(upstream: DataSource.Factory): DataSource.Factory {
         val store = cache ?: error("MusicDownloads.init() has not been called")
-        return CacheDataSource.Factory()
-            .setCache(store)
-            .setUpstreamDataSourceFactory(upstream)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        return MusicSongCache.playerSource(store, upstream)
     }
+
+    /** The store of downloads. */
+    internal fun cacheStore(): SimpleCache? = cache
 
     internal fun downloadManager(context: Context): DownloadManager {
         init(context)
@@ -446,6 +463,60 @@ object MusicDownloads {
         }
     }
 
+    /**
+     * Copies a finished download into the folder the viewer picked. The app's own copy stays in
+     * the offline cache. Only single-file audio (progressive streams) is copied; adaptive
+     * playlists are skipped because they are many segments, not one file.
+     */
+    private fun copyToFolder(download: Download) {
+        val folder = MusicSettings.downloadFolderUri.value ?: return
+        val app = appContext ?: return
+        val request = download.request
+        val mime = request.mimeType ?: return
+        if (!mime.startsWith("audio/")) return
+        val song = songFromDownloadData(request.data) ?: return
+        scope.launch {
+            runCatching {
+                val resolver = app.contentResolver
+                val treeUri = android.net.Uri.parse(folder)
+                val parent = DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    DocumentsContract.getTreeDocumentId(treeUri)
+                )
+                val ext = when {
+                    mime.contains("mp4") -> "m4a"
+                    mime.contains("webm") -> "webm"
+                    mime.contains("mpeg") -> "mp3"
+                    else -> "audio"
+                }
+                val base = "${song.artist} - ${song.title}"
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    .take(120)
+                    .ifBlank { song.videoId }
+                val target = DocumentsContract.createDocument(resolver, parent, mime, "$base.$ext")
+                    ?: error("The folder didn't accept a new file.")
+                val source = cacheDataSourceFactory(downloadUpstreamFactory()).createDataSource()
+                try {
+                    source.open(DataSpec(request.uri))
+                    resolver.openOutputStream(target)?.use { out ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = source.read(buffer, 0, buffer.size)
+                            if (read == C.RESULT_END_OF_INPUT) break
+                            if (read > 0) out.write(buffer, 0, read)
+                        }
+                    } ?: error("Couldn't open the new file for writing.")
+                } finally {
+                    source.close()
+                }
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(error = "Couldn't save a copy to your folder: ${error.message ?: "unknown error"}")
+                }
+            }
+        }
+    }
+
     private fun Download.status(): MusicDownloadStatus = when (state) {
         Download.STATE_COMPLETED -> MusicDownloadStatus.COMPLETE
         Download.STATE_FAILED -> MusicDownloadStatus.FAILED
@@ -460,6 +531,9 @@ object MusicDownloads {
             download: Download,
             finalException: Exception?
         ) {
+            if (download.state == Download.STATE_COMPLETED && finalException == null) {
+                copyToFolder(download)
+            }
             refresh()
         }
 

@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,7 +69,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.screens.settings.PaneButton as Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -165,8 +166,12 @@ fun NuvioTextField(
     placeholder: String = "",
     focusRequester: FocusRequester? = null,
     imeAction: ImeAction = ImeAction.Done,
+    /** URL fields get the TV keyboard's slash/colon keys instead of the plain text layout. */
+    keyboardType: KeyboardType = KeyboardType.Text,
     /** Optional URL prefix outside the editable value; an empty string keeps the same input layout. */
-    prefixText: String? = null
+    prefixText: String? = null,
+    /** Shows the text as dots (passwords). */
+    secret: Boolean = false
 ) {
     var isEditing by remember { mutableStateOf(false) }
     val textFieldFocusRequester = remember { FocusRequester() }
@@ -245,7 +250,9 @@ fun NuvioTextField(
                         }
                     },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
                 keyboardActions = KeyboardActions(
                     onDone = { finishEditing() },
                     onNext = { finishEditing() },

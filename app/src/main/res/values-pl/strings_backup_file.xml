@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_file_title">Plik kopii zapasowej</string>
+    <string name="backup_file_summary">Zapisz kopię całej konfiguracji na telefonie</string>
+    <string name="backup_file_with_phone">Kopia zapasowa lub przywracanie przez telefon</string>
+    <string name="backup_file_with_phone_help">Zeskanuj kod, aby zapisać wszystko jako jeden plik w telefonie lub wysłać zapisany plik z powrotem na ten telewizor</string>
+    <string name="backup_file_steps">1. Połącz telefon z tą samą siecią Wi-Fi co ten telewizor.\n2. Zeskanuj kod aparatem telefonu.\n3. Zapisz plik kopii zapasowej lub wybierz plik do wysłania tutaj.</string>
+    <string name="backup_file_contents">W pliku: każdy profil z jego ustawieniami, dodatkami, wtyczkami, kolekcjami, mapami tras, biblioteką i historią oglądania oraz konfiguracja Live TV. Poza nim: konto i loginy do usług oraz PIN-y profili.</string>
+    <string name="backup_file_private">Plik zawiera dane logowania do playlist. Trzymaj go tylko dla siebie.</string>
+    <string name="backup_file_sent_to_phone">Kopia zapasowa wysłana do telefonu.</string>
+    <string name="backup_file_restore_title">Przywrócić tę kopię zapasową?</string>
+    <string name="backup_file_saved_on">Zapisano %1$s</string>
+    <string name="backup_file_saved_on_device">Zapisano %1$s na %2$s</string>
+    <plurals name="backup_file_profiles">
+        <item quantity="one">%1$d profil: %2$s</item>
+        <item quantity="few">%1$d profile: %2$s</item>
+        <item quantity="many">%1$d profili: %2$s</item>
+        <item quantity="other">%1$d profilu: %2$s</item>
+    </plurals>
+    <string name="backup_file_replaces">Ustawienia, playlisty, dodatki, wtyczki i kolekcje na tym telewizorze zostaną zastąpione. Biblioteka i historia oglądania zostaną dodane do tego, co już tu jest.</string>
+    <string name="backup_file_replaces_live_tv">Ten plik zawiera tylko konfigurację Live TV. Zastąpi ona konfigurację na tym telewizorze.</string>
+    <string name="backup_file_other_tvs">Setup Sync jest włączony, więc Twoje inne telewizory też się zmienią.</string>
+    <string name="backup_file_restoring">Przywracanie…</string>
+    <string name="backup_file_restoring_note">To może potrwać minutę. Trwa dalej, nawet jeśli to zamkniesz.</string>
+    <string name="backup_file_restored">Kopia zapasowa przywrócona</string>
+    <string name="backup_file_done">Twoja konfiguracja wróciła. Kanały i przewodniki wciąż się wczytują.</string>
+    <string name="backup_file_partly">Większość wróciła, ale niektórych części nie udało się przywrócić. Sprawdź połączenie z internetem i wyślij plik ponownie.</string>
+    <string name="backup_file_not_a_backup">To nie jest plik kopii zapasowej z tej aplikacji.</string>
+    <string name="backup_file_too_new">Ten plik zapisano w nowszej wersji aplikacji. Najpierw zaktualizuj ten telewizor.</string>
+    <string name="backup_file_too_large">Ten plik jest za duży.</string>
+    <string name="backup_file_phone_title">Kopia zapasowa Nuvio</string>
+    <string name="backup_file_phone_save_heading">Zapisz kopię zapasową</string>
+    <string name="backup_file_phone_save_text">Zapisuje całą konfigurację tego telewizora w telefonie jako plik .json.</string>
+    <string name="backup_file_phone_save_button">Zapisz plik kopii zapasowej</string>
+    <string name="backup_file_phone_restore_heading">Przywróć kopię zapasową</string>
+    <string name="backup_file_phone_restore_text">Wybierz zapisany plik .json do wysłania na telewizor. Nic się nie zmieni, dopóki nie potwierdzisz na telewizorze.</string>
+    <string name="backup_file_phone_check_tv">Wysłano. Wybierz Przywróć na telewizorze, aby dokończyć.</string>
+</resources>

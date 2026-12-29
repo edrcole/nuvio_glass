@@ -1,32 +1,32 @@
 package com.nuvio.tv.music
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.LibraryAddCheck
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,28 +37,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
-import kotlin.math.roundToInt
-import androidx.compose.ui.res.stringResource
+import com.music.bitchord.data.model.ShelfItem
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
+import kotlin.math.roundToInt
 
+/**
+ * An artist, album or playlist page in the Stage look: the cover and name with Play, Shuffle,
+ * Pin and Download, then the songs (two to a line for an artist's popular songs, one column for
+ * an album) and the artist's releases as cards.
+ */
 @Composable
 internal fun MusicDetailScreen(
     state: MusicDetailState,
@@ -67,10 +70,24 @@ internal fun MusicDetailScreen(
     onRetry: () -> Unit,
     onShelfItemClick: (HomeShelf, Int) -> Unit,
     onLoadMore: () -> Unit,
+    canFollow: Boolean = false,
+    onToggleFollow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val playback by MusicPlayer.state.collectAsState()
+    val context = LocalContext.current
+    // A playlist of the signed-in account can be changed here; an album can be kept in the Library.
+    val accountPlaylistId = state.browseId.takeIf { it.startsWith(ACCOUNT_PLAYLIST) }?.removePrefix(ACCOUNT_PLAYLIST)
+    val savedAlbums by MusicSaved.albums.collectAsState()
+    val canSaveAlbum = state.type == BrowseType.ALBUM && state.browseId.startsWith("MPRE")
+    val albumSaved = canSaveAlbum && savedAlbums.any { it.browseId == state.browseId }
+    val removeSong = stringResource(R.string.music_lib_remove_song)
+    var editing by remember(state.browseId) { mutableStateOf(false) }
+    if (editing && accountPlaylistId != null) {
+        AccountPlaylistEditor(accountPlaylistId, state.title, onDone = { editing = false })
+    }
+    val playback by MusicPlayer.stableState.collectAsState()
     val downloads by MusicDownloads.state.collectAsState()
+    val pins by MusicPins.items.collectAsState()
     val listState = rememberLazyListState()
     val nearEnd by remember {
         derivedStateOf {
@@ -83,6 +100,8 @@ internal fun MusicDetailScreen(
     }
     val playFocus = remember { FocusRequester() }
     val firstTrackFocus = remember { FocusRequester() }
+    val labels = rememberStageLabels()
+
     val downloadable = state.songs.filter { it.videoId.isNotBlank() }
     val downloadedCount = downloadable.count { song ->
         downloads.entry(song.videoId)?.status == MusicDownloadStatus.COMPLETE
@@ -93,8 +112,7 @@ internal fun MusicDetailScreen(
             downloads.entry(song.videoId)?.status == MusicDownloadStatus.QUEUED ||
             downloads.entry(song.videoId)?.status == MusicDownloadStatus.PAUSED
     }
-    val allDownloaded = downloadable.isNotEmpty() &&
-        downloadedCount == downloadable.size
+    val allDownloaded = downloadable.isNotEmpty() && downloadedCount == downloadable.size
     val downloadProgress = if (downloadable.isEmpty()) {
         0f
     } else {
@@ -113,15 +131,38 @@ internal fun MusicDetailScreen(
             runCatching { playFocus.requestFocus() }
         }
     }
+    // A song taken out had the focus, which would be lost with its row.
+    var knownSize by remember(state.browseId) { mutableStateOf(0) }
+    LaunchedEffect(state.browseId, state.songs.size) {
+        if (accountPlaylistId != null && state.songs.size < knownSize) {
+            listState.scrollToItem(0)
+            runCatching { playFocus.requestFocus() }
+        }
+        knownSize = state.songs.size
+    }
+    // The page takes its colour from the cover, like the rest of the Stage pages.
+    StageWashEffect(state.browseId) { state.thumbnailUrl ?: state.title }
+
+    val pinTarget = remember(state.browseId, state.title, state.subtitle, state.thumbnailUrl) {
+        state.browseId.takeIf { it.isNotBlank() }?.let {
+            ShelfItem(
+                title = state.title,
+                subtitle = state.subtitle,
+                thumbnailUrl = state.thumbnailUrl,
+                videoId = null,
+                browseId = it
+            )
+        }
+    }
+    val pinned = pinTarget?.let { target -> pins.any { MusicPins.keyOf(it) == MusicPins.keyOf(target) } } == true
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier.fillMaxSize().stageFadeMask(),
+        contentPadding = PaddingValues(top = 4.mpx, bottom = 300.mpx)
     ) {
         item(key = "detail-header") {
-            MusicDetailHeader(
+            DetailHeader(
                 state = state,
                 playFocus = playFocus,
                 firstTrackFocus = firstTrackFocus,
@@ -129,119 +170,143 @@ internal fun MusicDetailScreen(
                 downloadActive = downloadActive,
                 downloadProgress = downloadProgress,
                 allDownloaded = allDownloaded,
+                pinned = pinned,
+                canPin = pinTarget != null,
+                canFollow = canFollow && state.type == BrowseType.ARTIST,
+                following = state.followed,
+                onToggleFollow = onToggleFollow,
+                canSaveAlbum = canSaveAlbum,
+                albumSaved = albumSaved,
+                onSaveAlbum = { MusicSaved.toggle(state.browseId, state.title, state.subtitle, state.thumbnailUrl) },
+                canEdit = accountPlaylistId != null,
+                onEdit = { editing = true },
                 onBack = onBack,
                 onPlay = { onPlay(0) },
+                onShuffle = {
+                    // Shuffle mode first, so the whole list is mixed, not just where it starts.
+                    MusicPlayer.setShuffle(true)
+                    onPlay((0 until state.songs.size).random())
+                },
+                onPin = { pinTarget?.let { MusicPins.toggle(it) } },
                 onDownload = {
                     if (!allDownloaded) {
                         MusicDownloads.downloadAll(downloadable.filter { song ->
-                            downloads.entry(song.videoId)?.status !=
-                                MusicDownloadStatus.COMPLETE
+                            downloads.entry(song.videoId)?.status != MusicDownloadStatus.COMPLETE
                         })
                     }
                 }
             )
         }
-        if (state.type == BrowseType.ARTIST &&
-            !state.loading && state.error == null && state.songs.isNotEmpty()
-        ) {
-            item(key = "detail-popular") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 26.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.music_p2_popular),
-                        color = MusicPalette.text,
-                        fontFamily = MusicDisplay,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = state.songs.size.toString(),
-                        color = MusicPalette.textMuted,
-                        fontSize = 11.5.sp
-                    )
-                }
-            }
-        }
         when {
             state.loading -> item(key = "detail-loading") {
-                MusicLoading(Modifier.fillMaxWidth().height(240.dp))
+                MusicLoading(Modifier.fillMaxWidth().height(240.mpx * 2))
             }
             state.error != null -> item(key = "detail-error") {
                 MusicErrorState(
                     message = state.error,
                     onRetry = onRetry,
-                    modifier = Modifier.fillMaxWidth().height(260.dp)
+                    modifier = Modifier.fillMaxWidth().height(260.mpx * 2)
                 )
             }
             state.songs.isEmpty() && state.sections.isEmpty() -> item(key = "detail-empty") {
-                MusicEmptyState(
+                StageEmpty(
+                    icon = Icons.Default.PlayArrow,
                     title = stringResource(R.string.music_p2_nothing_to_play),
-                    message = stringResource(R.string.music_p2_this_page_didn_t_list),
-                    modifier = Modifier.fillMaxWidth().height(300.dp)
+                    message = stringResource(R.string.music_p2_this_page_didn_t_list)
                 )
             }
             state.songs.isEmpty() -> Unit
-            else -> {
-                itemsIndexed(
-                    items = state.songs,
-                    key = { index, song -> "${song.videoId}#$index" }
-                ) { index, song ->
-                    MusicTrackRow(
-                        song = song,
-                        index = index,
-                        isCurrent = playback.song?.videoId == song.videoId,
-                        isPlaying = playback.isPlaying && playback.song?.videoId == song.videoId,
-                        onClick = { onPlay(index) },
-                        modifier = Modifier
-                            .padding(horizontal = 26.dp)
-                            .then(
-                                if (index == 0) Modifier.focusRequester(firstTrackFocus)
-                                else Modifier
-                            )
+            state.type == BrowseType.ARTIST -> {
+                item(key = "detail-popular") {
+                    StageRowLabel(
+                        title = stringResource(R.string.music_p2_popular),
+                        subtitle = state.songs.size.toString()
                     )
                 }
-                if (state.loadingMore) {
-                    item(key = "detail-more") {
-                        Box(
-                            Modifier.fillMaxWidth().padding(20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.material3.CircularProgressIndicator(
-                                color = MusicPalette.accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
+                stageTwoColumnItems("popular", state.songs, inset = StageFrameX) { index, song ->
+                    StageTrackRow(
+                        title = song.title,
+                        artist = song.artist,
+                        artUrl = song.thumbnailUrl,
+                        right = song.durationText,
+                        playing = playback.song?.videoId == song.videoId,
+                        menuSong = song,
+                        modifier = if (index == 0) Modifier.focusRequester(firstTrackFocus) else Modifier,
+                        onClick = { onPlay(index) }
+                    )
+                }
+            }
+            else -> itemsIndexed(
+                items = state.songs,
+                key = { index, song -> "${song.videoId}#$index" }
+            ) { index, song ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = StageFrameX)
+                ) {
+                    StageTrackRow(
+                        title = song.title,
+                        artist = song.artist,
+                        artUrl = song.thumbnailUrl,
+                        right = song.durationText,
+                        playing = playback.song?.videoId == song.videoId,
+                        menuSong = song,
+                        menuExtras = if (accountPlaylistId == null) emptyList() else listOf(
+                            MusicChoice(removeSong, Icons.Default.Delete, danger = true) {
+                                MusicAccountPlaylists.removeSong(context, accountPlaylistId, song)
+                            }
+                        ),
+                        modifier = Modifier
+                            .widthIn(max = 1180.mpx)
+                            .then(if (index == 0) Modifier.focusRequester(firstTrackFocus) else Modifier),
+                        onClick = { onPlay(index) }
+                    )
+                }
+            }
+        }
+        if (state.loadingMore && state.songs.isNotEmpty()) {
+            item(key = "detail-more") {
+                Box(Modifier.fillMaxWidth().padding(20.mpx), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = MusicPalette.accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
         // An artist can have no top songs but still list releases and playlists.
         if (!state.loading && state.error == null && state.sections.isNotEmpty()) {
-            item(key = "detail-sections") {
-                Spacer(Modifier.height(18.dp))
-            }
+            item(key = "detail-sections-gap") { Spacer(Modifier.height(20.mpx)) }
             itemsIndexed(
                 items = state.sections,
                 key = { index, shelf -> "s:${shelf.title}#$index" }
             ) { _, shelf ->
-                MusicShelfRow(
-                    shelf = shelf,
-                    onItemClick = { _, index -> onShelfItemClick(shelf, index) },
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                StageRow(shelf.title, shelf.subtitle.withoutMusicServiceBrand().ifBlank { null }) {
+                    itemsIndexed(
+                        items = shelf.items,
+                        key = { index, item -> "${item.videoId ?: item.browseId ?: item.title}#$index" }
+                    ) { index, item ->
+                        StageCard(
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            artUrl = item.thumbnailUrl,
+                            wide = item.isVideo,
+                            // Artist ids start with UC: those cards are circles, like the rest of Music.
+                            round = item.browseId?.startsWith("UC") == true,
+                            menuItem = item,
+                            onClick = { onShelfItemClick(shelf, index) }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MusicDetailHeader(
+private fun DetailHeader(
     state: MusicDetailState,
     playFocus: FocusRequester,
     firstTrackFocus: FocusRequester,
@@ -249,241 +314,216 @@ private fun MusicDetailHeader(
     downloadActive: Boolean,
     downloadProgress: Float,
     allDownloaded: Boolean,
+    pinned: Boolean,
+    canPin: Boolean,
+    canFollow: Boolean,
+    following: Boolean,
+    onToggleFollow: () -> Unit,
+    canSaveAlbum: Boolean,
+    albumSaved: Boolean,
+    onSaveAlbum: () -> Unit,
+    canEdit: Boolean,
+    onEdit: () -> Unit,
     onBack: () -> Unit,
     onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onPin: () -> Unit,
     onDownload: () -> Unit
 ) {
-    var backFocused by remember { mutableStateOf(false) }
-    var playFocused by remember { mutableStateOf(false) }
-    var downloadFocused by remember { mutableStateOf(false) }
-    val animatedDownloadProgress by animateFloatAsState(
-        targetValue = downloadProgress.coerceIn(0f, 1f),
-        animationSpec = tween(360),
-        label = "musicDetailDownloadProgress"
-    )
-
-    Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (backFocused) Color.White else MusicPalette.surfaceRaised)
-                    .border(
-                        2.dp,
-                        if (backFocused) Color.White else MusicPalette.border,
-                        RoundedCornerShape(50)
-                    )
-                    .onFocusChanged { backFocused = it.isFocused }
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.music_p2_back),
-                    tint = if (backFocused) MusicPalette.background else MusicPalette.text,
-                    modifier = Modifier.size(20.dp)
+    val isArtist = state.type == BrowseType.ARTIST
+    val down = Modifier.onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+            runCatching { firstTrackFocus.requestFocus() }.isSuccess
+        } else {
+            false
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = StageFrameX, end = StageFrameX, top = 6.mpx, bottom = 10.mpx),
+        horizontalArrangement = Arrangement.spacedBy(50.mpx),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MusicArtwork(
+            url = state.thumbnailUrl,
+            modifier = Modifier.size(340.mpx),
+            cornerRadius = if (isArtist) 170.mpx else 24.mpx,
+            iconSize = 80.mpx,
+            artworkPx = 1080
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.mpx)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.mpx)) {
+                StageCloseButton(onClick = onBack)
+                Text(
+                    text = when (state.type) {
+                        BrowseType.ALBUM -> stringResource(R.string.music_p2_album)
+                        BrowseType.ARTIST -> stringResource(R.string.music_p2_artist)
+                        BrowseType.PLAYLIST -> uiText("Playlist")
+                        BrowseType.OTHER -> uiText("Music")
+                    }.uppercase(),
+                    color = StageInk3,
+                    fontSize = 24.msp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp)
                 )
             }
-            Spacer(Modifier.size(14.dp))
             Text(
-                text = when (state.type) {
-                    BrowseType.ALBUM -> stringResource(R.string.music_p2_album)
-                    BrowseType.ARTIST -> stringResource(R.string.music_p2_artist)
-                    BrowseType.PLAYLIST -> "Playlist"
-                    BrowseType.OTHER -> "Music"
-                }.uppercase(),
-                color = MusicPalette.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                text = state.title,
+                color = StageInk,
+                fontFamily = MusicDisplay,
+                fontSize = 72.msp,
+                lineHeight = 78.msp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(30.dp)
-        ) {
-            MusicArtwork(
-                url = state.thumbnailUrl,
-                modifier = Modifier.size(236.dp),
-                cornerRadius = if (state.type == BrowseType.ARTIST) 118.dp else 16.dp,
-                iconSize = 54.dp,
-                artworkPx = 1080
-            )
-            Column(Modifier.weight(1f)) {
+            val subtitle = state.subtitle.withoutMusicServiceBrand()
+            val count = if (state.songs.isNotEmpty()) {
+                if (state.songs.size == 1) uiText("%1\$d track", state.songs.size) else uiText("%1\$d tracks", state.songs.size)
+            } else {
+                null
+            }
+            val line = listOfNotNull(subtitle.takeIf { it.isNotBlank() }, count).joinToString(" · ")
+            if (line.isNotBlank()) {
                 Text(
-                    text = state.title,
-                    color = MusicPalette.text,
-                    fontFamily = MusicDisplay,
-                    fontSize = 40.sp,
-                    lineHeight = 45.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = line,
+                    color = StageInk2,
+                    fontSize = 30.msp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val detailSubtitle = state.subtitle.withoutMusicServiceBrand()
-                if (detailSubtitle.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = detailSubtitle,
-                        color = MusicPalette.textSecondary,
-                        fontSize = 16.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+            }
+            if ((isArtist || state.type == BrowseType.ALBUM) && state.description.isNotBlank()) {
+                Text(
+                    text = state.description,
+                    color = StageInk3,
+                    fontSize = 24.msp,
+                    lineHeight = 33.msp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 1000.mpx)
+                )
+            }
+            Spacer(Modifier.height(8.mpx))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
+                StageButton(
+                    label = stringResource(R.string.music_action_play),
+                    icon = Icons.Default.PlayArrow,
+                    primary = true,
+                    modifier = Modifier.focusRequester(playFocus).then(down),
+                    onClick = onPlay
+                )
+                if (state.songs.size > 1) {
+                    StageButton(
+                        label = stringResource(R.string.music_p2_shuffle),
+                        icon = Icons.Default.Shuffle,
+                        modifier = down,
+                        onClick = onShuffle
+                    )
+                }
+                if (canFollow) {
+                    StageButton(
+                        label = stringResource(if (following) R.string.music_following else R.string.music_follow),
+                        icon = if (following) Icons.Default.Check else Icons.Default.PersonAdd,
+                        primary = following,
+                        modifier = down,
+                        onClick = onToggleFollow
+                    )
+                }
+                if (canSaveAlbum) {
+                    StageButton(
+                        label = stringResource(if (albumSaved) R.string.music_lib_saved else R.string.music_lib_save),
+                        icon = if (albumSaved) Icons.Default.LibraryAddCheck else Icons.Default.LibraryAdd,
+                        primary = albumSaved,
+                        modifier = down,
+                        onClick = onSaveAlbum
+                    )
+                }
+                if (canEdit) {
+                    StageButton(
+                        label = stringResource(R.string.music_lib_edit),
+                        icon = Icons.Default.Edit,
+                        modifier = down,
+                        onClick = onEdit
+                    )
+                }
+                if (canPin) {
+                    StageButton(
+                        label = stringResource(if (pinned) R.string.music_menu_unpin else R.string.music_menu_pin),
+                        icon = Icons.Default.PushPin,
+                        modifier = down,
+                        onClick = onPin
                     )
                 }
                 if (state.songs.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "${state.songs.size} track" + if (state.songs.size == 1) "" else "s",
-                        color = MusicPalette.textMuted,
-                        fontSize = 13.sp
+                    StageButton(
+                        label = when {
+                            allDownloaded -> stringResource(R.string.music_p2_downloaded)
+                            downloadActive -> {
+                                val percent = (downloadProgress * 100).roundToInt()
+                                if (percent > 0) uiText("Downloading %1\$d%%", percent) else stringResource(R.string.music_p2_preparing)
+                            }
+                            downloadedCount > 0 -> stringResource(R.string.music_p2_download_rest)
+                            else -> stringResource(R.string.music_p2_download_all)
+                        },
+                        icon = if (allDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                        modifier = down,
+                        onClick = onDownload
                     )
-                }
-                if ((state.type == BrowseType.ARTIST || state.type == BrowseType.ALBUM) &&
-                    state.description.isNotBlank()
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = state.description,
-                        color = MusicPalette.textSecondary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(22.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (playFocused) MusicPalette.text else MusicPalette.accent
-                            )
-                            .border(
-                                2.dp,
-                                if (playFocused) MusicPalette.text else Color.Transparent,
-                                RoundedCornerShape(50)
-                            )
-                            .focusRequester(playFocus)
-                            .onFocusChanged { playFocused = it.isFocused }
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown &&
-                                    event.key == Key.DirectionDown
-                                ) {
-                                    runCatching { firstTrackFocus.requestFocus() }.isSuccess
-                                } else false
-                            }
-                            .clickable(onClick = onPlay)
-                            .padding(horizontal = 24.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = if (playFocused) MusicPalette.background else Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.music_action_play),
-                            color = if (playFocused) MusicPalette.background else Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                when {
-                                    allDownloaded -> MusicPalette.accentSoft
-                                    downloadFocused -> MusicPalette.text
-                                    else -> MusicPalette.surfaceRaised
-                                }
-                            )
-                            .border(
-                                2.dp,
-                                when {
-                                    downloadFocused -> MusicPalette.text
-                                    allDownloaded -> MusicPalette.accent.copy(alpha = 0.55f)
-                                    else -> MusicPalette.border
-                                },
-                                RoundedCornerShape(50)
-                            )
-                            .onFocusChanged { downloadFocused = it.isFocused }
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown &&
-                                    event.key == Key.DirectionDown
-                                ) {
-                                    runCatching { firstTrackFocus.requestFocus() }.isSuccess
-                                } else false
-                            }
-                            .clickable(onClick = onDownload)
-                    ) {
-                        if (downloadActive || allDownloaded) {
-                            Box(Modifier.matchParentSize().clip(RoundedCornerShape(50))) {
-                                Box(
-                                    Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(animatedDownloadProgress)
-                                        .background(
-                                            when {
-                                                allDownloaded ->
-                                                    MusicPalette.accent.copy(alpha = 0.30f)
-                                                downloadFocused ->
-                                                    MusicPalette.accent.copy(alpha = 0.55f)
-                                                else ->
-                                                    MusicPalette.accent.copy(alpha = 0.35f)
-                                            }
-                                        )
-                                )
-                            }
-                        }
-                        Row(
-                            Modifier.padding(horizontal = 22.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                if (allDownloaded) Icons.Default.DownloadDone
-                                else Icons.Default.Download,
-                                contentDescription = null,
-                                tint = when {
-                                    downloadFocused -> MusicPalette.background
-                                    allDownloaded -> MusicPalette.accent
-                                    else -> MusicPalette.text
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = when {
-                                    allDownloaded -> stringResource(R.string.music_p2_downloaded)
-                                    downloadActive -> {
-                                        val percent = (downloadProgress * 100).roundToInt()
-                                        if (percent > 0) {
-                                            "Downloading $percent%"
-                                        } else {
-                                            stringResource(R.string.music_p2_preparing)
-                                        }
-                                    }
-                                    downloadedCount > 0 -> stringResource(R.string.music_p2_download_rest)
-                                    else -> stringResource(R.string.music_p2_download_all)
-                                },
-                                color = when {
-                                    downloadFocused -> MusicPalette.background
-                                    allDownloaded -> MusicPalette.accent
-                                    else -> MusicPalette.text
-                                },
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+    }
+}
+
+private const val ACCOUNT_PLAYLIST = "account:playlist:"
+
+/** Rename or delete a playlist of the signed-in account. A saved album in that feed can only be taken out. */
+@Composable
+private fun AccountPlaylistEditor(playlistId: String, title: String, onDone: () -> Unit) {
+    val context = LocalContext.current
+    var step by remember { mutableStateOf(0) }
+    val isAlbum = playlistId.startsWith(MusicSaved.ALBUM_PREFIX)
+    val rename = stringResource(R.string.music_lib_rename)
+    val delete = stringResource(if (isAlbum) R.string.music_lib_unsave else R.string.music_lib_delete_action)
+    val save = stringResource(R.string.music_lib_save_name)
+    when (step) {
+        0 -> MusicOverlayDialog(onDismiss = onDone) {
+            MusicChoiceOverlay(
+                title = title,
+                subtitle = stringResource(R.string.music_lib_on_youtube),
+                choices = buildList {
+                    if (!isAlbum) add(MusicChoice(rename, Icons.Default.Edit) { step = 1 })
+                    add(MusicChoice(delete, Icons.Default.Delete, danger = true) {
+                        if (isAlbum) {
+                            MusicAccountPlaylists.delete(context, playlistId)
+                            onDone()
+                        } else {
+                            step = 2
+                        }
+                    })
+                },
+                onDismiss = onDone
+            )
+        }
+        1 -> MusicNameSheet(
+            title = stringResource(R.string.music_lib_rename_title),
+            subtitle = null,
+            initial = title,
+            actions = listOf(save to { name: String ->
+                if (name.isNotBlank() && name != title) MusicAccountPlaylists.rename(context, playlistId, name)
+                onDone()
+            }),
+            onDismiss = onDone
+        )
+        else -> MusicDeletePlaylistDialog(
+            onYouTube = true,
+            onDelete = {
+                MusicAccountPlaylists.delete(context, playlistId)
+                onDone()
+            },
+            onDismiss = onDone
+        )
     }
 }

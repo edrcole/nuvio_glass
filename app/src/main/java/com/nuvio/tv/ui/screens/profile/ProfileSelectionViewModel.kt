@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -41,6 +42,9 @@ sealed interface CreateProfileResult {
 
     data object Failed : CreateProfileResult
 }
+
+/** A PIN to enter before a profile's setup is copied: its profile PIN, or its Live TV PIN. */
+data class CopyPin(val profile: UserProfile, val liveTv: Boolean)
 
 @HiltViewModel
 class ProfileSelectionViewModel @Inject constructor(
@@ -207,7 +211,7 @@ class ProfileSelectionViewModel @Inject constructor(
                 )
                 if (profile != null) {
                     profileSyncService.pushToRemote()
-                    copyFromProfileId?.let { sourceProfileId ->
+                    val liveTvResult = copyFromProfileId?.let { sourceProfileId ->
                         copyLiveTvChoices(sourceProfileId, profile.id, keepMatched)
                     }
                     val copyResult = copyFromProfileId?.let { sourceProfileId ->
@@ -216,7 +220,7 @@ class ProfileSelectionViewModel @Inject constructor(
                             targetProfileId = profile.id,
                             copyProviderCredentials = copyProviderCredentials
                         )
-                    }
+                    }.let { settings -> if (liveTvResult?.isFailure == true) liveTvResult else settings }
                     refreshProfilePinStates()
                     CreateProfileResult.Created(profile, copyResult)
                 } else {
@@ -234,9 +238,33 @@ class ProfileSelectionViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The PINs to enter before [sourceId]'s Live TV is copied: its own, or anyone who can open the
+     * profile screen could take its playlists. Copying only other settings asks for nothing. Matched profiles also share what is added
+     * later, in both directions, so then every profile in the match is asked for.
+     */
+    fun pinsToCopy(sourceId: Int, targetIds: Set<Int>, liveTv: Boolean, keepMatched: Boolean, onReady: (List<CopyPin>) -> Unit) {
+        if (!liveTv && !keepMatched) return onReady(emptyList())
+        viewModelScope.launch {
+            val ids = if (!keepMatched) setOf(sourceId) else (targetIds + sourceId).let { ids ->
+                ids + liveTvPreferences.profileMatchGroups.first().filter { group -> group.any { it in ids } }.flatten()
+            }
+            val owners = profiles.value.filter { it.id in ids }
+            onReady(
+                owners.filter { isProfilePinEnabled(it.id) }.map { CopyPin(it, liveTv = false) } +
+                    owners.filter { liveTvPreferences.currentSettings(it.id).parentalPin.length >= 4 }
+                        .map { CopyPin(it, liveTv = true) }
+            )
+        }
+    }
+
+    fun checkLiveTvPin(profileId: Int, pin: String, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch { onComplete(liveTvPreferences.currentSettings(profileId).parentalPin == pin.trim()) }
+    }
+
     fun copyProfileSettings(
         sourceProfileId: Int,
-        targetProfileId: Int,
+        targetProfileIds: List<Int>,
         copyProviderCredentials: Boolean,
         copyLiveTv: Boolean = true,
         keepMatched: Boolean = false,
@@ -246,12 +274,16 @@ class ProfileSelectionViewModel @Inject constructor(
         viewModelScope.launch {
             _isCopyingSettings.value = true
             val result = try {
-                if (copyLiveTv || keepMatched) copyLiveTvChoices(sourceProfileId, targetProfileId, keepMatched)
-                profileSettingsSyncService.copyProfileSetup(
-                    sourceProfileId = sourceProfileId,
-                    targetProfileId = targetProfileId,
-                    copyProviderCredentials = copyProviderCredentials
-                )
+                // Every profile is tried, even when one fails.
+                targetProfileIds.map { target ->
+                    val liveTv = if (copyLiveTv || keepMatched) copyLiveTvChoices(sourceProfileId, target, keepMatched) else Result.success(Unit)
+                    val settings = profileSettingsSyncService.copyProfileSetup(
+                        sourceProfileId = sourceProfileId,
+                        targetProfileId = target,
+                        copyProviderCredentials = copyProviderCredentials
+                    )
+                    if (liveTv.isFailure) liveTv else settings
+                }.firstOrNull { it.isFailure } ?: Result.success(Unit)
             } finally {
                 _isCopyingSettings.value = false
             }
@@ -260,19 +292,20 @@ class ProfileSelectionViewModel @Inject constructor(
     }
 
     /** Live TV's own per-profile choices are kept on this TV (and in Live TV's cloud copy). */
-    private suspend fun copyLiveTvChoices(sourceProfileId: Int, targetProfileId: Int, keepMatched: Boolean = false) {
+    private suspend fun copyLiveTvChoices(sourceProfileId: Int, targetProfileId: Int, keepMatched: Boolean): Result<Unit> =
         try {
             if (keepMatched) {
                 liveTvPreferences.matchProfiles(sourceProfileId, targetProfileId)
             } else {
                 liveTvPreferences.copyProfileChoices(sourceProfileId, targetProfileId)
             }
+            Result.success(Unit)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             Log.e("ProfileSelectionVM", "Failed to copy Live TV choices", error)
+            Result.failure(error)
         }
-    }
 
     fun updateProfile(profile: UserProfile) {
         if (_isSaving.value) return
@@ -296,6 +329,7 @@ class ProfileSelectionViewModel @Inject constructor(
     fun deleteProfile(id: Int) {
         viewModelScope.launch {
             runCatching { liveTvPreferences.stopMatching(id, keepCopy = false) }
+            liveTvPreferences.removeProfileData(id)
             profileManager.deleteProfile(id)
             profileSyncService.deleteProfileData(id)
             profileSyncService.pushToRemote()

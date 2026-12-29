@@ -2,6 +2,7 @@ package com.nuvio.tv.livetv.calendar
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
 import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.NextUpInfo
@@ -22,6 +23,23 @@ object CalendarHomeFeed {
     private val _version = MutableStateFlow(0)
     /** Changes whenever the cards change (Home puts them in again). */
     val version: StateFlow<Int> = _version
+
+    /**
+     * Live TV fork: the new Upcoming row (wide schedule cards + every airing show). Off restores
+     * the previous filtering and card style. Set from Live TV settings.
+     */
+    @Volatile var newUpcomingRow: Boolean = true
+        private set
+    private val _newUpcomingRow = MutableStateFlow(true)
+    /** Observable copy of [newUpcomingRow], so Home switches cards immediately when it changes. */
+    val newUpcomingRowFlow: StateFlow<Boolean> = _newUpcomingRow
+
+    fun setNewUpcomingRow(enabled: Boolean) {
+        if (newUpcomingRow == enabled && _newUpcomingRow.value == enabled) return
+        newUpcomingRow = enabled
+        _newUpcomingRow.value = enabled
+        _version.value++
+    }
 
     @Volatile private var released: List<ContinueWatchingItem.NextUp> = emptyList()
     @Volatile private var upcoming: List<ContinueWatchingItem.NextUp> = emptyList()
@@ -160,8 +178,13 @@ object CalendarHomeFeed {
             (it is ContinueWatchingItem.InProgress && it.progress.source == SOURCE)
         val baseMain = main.filterNot(::mine)
         val baseUp = upcomingRow.filterNot(::mine)
+        val now = System.currentTimeMillis()
         val r = released
-        val u = upcoming
+        val u = upcoming.filter { item ->
+            val at = item.info.releaseTimestamp
+                ?: parseEpisodeReleaseInstant(item.info.released)?.toEpochMilli()
+            at != null && at > now
+        }
         val mv = movies
         if (r.isEmpty() && u.isEmpty() && mv.isEmpty()) {
             injected = emptySet()
@@ -176,7 +199,26 @@ object CalendarHomeFeed {
         }.toSet()
         val gone = synchronized(dismissed) { dismissed.toSet() }
         val addMain = r.filter { it.info.contentId !in native && key(it.info.contentId, it.info.season, it.info.episode).let { k -> k !in gone && !isSnoozed(k) } }
-        val addUp = u.filter { it.info.contentId !in native && it.info.contentId !in addMain.map { a -> a.info.contentId } }
+        val nativeMainEpisodes = baseMain.mapNotNull { item ->
+            when (item) {
+                is ContinueWatchingItem.NextUp ->
+                    Triple(item.info.contentId, item.info.season, item.info.episode)
+                is ContinueWatchingItem.InProgress ->
+                    Triple(item.progress.contentId, item.progress.season, item.progress.episode)
+            }
+        }.toSet()
+        // Every show the calendar has coming up gets its next airing episode in Upcoming,
+        // unless Continue Watching already holds that same episode. Skipping by episode (not
+        // by show) still lists a new upcoming episode for a show with an in-progress card.
+        val addUp = if (newUpcomingRow) {
+            val nativeUp = baseUp.mapNotNull { (it as? ContinueWatchingItem.NextUp)?.info?.contentId }.toSet()
+            u.filter {
+                it.info.contentId !in nativeUp &&
+                    Triple(it.info.contentId, it.info.season, it.info.episode) !in nativeMainEpisodes
+            }
+        } else {
+            u.filter { it.info.contentId !in native && it.info.contentId !in addMain.map { a -> a.info.contentId } }
+        }
         val addMovies = mv.filter { it.progress.contentId !in native && key(it.progress.contentId, null, null) !in gone }
         injected = (addMain + addUp).map { "${it.info.contentId}|${it.info.videoId}" }.toSet()
         injectedMovies = addMovies.map { it.progress.contentId }.toSet()

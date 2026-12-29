@@ -68,8 +68,6 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.zIndex
 import com.nuvio.tv.R
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -84,6 +82,7 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.recompositionHighlighter
+import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import kotlinx.coroutines.delay
@@ -107,6 +106,7 @@ fun ContentCard(
     focusedPosterBackdropExpandDelaySeconds: Int = 3,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
+    descriptionAutoScrollEnabled: Boolean = false,
     trailerPreviewUrl: String? = null,
     trailerPreviewAudioUrl: String? = null,
     onRequestTrailerPreview: (MetaPreview) -> Unit = {},
@@ -214,7 +214,11 @@ fun ContentCard(
                 if ((item.type == ContentType.SERIES || item.apiType.equals("series", ignoreCase = true)) &&
                     item.seasonCount != null
                 ) {
-                    add("${item.seasonCount} ${if (item.seasonCount == 1) "season" else "seasons"}")
+                    if (item.seasonCount == 1) {
+                        add(uiText(metaTokensContext, "%1\$d season", item.seasonCount))
+                    } else {
+                        add(uiText(metaTokensContext, "%1\$d seasons", item.seasonCount))
+                    }
                 }
                 item.releaseInfo
                     ?.let { info ->
@@ -328,7 +332,7 @@ fun ContentCard(
             ),
             label = "contentAppleTvCardScale"
         )
-        Card(
+        LightweightCard(
             onClick = {
                 if (longPressTriggered) {
                     longPressTriggered = false
@@ -426,32 +430,17 @@ fun ContentCard(
                 .then(
                     if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
                 ),
-            shape = CardDefaults.shape(shape = cardShape),
-            colors = CardDefaults.colors(
-                containerColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent
-            ),
-            border = if (appleTvStyle) {
-                CardDefaults.border(focusedBorder = Border.None)
+            shape = cardShape,
+            containerColor = Color.Transparent,
+            focusedBorder = if (appleTvStyle) {
+                Border.None
             } else {
-                CardDefaults.border(
-                    focusedBorder = Border(
-                        border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
-                        shape = cardShape
-                    )
+                Border(
+                    border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
+                    shape = cardShape
                 )
             },
-            scale = CardDefaults.scale(focusedScale = if (appleTvStyle) 1f else posterCardStyle.focusedScale),
-            glow = if (appleTvStyle && appleTvDepth) {
-                CardDefaults.glow(
-                    focusedGlow = androidx.tv.material3.Glow(
-                        elevationColor = Color.Black.copy(alpha = 0.80f),
-                        elevation = 30.dp
-                    )
-                )
-            } else {
-                CardDefaults.glow()
-            }
+            focusedScale = if (appleTvStyle) 1f else posterCardStyle.focusedScale
         ) {
             Box(
                 modifier = Modifier
@@ -492,6 +481,7 @@ fun ContentCard(
                 } else if (!imageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = imageModel,
+                        onSuccess = com.nuvio.tv.ui.components.homeArtworkListener(hero = false),
                         contentDescription = item.name,
                         modifier = Modifier.fillMaxSize(),
                         placeholder = backgroundPainter,
@@ -771,14 +761,14 @@ fun ContentCard(
                     }
                     item.description?.takeIf { it.isNotBlank() }?.let { description ->
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                        Text(
+                        AutoScrollingText(
                             text = description,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 textDirection = description.contentTextDirection()
                             ),
                             color = NuvioTheme.colors.TextPrimary,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            autoScrollEnabled = descriptionAutoScrollEnabled
                         )
                     }
                     } // Column (expanded)

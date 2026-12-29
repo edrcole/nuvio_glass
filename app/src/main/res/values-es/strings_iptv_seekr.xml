@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="iptv_seekr_title">Usar Seekr</string>
+    <string name="iptv_seekr_subtitle">Muestra las imágenes de Seekr donde aún no hay imagen, en películas y series. Envía el título y tu posición a seekr.tv</string>
+    <string name="iptv_seekr_key">Clave API de Seekr</string>
+    <string name="iptv_seekr_key_desc">Consigue una clave gratis en app.seekr.tv. Se queda en esta TV</string>
+    <string name="iptv_seekr_key_set">Guardada</string>
+    <string name="iptv_seekr_key_none">Sin configurar</string>
+    <string name="iptv_seekr_key_hint">Escribe o pega tu clave</string>
+    <string name="iptv_seekr_phone">Introducir desde el teléfono</string>
+    <string name="iptv_seekr_phone_scan">Escanea con un teléfono en la misma red y pega tu clave</string>
+    <string name="iptv_seekr_key_bad">Seekr no pudo confirmar esta clave</string>
+    <string name="iptv_seekr_page_label">Clave API de Seekr</string>
+    <string name="iptv_seekr_page_saved">Guardada. Ya puedes cerrar esta página</string>
+    <string name="iptv_seekr_page_invalid">Eso no parece una clave</string>
+    <string name="licenses_attributions_seekr_title">Seekr para Android</string>
+    <string name="licenses_attributions_seekr_body">Busca y descarga imágenes de seekr.tv cuando Usar Seekr está activado. Con licencia Apache License 2.0. Nuvio no está afiliado a Seekr.</string>
+</resources>

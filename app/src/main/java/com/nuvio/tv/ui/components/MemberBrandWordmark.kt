@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.MemberTier
 import com.nuvio.tv.ui.membership.Membership
+import com.nuvio.tv.ui.util.uiText
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -125,7 +126,7 @@ private fun LocalMemberSuffix(
         spacing = height * 0.14f
     ) {
         Text(
-            text = badgeStyle.label,
+            text = uiText(badgeStyle.label),
             style = TextStyle(
                 brush = gradientBrush,
                 fontSize = (height.value * MemberWordmarkHeightRatio).sp,
@@ -143,6 +144,9 @@ internal fun rememberMemberBadgeGradientBrush(
     style: MemberBadgeStyle,
     size: IntSize
 ): Brush {
+    if (com.nuvio.tv.core.performance.LocalLighterLooks.current) {
+        return remember(style, size) { memberBadgeGradientBrush(style = style, size = size, progress = 0.5f) }
+    }
     val gradientTransition = rememberInfiniteTransition(label = "memberBadgeGradient")
     val gradientProgress by gradientTransition.animateFloat(
         initialValue = 0f,

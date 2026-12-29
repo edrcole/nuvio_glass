@@ -49,6 +49,11 @@ data class LayoutSettingsUiState(
     val heroCatalogKeys: List<String> = emptyList(),
     val sidebarCollapsedByDefault: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
+    // Navigation sound. It lives here rather than under Advanced: it is how the interface
+    // responds to the remote, which is a layout/motion concern.
+    val uiSoundsEnabled: Boolean = false,
+    val uiSoundChoice: String = com.nuvio.tv.core.sound.UiSound.DEFAULT.id,
+    val uiSoundVolume: Int = 70,
     val modernSidebarBlurEnabled: Boolean = false,
     val liquidGlassUiEnabled: Boolean = true,
     val liquidGlassPremiumEnabled: Boolean = true,
@@ -67,6 +72,7 @@ data class LayoutSettingsUiState(
     val discoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
     val lastNonOffDiscoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
     val posterLabelsEnabled: Boolean = true,
+    val modernPosterLabelsEnabled: Boolean = false,
     val catalogAddonNameEnabled: Boolean = true,
     val catalogTypeSuffixEnabled: Boolean = true,
     val classicFocusGradientEnabled: Boolean = false,
@@ -78,6 +84,11 @@ data class LayoutSettingsUiState(
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =
         FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,
     val posterCardWidthDp: Int = 126,
+    /** Live TV fork: the chosen Tile size preset (a poster width in dp), or null to follow poster Width. */
+    val homeTileWidthDp: Int? = null,
+    val liveTvRowWidthDp: Int = 126,
+    val upcomingRowWidthDp: Int = 126,
+    val upcomingRowEnabled: Boolean = true,
     val posterCardHeightDp: Int = 189,
     val posterCardCornerRadiusDp: Int = 12,
     val cardDepthStyle: CardDepthStyle = CardDepthStyle(),
@@ -121,6 +132,11 @@ data class CatalogInfo(
 
 sealed class LayoutSettingsEvent {
     data class SelectLayout(val layout: HomeLayout) : LayoutSettingsEvent()
+    data class SetUiSoundsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    /** Choosing a sound plays it once, so the pick is audible without leaving the page. */
+    data class SetUiSoundChoice(val id: String) : LayoutSettingsEvent()
+    data class SetUiSoundVolume(val percent: Int) : LayoutSettingsEvent()
+    data class PreviewUiSound(val sound: com.nuvio.tv.core.sound.UiSound) : LayoutSettingsEvent()
     data class ToggleHeroCatalog(val catalogKey: String) : LayoutSettingsEvent()
     data class SetSidebarCollapsed(val collapsed: Boolean) : LayoutSettingsEvent()
     data class SetModernSidebarEnabled(val enabled: Boolean) : LayoutSettingsEvent()
@@ -143,6 +159,7 @@ sealed class LayoutSettingsEvent {
     data class SetHeroSectionEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetDiscoverLocation(val location: DiscoverLocation) : LayoutSettingsEvent()
     data class SetPosterLabelsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetModernPosterLabelsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetCatalogAddonNameEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetCatalogTypeSuffixEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetClassicFocusGradientEnabled(val enabled: Boolean) : LayoutSettingsEvent()
@@ -155,6 +172,10 @@ sealed class LayoutSettingsEvent {
         val target: FocusedPosterTrailerPlaybackTarget
     ) : LayoutSettingsEvent()
     data class SetPosterCardWidth(val widthDp: Int) : LayoutSettingsEvent()
+    data class SetHomeTileWidth(val widthDp: Int) : LayoutSettingsEvent()
+    data class SetLiveTvRowWidth(val widthDp: Int) : LayoutSettingsEvent()
+    data class SetUpcomingRowWidth(val widthDp: Int) : LayoutSettingsEvent()
+    data class SetUpcomingRowEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetPosterCardCornerRadius(val cornerRadiusDp: Int) : LayoutSettingsEvent()
     data class SetCardDepthEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetCardDepthEdgeStrength(val strength: Int) : LayoutSettingsEvent()
@@ -231,6 +252,21 @@ class LayoutSettingsViewModel @Inject constructor(
     }
 
     init {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.uiSoundsEnabled.collectLatest { on ->
+                updateUiStateIfChanged { it.copy(uiSoundsEnabled = on) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.uiSoundChoice.collectLatest { id ->
+                updateUiStateIfChanged { it.copy(uiSoundChoice = id) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.uiSoundVolume.collectLatest { percent ->
+                updateUiStateIfChanged { it.copy(uiSoundVolume = percent) }
+            }
+        }
         viewModelScope.launch {
             streamBadgeSettingsDataStore.settings.collectLatest { settings ->
                 _streamBadgeUiState.update { it.copy(settings = settings) }
@@ -352,6 +388,11 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.modernPosterLabelsEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(modernPosterLabelsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.catalogAddonNameEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(catalogAddonNameEnabled = enabled) }
             }
@@ -404,6 +445,26 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.posterCardHeightDp.distinctUntilChanged().collectLatest { heightDp ->
                 updateUiStateIfChanged { it.copy(posterCardHeightDp = heightDp) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.homeTileWidthDp.distinctUntilChanged().collectLatest { widthDp ->
+                updateUiStateIfChanged { it.copy(homeTileWidthDp = widthDp) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.liveTvRowWidthDp.distinctUntilChanged().collectLatest { widthDp ->
+                updateUiStateIfChanged { it.copy(liveTvRowWidthDp = widthDp) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.upcomingRowWidthDp.distinctUntilChanged().collectLatest { widthDp ->
+                updateUiStateIfChanged { it.copy(upcomingRowWidthDp = widthDp) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.upcomingRowEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(upcomingRowEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -564,9 +625,33 @@ class LayoutSettingsViewModel @Inject constructor(
         loadAvailableCatalogs()
     }
 
+    /** Even at 0 the preview stays audible, otherwise a silent preview reads as broken. */
+    private fun previewVolume(): Float =
+        (_uiState.value.uiSoundVolume.coerceIn(0, 100) / 100f).coerceAtLeast(0.15f)
+
     fun onEvent(event: LayoutSettingsEvent) {
         when (event) {
             is LayoutSettingsEvent.SelectLayout -> selectLayout(event.layout)
+            is LayoutSettingsEvent.SetUiSoundsEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setUiSoundsEnabled(event.enabled)
+            }
+            is LayoutSettingsEvent.SetUiSoundChoice -> {
+                viewModelScope.launch { layoutPreferenceDataStore.setUiSoundChoice(event.id) }
+                // Picking one plays it: the point of a sound setting is hearing it.
+                viewModelScope.launch {
+                    com.nuvio.tv.core.sound.UiSoundPlayer.preview(
+                        context,
+                        com.nuvio.tv.core.sound.UiSound.fromId(event.id),
+                        previewVolume(),
+                    )
+                }
+            }
+            is LayoutSettingsEvent.SetUiSoundVolume -> viewModelScope.launch {
+                layoutPreferenceDataStore.setUiSoundVolume(event.percent)
+            }
+            is LayoutSettingsEvent.PreviewUiSound -> viewModelScope.launch {
+                com.nuvio.tv.core.sound.UiSoundPlayer.preview(context, event.sound, previewVolume())
+            }
             is LayoutSettingsEvent.ToggleHeroCatalog -> toggleHeroCatalog(event.catalogKey)
             is LayoutSettingsEvent.SetSidebarCollapsed -> setSidebarCollapsed(event.collapsed)
             is LayoutSettingsEvent.SetModernSidebarEnabled -> setModernSidebarEnabled(event.enabled)
@@ -589,6 +674,7 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetHeroSectionEnabled -> setHeroSectionEnabled(event.enabled)
             is LayoutSettingsEvent.SetDiscoverLocation -> setDiscoverLocation(event.location)
             is LayoutSettingsEvent.SetPosterLabelsEnabled -> setPosterLabelsEnabled(event.enabled)
+            is LayoutSettingsEvent.SetModernPosterLabelsEnabled -> setModernPosterLabelsEnabled(event.enabled)
             is LayoutSettingsEvent.SetCatalogAddonNameEnabled -> setCatalogAddonNameEnabled(event.enabled)
             is LayoutSettingsEvent.SetCatalogTypeSuffixEnabled -> setCatalogTypeSuffixEnabled(event.enabled)
             is LayoutSettingsEvent.SetClassicFocusGradientEnabled -> setClassicFocusGradientEnabled(event.enabled)
@@ -600,6 +686,18 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetFocusedPosterBackdropTrailerPlaybackTarget ->
                 setFocusedPosterBackdropTrailerPlaybackTarget(event.target)
             is LayoutSettingsEvent.SetPosterCardWidth -> setPosterCardWidth(event.widthDp)
+            is LayoutSettingsEvent.SetHomeTileWidth -> viewModelScope.launch {
+                layoutPreferenceDataStore.setHomeTileWidthDp(event.widthDp)
+            }
+            is LayoutSettingsEvent.SetLiveTvRowWidth -> viewModelScope.launch {
+                layoutPreferenceDataStore.setLiveTvRowWidthDp(event.widthDp)
+            }
+            is LayoutSettingsEvent.SetUpcomingRowWidth -> viewModelScope.launch {
+                layoutPreferenceDataStore.setUpcomingRowWidthDp(event.widthDp)
+            }
+            is LayoutSettingsEvent.SetUpcomingRowEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setUpcomingRowEnabled(event.enabled)
+            }
             is LayoutSettingsEvent.SetPosterCardCornerRadius -> setPosterCardCornerRadius(event.cornerRadiusDp)
             is LayoutSettingsEvent.SetCardDepthEnabled -> setCardDepthEnabled(event.enabled)
             is LayoutSettingsEvent.SetCardDepthEdgeStrength -> setCardDepthEdgeStrength(event.strength)
@@ -852,6 +950,13 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.posterLabelsEnabled == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setPosterLabelsEnabled(enabled)
+        }
+    }
+
+    private fun setModernPosterLabelsEnabled(enabled: Boolean) {
+        if (_uiState.value.modernPosterLabelsEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setModernPosterLabelsEnabled(enabled)
         }
     }
 
@@ -1163,7 +1268,10 @@ class LayoutSettingsViewModel @Inject constructor(
         if (
             _uiState.value.posterCardWidthDp == 126 &&
             _uiState.value.posterCardHeightDp == 189 &&
-            _uiState.value.posterCardCornerRadiusDp == 12
+            _uiState.value.posterCardCornerRadiusDp == 12 &&
+            _uiState.value.homeTileWidthDp == null &&
+            _uiState.value.liveTvRowWidthDp == 126 &&
+            _uiState.value.upcomingRowWidthDp == 126
         ) {
             return
         }
@@ -1171,6 +1279,9 @@ class LayoutSettingsViewModel @Inject constructor(
             layoutPreferenceDataStore.setPosterCardWidthDp(126)
             layoutPreferenceDataStore.setPosterCardHeightDp(189)
             layoutPreferenceDataStore.setPosterCardCornerRadiusDp(12)
+            layoutPreferenceDataStore.setHomeTileWidthDp(null)
+            layoutPreferenceDataStore.setLiveTvRowWidthDp(126)
+            layoutPreferenceDataStore.setUpcomingRowWidthDp(126)
         }
     }
 

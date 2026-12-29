@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,8 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -54,9 +51,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 internal fun AppIconPickerDialog(
     state: AppIconSettingsState,
     onSelected: (AppIconOption) -> Unit,
-    onDismiss: () -> Unit,
-    /** Live TV fork: Nuvio One Live TV badge on the icon on or off. */
-    onToggleIptv: (Boolean) -> Unit = {}
+    onDismiss: () -> Unit
 ) {
     val selectedFocusRequester = remember { FocusRequester() }
 
@@ -81,13 +76,8 @@ internal fun AppIconPickerDialog(
         contentSpacing = 12.dp
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Live TV fork: show the Nuvio One Live TV badge, or use the plain Nuvio One icon.
-            com.nuvio.tv.livetv.branding.IptvIconToggle(
-                enabled = state.iptvBranding,
-                busy = state.pending != null,
-                onToggle = onToggleIptv
-            )
-            AppIconOption.entries.chunked(3).forEach { options ->
+            // Two across on the right side of Settings, three in a pop-up.
+            AppIconOption.entries.chunked(if (LocalSettingsPane.current != null) 2 else 3).forEach { options ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -95,7 +85,6 @@ internal fun AppIconPickerDialog(
                     options.forEach { option ->
                         AppIconOptionCard(
                             option = option,
-                            iptv = state.iptvBranding,
                             selected = state.selected == option,
                             enabled = state.pending == null,
                             onClick = { onSelected(option) },
@@ -122,10 +111,10 @@ internal fun AppIconChangeConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val confirmFocusRequester = remember { FocusRequester() }
+    val cancelFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        confirmFocusRequester.requestFocusAfterFrames()
+        cancelFocusRequester.requestFocusAfterFrames()
     }
 
     NuvioDialog(
@@ -135,34 +124,16 @@ internal fun AppIconChangeConfirmationDialog(
             R.string.appearance_app_icon_confirmation_message,
             option.localizedName()
         ),
-        suppressFirstKeyUp = false
+        suppressFirstKeyUp = false,
+        compact = true
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            Button(
+        SettingsDialogActionRow {
+            SettingsDialogActionButton(
+                text = stringResource(R.string.action_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-            Button(
-                onClick = onConfirm,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(confirmFocusRequester),
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(stringResource(android.R.string.ok))
-            }
+                modifier = Modifier.focusRequester(cancelFocusRequester)
+            )
+            SettingsDialogActionButton(text = stringResource(android.R.string.ok), onClick = onConfirm)
         }
     }
 }
@@ -173,8 +144,7 @@ private fun AppIconOptionCard(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    iptv: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(12.dp)
     Card(
@@ -208,7 +178,7 @@ private fun AppIconOptionCard(
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Image(
-                painter = painterResource(com.nuvio.tv.livetv.branding.IptvIconResources.banner(LocalContext.current, option, iptv)),
+                painter = painterResource(option.bannerResource),
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -223,7 +193,7 @@ private fun AppIconOptionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    painter = painterResource(com.nuvio.tv.livetv.branding.IptvIconResources.icon(LocalContext.current, option, iptv)),
+                    painter = painterResource(option.iconResource),
                     contentDescription = null,
                     modifier = Modifier
                         .size(34.dp)

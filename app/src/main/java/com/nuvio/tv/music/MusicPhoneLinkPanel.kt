@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -104,7 +105,7 @@ internal fun MusicPhoneLinkPanel(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.music_phone_link_target, target.label),
+                        text = stringResource(R.string.music_phone_link_target, uiText(target.label)),
                         color = MusicPalette.text,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
@@ -265,9 +266,7 @@ private fun PhoneLinkCloseButton(modifier: Modifier = Modifier, onClick: () -> U
     Box(
         modifier
             .size(34.dp)
-            .clip(CircleShape)
-            .background(if (focused) Color.White else MusicPalette.surfaceRaised)
-            .border(1.dp, if (focused) Color.White else MusicPalette.border, CircleShape)
+            .stageRaised(focused, CircleShape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -282,7 +281,7 @@ private fun PhoneLinkCloseButton(modifier: Modifier = Modifier, onClick: () -> U
 }
 
 @Composable
-private fun rememberPhoneQr(content: String?): Bitmap? = remember(content) {
+internal fun rememberPhoneQr(content: String?): Bitmap? = remember(content) {
     content?.let { value ->
         runCatching {
             val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)

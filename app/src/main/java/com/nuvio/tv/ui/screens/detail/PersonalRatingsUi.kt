@@ -25,6 +25,7 @@ import com.nuvio.tv.core.tracking.buildTrackingMediaReference
 import com.nuvio.tv.data.tracking.PersonalRatingsService
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -114,18 +115,18 @@ internal fun PersonalRatingDialog(
     onClose: () -> Unit
 ) {
     if (!state.open) return
-    NuvioDialog(onDismiss = onClose, title = "Your rating", subtitle = title, width = 560.dp) {
+    NuvioDialog(onDismiss = onClose, title = uiText("Your rating"), subtitle = title, width = 560.dp) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Half-star steps · 1–10 on your trackers", style = MaterialTheme.typography.bodyMedium)
-            if (state.busy) Text("Saving…", style = MaterialTheme.typography.bodyMedium)
-            state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(uiText("Half-star steps · 1–10 on your trackers"), style = MaterialTheme.typography.bodyMedium)
+            if (state.busy) Text(uiText("Saving…"), style = MaterialTheme.typography.bodyMedium)
+            state.error?.let { Text(if (it == "Failed") uiText("Failed") else it, style = MaterialTheme.typography.bodyMedium) }
             for (result in state.results) {
                 val status = when {
-                    !result.ok -> "failed" + (result.message?.let { " — $it" } ?: "")
-                    state.rating == null -> "rating removed"
+                    !result.ok -> uiText("failed") + (result.message?.let { " — $it" } ?: "")
+                    state.rating == null -> uiText("rating removed")
                     else -> "${state.rating}/10"
                 }
                 Text("${result.provider.name.lowercase()}: $status", style = MaterialTheme.typography.bodyMedium)
@@ -143,10 +144,10 @@ internal fun PersonalRatingDialog(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("Submit to: " + connected.joinToString { it.name.lowercase() }, style = MaterialTheme.typography.bodySmall)
+            Text(uiText("Submit to: %1\$s", connected.joinToString { it.name.lowercase() }), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { onSubmit(null) }, enabled = !state.busy) { Text("Remove rating") }
-                Button(onClick = onClose) { Text("Close") }
+                Button(onClick = { onSubmit(null) }, enabled = !state.busy) { Text(uiText("Remove rating")) }
+                Button(onClick = onClose) { Text(uiText("Close")) }
             }
         }
     }

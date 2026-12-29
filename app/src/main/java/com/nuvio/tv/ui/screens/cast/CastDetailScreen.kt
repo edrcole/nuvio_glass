@@ -103,6 +103,7 @@ import java.util.Locale
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import kotlinx.coroutines.launch
+import com.nuvio.tv.core.util.firstGraphemeOrNull
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -285,6 +286,7 @@ private fun CastDetailContent(
                     person = person,
                     isBiographyExpanded = isBiographyExpanded,
                     isBiographyTruncated = isBiographyTruncated,
+                    portraitFocusBlocked = pendingRestoreItemId != null && !isBiographyExpanded,
                     onBiographyTruncationChanged = { isBiographyTruncated = it },
                     onPortraitClick = {
                         if (isBiographyExpanded || isBiographyTruncated) {
@@ -360,7 +362,8 @@ private fun HeroSection(
     isBiographyTruncated: Boolean,
     onBiographyTruncationChanged: (Boolean) -> Unit,
     onPortraitClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    portraitFocusBlocked: Boolean = false
 ) {
     val portraitFocusRequester = remember { FocusRequester() }
     val biographyScrollState = rememberScrollState()
@@ -387,7 +390,7 @@ private fun HeroSection(
                 .height(240.dp)
                 .focusRequester(portraitFocusRequester)
                 .focusProperties {
-                    canFocus = isBiographyExpanded || isBiographyTruncated
+                    canFocus = !portraitFocusBlocked && (isBiographyExpanded || isBiographyTruncated)
                 }
                 .onPreviewKeyEvent { event ->
                     if (!isBiographyExpanded || event.type != KeyEventType.KeyDown) {
@@ -461,7 +464,7 @@ private fun HeroSection(
                     )
                 } else {
                     Text(
-                        text = person.name.firstOrNull()?.uppercase() ?: "?",
+                        text = person.name.firstGraphemeOrNull()?.uppercase() ?: "?",
                         style = MaterialTheme.typography.displayLarge,
                         color = NuvioTheme.colors.TextTertiary
                     )
@@ -677,6 +680,7 @@ private fun FilmographyRow(
         val targetIndex = credits.indexOfFirst { it.id == restoreItemId }
         if (targetIndex < 0) {
             restorePending = false
+            onRestoreFocusHandled()
             return@LaunchedEffect
         }
         restorePending = true
@@ -910,6 +914,19 @@ private fun CastDetailError(
 }
 
 // ─── Utility ───
+
+/** "Born: 4 May 1980 (age 46)  •  London", or an empty string when nothing is known. */
+@Composable
+internal fun personLifeLine(person: com.nuvio.tv.domain.model.PersonDetail): String {
+    val born = person.birthday?.let { birthday ->
+        val shown = formatDateForDisplay(birthday) ?: birthday
+        val age = calculateAge(birthday, person.deathday)?.let { " (" + stringResource(R.string.cast_detail_age, it) + ")" }.orEmpty()
+        val died = person.deathday?.let { formatDateForDisplay(it) ?: it }
+        if (died != null) stringResource(R.string.cast_detail_born_died, shown, died) + age
+        else stringResource(R.string.cast_detail_born, shown) + age
+    }
+    return listOfNotNull(born, person.placeOfBirth?.takeIf { it.isNotBlank() }).joinToString("  \u2022  ")
+}
 
 private fun calculateAge(birthday: String, deathday: String?): Int? {
     val birth = parseDateFlexible(birthday) ?: return null

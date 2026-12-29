@@ -1,6 +1,27 @@
 package com.nuvio.tv.youtube
 
 import android.content.Context
+import java.util.Locale
+
+/** Country codes are identifiers; don't let the device's language rules rewrite them. */
+internal fun normalizeYouTubeContentRegion(region: String): String = region.trim().uppercase(Locale.ROOT)
+
+/** The buttons on the OneTube player's control bar. Each one can be switched off in OneTube settings. */
+enum class OneTubeControl(val label: String) {
+    RECOMMENDATIONS("Chapters and recommendations"),
+    PREVIOUS("Previous video"),
+    NEXT("Next video"),
+    SUBSCRIBE("Subscribe"),
+    LIKE("Like"),
+    DISLIKE("Dislike"),
+    COMMENTS("Comments"),
+    LOOP("Loop this video"),
+    CHAT("Live chat"),
+    CHANNEL("Channel"),
+    HIDE_CHANNEL("Hide this channel"),
+    SAVE_PLAYLIST("Save to playlist"),
+    CHAPTERS("Chapters"),
+}
 
 /** Your YouTube choices, kept on this device. */
 object YouTubeSettings {
@@ -10,6 +31,7 @@ object YouTubeSettings {
     private const val KEY_QUALITY = "preferred_height"
     private const val KEY_HIDDEN_TABS = "hidden_tabs"
     private const val KEY_AUTOPLAY = "autoplay_next"
+    private const val KEY_AUTOPLAY_ROW = "autoplay_row_order"
     private const val KEY_HIDE_SHORTS = "hide_shorts"
     private const val KEY_HIDDEN_WORDS = "hidden_keywords"
     private const val KEY_HIDDEN_CHANNELS = "hidden_channels"
@@ -18,6 +40,8 @@ object YouTubeSettings {
     private const val KEY_REMEMBER_TAB = "remember_last_tab"
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_VOLUME_OFFSET_DB = "volume_offset_db"
+    private const val KEY_BUFFER_SECONDS = "buffer_seconds"
+    private const val KEY_SEEK_STEP = "seek_step_seconds"
     private const val KEY_SPONSOR_NOTICE = "sponsorblock_notice"
     private const val KEY_SPONSOR_ASK = "sponsorblock_ask"
     private const val KEY_DEARROW_TITLES = "dearrow_titles"
@@ -28,6 +52,10 @@ object YouTubeSettings {
     private const val KEY_COMPATIBILITY = "compatibility_mode"
     private const val KEY_AUTO_SUBTITLES = "auto_subtitles"
     private const val KEY_VIDEO_PREVIEWS = "video_previews"
+    /** OneTube's own seek-bar thumbnail switch, separate from the global player's. */
+    private const val KEY_SEEK_PREVIEW = "onetube_seek_preview"
+    private const val KEY_AUTO_REFRESH = "auto_refresh_tabs"
+    private const val KEY_SWITCH_TABS_ON_FOCUS = "switch_tabs_on_focus"
     private const val KEY_CONTENT_REGION = "content_region"
     private const val KEY_POSTER_COLUMNS = "poster_columns"
     private const val KEY_SHOW_CLOCK = "show_clock"
@@ -38,6 +66,7 @@ object YouTubeSettings {
     private const val KEY_CHAT_BACKGROUND = "chat_background_opacity"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
     private const val KEY_CONTINUE_WATCHING_HOME = "continue_watching_home"
+    private const val KEY_HIDDEN_CONTROLS = "hidden_player_controls"
 
     // Changes that Home listens to, so its YouTube row follows this page without a restart.
     private val _homeRowChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -52,8 +81,51 @@ object YouTubeSettings {
         _homeRowChanges.value = _homeRowChanges.value + 1
     }
 
+    /** The player buttons the viewer has switched off. Nothing here means every button shows. */
+    fun hiddenControls(context: Context): Set<OneTubeControl> {
+        val names = prefs(context).getStringSet(KEY_HIDDEN_CONTROLS, emptySet()).orEmpty()
+        return OneTubeControl.values().filter { it.name in names }.toSet()
+    }
+
+    fun setControlShown(context: Context, control: OneTubeControl, shown: Boolean) {
+        val names = hiddenControls(context).map { it.name }.toMutableSet()
+        if (shown) names.remove(control.name) else names.add(control.name)
+        prefs(context).edit().putStringSet(KEY_HIDDEN_CONTROLS, names).apply()
+    }
+
+    /** Home rows the viewer has switched off, as the words that identify the row's title. Nothing here shows every row. */
+    val HOME_ROW_CHOICES = listOf(
+        "continue watching" to "Continue watching",
+        "recommended" to "Recommended",
+        "recently uploaded" to "Recently uploaded",
+        "trending" to "Trending",
+        "live" to "Live now",
+        "music" to "Music",
+        "shorts" to "Shorts"
+    )
+
+    fun hiddenHomeRows(context: Context): Set<String> =
+        prefs(context).getStringSet("hidden_home_rows", emptySet()).orEmpty()
+
+    fun setHomeRowShown(context: Context, key: String, shown: Boolean) {
+        val keys = hiddenHomeRows(context).toMutableSet()
+        if (shown) keys.remove(key) else keys.add(key)
+        prefs(context).edit().putStringSet("hidden_home_rows", keys).apply()
+    }
+
+    /** Home keeps the focused video's info and preview pinned at the top while the rows scroll below. */
+    fun homeStage(context: Context) = prefs(context).getBoolean("home_stage", true)
+    fun setHomeStage(context: Context, on: Boolean) = prefs(context).edit().putBoolean("home_stage", on).apply()
     fun videoPreviews(context: Context) = prefs(context).getBoolean(KEY_VIDEO_PREVIEWS, true)
     fun setVideoPreviews(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_VIDEO_PREVIEWS, on).apply()
+
+    /** Show a storyboard thumbnail above the seek bar while scrubbing a OneTube video. */
+    fun seekPreviewEnabled(context: Context) = prefs(context).getBoolean(KEY_SEEK_PREVIEW, true)
+    fun setSeekPreviewEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_SEEK_PREVIEW, on).apply()
+
+    /** Reload a tab's feed after an hour away; off keeps the loaded rows until a manual refresh. */
+    fun autoRefreshTabs(context: Context) = prefs(context).getBoolean(KEY_AUTO_REFRESH, true)
+    fun setAutoRefreshTabs(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO_REFRESH, on).apply()
 
     fun autoSubtitles(context: Context) = prefs(context).getBoolean(KEY_AUTO_SUBTITLES, true)
     fun setAutoSubtitles(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO_SUBTITLES, on).apply()
@@ -61,7 +133,7 @@ object YouTubeSettings {
     /** The country whose videos show in News and Live; blank follows the device region. */
     fun contentRegion(context: Context): String = prefs(context).getString(KEY_CONTENT_REGION, "") ?: ""
     fun setContentRegion(context: Context, region: String) =
-        prefs(context).edit().putString(KEY_CONTENT_REGION, region.trim().uppercase()).apply()
+        prefs(context).edit().putString(KEY_CONTENT_REGION, normalizeYouTubeContentRegion(region)).apply()
 
     /** How many posters fit across a row in the YouTube grids (3 to 5). */
     fun posterColumns(context: Context): Int =
@@ -177,6 +249,11 @@ object YouTubeSettings {
     fun rememberLastTab(context: Context) = prefs(context).getBoolean(KEY_REMEMBER_TAB, true)
     fun setRememberLastTab(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_REMEMBER_TAB, on).apply()
 
+    /** Moving the remote onto a tab selects it without pressing OK. */
+    fun switchTabsOnFocus(context: Context) = prefs(context).getBoolean(KEY_SWITCH_TABS_ON_FOCUS, true)
+    fun setSwitchTabsOnFocus(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean(KEY_SWITCH_TABS_ON_FOCUS, on).apply()
+
     /** The playback speed you last picked on a YouTube video, used to start the next one. */
     fun playbackSpeed(context: Context) = prefs(context).getFloat(KEY_SPEED, 1f)
     fun setPlaybackSpeed(context: Context, speed: Float) = prefs(context).edit().putFloat(KEY_SPEED, speed).apply()
@@ -194,6 +271,28 @@ object YouTubeSettings {
         db > 0 -> "+$db dB"
         else -> "$db dB"
     }
+
+    /** How far ahead a video loads, in seconds; 0 lets the app decide. */
+    val bufferChoices = listOf(0, 30, 45, 60, 90, 120)
+
+    fun bufferSeconds(context: Context): Int =
+        prefs(context).getInt(KEY_BUFFER_SECONDS, 0).takeIf { it in bufferChoices } ?: 0
+
+    fun setBufferSeconds(context: Context, seconds: Int) =
+        prefs(context).edit().putInt(KEY_BUFFER_SECONDS, seconds).apply()
+
+    fun bufferLabel(seconds: Int): String = if (seconds <= 0) "Automatic" else "$seconds seconds"
+
+    /** How far one press of left or right moves in a video. */
+    val seekStepChoices = listOf(5, 10, 15, 30)
+
+    fun seekStepSeconds(context: Context): Int =
+        prefs(context).getInt(KEY_SEEK_STEP, 5).takeIf { it in seekStepChoices } ?: 5
+
+    fun setSeekStepSeconds(context: Context, seconds: Int) =
+        prefs(context).edit().putInt(KEY_SEEK_STEP, seconds).apply()
+
+    fun seekStepLabel(seconds: Int): String = "$seconds seconds"
 
     fun setLastTab(context: Context, tab: YtTab) = prefs(context).edit().putString(KEY_LAST_TAB, tab.name).apply()
 
@@ -277,6 +376,13 @@ object YouTubeSettings {
 
     fun setAutoplayNext(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTOPLAY, on).apply()
+    }
+
+    /** What plays next is the video to the right in the same row, rather than a related one. */
+    fun autoplayRowOrder(context: Context) = prefs(context).getBoolean(KEY_AUTOPLAY_ROW, false)
+
+    fun setAutoplayRowOrder(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTOPLAY_ROW, on).apply()
     }
 
     /** Which video format to prefer when YouTube offers the same size in several. */

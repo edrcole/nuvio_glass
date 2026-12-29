@@ -74,7 +74,7 @@ internal fun MediaServerSettingsContent(
         ) {
             val listState = rememberLazyListState()
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
+                SettingsPageList(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
@@ -189,7 +189,8 @@ internal fun MediaServerSettingsContent(
         NuvioDialog(
             onDismiss = { confirmRemove = false },
             title = stringResource(R.string.servers_remove_confirm_title),
-            subtitle = stringResource(R.string.servers_remove_confirm_message, connection.name)
+            subtitle = stringResource(R.string.servers_remove_confirm_message, connection.name),
+            compact = true
         ) {
             SettingsDialogActionRow {
                 SettingsDialogActionButton(

@@ -54,6 +54,17 @@ internal class SyncParts(private val store: SharedPreferences) {
         if (allOn()) return data
         val out = JSONObject()
         data.keys().forEach { k -> if (keyIsOn(k)) out.put(k, data.get(k)) }
+        // The manifest travels always, but must not claim off-part keys as known-and-absent.
+        val entry = out.optJSONObject(com.nuvio.tv.livetv.data.SyncManifest.KEY)
+        if (entry != null) {
+            val parsed = com.nuvio.tv.livetv.data.SyncManifest.parse(JSONObject().put(com.nuvio.tv.livetv.data.SyncManifest.KEY, entry))
+            if (parsed != null) {
+                val kept = parsed.keys.filter { keyIsOn(it) }
+                val filtered = com.nuvio.tv.livetv.data.SyncManifest.entry(kept, parsed.playlistFields)
+                if (filtered != null) out.put(com.nuvio.tv.livetv.data.SyncManifest.KEY, filtered)
+                else out.remove(com.nuvio.tv.livetv.data.SyncManifest.KEY)
+            }
+        }
         return out
     }
 
@@ -76,7 +87,9 @@ internal class SyncParts(private val store: SharedPreferences) {
         val out = JSONObject()
         local.keys().forEach { k ->
             val base = k.replace(PROFILE_SUFFIX, "")
-            val takeSaved = base != "playlists" && base != "epg_sources" &&
+            val takeSaved = base != "playlists" && base != "epg_sources" && base != "custom_channels" && base != "music_addons" &&
+                !com.nuvio.tv.core.usenet.UsenetSync.isKey(base) &&
+                base !in com.nuvio.tv.music.MusicLibrarySync.KEYS &&
                 partOf(k)?.let { it in fresh } == true && remote.has(k)
             out.put(k, if (takeSaved) remote.get(k) else local.get(k))
         }
@@ -96,12 +109,15 @@ internal class SyncParts(private val store: SharedPreferences) {
         private const val BEHAVIOR_SEEN = "sync_part_behavior_seen"
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
 
-        private val LOGIN_KEYS = setOf("playlists", "epg_sources", "playlist_accounts", "epg_overrides", "addon_channels")
+        /** "addon_enabled_by_tv" (the add-on lists' on/off map, written by every device) travels with the playlists. */
+        private val LOGIN_KEYS = setOf("playlists", "epg_sources", "playlist_accounts", "epg_overrides", "addon_channels", "addon_enabled_by_tv", "custom_channels", "music_addons",
+            com.nuvio.tv.core.usenet.UsenetSync.SERVERS, com.nuvio.tv.core.usenet.UsenetSync.INDEXERS)
         private val FAVORITE_KEYS = setOf(
-            "favorites", "hidden_channels", "hidden_groups", "hidden_playlists", "channel_names", "channel_logos", "channel_numbers",
+            "favorites", "favorite_stubs", "own_order_lists", "hidden_channels", "hidden_groups", "hidden_playlists", "channel_names", "channel_logos", "channel_numbers",
             "group_names", "group_order", "custom_groups", "channel_order", "channel_copies", "channel_audio",
             "picture_shapes", "locked_groups", "name_removals", "reminders",
-            "vod_hidden_categories", "vod_group_order", "vod_group_names"
+            "vod_hidden_categories", "vod_group_order", "vod_group_names", "vod_hidden_home",
+            "music_liked", "music_playlists", "music_data"
         )
         private val SPORTS_KEYS = setOf("sports", "sports_mine")
         private val CALENDAR_KEYS = setOf(
@@ -111,7 +127,7 @@ internal class SyncParts(private val store: SharedPreferences) {
         /** Options that act the same on any device (not how the app looks), so phones sync them too. */
         private val BEHAVIOR_KEYS = setOf(
             "playlist_refresh_hours", "epg_refresh_hours", "epg_future_days", "epg_past_hours", "epg_offset_minutes",
-            "record_pre_minutes", "record_post_minutes", "recording_space_rule", "record_series_keep", "reminder_lead_minutes",
+            "record_pre_minutes", "record_post_minutes", "recording_space_rule", "show_commercial_skip", "auto_skip_commercials", "record_series_keep", "reminder_lead_minutes",
             "catchup_prefer_hls", "catchup_cache", "catchup_shift_minutes", "timeshift_enabled", "timeshift_minutes",
             "auto_reconnect", "auto_backup_channel", "hide_stray_entries", "captions_by_default",
             "channel_sort", "group_sort", "group_hold_jump_ms", "vod_default_sort", "vod_sorts", "vod_merge_duplicates",
@@ -123,8 +139,14 @@ internal class SyncParts(private val store: SharedPreferences) {
             "on_demand_in_streams", "on_demand_play_direct"
         )
 
-        /** Always synced, whatever is switched off: the parental lock and the profile set-up marker. */
-        private val ALWAYS_KEYS = setOf("parental_pin", "lock_adult_content", "profile_seeded", "profile_match_groups")
+        /**
+         * Always synced, whatever is switched off: the parental lock, the profile set-up marker,
+         * and where you got to in recordings (turning off favorites must not silently stop it).
+         */
+        private val ALWAYS_KEYS = setOf(
+            "parental_pin", "parental_recovery", "lock_adult_content", "lock_logins", "profile_seeded", "profile_match_groups",
+            "recording_watched", com.nuvio.tv.livetv.data.SyncManifest.KEY
+        )
 
         /** Which part a stored key belongs to, or null when it is always synced. Everything not named above is "Look and layout". */
         fun partOf(key: String): SyncPart? {

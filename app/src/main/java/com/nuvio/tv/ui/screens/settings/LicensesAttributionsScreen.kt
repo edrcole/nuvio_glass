@@ -107,6 +107,17 @@ fun LicensesAttributionsScreen(
         runCatching { firstFocusRequester.requestFocus() }
     }
 
+    if (LocalSettingsPane.current != null) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            LicensesAttributionsBrandPanel(Modifier.fillMaxWidth())
+            LicensesAttributionsDetailsPanel(firstFocusRequester, Modifier.fillMaxWidth().weight(1f))
+        }
+        return
+    }
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -138,7 +149,7 @@ private fun LicensesAttributionsBrandPanel(
     ) {
         Text(
             text = stringResource(R.string.licenses_attributions_title),
-            style = MaterialTheme.typography.headlineLarge,
+            style = if (LocalSettingsPane.current != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
             color = NuvioTheme.colors.TextPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -146,7 +157,7 @@ private fun LicensesAttributionsBrandPanel(
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
         Text(
             text = stringResource(R.string.licenses_attributions_subtitle),
-            style = MaterialTheme.typography.bodyLarge,
+            style = if (LocalSettingsPane.current != null) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
             color = NuvioTheme.colors.TextSecondary
         )
     }
@@ -429,6 +440,11 @@ private fun dataAttributionItems() = listOf(
 @Composable
 private fun playbackLicenseItems() = listOf(
     LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_seekr_title),
+        body = stringResource(R.string.licenses_attributions_seekr_body),
+        url = "https://github.com/AKhalil609/seekr-android-sdk"
+    ),
+    LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_exoplayer_title),
         body = stringResource(R.string.licenses_attributions_exoplayer_body),
         url = ApacheLicenseUrl
@@ -442,5 +458,10 @@ private fun playbackLicenseItems() = listOf(
         title = stringResource(R.string.licenses_attributions_audio_sync_title),
         body = stringResource(R.string.licenses_attributions_audio_sync_body),
         url = SherpaOnnxUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_equalizer_sample_title),
+        body = stringResource(R.string.licenses_attributions_equalizer_sample_body),
+        url = "https://mango.blender.org"
     )
 )

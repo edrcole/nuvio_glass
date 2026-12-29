@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Glass</string>
+    <string name="app_name">Nuvio One</string>
     <string name="type_movie">Film</string>
     <string name="type_series">Serial</string>
 
@@ -574,7 +574,6 @@
     <string name="subtitle_dialog_title">Subtitrări</string>
     <string name="subtitle_no_builtin">Nu există subtitrări încorporate disponibile</string>
     <string name="subtitle_loading_addon">Se încarcă subtitrările din addon-uri\u2026</string>
-    <string name="subtitle_no_addon">Nu există subtitrări din addon-uri disponibile</string>
     <string name="subtitle_text_color">Culoare text</string>
     <string name="subtitle_outline_color">Culoare contur</string>
     <string name="subtitle_reset_defaults">Resetează valorile implicite</string>
@@ -821,4 +820,6 @@
       <string name="playback_player_auto">Automat (Cel mai bun pentru conținut)</string>
     <string name="playback_player_auto_desc">ExoPlayer pentru Filme și Seriale · MPV pentru Anime</string>
     <string name="settings_vpn">VPN</string>
+    <string name="settings_home_screen_rows">Rândurile ecranului de pornire</string>
+    <string name="settings_home_screen_rows_subtitle">Alege ordinea rândurilor de pe ecranul de pornire</string>
 </resources>

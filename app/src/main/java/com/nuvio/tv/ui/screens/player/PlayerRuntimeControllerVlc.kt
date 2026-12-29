@@ -65,6 +65,7 @@ internal fun PlayerRuntimeController.attachVlcView(view: NuvioVlcSurfaceView?) {
         vlcTracksSignature = 0
         vlcAudioTrackCount = 0
         vlcSubtitleTrackCount = 0
+        view.setEqualizerCurve(equalizerOutput().curve)
         val startPosition = resolvePendingInitialResumePosition().takeIf { it > 0L } ?: 0L
         view.setMedia(
             currentStreamUrl,
@@ -73,7 +74,7 @@ internal fun PlayerRuntimeController.attachVlcView(view: NuvioVlcSurfaceView?) {
             audioSlaveUrl,
             config = vlcMediaConfig()
         )
-        view.setAspectMode(_uiState.value.effectiveAspectMode)
+        view.setAspectMode(_uiState.value.effectiveAspectMode, _uiState.value.customAspectCrop)
         view.setAudioDelayMs(_uiState.value.audioDelayMs)
         view.setSubtitleDelayMs(_uiState.value.subtitleDelayMs)
         if (startPosition > 0L) {
@@ -158,7 +159,7 @@ internal fun PlayerRuntimeController.initializeVlcPlayer(
             audioSlaveUrl,
             config = vlcMediaConfig()
         )
-        view.setAspectMode(_uiState.value.effectiveAspectMode)
+        view.setAspectMode(_uiState.value.effectiveAspectMode, _uiState.value.customAspectCrop)
         view.setAudioDelayMs(_uiState.value.audioDelayMs)
         view.setSubtitleDelayMs(_uiState.value.subtitleDelayMs)
         if (initialResumePosition > 0L) {
@@ -234,7 +235,8 @@ private fun PlayerRuntimeController.vlcMediaConfig(): NuvioVlcSurfaceView.MediaC
         networkCachingMs = cacheMs,
         liveCachingMs = liveCacheMs,
         hardwareDecoding = settings.decoderPriority != 2,
-        passthrough = settings.forceOpticalPassthrough && settings.decoderPriority != 0,
+        passthrough = settings.forceOpticalPassthrough && settings.decoderPriority != 0 &&
+            !equalizerOutput().changesSound,
         audioChannels = if (settings.effectiveDownmixEnabled) {
             settings.audioOutputChannels.channelCount
         } else {
