@@ -83,7 +83,7 @@ Create up to **2 custom Home-style sections** directly from **Settings → Menu 
 - **Zero Playback Compromise**: Video/audio decoding, Dolby Vision/Atmos, frame-rate matching, and streaming pipelines remain 100% untouched from Nuvio One.
 - **Optional ADB Speed Compile**: For sideloaded installs, you can force full AOT compilation on your TV:
   ```sh
-  adb shell cmd package compile -m speed -f com.nuvio.tv.custom
+  adb shell cmd package compile -m speed -f com.nuvio.glass.tv
   ```
   *(See `scripts/adb-speed-compile.sh` and [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for details.)*
 
@@ -101,7 +101,7 @@ Create up to **2 custom Home-style sections** directly from **Settings → Menu 
    | Not sure (works on all devices, larger file) | `app-full-universal-release.apk` |
 
 3. Install it using a file manager or an app like **Downloader**, allowing installs from unknown sources when prompted.
-4. Requires **Android 7.0+** (Fire OS 6 or newer). Installs under its own package (`com.nuvio.tv.custom`), so it can coexist alongside official Nuvio or Nuvio One.
+4. Requires **Android 7.0+** (Fire OS 6 or newer). Installs under its own package (`com.nuvio.glass.tv`), so it can coexist alongside official Nuvio or Nuvio One.
 
 ---
 
@@ -162,7 +162,7 @@ By default, custom pages mirror and filter your Home catalogs automatically. Und
 <details>
 <summary><b>Will it replace my official Nuvio or Nuvio One app?</b></summary>
 
-No. Nuvio Glass uses its own package ID (`com.nuvio.tv.custom`), so it installs cleanly alongside official Nuvio and Nuvio One without replacing them.
+No. Nuvio Glass uses its own package ID (`com.nuvio.glass.tv`), so it installs cleanly alongside official Nuvio and Nuvio One without replacing them.
 </details>
 
 <details>
