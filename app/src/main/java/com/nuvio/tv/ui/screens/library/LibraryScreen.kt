@@ -395,8 +395,6 @@ fun LibraryScreen(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
-            val hazeState = LocalLiquidGlassHazeState.current
-            val showBorder = LocalAppleTvBorderEnabled.current
             var dlFocused by remember { mutableStateOf(false) }
             LibraryViewModeRow(
                 modes = viewModes,
@@ -407,43 +405,29 @@ fun LibraryScreen(
                     expandedPicker = null
                 },
                 trailing = {
-                    IconButton(
-                        onClick = onOpenDownloads,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .onFocusChanged { dlFocused = it.isFocused }
-                            .then(
-                                if (liquidGlassButtons) {
-                                    Modifier.appleLiquidGlassActionButtonSurface(
-                                        shape = CircleShape,
-                                        hazeState = hazeState,
-                                        isFocused = dlFocused,
-                                        isSelected = false,
-                                        showBorder = showBorder,
-                                        videoActive = false
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        colors = if (liquidGlassButtons) {
-                            IconButtonDefaults.colors(
-                                containerColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                contentColor = Color.White,
-                                focusedContentColor = Color.White
-                            )
-                        } else {
-                            IconButtonDefaults.colors(
+                    if (liquidGlassButtons) {
+                        com.nuvio.tv.ui.components.LiquidGlassIconButton(
+                            icon = Icons.Default.Download,
+                            contentDescription = stringResource(R.string.vod_downloads_title),
+                            onClick = onOpenDownloads,
+                            size = 44.dp
+                        )
+                    } else {
+                        IconButton(
+                            onClick = onOpenDownloads,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .onFocusChanged { dlFocused = it.isFocused },
+                            colors = IconButtonDefaults.colors(
                                 containerColor = NuvioTheme.colors.BackgroundCard,
                                 contentColor = NuvioTheme.colors.TextPrimary
                             )
+                        ) {
+                            Icon(
+                                Icons.Default.Download,
+                                contentDescription = stringResource(R.string.vod_downloads_title)
+                            )
                         }
-                    ) {
-                        Icon(
-                            Icons.Default.Download,
-                            contentDescription = stringResource(R.string.vod_downloads_title)
-                        )
                     }
                 }
             )
@@ -898,93 +882,37 @@ private fun LibraryViewModeRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .then(
-                    if (liquidGlassButtons) {
-                        Modifier
-                            .appleLiquidGlassSurface(
-                                shape = pillShape,
-                                hazeState = hazeState,
-                                blurEnabled = hazeState != null,
-                                tintAlpha = 0.34f,
-                                isHighlighted = false
-                            )
-                            .padding(horizontal = 4.dp, vertical = 3.dp)
-                    } else {
-                        Modifier
-                    }
-                ),
-            horizontalArrangement = Arrangement.spacedBy(if (liquidGlassButtons) 4.dp else NuvioTheme.spacing.md),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-        ) {
-            modes.forEach { mode ->
-                val selected = mode == selectedMode
-                var isFocused by remember { mutableStateOf(false) }
+        if (liquidGlassButtons) {
+            val tabItems = modes.map { mode ->
                 val label = when (mode) {
                     LibraryViewMode.Saved -> stringResource(R.string.library_source_saved)
                     LibraryViewMode.Downloads -> stringResource(R.string.vod_downloads_title)
                     LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
                     LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
                 }
-                if (liquidGlassButtons) {
-                    val active = selected || isFocused
-                    Box(
-                        modifier = Modifier
-                            .then(if (selected) Modifier.focusRequester(primaryFocusRequester) else Modifier)
-                            .clip(pillShape)
-                            .then(
-                                if (active) {
-                                    Modifier
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = if (isFocused) 0.32f else 0.18f),
-                                                    Color.White.copy(alpha = if (isFocused) 0.14f else 0.08f)
-                                                )
-                                            )
-                                        )
-                                        .border(
-                                            width = if (showBorder && isFocused) 1.2.dp else 0.8.dp,
-                                            brush = if (showBorder && isFocused) {
-                                                NuvioTheme.focusRing.brush()
-                                            } else {
-                                                Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = if (isFocused) 0.55f else 0.25f),
-                                                        Color.White.copy(alpha = 0.08f)
-                                                    )
-                                                )
-                                            },
-                                            shape = pillShape
-                                        )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .onFocusChanged {
-                                isFocused = it.isFocused
-                                if (it.isFocused) focusedMode = mode else if (focusedMode == mode) focusedMode = null
-                            }
-                            .combinedClickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelected(mode) }
-                            )
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .semantics {
-                                role = Role.Tab
-                                this.selected = selected
-                            }
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isFocused) Color.White else if (selected) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.68f),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                        )
+                com.nuvio.tv.ui.components.LiquidGlassTabItem(id = mode, label = label)
+            }
+            com.nuvio.tv.ui.components.LiquidGlassSegmentedBar(
+                items = tabItems,
+                selectedId = selectedMode,
+                onSelect = onSelected,
+                itemFocusRequesters = mapOf(selectedMode to primaryFocusRequester),
+                onItemFocused = { focusedMode = it },
+                height = 44.dp
+            )
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                modes.forEach { mode ->
+                    val selected = mode == selectedMode
+                    val label = when (mode) {
+                        LibraryViewMode.Saved -> stringResource(R.string.library_source_saved)
+                        LibraryViewMode.Downloads -> stringResource(R.string.vod_downloads_title)
+                        LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
+                        LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
                     }
-                } else {
                     Button(
                         onClick = { onSelected(mode) },
                         modifier = Modifier
@@ -1052,83 +980,54 @@ private fun LibraryCompactFiltersBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
     ) {
-        Button(
-            onClick = { showFilterModal = true },
-            modifier = Modifier
-                .focusRequester(primaryFocusRequester)
-                .focusProperties { up = upFocusRequester }
-                .onFocusChanged { filterFocused = it.isFocused }
-                .then(
-                    if (liquidGlassButtons) {
-                        Modifier.appleLiquidGlassActionButtonSurface(
-                            shape = pillShape,
-                            hazeState = hazeState,
-                            isFocused = filterFocused,
-                            isSelected = activeFilterCount > 0,
-                            showBorder = showBorder,
-                            videoActive = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = if (liquidGlassButtons) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
-            colors = if (liquidGlassButtons) {
-                ButtonDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
-                )
-            } else {
-                ButtonDefaults.colors(
+        if (liquidGlassButtons) {
+            com.nuvio.tv.ui.components.LiquidGlassPillButton(
+                label = if (activeFilterCount > 0) "Filtra ($activeFilterCount)" else "Filtra",
+                icon = Icons.Default.FilterList,
+                isSelected = activeFilterCount > 0,
+                onClick = { showFilterModal = true },
+                modifier = Modifier
+                    .focusRequester(primaryFocusRequester)
+                    .focusProperties { up = upFocusRequester }
+            )
+            com.nuvio.tv.ui.components.LiquidGlassPillButton(
+                label = stringResource(selectedSortOption.labelResId),
+                icon = Icons.Default.SwapVert,
+                isSelected = false,
+                onClick = { showSortModal = true },
+                modifier = Modifier.focusProperties { up = upFocusRequester }
+            )
+        } else {
+            Button(
+                onClick = { showFilterModal = true },
+                modifier = Modifier
+                    .focusRequester(primaryFocusRequester)
+                    .focusProperties { up = upFocusRequester }
+                    .onFocusChanged { filterFocused = it.isFocused },
+                colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
+            ) {
+                Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (activeFilterCount > 0) "Filtra ($activeFilterCount)" else "Filtra")
             }
-        ) {
-            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(if (activeFilterCount > 0) "Filtra ($activeFilterCount)" else "Filtra")
-        }
 
-        Button(
-            onClick = { showSortModal = true },
-            modifier = Modifier
-                .focusProperties { up = upFocusRequester }
-                .onFocusChanged { sortFocused = it.isFocused }
-                .then(
-                    if (liquidGlassButtons) {
-                        Modifier.appleLiquidGlassActionButtonSurface(
-                            shape = pillShape,
-                            hazeState = hazeState,
-                            isFocused = sortFocused,
-                            isSelected = false,
-                            showBorder = showBorder,
-                            videoActive = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = if (liquidGlassButtons) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
-            colors = if (liquidGlassButtons) {
-                ButtonDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
-                )
-            } else {
-                ButtonDefaults.colors(
+            Button(
+                onClick = { showSortModal = true },
+                modifier = Modifier
+                    .focusProperties { up = upFocusRequester }
+                    .onFocusChanged { sortFocused = it.isFocused },
+                colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
+            ) {
+                Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(selectedSortOption.labelResId))
             }
-        ) {
-            Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(selectedSortOption.labelResId))
         }
     }
 
@@ -1354,84 +1253,50 @@ private fun CloudLibrarySelectorsRow(
             }
         )
 
-        Button(
-            onClick = onToggleSearch,
-            modifier = Modifier
-                .focusProperties { up = upFocusRequester }
-                .onFocusChanged { searchFocused = it.isFocused }
-                .then(
-                    if (liquidGlassButtons) {
-                        Modifier.appleLiquidGlassActionButtonSurface(
-                            shape = pillShape,
-                            hazeState = hazeState,
-                            isFocused = searchFocused,
-                            isSelected = searchOpen,
-                            showBorder = showBorder,
-                            videoActive = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = if (liquidGlassButtons) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
-            colors = if (liquidGlassButtons) {
-                ButtonDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
-                )
-            } else {
-                ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            }
-        ) {
-            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Cerca")
-        }
-
-        IconButton(
-            onClick = onRefresh,
-            enabled = !isRefreshing,
-            modifier = Modifier
-                .size(44.dp)
-                .focusProperties { up = upFocusRequester }
-                .onFocusChanged { refreshFocused = it.isFocused }
-                .then(
-                    if (liquidGlassButtons) {
-                        Modifier.appleLiquidGlassActionButtonSurface(
-                            shape = CircleShape,
-                            hazeState = hazeState,
-                            isFocused = refreshFocused,
-                            isSelected = false,
-                            showBorder = showBorder,
-                            videoActive = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-            colors = if (liquidGlassButtons) {
-                IconButtonDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
-                )
-            } else {
-                IconButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            }
-        ) {
-            Icon(
-                imageVector = Icons.Default.Refresh,
-                contentDescription = stringResource(R.string.cloud_library_refresh)
+        if (liquidGlassButtons) {
+            com.nuvio.tv.ui.components.LiquidGlassIconButton(
+                icon = Icons.Default.Search,
+                contentDescription = "Cerca",
+                isSelected = searchOpen,
+                onClick = onToggleSearch,
+                modifier = Modifier.focusProperties { up = upFocusRequester }
             )
+            com.nuvio.tv.ui.components.LiquidGlassIconButton(
+                icon = Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.cloud_library_refresh),
+                onClick = { if (!isRefreshing) onRefresh() },
+                modifier = Modifier.focusProperties { up = upFocusRequester }
+            )
+        } else {
+            IconButton(
+                onClick = onToggleSearch,
+                modifier = Modifier
+                    .size(44.dp)
+                    .focusProperties { up = upFocusRequester },
+                colors = IconButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) {
+                Icon(Icons.Default.Search, contentDescription = "Cerca")
+            }
+
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing,
+                modifier = Modifier
+                    .size(44.dp)
+                    .focusProperties { up = upFocusRequester },
+                colors = IconButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.cloud_library_refresh)
+                )
+            }
         }
     }
 }
@@ -2024,6 +1889,49 @@ private fun LibraryDropdownPicker(
     }
 
     val liquidGlassDropdowns = LocalLiquidGlassDropdownsEnabled.current || LocalLiquidGlassButtonsEnabled.current
+    if (liquidGlassDropdowns) {
+        val triggerFocus = remember { FocusRequester() }
+        var wasExpanded by remember { mutableStateOf(false) }
+        LaunchedEffect(expanded) {
+            if (expanded) {
+                wasExpanded = true
+            } else if (wasExpanded) {
+                wasExpanded = false
+                runCatching { triggerFocus.requestFocus() }
+            }
+        }
+        com.nuvio.tv.ui.components.LiquidGlassDropdownTrigger(
+            title = title,
+            value = value,
+            onClick = { onExpandedChange(!expanded) },
+            modifier = modifier
+                .focusRequester(triggerFocus)
+                .then(
+                    if (upFocusRequester != null) {
+                        Modifier.focusProperties { up = upFocusRequester }
+                    } else {
+                        Modifier
+                    }
+                )
+        )
+        if (expanded) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { onExpandedChange(false) },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                com.nuvio.tv.ui.components.LiquidGlassDropdownOverlay(
+                    options = options.map { com.nuvio.tv.ui.components.LiquidGlassOption(it.label, it.value) },
+                    selectedValue = selectedValue ?: options.firstOrNull()?.value.orEmpty(),
+                    onSelect = { selected ->
+                        options.firstOrNull { it.value == selected }?.let(onSelect)
+                        onExpandedChange(false)
+                    },
+                    onDismiss = { onExpandedChange(false) }
+                )
+            }
+        }
+        return
+    }
     val hazeState = LocalLiquidGlassHazeState.current
     val showBorder = LocalAppleTvBorderEnabled.current
     val pickerShape = RoundedCornerShape(if (liquidGlassDropdowns) 16.dp else 14.dp)

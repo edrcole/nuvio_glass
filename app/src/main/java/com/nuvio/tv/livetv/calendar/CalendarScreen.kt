@@ -431,36 +431,48 @@ fun CalendarScreen(
                 }
                 fun tabMod(on: Boolean, targetTab: CalTab) = (if (on) Modifier.focusRequester(tabFocus) else Modifier)
                     .onFocusChanged { if (it.isFocused) settledFocusedTab = targetTab else if (settledFocusedTab == targetTab) settledFocusedTab = null }
-                Row(
-                    modifier = Modifier
-                        .then(
-                            if (liquidGlass) {
-                                Modifier
-                                    .appleLiquidGlassSurface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        hazeState = hazeState,
-                                        blurEnabled = hazeState != null,
-                                        tintAlpha = 0.34f,
-                                        isHighlighted = false
-                                    )
-                                    .padding(horizontal = 4.dp, vertical = 3.dp)
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (grid) {
-                        val mine = tab == CalTab.UPCOMING || tab == CalTab.RECENT
-                        TabPill(stringResource(R.string.iptv_cal_tab_mine), mine, tabMod(mine, CalTab.UPCOMING)) { tab = CalTab.UPCOMING }
-                    } else {
-                        TabPill(uiText("Upcoming"), tab == CalTab.UPCOMING, tabMod(tab == CalTab.UPCOMING, CalTab.UPCOMING)) { tab = CalTab.UPCOMING; heroKey = null }
-                        TabPill(stringResource(R.string.iptv_cal_tab_recent), tab == CalTab.RECENT, tabMod(tab == CalTab.RECENT, CalTab.RECENT)) { tab = CalTab.RECENT; heroKey = null }
+                if (liquidGlass) {
+                    val tabItems = buildList {
+                        if (grid) {
+                            add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalTab.UPCOMING, stringResource(R.string.iptv_cal_tab_mine)))
+                        } else {
+                            add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalTab.UPCOMING, uiText("Upcoming")))
+                            add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalTab.RECENT, stringResource(R.string.iptv_cal_tab_recent)))
+                        }
+                        add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalTab.AIRING, stringResource(R.string.iptv_cal_tab_today)))
+                        add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalTab.FOLLOWING, uiText("Following")))
+                        if (hidden.isNotEmpty() || tab == CalTab.HIDDEN) {
+                            add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalTab.HIDDEN, uiText("Hidden")))
+                        }
                     }
-                    TabPill(stringResource(R.string.iptv_cal_tab_today), tab == CalTab.AIRING, tabMod(tab == CalTab.AIRING, CalTab.AIRING)) { tab = CalTab.AIRING; heroKey = null }
-                    TabPill(uiText("Following"), tab == CalTab.FOLLOWING, tabMod(tab == CalTab.FOLLOWING, CalTab.FOLLOWING)) { tab = CalTab.FOLLOWING }
-                    if (hidden.isNotEmpty() || tab == CalTab.HIDDEN) TabPill(uiText("Hidden"), tab == CalTab.HIDDEN, tabMod(tab == CalTab.HIDDEN, CalTab.HIDDEN)) { tab = CalTab.HIDDEN }
+                    val selectedTabKey = if (grid && tab == CalTab.RECENT) CalTab.UPCOMING else tab
+                    com.nuvio.tv.ui.components.LiquidGlassSegmentedBar(
+                        items = tabItems,
+                        selectedId = selectedTabKey,
+                        onSelect = { picked ->
+                            tab = picked
+                            heroKey = null
+                        },
+                        itemFocusRequesters = mapOf(selectedTabKey to tabFocus),
+                        onItemFocused = { focused -> settledFocusedTab = focused },
+                        height = 42.dp
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (grid) {
+                            val mine = tab == CalTab.UPCOMING || tab == CalTab.RECENT
+                            TabPill(stringResource(R.string.iptv_cal_tab_mine), mine, tabMod(mine, CalTab.UPCOMING)) { tab = CalTab.UPCOMING }
+                        } else {
+                            TabPill(uiText("Upcoming"), tab == CalTab.UPCOMING, tabMod(tab == CalTab.UPCOMING, CalTab.UPCOMING)) { tab = CalTab.UPCOMING; heroKey = null }
+                            TabPill(stringResource(R.string.iptv_cal_tab_recent), tab == CalTab.RECENT, tabMod(tab == CalTab.RECENT, CalTab.RECENT)) { tab = CalTab.RECENT; heroKey = null }
+                        }
+                        TabPill(stringResource(R.string.iptv_cal_tab_today), tab == CalTab.AIRING, tabMod(tab == CalTab.AIRING, CalTab.AIRING)) { tab = CalTab.AIRING; heroKey = null }
+                        TabPill(uiText("Following"), tab == CalTab.FOLLOWING, tabMod(tab == CalTab.FOLLOWING, CalTab.FOLLOWING)) { tab = CalTab.FOLLOWING }
+                        if (hidden.isNotEmpty() || tab == CalTab.HIDDEN) TabPill(uiText("Hidden"), tab == CalTab.HIDDEN, tabMod(tab == CalTab.HIDDEN, CalTab.HIDDEN)) { tab = CalTab.HIDDEN }
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 val hasFilters = tab == CalTab.UPCOMING || tab == CalTab.RECENT || tab == CalTab.AIRING
@@ -493,21 +505,55 @@ fun CalendarScreen(
                     when (tab) {
                         CalTab.UPCOMING, CalTab.RECENT -> {
                             val switchShown = tab == CalTab.RECENT && !grid
-                            Pill(uiText("All"), kind == CalKind.ALL, quiet = true) { kind = CalKind.ALL; heroKey = null }
-                            Pill(uiText("Shows"), kind == CalKind.SHOWS, quiet = true) { kind = CalKind.SHOWS; heroKey = null }
-                            Pill(uiText("Movies"), kind == CalKind.MOVIES, quiet = true) { kind = CalKind.MOVIES; heroKey = null }
-                            if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) Pill(uiText("Sports"), kind == CalKind.SPORTS, quiet = true) { kind = CalKind.SPORTS; heroKey = null }
-                            Pill(stringResource(R.string.iptv_cal_on_my_tv), kind == CalKind.ON_TV, if (switchShown) Modifier else endMod, quiet = true) { kind = CalKind.ON_TV; heroKey = null }
+                            if (LocalLiquidGlassButtonsEnabled.current) {
+                                val kindItems = buildList {
+                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.ALL, uiText("All")))
+                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.SHOWS, uiText("Shows")))
+                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.MOVIES, uiText("Movies")))
+                                    if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) {
+                                        add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.SPORTS, uiText("Sports")))
+                                    }
+                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.ON_TV, stringResource(R.string.iptv_cal_on_my_tv)))
+                                }
+                                com.nuvio.tv.ui.components.LiquidGlassSegmentedBar(
+                                    items = kindItems,
+                                    selectedId = kind,
+                                    onSelect = { kind = it; heroKey = null },
+                                    itemFocusRequesters = if (!switchShown) mapOf(CalKind.ON_TV to filterEnd) else emptyMap(),
+                                    height = 40.dp
+                                )
+                            } else {
+                                Pill(uiText("All"), kind == CalKind.ALL, quiet = true) { kind = CalKind.ALL; heroKey = null }
+                                Pill(uiText("Shows"), kind == CalKind.SHOWS, quiet = true) { kind = CalKind.SHOWS; heroKey = null }
+                                Pill(uiText("Movies"), kind == CalKind.MOVIES, quiet = true) { kind = CalKind.MOVIES; heroKey = null }
+                                if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) Pill(uiText("Sports"), kind == CalKind.SPORTS, quiet = true) { kind = CalKind.SPORTS; heroKey = null }
+                                Pill(stringResource(R.string.iptv_cal_on_my_tv), kind == CalKind.ON_TV, if (switchShown) Modifier else endMod, quiet = true) { kind = CalKind.ON_TV; heroKey = null }
+                            }
                             if (switchShown) {
                                 Divider()
                                 SwitchPill(stringResource(R.string.iptv_cal_unwatched_only), settings.calendarHideWatched, endMod) { viewModel.setHideWatched(!settings.calendarHideWatched); heroKey = null }
                             }
                         }
                         CalTab.AIRING -> {
-                            Pill(uiText("All"), airFilter == AirFilter.ALL, quiet = true) { airFilter = AirFilter.ALL; heroKey = null }
-                            Pill(stringResource(R.string.iptv_cal_prime_time), airFilter == AirFilter.PRIME, quiet = true) { airFilter = AirFilter.PRIME; heroKey = null }
-                            Pill(uiText("Streaming"), airFilter == AirFilter.STREAMING, quiet = true) { airFilter = AirFilter.STREAMING; heroKey = null }
-                            Pill(uiText("Following"), airFilter == AirFilter.FOLLOWING, quiet = true) { airFilter = AirFilter.FOLLOWING; heroKey = null }
+                            if (LocalLiquidGlassButtonsEnabled.current) {
+                                val airItems = listOf(
+                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.ALL, uiText("All")),
+                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.PRIME, stringResource(R.string.iptv_cal_prime_time)),
+                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.STREAMING, uiText("Streaming")),
+                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.FOLLOWING, uiText("Following"))
+                                )
+                                com.nuvio.tv.ui.components.LiquidGlassSegmentedBar(
+                                    items = airItems,
+                                    selectedId = airFilter,
+                                    onSelect = { airFilter = it; heroKey = null },
+                                    height = 40.dp
+                                )
+                            } else {
+                                Pill(uiText("All"), airFilter == AirFilter.ALL, quiet = true) { airFilter = AirFilter.ALL; heroKey = null }
+                                Pill(stringResource(R.string.iptv_cal_prime_time), airFilter == AirFilter.PRIME, quiet = true) { airFilter = AirFilter.PRIME; heroKey = null }
+                                Pill(uiText("Streaming"), airFilter == AirFilter.STREAMING, quiet = true) { airFilter = AirFilter.STREAMING; heroKey = null }
+                                Pill(uiText("Following"), airFilter == AirFilter.FOLLOWING, quiet = true) { airFilter = AirFilter.FOLLOWING; heroKey = null }
+                            }
                             Divider()
                             SwitchPill(uiText("News & talk shows"), !settings.calendarSkipNewsTalk, endMod) { viewModel.setSkipNewsTalk(!settings.calendarSkipNewsTalk) }
                         }
@@ -517,17 +563,56 @@ fun CalendarScreen(
             } else {
                 Spacer(Modifier.height(10.dp))
             }
+            var listScrolledDown by remember(tab, view) { mutableStateOf(false) }
             // ---------------------------------------------------------------- hero title & metadata below filters, right above carousels
             if (showHero && !grid) {
-                val st = hero?.let { viewModel.status(it) } ?: CalendarLiveStatus()
-                Hero(
-                    e = hero,
-                    st = st,
-                    now = now,
-                    use24h = use24h,
-                    hideSoonBadge = tab == CalTab.UPCOMING || tab == CalTab.RECENT,
-                    loading = (state.loading && state.entries.isEmpty()) || (tab == CalTab.AIRING && airing.loading && airing.entries.isEmpty())
-                )
+                val isListTab = view == "LIST" && (tab == CalTab.UPCOMING || tab == CalTab.RECENT)
+                androidx.compose.animation.AnimatedVisibility(visible = !isListTab || !listScrolledDown) {
+                    val st = hero?.let { viewModel.status(it) } ?: CalendarLiveStatus()
+                    if (isListTab && hero != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 64.dp, end = 32.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            WideCard(
+                                e = hero,
+                                use24h = use24h,
+                                now = now,
+                                st = st,
+                                width = 260.dp,
+                                aspect = 16f / 9f,
+                                gameHeight = 132.dp,
+                                compactCaption = true,
+                                modifier = Modifier,
+                                onFocus = {},
+                                onClick = { open(hero) },
+                                onLongClick = { options = hero }
+                            )
+                            Hero(
+                                e = hero,
+                                st = st,
+                                now = now,
+                                use24h = use24h,
+                                hideSoonBadge = true,
+                                loading = state.loading && state.entries.isEmpty(),
+                                modifier = Modifier.weight(1f),
+                                startPadding = 0.dp
+                            )
+                        }
+                    } else {
+                        Hero(
+                            e = hero,
+                            st = st,
+                            now = now,
+                            use24h = use24h,
+                            hideSoonBadge = tab == CalTab.UPCOMING || tab == CalTab.RECENT,
+                            loading = (state.loading && state.entries.isEmpty()) || (tab == CalTab.AIRING && airing.loading && airing.entries.isEmpty())
+                        )
+                    }
+                }
             }
             // ---------------------------------------------------------------- what's on
             Box(
@@ -579,7 +664,8 @@ fun CalendarScreen(
                             newestFirst = tab == CalTab.RECENT,
                             use24h = use24h, now = now, firstFocus = firstItem, reset = resetKey, restore = restoreKey,
                             status = status,
-                            onFocus = onFocus, onOpen = ::open, onOptions = { options = it }
+                            onFocus = onFocus, onOpen = ::open, onOptions = { options = it },
+                            onScrolledDownChanged = { listScrolledDown = it }
                         )
                     }
                     CalTab.AIRING -> when {
@@ -873,10 +959,12 @@ private fun Hero(
     now: Long,
     use24h: Boolean,
     hideSoonBadge: Boolean = false,
-    loading: Boolean
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+    startPadding: androidx.compose.ui.unit.Dp = 64.dp
 ) {
     Column(
-        Modifier.fillMaxWidth().height(142.dp).padding(start = 64.dp, top = 4.dp, end = 40.dp),
+        modifier.fillMaxWidth().height(142.dp).padding(start = startPadding, top = 4.dp, end = 40.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (e == null) {
@@ -937,10 +1025,19 @@ private fun DayRows(
     status: (CalendarEntry) -> CalendarLiveStatus,
     onFocus: (CalendarEntry) -> Unit,
     onOpen: (CalendarEntry) -> Unit,
-    onOptions: (CalendarEntry) -> Unit
+    onOptions: (CalendarEntry) -> Unit,
+    onScrolledDownChanged: (Boolean) -> Unit = {}
 ) {
     val today = LocalDate.now()
     val listState = rememberLazyListState()
+    val scrolledDown by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 20
+        }
+    }
+    LaunchedEffect(scrolledDown) {
+        onScrolledDownChanged(scrolledDown)
+    }
     val rowStates = remember { HashMap<String, LazyListState>() }
     // Back: to the top, and the first card.
     LaunchedEffect(reset) {
@@ -1393,6 +1490,18 @@ private fun WeekView(
         }
     }
     val prevWeekFocus = remember { FocusRequester() }
+    val weekContentFocus = remember { FocusRequester() }
+    var weekNavigatedByUser by remember { mutableStateOf(false) }
+    val firstNonEmptyDayIndex = remember(byDay, start) {
+        (0 until 7).firstOrNull { dIdx -> byDay[start.plusDays(dIdx.toLong())].orEmpty().isNotEmpty() }
+    }
+    LaunchedEffect(start) {
+        if (!weekNavigatedByUser) return@LaunchedEffect
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        val target = if (firstNonEmptyDayIndex != null) weekContentFocus else prevWeekFocus
+        runCatching { target.requestFocus() }
+        weekNavigatedByUser = false
+    }
     // Back: this week, today.
     LaunchedEffect(reset) {
         if (reset == 0) return@LaunchedEffect
@@ -1414,15 +1523,13 @@ private fun WeekView(
                 size = 13.sp, color = NuvioTheme.colors.TextSecondary
             )
             Spacer(Modifier.weight(1f))
-            Pill(uiText("‹ Week"), false, Modifier.focusRequester(prevWeekFocus)) { start = start.minusWeeks(1) }
+            Pill(uiText("‹ Week"), false, Modifier.focusRequester(prevWeekFocus)) { weekNavigatedByUser = true; start = start.minusWeeks(1) }
             Spacer(Modifier.width(6.dp))
             if (start != thisWeek) {
-                // This button goes away once you're on this week: the highlight moves to ‹ Week
-                // first instead of being lost.
-                Pill(stringResource(R.string.iptv_cal_this_week), false) { runCatching { prevWeekFocus.requestFocus() }; start = thisWeek }
+                Pill(stringResource(R.string.iptv_cal_this_week), false) { weekNavigatedByUser = true; start = thisWeek }
                 Spacer(Modifier.width(6.dp))
             }
-            Pill(uiText("Week ›"), false) { start = start.plusWeeks(1) }
+            Pill(uiText("Week ›"), false) { weekNavigatedByUser = true; start = start.plusWeeks(1) }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1455,10 +1562,12 @@ private fun WeekView(
                             if (keyEvent.type == KeyEventType.KeyDown) {
                                 when {
                                     d == 6 && keyEvent.key == Key.DirectionRight -> {
+                                        weekNavigatedByUser = true
                                         start = start.plusWeeks(1)
                                         true
                                     }
                                     d == 0 && keyEvent.key == Key.DirectionLeft -> {
+                                        weekNavigatedByUser = true
                                         start = start.minusWeeks(1)
                                         true
                                     }
@@ -1489,9 +1598,14 @@ private fun WeekView(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             itemsIndexed(list, key = { _, e -> e.key }) { i, e ->
+                                val isWeekEntry = i == 0 && d == firstNonEmptyDayIndex
+                                val isInitialHome = i == 0 && (isToday || (start != thisWeek && d == 0))
                                 MiniCard(
                                     e = e, use24h = use24h, now = now, st = status(e),
-                                    modifier = (if (i == 0 && (isToday || (start != thisWeek && d == 0))) Modifier.focusRequester(firstFocus).homeMark() else Modifier).cardFocus(e.key),
+                                    modifier = Modifier
+                                        .then(if (isWeekEntry) Modifier.focusRequester(weekContentFocus) else Modifier)
+                                        .then(if (isInitialHome) Modifier.focusRequester(firstFocus).homeMark() else Modifier)
+                                        .cardFocus(e.key),
                                     onFocus = { focusedEntry = e },
                                     onClick = { onOpen(e) }, onLongClick = { onOptions(e) }
                                 )
@@ -1695,26 +1809,84 @@ private fun MonthView(
             Pill("›", false) { shown = shown.plusMonths(1) }
         }
         Spacer(Modifier.height(6.dp))
+        var focusedMonthEntry by remember(selected) { mutableStateOf<CalendarEntry?>(null) }
+        val activeMonthEntry = focusedMonthEntry ?: list.firstOrNull()
         Box(Modifier.height(stripW / 2f + 34.dp)) {
             if (list.isEmpty()) {
                 LiveText(stringResource(R.string.iptv_cal_highlight_day), size = 14.sp, color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(start = 64.dp, top = 30.dp))
             } else {
-                // Coming back to a card in the strip: scrolled across to it.
-                val stripState = remember(selected) {
-                    LazyListState(restore?.let { k -> list.indexOfFirst { it.key == k } }?.takeIf { it > 0 }?.minus(1) ?: 0)
-                }
-                LazyRow(
-                    // Right at the end of the strip stays there (it used to jump up to the month arrows).
-                    modifier = Modifier.keepFocusIn(right = true),
-                    state = stripState,
-                    contentPadding = PaddingValues(start = 64.dp, end = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(stripGap)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    itemsIndexed(list, key = { _, e -> e.key }) { i, e ->
-                        WideCard(
-                            e = e, use24h = use24h, now = now, st = status(e), width = stripW, aspect = 2f, gameHeight = 96.dp, compactCaption = true,
-                            modifier = (if (i == 0) Modifier.focusRequester(stripFocus) else Modifier).cardFocus(e.key),
-                            onFocus = {}, onClick = { onOpen(e) }, onLongClick = { onOptions(e) }
-                        )
+                    val stripState = remember(selected) {
+                        LazyListState(restore?.let { k -> list.indexOfFirst { it.key == k } }?.takeIf { it > 0 }?.minus(1) ?: 0)
+                    }
+                    LazyRow(
+                        modifier = Modifier.weight(1f).keepFocusIn(right = true),
+                        state = stripState,
+                        contentPadding = PaddingValues(start = 64.dp, end = 6.dp, top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(stripGap)
+                    ) {
+                        itemsIndexed(list, key = { _, e -> e.key }) { i, e ->
+                            WideCard(
+                                e = e, use24h = use24h, now = now, st = status(e), width = stripW, aspect = 2f, gameHeight = 96.dp, compactCaption = true,
+                                modifier = (if (i == 0) Modifier.focusRequester(stripFocus) else Modifier).cardFocus(e.key),
+                                onFocus = { focusedMonthEntry = e }, onClick = { onOpen(e) }, onLongClick = { onOptions(e) }
+                            )
+                        }
+                    }
+
+                    activeMonthEntry?.let { entry ->
+                        Column(
+                            modifier = Modifier
+                                .width(320.dp)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LiveText(
+                                text = entry.title,
+                                size = 16.sp,
+                                weight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            val epInfo = when (entry.kind) {
+                                CalendarKind.GAME -> listOfNotNull(entry.league, entry.note, entry.score).joinToString(" · ")
+                                CalendarKind.MOVIE -> entry.note ?: stringResource(R.string.iptv_cal_out_home)
+                                else -> listOfNotNull(
+                                    entry.episodeCode,
+                                    seasonDropUi(entry),
+                                    if (entry.spoiler) stringResource(R.string.iptv_cal_title_hidden) else entry.episodeTitle
+                                ).joinToString(" · ")
+                            }
+                            if (epInfo.isNotBlank()) {
+                                LiveText(
+                                    text = epInfo,
+                                    size = 13.sp,
+                                    color = NuvioTheme.colors.TextSecondary,
+                                    maxLines = 2
+                                )
+                            }
+                            val whereInfo = listOfNotNull(
+                                entry.guide?.channelName ?: entry.network,
+                                entry.airMs?.takeIf { !entry.streaming }?.let { formatClock(it, use24h) }
+                                    ?: if (entry.streaming) uiText("Streaming") else null
+                            ).joinToString(" · ")
+                            if (whereInfo.isNotBlank()) {
+                                LiveText(
+                                    text = whereInfo,
+                                    size = 12.sp,
+                                    color = NuvioTheme.colors.Secondary,
+                                    maxLines = 1
+                                )
+                            }
+                            LiveText(
+                                text = stringResource(R.string.iptv_cal_on_day, list.size),
+                                size = 11.sp,
+                                color = NuvioTheme.colors.TextSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -2174,105 +2346,91 @@ private fun ViewChooserButton(
     onPick: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var focused by remember { mutableStateOf(false) }
     val liquidGlass = LocalLiquidGlassButtonsEnabled.current
-    val hazeState = LocalLiquidGlassHazeState.current
-    val showBorder = LocalAppleTvBorderEnabled.current
-    val pillShape = RoundedCornerShape(999.dp)
-    val menuShape = RoundedCornerShape(16.dp)
     val options = remember { listOf("LIST" to "Lista", "WEEK" to "Week", "MONTH" to "Month") }
     val currentLabel = options.firstOrNull { it.first == selected }?.second ?: "Lista"
 
     Box(modifier = modifier) {
-        androidx.tv.material3.Surface(
-            onClick = { expanded = !expanded },
-            modifier = Modifier
-                .onFocusChanged { focused = it.isFocused }
-                .then(
-                    if (liquidGlass) {
-                        Modifier.appleLiquidGlassActionButtonSurface(
-                            shape = pillShape,
-                            hazeState = hazeState,
-                            isFocused = focused,
-                            isSelected = expanded,
-                            showBorder = showBorder,
-                            videoActive = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(pillShape),
-            colors = if (liquidGlass) {
-                androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    focusedContentColor = Color.White
-                )
-            } else {
-                androidx.tv.material3.ClickableSurfaceDefaults.colors(
+        if (liquidGlass) {
+            com.nuvio.tv.ui.components.LiquidGlassPillButton(
+                label = currentLabel,
+                icon = Icons.Default.ViewModule,
+                isSelected = expanded,
+                onClick = { expanded = !expanded },
+                height = 42.dp
+            )
+        } else {
+            androidx.tv.material3.Surface(
+                onClick = { expanded = !expanded },
+                shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
+                colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundElevated,
                     focusedContainerColor = NuvioTheme.colors.Secondary,
                     contentColor = NuvioTheme.colors.TextPrimary,
                     focusedContentColor = NuvioTheme.colors.OnSecondary
                 )
-            }
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                androidx.tv.material3.Icon(
-                    imageVector = Icons.Default.ViewModule,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                LiveText(currentLabel, size = 12.sp, weight = FontWeight.SemiBold, color = Color.White)
-                androidx.tv.material3.Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    androidx.tv.material3.Icon(
+                        imageVector = Icons.Default.ViewModule,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    LiveText(currentLabel, size = 12.sp, weight = FontWeight.SemiBold, color = Color.White)
+                    androidx.tv.material3.Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.then(
-                if (liquidGlass) {
-                    Modifier.appleLiquidGlassSurface(
-                        shape = menuShape,
-                        hazeState = hazeState,
-                        blurEnabled = hazeState != null,
-                        tintAlpha = 0.72f,
-                        isHighlighted = true
+        if (expanded) {
+            if (liquidGlass) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { expanded = false },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    com.nuvio.tv.ui.components.LiquidGlassDropdownOverlay(
+                        options = options.map { com.nuvio.tv.ui.components.LiquidGlassOption(uiText(it.second), it.first) },
+                        selectedValue = selected,
+                        onSelect = { picked ->
+                            expanded = false
+                            onPick(picked)
+                        },
+                        onDismiss = { expanded = false }
                     )
-                } else {
-                    Modifier
                 }
-            ),
-            shape = menuShape,
-            containerColor = if (liquidGlass) Color(0xFF181B24).copy(alpha = 0.88f) else NuvioTheme.colors.BackgroundCard
-        ) {
-            options.forEach { (id, label) ->
-                val isSel = id == selected
-                DropdownMenuItem(
-                    text = {
-                        LiveText(
-                            uiText(label),
-                            size = 13.sp,
-                            weight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                            color = Color.White
+            } else {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { expanded = false },
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = NuvioTheme.colors.BackgroundCard
+                ) {
+                    options.forEach { (id, label) ->
+                        val isSel = id == selected
+                        DropdownMenuItem(
+                            text = {
+                                LiveText(
+                                    uiText(label),
+                                    size = 13.sp,
+                                    weight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = Color.White
+                                )
+                            },
+                            onClick = {
+                                expanded = false
+                                onPick(id)
+                            }
                         )
-                    },
-                    onClick = {
-                        expanded = false
-                        onPick(id)
                     }
-                )
+                }
             }
         }
     }
@@ -2381,32 +2539,27 @@ private fun Divider() {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IconPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
     val liquidGlass = LocalLiquidGlassButtonsEnabled.current
-    val hazeState = LocalLiquidGlassHazeState.current
-    val showBorder = LocalAppleTvBorderEnabled.current
+    if (liquidGlass) {
+        com.nuvio.tv.ui.components.LiquidGlassIconButton(
+            icon = Icons.Default.Refresh,
+            contentDescription = stringResource(R.string.iptv_cal_refresh),
+            onClick = onClick,
+            size = 42.dp,
+            iconSize = 18.dp,
+            modifier = modifier
+        )
+        return
+    }
+    var focused by remember { mutableStateOf(false) }
     val colors = liveCellColors(focused, NuvioTheme.colors.BackgroundElevated)
     val shape = CircleShape
     Box(
         modifier
             .size(32.dp)
-            .then(
-                if (liquidGlass) {
-                    Modifier.appleLiquidGlassActionButtonSurface(
-                        shape = shape,
-                        hazeState = hazeState,
-                        isFocused = focused,
-                        isSelected = false,
-                        showBorder = showBorder,
-                        videoActive = false
-                    )
-                } else {
-                    Modifier
-                        .clip(shape)
-                        .background(colors.background)
-                        .border(if (focused) 2.dp else 0.dp, colors.border, shape)
-                }
-            )
+            .clip(shape)
+            .background(colors.background)
+            .border(if (focused) 2.dp else 0.dp, colors.border, shape)
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center

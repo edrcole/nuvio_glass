@@ -75,9 +75,13 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun CatalogOrderScreen(
-    viewModel: CatalogOrderViewModel = hiltViewModel(),
+    customPageId: String? = null,
+    viewModel: CatalogOrderViewModel = hiltViewModel(key = customPageId ?: "home"),
     onBackPress: () -> Unit
 ) {
+    LaunchedEffect(customPageId) {
+        viewModel.ensureCustomPageId(customPageId)
+    }
     val uiState by viewModel.uiState.collectAsState()
     val rowsSetup: com.nuvio.tv.livetv.home.HomeRowsSetupViewModel = hiltViewModel()
     val emptyRowIds by rowsSetup.emptyRowIds.collectAsState()

@@ -958,17 +958,6 @@ private fun ProfileSelectionBackground(
                                     )
                                 )
                             )
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        animatedAvatarColor.copy(alpha = 0.26f),
-                                        animatedAvatarColor.copy(alpha = 0.09f),
-                                        Color.Transparent
-                                    ),
-                                    center = androidx.compose.ui.geometry.Offset(960f, -120f),
-                                    radius = 1150f
-                                )
-                            )
                     )
                 } else {
                     Box(

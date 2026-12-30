@@ -175,44 +175,30 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                         Text(stringResource(R.string.vod_downloads_clear_completed))
                     }
                 }
-                var backFocused by remember { mutableStateOf(false) }
-                Button(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .focusRequester(backFocusRequester)
-                        .focusProperties {
-                            if (firstItemId != null) down = firstDownloadFocusRequester
-                        }
-                        .onFocusChanged { backFocused = it.isFocused }
-                        .then(
-                            if (liquidGlass) {
-                                Modifier.appleLiquidGlassActionButtonSurface(
-                                    shape = pillShape,
-                                    hazeState = hazeState,
-                                    isFocused = backFocused,
-                                    isSelected = false,
-                                    showBorder = showBorder,
-                                    videoActive = false
-                                )
-                            } else {
-                                Modifier
+                if (liquidGlass) {
+                    com.nuvio.tv.ui.components.LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        onClick = onBack,
+                        size = 44.dp,
+                        modifier = Modifier
+                            .focusRequester(backFocusRequester)
+                            .focusProperties {
+                                if (firstItemId != null) down = firstDownloadFocusRequester
                             }
-                        ),
-                    shape = if (liquidGlass) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
-                    colors = if (liquidGlass) {
-                        ButtonDefaults.colors(
-                            containerColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            contentColor = Color.White,
-                            focusedContentColor = Color.White
-                        )
-                    } else {
-                        ButtonDefaults.colors()
+                    )
+                } else {
+                    Button(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .focusRequester(backFocusRequester)
+                            .focusProperties {
+                                if (firstItemId != null) down = firstDownloadFocusRequester
+                            },
+                        colors = ButtonDefaults.colors()
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.action_back))
                 }
             }
         }

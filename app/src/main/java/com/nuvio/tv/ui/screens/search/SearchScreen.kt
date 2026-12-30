@@ -746,6 +746,10 @@ fun SearchScreen(
             searchRowStates.values.toList().forEach { it.scrollToItem(0) }
         }
 
+        val showNetflixStartPane = !isDiscoverMode &&
+            trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH &&
+            !hasPendingUnsubmittedQuery
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -753,58 +757,58 @@ fun SearchScreen(
                 .dpadRepeatThrottle(),
             state = listState,
             contentPadding = PaddingValues(
-                top = if (isDiscoverMode) 10.dp else NuvioTheme.spacing.lg,
+                top = when {
+                    showNetflixStartPane -> 16.dp
+                    isDiscoverMode -> 10.dp
+                    else -> NuvioTheme.spacing.lg
+                },
                 bottom = NuvioTheme.spacing.lg
             ),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
-            item(key = "search_input") {
-                SearchInputField(
-                    modifier = Modifier.onFocusChanged { inputRowHasFocus = it.hasFocus },
-                    query = uiState.query,
-                    canMoveToResults = (canMoveToResults && searchScope.catalog) || hasForkResults,
-                    voiceFocusRequester = if (isVoiceSearchAvailable) voiceFocusRequester else null,
-                    searchFocusRequester = searchFocusRequester,
-                    onSearchFieldFocusChanged = { focused ->
-                        isSearchFieldFocused = focused
-                        imeTeardownKeyBypass.onTextFieldFocusChanged(focused)
-                        if (focused) lastInputWasVoice = false
-                    },
-                    onVoiceFocusChanged = { focused -> if (focused) lastInputWasVoice = true },
-                    onQueryChanged = handleQueryChanged,
-                    onQueryCleared = handleQueryCleared,
-                    onSubmit = {
-                        submitCurrentQuery(uiState.query.trim())
-                    },
-                    showVoiceSearch = isVoiceSearchAvailable,
-                    isVoiceListening = isVoiceListening,
-                    voiceRmsLevel = voiceRmsLevel,
-                    onVoiceSearch = launchVoiceSearch,
-                    onMoveToResults = {
-                        // D-pad down from the text field is the user's confirmation that the
-                        // live-search results are useful, even before a particular card opens.
-                        viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
-                        // Live TV fork: to the first section in the set order (Live TV or On Demand
-                        // when they come first; otherwise the addon rows, as usual).
-                        val firstEntry = presentSections.firstOrNull()?.let { sectionEntry(it) }
-                        if (firstEntry != null && runCatching { firstEntry.requestFocus() }.isSuccess) {
-                            focusResults = false
-                        } else {
-                            focusResults = true
-                        }
-                    },
-                    onOpenDiscover = {
-                        // Arm the restore so coming back lands on this button rather than the
-                        // default entry focus.
-                        pendingDiscoverRestoreOnResume = true
-                        onOpenDiscover()
-                    },
-                    discoverFocusRequester = discoverButtonFocusRequester,
-                    showDiscoverButton = uiState.discoverLocation == DiscoverLocation.IN_SEARCH,
-                    keyboardController = keyboardController,
-                    clearHistoryFocusRequester = if (showRecentSearches) recentClearHistoryFocusRequester else null,
-                    isScreenActive = isScreenActive
-                )
+            if (!showNetflixStartPane) {
+                item(key = "search_input") {
+                    SearchInputField(
+                        modifier = Modifier.onFocusChanged { inputRowHasFocus = it.hasFocus },
+                        query = uiState.query,
+                        canMoveToResults = (canMoveToResults && searchScope.catalog) || hasForkResults,
+                        voiceFocusRequester = if (isVoiceSearchAvailable) voiceFocusRequester else null,
+                        searchFocusRequester = searchFocusRequester,
+                        onSearchFieldFocusChanged = { focused ->
+                            isSearchFieldFocused = focused
+                            imeTeardownKeyBypass.onTextFieldFocusChanged(focused)
+                            if (focused) lastInputWasVoice = false
+                        },
+                        onVoiceFocusChanged = { focused -> if (focused) lastInputWasVoice = true },
+                        onQueryChanged = handleQueryChanged,
+                        onQueryCleared = handleQueryCleared,
+                        onSubmit = {
+                            submitCurrentQuery(uiState.query.trim())
+                        },
+                        showVoiceSearch = isVoiceSearchAvailable,
+                        isVoiceListening = isVoiceListening,
+                        voiceRmsLevel = voiceRmsLevel,
+                        onVoiceSearch = launchVoiceSearch,
+                        onMoveToResults = {
+                            viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
+                            val firstEntry = presentSections.firstOrNull()?.let { sectionEntry(it) }
+                            if (firstEntry != null && runCatching { firstEntry.requestFocus() }.isSuccess) {
+                                focusResults = false
+                            } else {
+                                focusResults = true
+                            }
+                        },
+                        onOpenDiscover = {
+                            pendingDiscoverRestoreOnResume = true
+                            onOpenDiscover()
+                        },
+                        discoverFocusRequester = discoverButtonFocusRequester,
+                        showDiscoverButton = uiState.discoverLocation == DiscoverLocation.IN_SEARCH,
+                        keyboardController = keyboardController,
+                        clearHistoryFocusRequester = if (showRecentSearches) recentClearHistoryFocusRequester else null,
+                        isScreenActive = isScreenActive
+                    )
+                }
             }
 
             if (isDiscoverMode) {
@@ -881,10 +885,12 @@ fun SearchScreen(
                             NetflixSearchStartPane(
                                 query = uiState.query,
                                 curioSuggestions = uiState.curioSuggestions,
-                                recentSearches = uiState.recentSearches,
                                 posterCardStyle = posterCardStyle,
                                 watchedMovieIds = watchedMovieIds,
                                 watchedSeriesIds = watchedSeriesIds,
+                                isVoiceListening = isVoiceListening,
+                                firstKeyFocusRequester = searchFocusRequester,
+                                discoverFocusRequester = discoverButtonFocusRequester,
                                 onAppendChar = { ch ->
                                     handleQueryChanged(uiState.query + ch)
                                 },
@@ -898,11 +904,18 @@ fun SearchScreen(
                                         handleQueryChanged(uiState.query.dropLast(1))
                                     }
                                 },
+                                onClearQuery = handleQueryCleared,
+                                onVoiceSearch = {
+                                    if (isVoiceSearchAvailable) {
+                                        launchVoiceSearch()
+                                    } else {
+                                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 onOpenDiscover = {
                                     pendingDiscoverRestoreOnResume = true
                                     onOpenDiscover()
                                 },
-                                onSearchSelected = submitRecentSearch,
                                 onItemClick = { item ->
                                     hideSearchKeyboard()
                                     onNavigateToDetail(item.id, item.apiType, "")
@@ -1905,15 +1918,18 @@ private fun SearchInputField(
 private fun NetflixSearchStartPane(
     query: String,
     curioSuggestions: List<MetaPreview>,
-    recentSearches: List<String>,
     posterCardStyle: PosterCardStyle,
     watchedMovieIds: Set<String>,
     watchedSeriesIds: Set<String>,
+    isVoiceListening: Boolean,
+    firstKeyFocusRequester: FocusRequester,
+    discoverFocusRequester: FocusRequester,
     onAppendChar: (String) -> Unit,
     onSpace: () -> Unit,
     onBackspace: () -> Unit,
+    onClearQuery: () -> Unit,
+    onVoiceSearch: () -> Unit,
     onOpenDiscover: () -> Unit,
-    onSearchSelected: (String) -> Unit,
     onItemClick: (MetaPreview) -> Unit
 ) {
     val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
@@ -1933,21 +1949,78 @@ private fun NetflixSearchStartPane(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 52.dp, end = 36.dp, top = 4.dp),
+            .padding(start = 52.dp, end = 36.dp, top = 0.dp),
         horizontalArrangement = Arrangement.spacedBy(28.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // Left column: compact Liquid Glass keyboard + Explore button below
+        // Left column: query preview + Mic button + compact Liquid Glass keyboard + Explore button below
         Column(
-            modifier = Modifier.width(248.dp),
+            modifier = Modifier.width(256.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .then(
+                            if (liquidGlassEnabled) {
+                                Modifier.appleLiquidGlassSurface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    hazeState = hazeState,
+                                    blurEnabled = hazeState != null,
+                                    tintAlpha = 0.34f,
+                                    isHighlighted = query.isNotEmpty()
+                                )
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(NuvioTheme.colors.BackgroundCard)
+                            }
+                        )
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = query.ifBlank { stringResource(R.string.search_placeholder) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (query.isBlank()) Color.White.copy(alpha = 0.55f) else Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (query.isNotEmpty()) {
+                    com.nuvio.tv.ui.components.LiquidGlassIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cd_clear_search),
+                        onClick = onClearQuery,
+                        size = 44.dp
+                    )
+                }
+
+                com.nuvio.tv.ui.components.LiquidGlassIconButton(
+                    icon = Icons.Default.Mic,
+                    contentDescription = stringResource(R.string.cd_voice_search),
+                    onClick = onVoiceSearch,
+                    size = 44.dp,
+                    isSelected = isVoiceListening
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 NetflixKeyboardKey(
-                    modifier = Modifier.weight(1f).height(34.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .focusRequester(firstKeyFocusRequester),
                     liquidGlassEnabled = liquidGlassEnabled,
                     hazeState = hazeState,
                     showBorder = showBorder,
@@ -2001,91 +2074,61 @@ private fun NetflixSearchStartPane(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Compact Netflix-style Explore tile below keyboard
-            var exploreFocused by remember { mutableStateOf(false) }
-            val exploreShape = RoundedCornerShape(if (liquidGlassEnabled) 18.dp else 12.dp)
-            Surface(
-                onClick = onOpenDiscover,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .onFocusChanged { exploreFocused = it.isFocused }
-                    .then(
-                        if (liquidGlassEnabled) {
-                            Modifier.appleLiquidGlassActionButtonSurface(
-                                shape = exploreShape,
-                                hazeState = hazeState,
-                                isFocused = exploreFocused,
-                                isSelected = false,
-                                showBorder = showBorder,
-                                videoActive = false,
-                                unfocusedAlpha = 0.36f,
-                                focusedAlpha = 0.54f
-                            )
-                        } else {
-                            Modifier
-                        }
-                    ),
-                shape = ClickableSurfaceDefaults.shape(exploreShape),
-                colors = if (liquidGlassEnabled) {
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Transparent,
-                        focusedContainerColor = Color.Transparent,
-                        contentColor = Color.White,
-                        focusedContentColor = Color.White
-                    )
-                } else {
-                    ClickableSurfaceDefaults.colors(
+            // Unified Liquid Glass Explore button below keyboard (always shown regardless of DiscoverLocation)
+            if (liquidGlassEnabled) {
+                com.nuvio.tv.ui.components.LiquidGlassPillButton(
+                    label = stringResource(R.string.discover_title),
+                    icon = Icons.Default.Explore,
+                    onClick = onOpenDiscover,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(discoverFocusRequester),
+                    height = 44.dp,
+                    shape = RoundedCornerShape(999.dp)
+                )
+            } else {
+                Surface(
+                    onClick = onOpenDiscover,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .focusRequester(discoverFocusRequester),
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
                         containerColor = NuvioTheme.colors.BackgroundCard,
                         focusedContainerColor = NuvioTheme.colors.FocusBackground,
                         contentColor = NuvioTheme.colors.TextPrimary,
                         focusedContentColor = NuvioTheme.colors.TextPrimary
                     )
-                }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Explore,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.discover_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Explore,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.discover_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White
+                        )
+                    }
                 }
             }
         }
 
-        // Right column: Recent queries (if any) + Curio "Ricerche suggerite" grid
+        // Right column: Curio "Ricerche suggerite da Curio" grid (no Gitee / recent searches)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (recentSearches.isNotEmpty()) {
-                RecentSearchesSection(
-                    recentSearches = recentSearches,
-                    onSearchSelected = onSearchSelected,
-                    onClearHistory = {},
-                    onRemoveSearch = {},
-                    onSectionFocusChanged = {},
-                    clearHistoryFocusRequester = remember { FocusRequester() },
-                    emptyHistoryFocusRequester = remember { FocusRequester() }
-                )
-            }
-
             Text(
-                text = if (curioSuggestions.isNotEmpty()) {
-                    "Ricerche suggerite da Curio"
-                } else {
-                    "Ricerche suggerite"
-                },
+                text = "Ricerche suggerite da Curio",
                 style = MaterialTheme.typography.titleLarge,
                 color = NuvioTheme.colors.TextPrimary
             )

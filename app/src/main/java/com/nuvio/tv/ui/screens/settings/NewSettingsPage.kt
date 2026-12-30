@@ -115,7 +115,10 @@ internal fun NewSettingsPage(
                 SettingsSide.STATS -> WatchStatsScreen(onClose = close, standalone = true)
                 SettingsSide.ADDONS -> AddonManagerScreen(onBackPress = close)
                 SettingsSide.PLUGINS -> PluginScreen(onBackPress = close)
-                SettingsSide.CATALOG_ORDER -> CatalogOrderScreen(onBackPress = close)
+                SettingsSide.CATALOG_ORDER -> CatalogOrderScreen(
+                    customPageId = catalogOrderPageId,
+                    onBackPress = close
+                )
                 SettingsSide.COLLECTIONS -> CollectionManagementScreen(onNavigateToEditor = links.collectionEditor, onBack = close)
                 SettingsSide.SIGN_IN -> AuthQrSignInScreen(onBackPress = close)
                 SettingsSide.SUPPORTERS -> SupportersContributorsScreen(onBackPress = close)

@@ -264,17 +264,17 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                if (id == SideMenuPages.SEARCH && r.on) {
-                                    SettingsActionRow(
-                                        title = uiText(if (pinSearchToTop) "Fissato in alto" else "Fissa in alto"),
-                                        subtitle = uiText(if (pinSearchToTop) "Separato sotto il profilo" else "Nella barra sezioni"),
-                                        value = uiText(if (pinSearchToTop) "Sì" else "No"),
-                                        onClick = { scope.launch { layout.setPinSearchToTop(!pinSearchToTop) } },
-                                        modifier = Modifier.widthIn(min = 180.dp)
-                                    )
-                                }
-                                ArrowButton(up = true, enabled = index > 0) { move(id, -1) }
-                                ArrowButton(up = false, enabled = index < order.lastIndex) { move(id, 1) }
+                                val arrowsAllowed = !(id == SideMenuPages.SEARCH && pinSearchToTop)
+                                ArrowButton(up = true, enabled = arrowsAllowed && index > 0) { move(id, -1) }
+                                ArrowButton(up = false, enabled = arrowsAllowed && index < order.lastIndex) { move(id, 1) }
+                            }
+                            if (id == SideMenuPages.SEARCH && r.on) {
+                                SettingsToggleRow(
+                                    title = uiText("Fissa in alto"),
+                                    subtitle = uiText(if (pinSearchToTop) "Attivo: separato sotto il profilo (frecce disabilitate)" else "Disattivo: nella barra laterale delle sezioni"),
+                                    checked = pinSearchToTop,
+                                    onToggle = { scope.launch { layout.setPinSearchToTop(!pinSearchToTop) } }
+                                )
                             }
                         }
                     }

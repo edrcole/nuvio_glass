@@ -453,23 +453,8 @@ fun StartupSplashScreen(
                         )
                 )
             }
-            val themeGlowColor = NuvioTheme.colors.Secondary
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    themeGlowColor.copy(alpha = 0.36f),
-                                    themeGlowColor.copy(alpha = 0.12f),
-                                    Color.Transparent
-                                ),
-                                center = center,
-                                radius = size.minDimension * 0.58f
-                            )
-                        )
-                    },
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {

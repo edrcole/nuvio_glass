@@ -48,7 +48,7 @@ class CatalogOrderViewModel @Inject constructor(
     private val curioStore: com.nuvio.tv.core.curio.CurioStore? = null,
 ) : ViewModel() {
 
-    private val customPageId: String? = (
+    private var customPageId: String? = (
         savedStateHandle.get<String>("customPageId")?.takeIf { it.isNotBlank() }
             ?: pendingCustomPageId.also { pendingCustomPageId = null }
         )?.takeIf { it.isNotBlank() }
@@ -61,6 +61,16 @@ class CatalogOrderViewModel @Inject constructor(
         CatalogOrderUiState(isCustomPageMode = customPageId != null)
     )
     val uiState: StateFlow<CatalogOrderUiState> = _uiState.asStateFlow()
+    private var observeJob: kotlinx.coroutines.Job? = null
+
+    fun ensureCustomPageId(pageId: String?) {
+        val normalized = pageId?.takeIf { it.isNotBlank() }
+        if (normalized != customPageId) {
+            customPageId = normalized
+            _uiState.update { it.copy(isCustomPageMode = normalized != null) }
+            observeCatalogs()
+        }
+    }
     private var persistedDisabledKeys: Set<String> = emptySet()
     private var persistedItemsCache: List<CatalogOrderItem> = emptyList()
     private var draftOrderKeys: List<String>? = null

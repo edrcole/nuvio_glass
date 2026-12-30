@@ -588,16 +588,23 @@ private fun EditorTextField(
 ) {
     var boxFocused by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
+    var hasFocusedField by remember { mutableStateOf(false) }
     val boxFocusRequester = remember { FocusRequester() }
     val fieldFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val shape = RoundedCornerShape(12.dp)
 
     LaunchedEffect(isEditing) {
         if (isEditing) {
-            kotlinx.coroutines.delay(50)
+            hasFocusedField = false
+            kotlinx.coroutines.delay(60)
             runCatching { fieldFocusRequester.requestFocus() }
             keyboardController?.show()
+            runCatching {
+                val imm = view.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.showSoftInput(view, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
         }
     }
 
@@ -665,7 +672,10 @@ private fun EditorTextField(
                         .fillMaxWidth()
                         .focusRequester(fieldFocusRequester)
                         .onFocusChanged {
-                            if (!it.isFocused && isEditing) {
+                            if (it.isFocused) {
+                                hasFocusedField = true
+                                keyboardController?.show()
+                            } else if (hasFocusedField && isEditing) {
                                 keyboardController?.hide()
                                 isEditing = false
                             }
