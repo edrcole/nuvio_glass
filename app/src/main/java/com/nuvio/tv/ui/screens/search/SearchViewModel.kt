@@ -59,6 +59,7 @@ class SearchViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
+    private val curioPicksSource: com.nuvio.tv.core.curio.contract.CurioPicksSource,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -119,6 +120,36 @@ class SearchViewModel @Inject constructor(
 
     init {
         posterOptions.bind(viewModelScope)
+        viewModelScope.launch {
+            curioPicksSource.picks.collectLatest { picks ->
+                val shelves = picks?.shelves.orEmpty()
+                val preferredShelf = shelves.firstOrNull {
+                    it.view == com.nuvio.tv.core.curio.contract.CurioView.General &&
+                        it.mood == com.nuvio.tv.core.curio.contract.CurioMoodId.ForYou &&
+                        it.picks.isNotEmpty()
+                } ?: shelves.firstOrNull {
+                    it.view == com.nuvio.tv.core.curio.contract.CurioView.General && it.picks.isNotEmpty()
+                } ?: shelves.firstOrNull { it.picks.isNotEmpty() }
+                val mapped = preferredShelf?.picks.orEmpty().map { pick ->
+                    val isSeries = pick.metaType.equals("series", ignoreCase = true) ||
+                        pick.kind == com.nuvio.tv.core.curio.contract.CurioTitleKind.Series
+                    com.nuvio.tv.domain.model.MetaPreview(
+                        id = pick.metaId,
+                        type = if (isSeries) com.nuvio.tv.domain.model.ContentType.SERIES else com.nuvio.tv.domain.model.ContentType.MOVIE,
+                        name = pick.title,
+                        poster = pick.poster,
+                        posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
+                        background = pick.backdrop,
+                        logo = pick.logo,
+                        description = pick.overview,
+                        releaseInfo = pick.year?.toString(),
+                        imdbRating = pick.rating,
+                        genres = pick.genres
+                    )
+                }
+                _uiState.update { it.copy(curioSuggestions = mapped) }
+            }
+        }
         viewModelScope.launch {
             watchProgressRepository.observeWatchedMovieIds()
                 .collect { ids -> _watchedMovieIds.value = ids }

@@ -92,6 +92,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val liquidGlassOpacityKey = floatPreferencesKey("liquid_glass_opacity")
     private val liquidGlassTintHexKey = stringPreferencesKey("liquid_glass_tint_hex")
     private val customPagesJsonKey = stringPreferencesKey("custom_pages_json")
+    private val pinSearchToTopKey = booleanPreferencesKey("pin_search_to_top")
     private val top10NetflixStyleEnabledKey = booleanPreferencesKey("top10_netflix_style_enabled")
     private val appleTvCardStyleEnabledKey = booleanPreferencesKey("apple_tv_card_style_enabled")
     private val appleTvDepthEnabledKey = booleanPreferencesKey("apple_tv_depth_enabled")
@@ -316,6 +317,10 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val appleTvCardStyleEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[appleTvCardStyleEnabledKey] ?: true
+    }
+
+    val pinSearchToTop: Flow<Boolean> = profileFlow { prefs ->
+        prefs[pinSearchToTopKey] ?: true
     }
 
     val appleTvDepthEnabled: Flow<Boolean> = profileFlow { prefs ->
@@ -823,6 +828,12 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setAppleTvCardStyleEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[appleTvCardStyleEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setPinSearchToTop(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[pinSearchToTopKey] = enabled
         }
     }
 

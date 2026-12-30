@@ -26,6 +26,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -452,15 +453,31 @@ fun StartupSplashScreen(
                         )
                 )
             }
+            val themeGlowColor = NuvioTheme.colors.Secondary
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    themeGlowColor.copy(alpha = 0.36f),
+                                    themeGlowColor.copy(alpha = 0.12f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = size.minDimension * 0.58f
+                            )
+                        )
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {
                 BrandWordmark(
-                    modifier = Modifier.height(88.dp),
+                    modifier = Modifier.height(104.dp),
                     contentDescription = LiveTvBranding.APP_NAME,
-                    drawableOverride = brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource
+                    drawableOverride = brandWordmarkRes ?: NuvioTheme.currentTheme.brandWordmarkResource,
+                    animateGlassReveal = true
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(

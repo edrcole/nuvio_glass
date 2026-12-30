@@ -56,6 +56,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -594,6 +595,7 @@ private fun EditorTextField(
 
     LaunchedEffect(isEditing) {
         if (isEditing) {
+            kotlinx.coroutines.delay(50)
             runCatching { fieldFocusRequester.requestFocus() }
             keyboardController?.show()
         }
@@ -618,7 +620,20 @@ private fun EditorTextField(
                 )
                 .focusRequester(boxFocusRequester)
                 .onFocusChanged { boxFocused = it.isFocused }
-                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    val native = keyEvent.nativeKeyEvent
+                    if (!isEditing && native.action == android.view.KeyEvent.ACTION_UP &&
+                        (native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                            native.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                            native.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+                    ) {
+                        isEditing = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .focusable(!isEditing)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

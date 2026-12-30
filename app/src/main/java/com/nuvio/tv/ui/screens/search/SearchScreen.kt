@@ -43,10 +43,23 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.ui.components.GridContentCard
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
 import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
 import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
 import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassActionButtonSurface
 import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.focusGroup
@@ -864,35 +877,37 @@ fun SearchScreen(
 
                 when {
                     trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH && !hasPendingUnsubmittedQuery -> {
-                        item {
-                            if (showRecentSearches) {
-                                RecentSearchesSection(
-                                    recentSearches = uiState.recentSearches,
-                                    onSearchSelected = submitRecentSearch,
-                                    onClearHistory = {
-                                        viewModel.onEvent(SearchEvent.ClearRecentSearches)
-                                    },
-                                    onRemoveSearch = { query ->
-                                        viewModel.onEvent(SearchEvent.RemoveRecentSearch(query))
-                                    },
-                                    onSectionFocusChanged = { focused ->
-                                        isRecentSearchSectionFocused = focused
-                                    },
-                                    clearHistoryFocusRequester = recentClearHistoryFocusRequester,
-                                    emptyHistoryFocusRequester = searchFocusRequester,
-                                    modifier = Modifier.padding(horizontal = 52.dp)
-                                )
-                            } else {
-                                EmptyScreenState(
-                                    title = stringResource(R.string.search_start_title),
-                                    subtitle = if (uiState.discoverLocation == DiscoverLocation.OFF) {
-                                        stringResource(R.string.search_start_subtitle_no_discover)
-                                    } else {
-                                        stringResource(R.string.search_start_subtitle)
-                                    },
-                                    icon = Icons.Default.Search
-                                )
-                            }
+                        item(key = "netflix_search_start") {
+                            NetflixSearchStartPane(
+                                query = uiState.query,
+                                curioSuggestions = uiState.curioSuggestions,
+                                recentSearches = uiState.recentSearches,
+                                posterCardStyle = posterCardStyle,
+                                watchedMovieIds = watchedMovieIds,
+                                watchedSeriesIds = watchedSeriesIds,
+                                onAppendChar = { ch ->
+                                    handleQueryChanged(uiState.query + ch)
+                                },
+                                onSpace = {
+                                    if (uiState.query.isNotEmpty() && !uiState.query.endsWith(' ')) {
+                                        handleQueryChanged(uiState.query + " ")
+                                    }
+                                },
+                                onBackspace = {
+                                    if (uiState.query.isNotEmpty()) {
+                                        handleQueryChanged(uiState.query.dropLast(1))
+                                    }
+                                },
+                                onOpenDiscover = {
+                                    pendingDiscoverRestoreOnResume = true
+                                    onOpenDiscover()
+                                },
+                                onSearchSelected = submitRecentSearch,
+                                onItemClick = { item ->
+                                    hideSearchKeyboard()
+                                    onNavigateToDetail(item.id, item.apiType, "")
+                                }
+                            )
                         }
                     }
 
@@ -1882,6 +1897,281 @@ private fun SearchInputField(
                     tint = if (liquidGlassEnabled) Color.White else NuvioTheme.colors.TextPrimary
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NetflixSearchStartPane(
+    query: String,
+    curioSuggestions: List<MetaPreview>,
+    recentSearches: List<String>,
+    posterCardStyle: PosterCardStyle,
+    watchedMovieIds: Set<String>,
+    watchedSeriesIds: Set<String>,
+    onAppendChar: (String) -> Unit,
+    onSpace: () -> Unit,
+    onBackspace: () -> Unit,
+    onOpenDiscover: () -> Unit,
+    onSearchSelected: (String) -> Unit,
+    onItemClick: (MetaPreview) -> Unit
+) {
+    val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val keyRows = remember {
+        listOf(
+            listOf("a", "b", "c", "d", "e", "f"),
+            listOf("g", "h", "i", "j", "k", "l"),
+            listOf("m", "n", "o", "p", "q", "r"),
+            listOf("s", "t", "u", "v", "w", "x"),
+            listOf("y", "z", "1", "2", "3", "4"),
+            listOf("5", "6", "7", "8", "9", "0")
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp, end = 36.dp, top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        // Left column: compact Liquid Glass keyboard + Explore button below
+        Column(
+            modifier = Modifier.width(248.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                NetflixKeyboardKey(
+                    modifier = Modifier.weight(1f).height(34.dp),
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    hazeState = hazeState,
+                    showBorder = showBorder,
+                    onClick = onSpace
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SpaceBar,
+                        contentDescription = "Spazio",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                NetflixKeyboardKey(
+                    modifier = Modifier.weight(1f).height(34.dp),
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    hazeState = hazeState,
+                    showBorder = showBorder,
+                    onClick = onBackspace
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = "Cancella",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            keyRows.forEach { rowKeys ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowKeys.forEach { ch ->
+                        NetflixKeyboardKey(
+                            modifier = Modifier.weight(1f).height(34.dp),
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            hazeState = hazeState,
+                            showBorder = showBorder,
+                            onClick = { onAppendChar(ch) }
+                        ) {
+                            Text(
+                                text = ch,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Compact Netflix-style Explore tile below keyboard
+            var exploreFocused by remember { mutableStateOf(false) }
+            val exploreShape = RoundedCornerShape(if (liquidGlassEnabled) 18.dp else 12.dp)
+            Surface(
+                onClick = onOpenDiscover,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .onFocusChanged { exploreFocused = it.isFocused }
+                    .then(
+                        if (liquidGlassEnabled) {
+                            Modifier.appleLiquidGlassActionButtonSurface(
+                                shape = exploreShape,
+                                hazeState = hazeState,
+                                isFocused = exploreFocused,
+                                isSelected = false,
+                                showBorder = showBorder,
+                                videoActive = false,
+                                unfocusedAlpha = 0.36f,
+                                focusedAlpha = 0.54f
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                shape = ClickableSurfaceDefaults.shape(exploreShape),
+                colors = if (liquidGlassEnabled) {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        focusedContentColor = Color.White
+                    )
+                } else {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContentColor = NuvioTheme.colors.TextPrimary
+                    )
+                }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Explore,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.discover_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // Right column: Recent queries (if any) + Curio "Ricerche suggerite" grid
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (recentSearches.isNotEmpty()) {
+                RecentSearchesSection(
+                    recentSearches = recentSearches,
+                    onSearchSelected = onSearchSelected,
+                    onClearHistory = {},
+                    onRemoveSearch = {},
+                    onSectionFocusChanged = {},
+                    clearHistoryFocusRequester = remember { FocusRequester() },
+                    emptyHistoryFocusRequester = remember { FocusRequester() }
+                )
+            }
+
+            Text(
+                text = if (curioSuggestions.isNotEmpty()) {
+                    "Ricerche suggerite da Curio"
+                } else {
+                    "Ricerche suggerite"
+                },
+                style = MaterialTheme.typography.titleLarge,
+                color = NuvioTheme.colors.TextPrimary
+            )
+
+            if (curioSuggestions.isNotEmpty()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.fillMaxWidth().height(540.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
+                ) {
+                    gridItemsIndexed(
+                        items = curioSuggestions.take(24),
+                        key = { index, item -> "curio_sug_${item.apiType}_${item.id}_$index" }
+                    ) { _, item ->
+                        GridContentCard(
+                            item = item,
+                            onClick = { onItemClick(item) },
+                            posterCardStyle = posterCardStyle,
+                            showLabel = false,
+                            isWatched = item.id in watchedMovieIds || item.id in watchedSeriesIds
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = "Inizia a scrivere o esplora i cataloghi",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NuvioTheme.colors.TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetflixKeyboardKey(
+    modifier: Modifier = Modifier,
+    liquidGlassEnabled: Boolean,
+    hazeState: dev.chrisbanes.haze.HazeState?,
+    showBorder: Boolean,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val keyShape = RoundedCornerShape(if (liquidGlassEnabled) 10.dp else 8.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .then(
+                if (liquidGlassEnabled) {
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = keyShape,
+                        hazeState = hazeState,
+                        isFocused = focused,
+                        isSelected = false,
+                        showBorder = showBorder,
+                        videoActive = false,
+                        unfocusedAlpha = 0.28f,
+                        focusedAlpha = 0.54f
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        shape = ClickableSurfaceDefaults.shape(keyShape),
+        colors = if (liquidGlassEnabled) {
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                contentColor = Color.White,
+                focusedContentColor = Color.White
+            )
+        } else {
+            ClickableSurfaceDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContentColor = NuvioTheme.colors.OnSecondary
+            )
+        }
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }

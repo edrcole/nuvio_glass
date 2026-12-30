@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -288,6 +290,7 @@ internal fun AppleTvLiquidGlassLeftSidebar(
     isExpanded: Boolean,
     blurEnabled: Boolean,
     hazeState: HazeState,
+    pinSearchToTop: Boolean = true,
     profiles: List<UserProfile>,
     activeProfile: UserProfile?,
     activeProfileAvatarImageUrl: String?,
@@ -304,8 +307,15 @@ internal fun AppleTvLiquidGlassLeftSidebar(
     onProfileFocusStateChanged: (canMoveRightInsideProfile: Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val navTabs = remember(drawerItems) {
-        drawerItems.filter { it.route != Screen.Settings.route && !it.isGroup }
+    val pinnedSearchItem = remember(drawerItems, pinSearchToTop) {
+        if (pinSearchToTop) drawerItems.firstOrNull { it.route == Screen.Search.route } else null
+    }
+    val navTabs = remember(drawerItems, pinnedSearchItem) {
+        drawerItems.filter {
+            it.route != Screen.Settings.route &&
+                !it.isGroup &&
+                (pinnedSearchItem == null || it.route != Screen.Search.route)
+        }
     }
     val settingsItem = remember(drawerItems) {
         drawerItems.firstOrNull { it.route == Screen.Settings.route }
@@ -313,14 +323,27 @@ internal fun AppleTvLiquidGlassLeftSidebar(
 
     val profileButtonRequester = remember { FocusRequester() }
     val secondaryProfileRequester = remember { FocusRequester() }
+    val pinnedSearchRequester = pinnedSearchItem?.route?.let { drawerItemFocusRequesters[it] } ?: remember { FocusRequester() }
     val settingsRequester = settingsItem?.route?.let { drawerItemFocusRequesters[it] } ?: remember { FocusRequester() }
 
     var isProfileFocused by remember { mutableStateOf(false) }
     var isSecondaryProfileFocused by remember { mutableStateOf(false) }
+    var isPinnedSearchFocused by remember { mutableStateOf(false) }
     var isSettingsFocused by remember { mutableStateOf(false) }
     var focusedTabRoute by remember { mutableStateOf<String?>(null) }
     var lastStepMoveAtMs by remember { mutableLongStateOf(0L) }
     var hasInitializedBubble by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isPinnedSearchFocused, isExpanded) {
+        if (!isExpanded || !isPinnedSearchFocused) return@LaunchedEffect
+        val target = pinnedSearchItem?.route ?: return@LaunchedEffect
+        if (target == selectedDrawerRoute) return@LaunchedEffect
+        delay(VERTICAL_SETTLE_DELAY_MS)
+        if (isExpanded && isPinnedSearchFocused) {
+            onLastVisitedTabRouteChange(target)
+            onSettleRoute(target)
+        }
+    }
 
     // Return to the currently active/settled section (selectedDrawerRoute), never an intermediate tab passed through!
     val returnTabRoute = selectedDrawerRoute
@@ -411,6 +434,11 @@ internal fun AppleTvLiquidGlassLeftSidebar(
         targetValue = if (profileActive) 1.06f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "leftProfileScale"
+    )
+    val pinnedSearchScale by animateFloatAsState(
+        targetValue = if (isPinnedSearchFocused) 1.12f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "leftPinnedSearchScale"
     )
     val centerBarScale by animateFloatAsState(
         targetValue = if (focusedTabRoute != null) 1.035f else 1f,
@@ -521,12 +549,16 @@ internal fun AppleTvLiquidGlassLeftSidebar(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.Start
         ) {
-            // 1. TOP-LEFT SEPARATE PROFILE PILL
+            // 1. TOP-LEFT SEPARATE PROFILE PILL (+ PINNED SEARCH CIRCLE BELOW IT)
             // Unfocused: 44.dp circle. Focused: expands to show Name + "Cambia profilo" + 2nd account quick circle!
             // Pressing OK on primary opens Nuvio's Profile Selection screen.
             val profileName = activeProfile?.name?.takeIf { it.isNotBlank() } ?: "Profilo"
             val profileColor = activeProfile?.avatarColorHex ?: "#1E88E5"
 
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
             Box(
                 modifier = Modifier
                     .zIndex(3f)
@@ -661,7 +693,7 @@ internal fun AppleTvLiquidGlassLeftSidebar(
                         .focusRequester(profileButtonRequester)
                         .focusProperties {
                             canFocus = isExpanded
-                            down = returnTabRoute?.let { drawerItemFocusRequesters[it] } ?: settingsRequester
+                            down = if (pinnedSearchItem != null) pinnedSearchRequester else (returnTabRoute?.let { drawerItemFocusRequesters[it] } ?: settingsRequester)
                             if (secondaryProfile != null) right = secondaryProfileRequester
                         }
                         .onFocusChanged {
@@ -743,7 +775,7 @@ internal fun AppleTvLiquidGlassLeftSidebar(
                                 .focusProperties {
                                     canFocus = isExpanded
                                     left = profileButtonRequester
-                                    down = returnTabRoute?.let { drawerItemFocusRequesters[it] } ?: settingsRequester
+                                    down = if (pinnedSearchItem != null) pinnedSearchRequester else (returnTabRoute?.let { drawerItemFocusRequesters[it] } ?: settingsRequester)
                                 }
                                 .onFocusChanged { isSecondaryProfileFocused = it.hasFocus }
                         ) {
@@ -787,6 +819,58 @@ internal fun AppleTvLiquidGlassLeftSidebar(
                         }
                     }
                 }
+                }
+            }
+            }
+            if (pinnedSearchItem != null) {
+                val isSearchSelected = selectedDrawerRoute == Screen.Search.route
+                Surface(
+                    onClick = { onSelectRouteImmediate(Screen.Search.route) },
+                    shape = ClickableSurfaceDefaults.shape(CircleShape),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        pressedContainerColor = Color.Transparent
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    modifier = Modifier
+                        .zIndex(2f)
+                        .graphicsLayer {
+                            scaleX = pinnedSearchScale
+                            scaleY = pinnedSearchScale
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .size(44.dp)
+                        .appleLiquidGlassSurface(
+                            shape = CircleShape,
+                            hazeState = hazeState,
+                            blurEnabled = blurEnabled && !isLegacyAndroid,
+                            tintAlpha = if (isSearchSelected) 0.48f else 0.36f,
+                            isHighlighted = isPinnedSearchFocused || isSearchSelected
+                        )
+                        .then(
+                            if (showBorder && isPinnedSearchFocused) {
+                                Modifier.border(1.2.dp, focusBorderBrush, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .focusRequester(pinnedSearchRequester)
+                        .focusProperties {
+                            canFocus = isExpanded
+                            up = profileButtonRequester
+                            down = returnTabRoute?.let { drawerItemFocusRequesters[it] } ?: settingsRequester
+                        }
+                        .onFocusChanged { isPinnedSearchFocused = it.hasFocus }
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = pinnedSearchItem.icon ?: Icons.Default.Search,
+                            contentDescription = pinnedSearchItem.label,
+                            tint = if (isPinnedSearchFocused || isSearchSelected) Color.White else Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
             }
@@ -884,7 +968,7 @@ internal fun AppleTvLiquidGlassLeftSidebar(
                                 .focusRequester(requester)
                                 .focusProperties {
                                     canFocus = isExpanded
-                                    if (index == 0) up = profileButtonRequester
+                                    if (index == 0) up = if (pinnedSearchItem != null) pinnedSearchRequester else profileButtonRequester
                                     if (index == navTabs.lastIndex && settingsItem != null) down = settingsRequester
                                 }
                                 .onFocusChanged { state ->

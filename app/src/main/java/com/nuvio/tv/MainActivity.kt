@@ -1784,7 +1784,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                 com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled provides mainUiPrefs.appleTvBorderEnabled
                             ) {
                                 if (modernSidebarEnabled) {
+                                    val pinSearchToTop by layoutPreferenceDataStore.pinSearchToTop.collectAsState(initial = true)
                                     ModernSidebarScaffold(
+                                        pinSearchToTop = pinSearchToTop,
                                         longPressBackHeld = longPressBackHeld,
                                         navController = navController,
                                         startDestination = startDestination,
@@ -2873,6 +2875,7 @@ private fun LegacySidebarButton(
 
 @Composable
 private fun ModernSidebarScaffold(
+    pinSearchToTop: Boolean = true,
     longPressBackHeld: MutableState<Boolean>,
     navController: NavHostController,
     startDestination: String,
@@ -3363,6 +3366,7 @@ private fun ModernSidebarScaffold(
                             isExpanded = isSidebarExpanded,
                             blurEnabled = modernSidebarBlurEnabled,
                             hazeState = sidebarHazeState,
+                            pinSearchToTop = pinSearchToTop,
                             profiles = profiles,
                             activeProfile = activeProfile,
                             activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,

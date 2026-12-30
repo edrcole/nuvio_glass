@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
@@ -118,19 +119,16 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Download, contentDescription = null, tint = NuvioTheme.colors.TextPrimary)
                 Spacer(Modifier.size(14.dp))
-                Column {
-                    Text(stringResource(R.string.vod_downloads_title), style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        text = stringResource(
-                            R.string.vod_downloads_summary,
-                            state.active.size,
-                            state.completed.size,
-                            RecordingStorage.sizeLabel(state.totalDownloadedBytes, Locale.getDefault())
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NuvioTheme.colors.TextSecondary
-                    )
-                }
+                Text(
+                    text = stringResource(
+                        R.string.vod_downloads_summary,
+                        state.active.size,
+                        state.completed.size,
+                        RecordingStorage.sizeLabel(state.totalDownloadedBytes, Locale.getDefault())
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NuvioTheme.colors.TextPrimary
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val liquidGlass = LocalLiquidGlassButtonsEnabled.current
@@ -211,20 +209,39 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                     } else {
                         ButtonDefaults.colors()
                     }
-                ) { Text(stringResource(R.string.action_back)) }
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.action_back))
+                }
             }
         }
 
         Spacer(Modifier.height(18.dp))
+        val liquidGlassCards = LocalLiquidGlassButtonsEnabled.current
+        val cardsHazeState = LocalLiquidGlassHazeState.current
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             destinations.forEach { destination ->
                 val total = destination.totalBytes
                 val stored = (completedBytesByDestination[destination.id] ?: 0L) +
                     (activeBytesByDestination[destination.id] ?: 0L)
+                val destShape = RoundedCornerShape(if (liquidGlassCards) 16.dp else 12.dp)
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(12.dp))
+                        .then(
+                            if (liquidGlassCards) {
+                                Modifier.appleLiquidGlassSurface(
+                                    shape = destShape,
+                                    hazeState = cardsHazeState,
+                                    blurEnabled = cardsHazeState != null,
+                                    tintAlpha = 0.34f,
+                                    isHighlighted = false
+                                )
+                            } else {
+                                Modifier.background(NuvioTheme.colors.BackgroundCard, destShape)
+                            }
+                        )
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

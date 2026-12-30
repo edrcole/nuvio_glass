@@ -200,6 +200,8 @@ fun CatalogOrderScreen(
                         onToggleEnabled = { viewModel.toggleCatalogEnabled(item.disableKey) },
                         actionsEnabled = uiState.movingKey == null || isMoving,
                         hiddenEmpty = item.liveRow?.id?.let { it in emptyRowIds } == true,
+                        isCustomPageMode = uiState.isCustomPageMode,
+                        customPageTitle = uiState.customPageTitle,
                     )
                 }
                 SettingsVerticalScrollIndicators(
@@ -410,6 +412,8 @@ private fun CatalogOrderCard(
     onToggleEnabled: () -> Unit,
     actionsEnabled: Boolean,
     hiddenEmpty: Boolean = false,
+    isCustomPageMode: Boolean = false,
+    customPageTitle: String? = null,
 ) {
     val cardColor by animateColorAsState(
         targetValue = if (isMoving) {
@@ -489,7 +493,11 @@ private fun CatalogOrderCard(
                     if (item.isDisabled) {
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
                         Text(
-                            text = stringResource(R.string.catalog_order_disabled_on_home),
+                            text = if (isCustomPageMode) {
+                                "Disabilitato in ${customPageTitle ?: "questa pagina"}"
+                            } else {
+                                stringResource(R.string.catalog_order_disabled_on_home)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = NuvioTheme.colors.Error
                         )

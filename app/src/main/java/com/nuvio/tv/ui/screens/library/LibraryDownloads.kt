@@ -68,22 +68,15 @@ import java.io.File
  */
 @Composable
 internal fun LibraryDownloadsHeader(count: Int, activeCount: Int = 0) {
-    Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
-        Text(
-            text = stringResource(R.string.library_downloads_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = NuvioTheme.colors.TextPrimary
-        )
-        Text(
-            text = when {
-                count == 0 && activeCount == 0 -> stringResource(R.string.library_downloads_empty)
-                activeCount > 0 -> stringResource(R.string.library_downloads_summary_active, count, activeCount)
-                else -> stringResource(R.string.library_downloads_summary, count)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = NuvioTheme.colors.TextSecondary
-        )
-    }
+    Text(
+        text = when {
+            count == 0 && activeCount == 0 -> stringResource(R.string.library_downloads_empty)
+            activeCount > 0 -> stringResource(R.string.library_downloads_summary_active, count, activeCount)
+            else -> stringResource(R.string.library_downloads_summary, count)
+        },
+        style = MaterialTheme.typography.bodyLarge,
+        color = NuvioTheme.colors.TextSecondary
+    )
 }
 
 /**

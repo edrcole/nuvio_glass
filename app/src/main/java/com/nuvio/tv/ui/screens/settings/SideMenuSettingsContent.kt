@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -74,6 +75,7 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
     val sportsSettings by sports.settings.collectAsStateWithLifecycle()
     val follows by calendar.follows.collectAsStateWithLifecycle()
     val discover by layout.discoverLocation.collectAsStateWithLifecycle(initialValue = DiscoverLocation.IN_SEARCH)
+    val pinSearchToTop by layout.pinSearchToTop.collectAsStateWithLifecycle(initialValue = true)
     val customPages by layout.customPages.collectAsStateWithLifecycle(initialValue = emptyList())
     val onDemandHas by onDemand.hasContent.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -260,6 +262,15 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                                         checked = r.on,
                                         onToggle = r.onClick,
                                         modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (id == SideMenuPages.SEARCH && r.on) {
+                                    SettingsActionRow(
+                                        title = uiText(if (pinSearchToTop) "Fissato in alto" else "Fissa in alto"),
+                                        subtitle = uiText(if (pinSearchToTop) "Separato sotto il profilo" else "Nella barra sezioni"),
+                                        value = uiText(if (pinSearchToTop) "Sì" else "No"),
+                                        onClick = { scope.launch { layout.setPinSearchToTop(!pinSearchToTop) } },
+                                        modifier = Modifier.widthIn(min = 180.dp)
                                     )
                                 }
                                 ArrowButton(up = true, enabled = index > 0) { move(id, -1) }
