@@ -62,9 +62,13 @@ jobs:
           MERGE_EXIT=$?
           set -e
 
-          # Always keep Nuvio Glass version of README, workflows, docs, branding, splash, icons, banners, and app name
+          # Always keep Nuvio Glass version of README, workflows, legal/privacy docs, branding, splash, icons, banners, and app name
           PROTECTED_PATHS=(
+            "LICENSE"
             "README.md"
+            "PRIVACY.md"
+            "MODIFICATIONS.md"
+            "THIRD_PARTY_NOTICES.md"
             ".github/workflows"
             "CONTRIBUTING.md"
             "RELEASE_NOTES.md"
@@ -76,6 +80,8 @@ jobs:
             "app/src/main/res/drawable*/nuvio_glass_wordmark*"
             "app/src/main/java/com/nuvio/tv/ui/theme/ThemeBranding.kt"
             "app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt"
+            "app/src/main/java/com/nuvio/tv/ui/screens/settings/LicensesAttributionsScreen.kt"
+            "app/src/main/java/com/nuvio/tv/ui/screens/settings/AboutScreen.kt"
             "app/src/main/res/values/strings.xml"
             "app/src/full/res/values*/livetv_app_name.xml"
             "app/src/debug/res/values/strings.xml"
@@ -101,13 +107,18 @@ jobs:
           fi
 
           if [ -f .git/MERGE_HEAD ]; then
-            git commit --no-edit --allow-empty -m "Sync code updates from Nuvio One $LATEST_TAG (preserve Nuvio Glass branding)"
+            DEP_CHANGES=$(git diff --cached --name-only -- app/build.gradle.kts gradle/libs.versions.toml app/libs native app/src/main/assets/licenses || true)
+            git commit --no-edit --allow-empty -m "Sync code updates from Nuvio One $LATEST_TAG (preserve Nuvio Glass branding & legal notices)"
             git push origin custom
             echo "Successfully synced with Nuvio One $LATEST_TAG!"
+            DEP_NOTE=""
+            if [ -n "$DEP_CHANGES" ]; then
+              DEP_NOTE="\n\n### Dependency / License Review Needed:\nUpstream changed the following dependency or license paths—verify \`THIRD_PARTY_NOTICES.md\` and \`LicensesAttributionsScreen.kt\`:\n\`\`\`\n${DEP_CHANGES}\n\`\`\`"
+            fi
             ISSUE_URL=$(gh issue create --repo "${{ github.repository }}" \
               --title "[Sync OK] Merged Nuvio One $LATEST_TAG ($BEHIND commits)" \
-              --body "@edrcole Automatic sync with \`zoga2o3-ops/Nuvio-One\` (\`$LATEST_TAG\`) succeeded cleanly.\n\n### Recent merged commits:\n\`\`\`\n${COMMITS_LOG}\n\`\`\`" || true)
-            if [ -n "$ISSUE_URL" ]; then
+              --body "@edrcole Automatic sync with \`zoga2o3-ops/Nuvio-One\` (\`$LATEST_TAG\`) succeeded cleanly.\n\n### Recent merged commits:\n\`\`\`\n${COMMITS_LOG}\n\`\`\`${DEP_NOTE}" || true)
+            if [ -n "$ISSUE_URL" ] && [ -z "$DEP_CHANGES" ]; then
               gh issue close "$ISSUE_URL" --repo "${{ github.repository }}" --reason completed || true
             fi
           else

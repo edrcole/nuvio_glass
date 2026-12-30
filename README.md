@@ -4,7 +4,7 @@
 
 # Nuvio Glass
 
-**Apple TV / Liquid Glass edition of Nuvio One for Google TV, Android TV and Fire TV.**
+**An unofficial Nuvio One fork featuring a custom glass-inspired interface for Android TV, Google TV and Fire TV.**
 
 [![Latest release](https://img.shields.io/github/v/release/edrcole/nuvio_glass?label=latest&style=for-the-badge)](https://github.com/edrcole/nuvio_glass/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/edrcole/nuvio_glass/total?style=for-the-badge)](https://github.com/edrcole/nuvio_glass/releases)
@@ -20,7 +20,7 @@
 
 ## What is Nuvio Glass
 
-**Nuvio Glass** is a customized Android TV fork built on top of **[Nuvio One](https://github.com/zoga2o3-ops/Nuvio-One)** (and **[Nuvio](https://github.com/NuvioMedia/NuvioTV)**). It keeps the entire Nuvio One ecosystem intact while introducing an **Apple TV / Liquid Glass** interface, customizable Home-style sections (**Add New Pages**), a redesigned profile experience, and targeted anti-lag optimizations for Android TV remotes and older devices.
+**Nuvio Glass** is a customized Android TV fork built on top of **[Nuvio One](https://github.com/zoga2o3-ops/Nuvio-One)** (and **[Nuvio](https://github.com/NuvioMedia/NuvioTV)**). It keeps the entire Nuvio One ecosystem intact while introducing a **custom glass-inspired interface (Liquid Glass)**, customizable Home-style sections (**Add New Pages**), a redesigned profile experience, and targeted anti-lag optimizations for Android TV remotes and older devices.
 
 ### Built-in Ecosystem (Inherited from [Nuvio One](https://github.com/zoga2o3-ops/Nuvio-One))
 Everything you already get in Nuvio One works out of the box—check the [Nuvio One repository](https://github.com/zoga2o3-ops/Nuvio-One) for full documentation on each module:
@@ -96,9 +96,11 @@ Create up to **2 custom Home-style sections** directly from **Settings → Menu 
 
    | Device | APK |
    |---|---|
-   | Most modern Google TV & Android TV boxes | `app-full-arm64-v8a-release.apk` |
-   | Fire TV sticks, older or 32-bit Android TV boxes | `app-full-armeabi-v7a-release.apk` |
-   | Not sure (works on all devices, larger file) | `app-full-universal-release.apk` |
+   | Most modern Google TV & Android TV boxes | `nuvio-glass-<VERSION>-arm64-v8a.apk` |
+   | Fire TV sticks, older or 32-bit Android TV boxes | `nuvio-glass-<VERSION>-armeabi-v7a.apk` |
+   | Not sure (works on all devices, larger file) | `nuvio-glass-<VERSION>-universal.apk` |
+
+   *(Historical releases `v1.0.0`–`v1.1.0` used `app-full-*-release.apk` and `v1.1.1`–`v1.1.3` used `nuvioone-*`.)*
 
 3. Install it using a file manager or an app like **Downloader**, allowing installs from unknown sources when prompted.
 4. Requires **Android 7.0+** (Fire OS 6 or newer). Installs under its own package (`com.nuvio.glass.tv`), so it can coexist alongside official Nuvio or Nuvio One.
@@ -192,17 +194,22 @@ You need **JDK 17** and the **Android SDK**:
 
 ## Credits
 
-- **[Nuvio](https://github.com/NuvioMedia/NuvioTV)** by the NuvioMedia team — original app and core platform.
-- **[Nuvio One](https://github.com/zoga2o3-ops/Nuvio-One)** by `zoga2o3-ops` — OneTube, Music, VPN, and unified Android TV fork that Nuvio Glass is built upon.
-- **[NuvioPlusIPTV](https://github.com/homelessbrian/NuvioPlusIPTV)** by `homelessbrian` — TiviMate-inspired Live TV guide, Sports hub, Calendar, recordings, and On Demand.
-- **[AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)** by Kyant — AGSL Liquid Glass rendering library for Android 13+.
-- **[SmartTube](https://github.com/yuliskov/SmartTube) / [MediaServiceCore](https://github.com/yuliskov/MediaServiceCore)** by Yurii Liskov (MIT license) — YouTube playback engine in `mediaservicecore/`.
-- **[BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh (GPL-3.0) — YouTube Music catalog client and Music UI design.
-- **[SponsorBlock](https://sponsor.ajay.app)** and **[DeArrow](https://dearrow.ajay.app)** by Ajay Ramachandran and contributors (CC BY-NC-SA 4.0).
+- **[Nuvio](https://github.com/NuvioMedia/NuvioTV)** by the NuvioMedia team (Tapframe & contributors) — original app and core platform (GPL-3.0).
+- **[NuvioPlusIPTV](https://github.com/homelessbrian/NuvioPlusIPTV)** by `homelessbrian` and contributors — TiviMate-inspired Live TV guide, Sports hub, Calendar, recordings, and On Demand (GPL-3.0).
+- **[Nuvio One](https://github.com/zoga2o3-ops/Nuvio-One)** by `zoga2o3-ops` and contributors — OneTube, Music, VPN, Franchise Road Maps integration, and unified Android TV fork that Nuvio Glass is built upon (GPL-3.0).
+- **[Jellyfin Doomsday](https://github.com/tjklint/jellyfin-doomsday)** by `tjklint` — Franchise Road Maps data and layout concept (GPL-3.0).
+- **[AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)** (`backdrop`) by Kyant (`Apache-2.0`) and **[Haze](https://github.com/chrisbanes/haze)** by Chris Banes (`Apache-2.0`) — glass refraction and background blur effects.
+- **[SmartTube](https://github.com/yuliskov/SmartTube) / [MediaServiceCore](https://github.com/yuliskov/MediaServiceCore)** by Yurii Liskov (`MIT`) — YouTube playback engine in `mediaservicecore/`.
+- **[BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh (`GPL-3.0`) — YouTube Music catalog client and Music UI design.
+- **[SponsorBlock](https://sponsor.ajay.app)** and **[DeArrow](https://dearrow.ajay.app)** by Ajay Ramachandran and contributors (`CC BY-NC-SA 4.0`).
+- **[Game-icons.net](https://game-icons.net)** (`CC BY 3.0`) — Franchise emblem icons by **Delapouite**, **Lorc**, and **Skoll** (see [franchise_emblems_CREDITS.md](app/src/main/assets/licenses/franchise_emblems_CREDITS.md)).
+- **Fonts**: **Big Shoulders Display** (`xotypeco/big_shoulders`, `SIL OFL 1.1`), **Schibsted Grotesk** (`SIL OFL 1.1`), **Inter**, **DM Sans**, **Sora** (`SIL OFL 1.1`), and **Open Sans** (`Apache-2.0`).
+- **Playback, VPN & Native Engines**: AndroidX Media3 / ExoPlayer (`Apache-2.0`), FFmpeg (`LGPL-2.1+`/`GPL`), `libmpv` / `mpv-android` (`MIT`/`GPL-2.0+`), `libVLC` (`LGPL-2.1+`), `nuvio-libass` (`ISC`/`MIT`), `libdovi` (`MIT`), `nextlib-mediainfo` (`GPL-3.0`), `quickjs-kt` (`MIT`/`Apache-2.0`), `Anime4K` (`MIT`), `AutoEq` (`MIT`) & `Spinorama` (`GPL-3.0`), `sherpa-onnx` (`Apache-2.0`) & `Silero VAD` (`MIT`), `nuvio-usenet-engine` (`GPL-3.0`), `Comskip` (`GPL-3.0`), **WireGuard** (`MIT`), **OpenVPN 2** (`GPL-2.0`) & **OpenVPN 3 Core** (`AGPL-3.0`), **Supabase**, and **Sentry**.
 - Sports scores and schedules from ESPN, [TheSportsDB](https://www.thesportsdb.com), [FotMob](https://www.fotmob.com), [WWE.com](https://www.wwe.com), [All Elite Wrestling](https://www.allelitewrestling.com), [TNA Wrestling](https://tnawrestling.com), [Box.live](https://box.live), [BoxingScene](https://www.boxingscene.com), and sporting-events.org.
-- WireGuard tunnelling powered by the WireGuard Android library and Go backend; UI built with Kotlin, Jetpack Compose, TV Material 3, and Media3 / ExoPlayer.
 
-> This is an unofficial community fork. It is **not affiliated with or endorsed by NuvioMedia, Nuvio One, NuvioPlusIPTV, SmartTube, SponsorBlock, DeArrow, TiviMate, Plex, Silo, Jellyfin, Emby, WireGuard, Google, or YouTube**. Please report Nuvio Glass issues here rather than to upstream projects.
+See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** for the full inventory of libraries, licenses, and asset attributions, and **[MODIFICATIONS.md](MODIFICATIONS.md)** for a dated summary of changes in this fork.
+
+> **Non-Affiliation Disclaimer:** This is an **unofficial, independent community fork**. It is **not affiliated with, endorsed by, or sponsored by Apple Inc. (Apple TV / Liquid Glass), Netflix Inc., Google LLC (Android TV / Google TV / YouTube), Amazon (Fire TV), Spotify, NuvioMedia, Nuvio One, NuvioPlusIPTV, SmartTube, SponsorBlock, DeArrow, TiviMate, Plex, Silo, Jellyfin, Emby, or WireGuard**. Please report Nuvio Glass issues here rather than to upstream projects.
 
 ---
 
@@ -210,4 +217,6 @@ You need **JDK 17** and the **Android SDK**:
 
 This application is a **client-side media player only**. It does not host, store, index, or distribute any media, and it ships with no TV channels, playlists, or content sources. Users are solely responsible for ensuring they own or are authorized to access any sources they configure. See Nuvio's [legal and DMCA notice](https://github.com/NuvioMedia/NuvioTV#legal--dmca), which applies here as well.
 
-Licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). If you distribute modified builds, you must also make their source code available under GPL-3.0.
+- **License:** Licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). If you distribute modified builds, you must also make their corresponding source code available under GPL-3.0.
+- **Privacy:** See [PRIVACY.md](PRIVACY.md).
+- **Modifications & Third-Party Notices:** See [MODIFICATIONS.md](MODIFICATIONS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

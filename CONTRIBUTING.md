@@ -1,178 +1,30 @@
-# Contributing
+# Contributing to Nuvio Glass
 
-Thanks for helping improve NuvioTV.
+Thanks for your interest in **Nuvio Glass** (`edrcole/nuvio_glass`), an unofficial community fork of **Nuvio One** (`zoga2o3-ops/Nuvio-One`) and **NuvioTV** (`NuvioMedia/NuvioTV`).
 
-## Strict rules - read before opening anything
-
-These rules are enforced strictly. Issues and PRs that do not follow them will be closed without review.
+> **GPL-3.0 Fork Rights Notice:** Any contribution or Pull Request guidelines below apply only to Pull Requests submitted directly to this repository (`edrcole/nuvio_glass`). They do **not** restrict or limit your rights under the **GNU General Public License v3.0 (GPL-3.0)** ([LICENSE](LICENSE)) to copy, modify, fork, and redistribute the software.
 
 ---
 
-## What PRs are for
+## 1. Repository Structure & Branching
 
-Pull requests are accepted only when they fit one of these categories:
-
-- Reproducible bug fixes for documented issues
-- UI glitch fixes for visible bugs or regressions, with before/after proof
-- Behavior bug fixes that restore expected behavior without changing product direction
-- Small maintenance work that does not change UI, UX, behavior, dependencies, architecture, or public contracts
-- Small documentation fixes that improve accuracy
-- Translation/localization updates
-- Larger or directional changes with a linked, approved feature request
-
-Pull requests are not accepted for:
-
-- New features without prior approval
-- Product direction changes without prior approval
-- UX/UI redesigns without prior approval
-- Cosmetic-only UI changes
-- "Minor polish" changes to colors, spacing, typography, icons, copy, layout, animations, or visual style
-- Behavior changes that are not tied to a reproducible bug or approved feature request
-- Refactors without a clear maintenance need
-- Dependency additions or architecture changes without prior approval
-
-Translation PRs are allowed, as long as they stay focused on translation/localization work and do not bundle unrelated feature or UI changes.
+- The active development and release branch for Nuvio Glass is **`custom`**.
+- Upstream improvements from `zoga2o3-ops/Nuvio-One` are synced carefully while preserving Nuvio Glass branding, Liquid Glass UI customizations, and legal notices (`LICENSE`, `MODIFICATIONS.md`, `THIRD_PARTY_NOTICES.md`, `PRIVACY.md`).
 
 ---
 
-## UI changes
+## 2. Guidelines for Pull Requests
 
-Do not open a pull request for a UI change just because it looks better, cleaner, more modern, or more consistent to you.
-
-UI PRs need explicit maintainer approval unless they fix a specific, documented glitch or bug, such as:
-
-- Broken layout
-- Overlapping or clipped text
-- Unreadable content
-- Incorrect visual state
-- Remote/focus navigation glitches
-- A visible regression from a previous version
-- A crash, blank screen, or unusable screen caused by UI code
-
-Every UI bug-fix PR must include:
-
-- A linked bug issue
-- A short explanation of the exact glitch being fixed
-- Before and after screenshots or a short video
-- The smallest possible change that fixes the glitch
-
-For approved UI changes, link the approved feature request and include before and after screenshots or a short video.
-
-Cosmetic-only UI PRs will be closed, even if the change is small.
+1. **Keep scope focused:** Open one PR per bug fix or feature against `custom`.
+2. **Preserve Liquid Glass & TV UX:** Test changes on Android TV / Google TV D-pad navigation (focus handling, no regressions on Android 14+ and legacy Android TV devices).
+3. **Preserve attributions and licenses:**
+   - Do not remove existing copyright headers, `LICENSE`, `MODIFICATIONS.md`, or `THIRD_PARTY_NOTICES.md`.
+   - If you add a new dependency, font, native binary, or asset, document its license and attribution in `THIRD_PARTY_NOTICES.md` and `LicensesAttributionsScreen.kt`.
+4. **Never commit secrets:** Do not commit `local.properties`, keystore files, API keys, or OAuth client secrets.
+5. **Follow code style:** Follow Kotlin conventions, clean Compose state management, and verify compilation before submitting.
 
 ---
 
-## Behavior changes
+## 3. Upstream Contributions
 
-Behavior includes, but is not limited to, playback, stream/source selection, resume state, watched state, search, sync, settings defaults, navigation, focus movement, error handling, caching, networking, storage, and account-related flows.
-
-Do not open a PR that changes behavior unless one of these is true:
-
-- It fixes a linked, reproducible bug or regression and restores the intended behavior.
-- It links an approved feature request where a maintainer explicitly approved implementation.
-
-Behavior PRs must explain:
-
-- The old behavior
-- The broken or unwanted behavior
-- The new behavior
-- How the behavior was tested
-
-Minor behavior tweaks are still behavior changes. They need the same issue link or approval.
-
----
-
-## Large PRs and large changes
-
-**Any large PR or change that is not a simple bug fix must be discussed and approved via a feature request issue first.**
-
-1. Open a **Feature Request** issue describing the change.
-2. Wait for explicit maintainer approval on that issue.
-3. Link the approved issue in your PR description.
-
-PRs that introduce large changes without a linked, approved feature request **will not be reviewed at all** and will be closed immediately. No exceptions.
-
-This applies to UI changes, behavior changes, new features, architecture changes, dependency additions, large refactors, migrations, and changes that affect product direction.
-
-Approval means a maintainer has clearly said the implementation is approved. A feature request being open, popular, or labeled `enhancement` is not approval.
-
----
-
-## Where to ask questions
-
-- Use **Issues** for bugs, feature requests, setup help, and general support.
-
----
-
-## Bug reports (rules)
-
-To keep issues fixable, bug reports should include:
-
-- A short, specific issue title that describes the bug
-- App version (release version or commit hash)
-- Platform + device model + Android version
-- Install method (release APK / CI / built from source)
-- Steps to reproduce (exact steps)
-- Expected vs actual behavior
-- Frequency (always/sometimes/once)
-
-Do not leave the title as just `[Bug]:` or another generic placeholder.
-
-Logcat is optional for most issues, but it is **required** for crash / force-close reports.
-
-### How to capture logs (optional)
-
-If you can, reproduce the issue once, then attach a short log snippet from around the time it happened:
-
-```sh
-adb logcat -d | tail -n 300
-```
-
-If the issue is a crash, include a stack trace or log snippet from Android Studio or `adb logcat`.
-
----
-
-## Feature requests (rules)
-
-Please include:
-
-- The problem you are solving (use case)
-- Your proposed solution
-- Alternatives considered (if any)
-
-Opening a feature request does **not** mean a pull request will be accepted for it. Do not start implementation unless a maintainer explicitly approves it first.
-
-**Large changes require an approved feature request before any PR is submitted.** See the [Large PRs and large changes](#large-prs-and-large-changes) section above.
-
----
-
-## Before opening a PR
-
-Please make sure your PR is all of the following:
-
-- Allowed by this policy
-- Focused on one problem, with approval for any larger scope
-- Clearly aligned with the current direction of the project
-- Not cosmetic-only
-- Not changing behavior unless it fixes a linked bug or has explicit approval
-- Not changing UI unless it fixes a linked glitch/bug or has explicit approval, with visual proof either way
-- Not bundling refactors, cleanups, or drive-by changes with a bug fix
-- Tested manually and/or automatically in a way that matches the risk
-- Linked to an approved feature request issue if large, directional, or non-trivial
-
-PRs will be closed without review if they:
-
-- Are cosmetic-only UI changes
-- Change behavior without a linked bug or approved feature request
-- Change UI without screenshots/video
-- Bundle unrelated changes
-- Leave the PR template incomplete
-- Add dependencies, architecture changes, or broad refactors without approval
-
-Review time is reserved for bugs, regressions, stability, translations, documentation accuracy, and approved work.
-
----
-
-## One issue per problem
-
-Please open separate issues for separate bugs/features. It makes tracking, fixing, and closing issues much faster.
+If your change fixes a core issue inherited from **Nuvio One** or **NuvioTV** that is unrelated to Nuvio Glass's custom UI, consider also reporting or contributing it upstream so the whole community benefits.
