@@ -1,9 +1,12 @@
 package com.nuvio.tv.ui.screens.library
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.Canvas
@@ -26,7 +29,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -96,10 +107,20 @@ internal fun LibraryDownloadCard(
     val saving = card.downloading.firstOrNull()
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
+    var isFocused by remember { mutableStateOf(false) }
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val cardShape = RoundedCornerShape(if (appleTvStyle) 16.dp else 12.dp)
+    val cardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && isFocused) 1.09f else if (isFocused) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "downloadCardScale"
+    )
     // Focus rings and scales the poster alone, so the title and episode line under it stay still —
     // they are the caption, not the thing being selected.
     Column(
-        modifier = focusModifier.fillMaxWidth(),
+        modifier = focusModifier.fillMaxWidth().zIndex(if (isFocused) 1f else 0f),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
     ) {
     Card(
@@ -107,7 +128,24 @@ internal fun LibraryDownloadCard(
             // A long press already ran its own action; do not also fire the plain click.
             if (longPressTriggered) longPressTriggered = false else onClick()
         },
-        modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
+            .onFocusChanged { isFocused = it.isFocused }
+            .then(
+                if (appleTvStyle && appleTvDepth && isFocused) {
+                    Modifier.shadow(
+                        elevation = 24.dp,
+                        shape = cardShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.85f),
+                        spotColor = Color.Black.copy(alpha = 0.85f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .onPreviewKeyEvent { event ->
             val native = event.nativeKeyEvent
             if (onLongClick == null) return@onPreviewKeyEvent false
             if (native.action == AndroidKeyEvent.ACTION_DOWN &&
@@ -133,17 +171,22 @@ internal fun LibraryDownloadCard(
             }
             false
         },
+        shape = CardDefaults.shape(cardShape),
         colors = CardDefaults.colors(
             containerColor = Color.Transparent,
             focusedContainerColor = Color.Transparent
         ),
-        scale = CardDefaults.scale(focusedScale = 1.04f, pressedScale = 0.98f)
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 0.98f)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(cardShape)
+                .appleTvFocusBorderOverlay(
+                    enabled = appleTvStyle && appleTvBorder && isFocused,
+                    cornerRadius = 16.dp
+                )
         ) {
             if (posterModel != null) {
                 AsyncImage(

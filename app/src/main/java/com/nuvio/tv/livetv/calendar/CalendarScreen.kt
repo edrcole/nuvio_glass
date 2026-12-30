@@ -2,7 +2,11 @@ package com.nuvio.tv.livetv.calendar
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +60,16 @@ import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.appleLiquidGlassActionButtonSurface
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -426,17 +440,40 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+                val hazeState = LocalLiquidGlassHazeState.current
                 fun tabMod(on: Boolean) = if (on) Modifier.focusRequester(tabFocus) else Modifier
-                if (grid) {
-                    val mine = tab == CalTab.UPCOMING || tab == CalTab.RECENT
-                    TabPill(stringResource(R.string.iptv_cal_tab_mine), mine, tabMod(mine)) { tab = CalTab.UPCOMING }
-                } else {
-                    TabPill(uiText("Upcoming"), tab == CalTab.UPCOMING, tabMod(tab == CalTab.UPCOMING)) { tab = CalTab.UPCOMING; heroKey = null }
-                    TabPill(stringResource(R.string.iptv_cal_tab_recent), tab == CalTab.RECENT, tabMod(tab == CalTab.RECENT)) { tab = CalTab.RECENT; heroKey = null }
+                Row(
+                    modifier = Modifier
+                        .then(
+                            if (liquidGlass) {
+                                Modifier
+                                    .appleLiquidGlassSurface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        hazeState = hazeState,
+                                        blurEnabled = hazeState != null,
+                                        tintAlpha = 0.34f,
+                                        isHighlighted = false
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (grid) {
+                        val mine = tab == CalTab.UPCOMING || tab == CalTab.RECENT
+                        TabPill(stringResource(R.string.iptv_cal_tab_mine), mine, tabMod(mine)) { tab = CalTab.UPCOMING }
+                    } else {
+                        TabPill(uiText("Upcoming"), tab == CalTab.UPCOMING, tabMod(tab == CalTab.UPCOMING)) { tab = CalTab.UPCOMING; heroKey = null }
+                        TabPill(stringResource(R.string.iptv_cal_tab_recent), tab == CalTab.RECENT, tabMod(tab == CalTab.RECENT)) { tab = CalTab.RECENT; heroKey = null }
+                    }
+                    TabPill(stringResource(R.string.iptv_cal_tab_today), tab == CalTab.AIRING, tabMod(tab == CalTab.AIRING)) { tab = CalTab.AIRING; heroKey = null }
+                    TabPill(uiText("Following"), tab == CalTab.FOLLOWING, tabMod(tab == CalTab.FOLLOWING)) { tab = CalTab.FOLLOWING }
+                    if (hidden.isNotEmpty() || tab == CalTab.HIDDEN) TabPill(uiText("Hidden"), tab == CalTab.HIDDEN, tabMod(tab == CalTab.HIDDEN)) { tab = CalTab.HIDDEN }
                 }
-                TabPill(stringResource(R.string.iptv_cal_tab_today), tab == CalTab.AIRING, tabMod(tab == CalTab.AIRING)) { tab = CalTab.AIRING; heroKey = null }
-                TabPill(uiText("Following"), tab == CalTab.FOLLOWING, tabMod(tab == CalTab.FOLLOWING)) { tab = CalTab.FOLLOWING }
-                if (hidden.isNotEmpty() || tab == CalTab.HIDDEN) TabPill(uiText("Hidden"), tab == CalTab.HIDDEN, tabMod(tab == CalTab.HIDDEN)) { tab = CalTab.HIDDEN }
                 Spacer(Modifier.weight(1f))
                 val hasFilters = tab == CalTab.UPCOMING || tab == CalTab.RECENT || tab == CalTab.AIRING
                 // Down from the buttons on the right: the end of the filter row under them (not
@@ -1019,19 +1056,40 @@ private fun WideCard(
     onLongClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val shape = RoundedCornerShape(if (appleTvStyle) 16.dp else 12.dp)
+    val cardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && focused) 1.07f else if (focused) FOCUS_SCALE else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "calWideCardScale"
+    )
     val airMs = e.airMs
     val onNow = e.live || (airMs != null && now in airMs until airMs + (e.runtimeMin ?: 30) * 60_000L)
     val game = e.kind == CalendarKind.GAME && e.teams.size == 2
     val height = if (game && gameHeight != null) gameHeight else width / aspect
-    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.width(width).zIndex(if (focused) 1f else 0f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier
-                .graphicsLayer { val s = if (focused) FOCUS_SCALE else 1f; scaleX = s; scaleY = s }
+                .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
                 .size(width, height)
+                .then(
+                    if (appleTvStyle && appleTvDepth && focused) {
+                        Modifier.shadow(22.dp, shape, clip = false, Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.85f))
+                    } else {
+                        Modifier
+                    }
+                )
                 .clip(shape)
                 .background(NuvioTheme.colors.BackgroundCard)
-                .focusRing(focused, shape)
+                .then(
+                    if (appleTvStyle) {
+                        Modifier.appleTvFocusBorderOverlay(enabled = appleTvBorder && focused, cornerRadius = 16.dp)
+                    } else {
+                        Modifier.focusRing(focused, shape)
+                    }
+                )
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick, onLongClick = onLongClick)
         ) {
@@ -1476,17 +1534,38 @@ private fun MiniCard(
     onLongClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(9.dp)
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val shape = RoundedCornerShape(if (appleTvStyle) 14.dp else 9.dp)
+    val cardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && focused) 1.07f else if (focused) FOCUS_SCALE else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "calMiniCardScale"
+    )
     val game = e.kind == CalendarKind.GAME && e.teams.size == 2
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.zIndex(if (focused) 1f else 0f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(
             modifier
-                .graphicsLayer { val s = if (focused) FOCUS_SCALE else 1f; scaleX = s; scaleY = s }
+                .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
+                .then(
+                    if (appleTvStyle && appleTvDepth && focused) {
+                        Modifier.shadow(20.dp, shape, clip = false, Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.85f))
+                    } else {
+                        Modifier
+                    }
+                )
                 .clip(shape)
                 .background(NuvioTheme.colors.BackgroundCard)
-                .focusRing(focused, shape)
+                .then(
+                    if (appleTvStyle) {
+                        Modifier.appleTvFocusBorderOverlay(enabled = appleTvBorder && focused, cornerRadius = 14.dp)
+                    } else {
+                        Modifier.focusRing(focused, shape)
+                    }
+                )
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick, onLongClick = onLongClick)
         ) {
@@ -1723,16 +1802,37 @@ private fun PosterCard(
     onLongClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val appleTvBorder = LocalAppleTvBorderEnabled.current
+    val shape = RoundedCornerShape(if (appleTvStyle) 16.dp else 10.dp)
+    val cardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && focused) 1.08f else if (focused) FOCUS_SCALE else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "calPosterCardScale"
+    )
+    Column(Modifier.zIndex(if (focused) 1f else 0f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             modifier
-                .graphicsLayer { val s = if (focused) FOCUS_SCALE else 1f; scaleX = s; scaleY = s }
+                .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .then(
+                    if (appleTvStyle && appleTvDepth && focused) {
+                        Modifier.shadow(22.dp, shape, clip = false, Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.85f))
+                    } else {
+                        Modifier
+                    }
+                )
                 .clip(shape)
                 .background(NuvioTheme.colors.BackgroundCard)
-                .focusRing(focused, shape)
+                .then(
+                    if (appleTvStyle) {
+                        Modifier.appleTvFocusBorderOverlay(enabled = appleTvBorder && focused, cornerRadius = 16.dp)
+                    } else {
+                        Modifier.focusRing(focused, shape)
+                    }
+                )
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick, onLongClick = onLongClick)
         ) {
@@ -1850,31 +1950,103 @@ private fun FollowingGrid(
 @Composable
 private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, quiet: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     val theme = NuvioTheme.colors
     val colors = liveCellColors(focused, if (selected) theme.Secondary else theme.BackgroundElevated)
     val shape = RoundedCornerShape(50)
     Box(
         modifier
-            .clip(shape)
-            .background(if (selected) (if (quiet) theme.Secondary.copy(alpha = 0.26f) else theme.Secondary) else colors.background)
-            .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+            .then(
+                if (liquidGlass) {
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = shape,
+                        hazeState = hazeState,
+                        isFocused = focused,
+                        isSelected = selected,
+                        showBorder = showBorder,
+                        videoActive = false,
+                        unfocusedAlpha = if (selected) 0.46f else 0.32f,
+                        focusedAlpha = 0.52f
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(if (selected) (if (quiet) theme.Secondary.copy(alpha = 0.26f) else theme.Secondary) else colors.background)
+                        .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+                }
+            )
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = if (quiet) 11.dp else 13.dp, vertical = if (quiet) 4.dp else 6.dp)
     ) {
         LiveText(
             text, size = 12.sp, weight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected && !quiet) theme.OnSecondary else if (selected) theme.TextPrimary else colors.text
+            color = when {
+                liquidGlass -> if (selected || focused) Color.White else Color.White.copy(alpha = 0.78f)
+                selected && !quiet -> theme.OnSecondary
+                selected -> theme.TextPrimary
+                else -> colors.text
+            }
         )
     }
 }
 
-/** A tab: text with an accent underline when it's the one you're on. */
+/** A tab: inside the Liquid Glass segmented bar, requires OK/click to select. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TabPill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     val theme = NuvioTheme.colors
+    if (liquidGlass) {
+        val pillShape = RoundedCornerShape(999.dp)
+        val active = selected || focused
+        Box(
+            modifier
+                .clip(pillShape)
+                .then(
+                    if (active) {
+                        Modifier
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (focused) 0.32f else 0.18f),
+                                        Color.White.copy(alpha = if (focused) 0.14f else 0.08f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = if (showBorder && focused) 1.2.dp else 0.8.dp,
+                                brush = if (showBorder && focused) {
+                                    NuvioTheme.focusRing.brush()
+                                } else {
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = if (focused) 0.55f else 0.25f),
+                                            Color.White.copy(alpha = 0.08f)
+                                        )
+                                    )
+                                },
+                                shape = pillShape
+                            )
+                    } else {
+                        Modifier
+                    }
+                )
+                .onFocusChanged { focused = it.isFocused }
+                .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+                .padding(horizontal = 13.dp, vertical = 6.dp)
+        ) {
+            LiveText(
+                text, size = 13.sp, weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (focused) Color.White else if (selected) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.68f)
+            )
+        }
+        return
+    }
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier
@@ -1901,13 +2073,32 @@ private fun TabPill(text: String, selected: Boolean, modifier: Modifier = Modifi
 @Composable
 private fun SwitchPill(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     val colors = liveCellColors(focused, Color.Transparent)
     val shape = RoundedCornerShape(50)
     Row(
         modifier
-            .clip(shape)
-            .background(colors.background)
-            .border(if (focused) 2.dp else 1.dp, if (focused) colors.border else NuvioTheme.colors.Border, shape)
+            .then(
+                if (liquidGlass) {
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = shape,
+                        hazeState = hazeState,
+                        isFocused = focused,
+                        isSelected = on,
+                        showBorder = showBorder,
+                        videoActive = false,
+                        unfocusedAlpha = if (on) 0.44f else 0.30f,
+                        focusedAlpha = 0.50f
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(colors.background)
+                        .border(if (focused) 2.dp else 1.dp, if (focused) colors.border else NuvioTheme.colors.Border, shape)
+                }
+            )
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(start = 7.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -1915,11 +2106,11 @@ private fun SwitchPill(text: String, on: Boolean, modifier: Modifier = Modifier,
     ) {
         SwitchMark(on)
         Spacer(Modifier.width(7.dp))
-        LiveText(text, size = 12.sp, weight = FontWeight.Medium, color = colors.text)
+        LiveText(text, size = 12.sp, weight = FontWeight.Medium, color = if (liquidGlass) Color.White else colors.text)
     }
 }
 
-/** List · Week · Month, side by side in one control. */
+/** List · Week · Month, side by side in one Liquid Glass segmented control. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Segmented(
@@ -1930,8 +2121,27 @@ private fun Segmented(
     modifier: Modifier = Modifier,
     onPick: (String) -> Unit
 ) {
+    val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val pillShape = RoundedCornerShape(999.dp)
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(NuvioTheme.colors.BackgroundElevated).padding(2.dp),
+        modifier
+            .then(
+                if (liquidGlass) {
+                    Modifier
+                        .appleLiquidGlassSurface(
+                            shape = pillShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = 0.34f,
+                            isHighlighted = false
+                        )
+                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                } else {
+                    Modifier.clip(RoundedCornerShape(50)).background(NuvioTheme.colors.BackgroundElevated).padding(2.dp)
+                }
+            ),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         options.forEach { (id, label) ->
@@ -1939,18 +2149,56 @@ private fun Segmented(
             val on = id == selected
             val theme = NuvioTheme.colors
             val colors = liveCellColors(focused, if (on) theme.Secondary else Color.Transparent)
+            val active = on || focused
             Box(
                 (if (on) selectedModifier else Modifier)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) theme.Secondary else colors.background)
-                    .border(if (focused) 2.dp else 0.dp, colors.border, RoundedCornerShape(50))
+                    .clip(pillShape)
+                    .then(
+                        if (liquidGlass) {
+                            if (active) {
+                                Modifier
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = if (focused) 0.32f else 0.18f),
+                                                Color.White.copy(alpha = if (focused) 0.14f else 0.08f)
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = if (showBorder && focused) 1.2.dp else 0.8.dp,
+                                        brush = if (showBorder && focused) {
+                                            NuvioTheme.focusRing.brush()
+                                        } else {
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = if (focused) 0.55f else 0.25f),
+                                                    Color.White.copy(alpha = 0.08f)
+                                                )
+                                            )
+                                        },
+                                        shape = pillShape
+                                    )
+                            } else {
+                                Modifier
+                            }
+                        } else {
+                            Modifier
+                                .background(if (on) theme.Secondary else colors.background)
+                                .border(if (focused) 2.dp else 0.dp, colors.border, pillShape)
+                        }
+                    )
                     .onFocusChanged { focused = it.isFocused }
                     .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { onPick(id) })
                     .padding(horizontal = 11.dp, vertical = 4.dp)
             ) {
                 LiveText(
                     uiText(label), size = 12.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) theme.OnSecondary else colors.text
+                    color = when {
+                        liquidGlass -> if (focused) Color.White else if (on) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.68f)
+                        on -> theme.OnSecondary
+                        else -> colors.text
+                    }
                 )
             }
         }
@@ -1966,19 +2214,41 @@ private fun Divider() {
 @Composable
 private fun IconPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
     val colors = liveCellColors(focused, NuvioTheme.colors.BackgroundElevated)
-    val shape = RoundedCornerShape(50)
+    val shape = CircleShape
     Box(
         modifier
-            .size(30.dp)
-            .clip(shape)
-            .background(colors.background)
-            .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+            .size(32.dp)
+            .then(
+                if (liquidGlass) {
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = shape,
+                        hazeState = hazeState,
+                        isFocused = focused,
+                        isSelected = false,
+                        showBorder = showBorder,
+                        videoActive = false
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(colors.background)
+                        .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+                }
+            )
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        androidx.tv.material3.Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.iptv_cal_refresh), tint = colors.text, modifier = Modifier.size(16.dp))
+        androidx.tv.material3.Icon(
+            Icons.Default.Refresh,
+            contentDescription = stringResource(R.string.iptv_cal_refresh),
+            tint = if (liquidGlass) Color.White else colors.text,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 

@@ -1,9 +1,13 @@
 package com.nuvio.tv.ui.screens.library
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +53,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -57,8 +63,19 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvCardStyleEnabled
+import com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassDropdownsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.appleLiquidGlassActionButtonSurface
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
+import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -367,18 +384,15 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
+            val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+            val hazeState = LocalLiquidGlassHazeState.current
+            val showBorder = LocalAppleTvBorderEnabled.current
+            var dlFocused by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.library_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.5.sp
-                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
@@ -406,10 +420,35 @@ fun LibraryScreen(
                     }
                     IconButton(
                         onClick = onOpenDownloads,
-                        colors = IconButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                        modifier = Modifier
+                            .onFocusChanged { dlFocused = it.isFocused }
+                            .then(
+                                if (liquidGlassButtons) {
+                                    Modifier.appleLiquidGlassActionButtonSurface(
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        hazeState = hazeState,
+                                        isFocused = dlFocused,
+                                        isSelected = false,
+                                        showBorder = showBorder,
+                                        videoActive = false
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        colors = if (liquidGlassButtons) {
+                            IconButtonDefaults.colors(
+                                containerColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                contentColor = Color.White,
+                                focusedContentColor = Color.White
+                            )
+                        } else {
+                            IconButtonDefaults.colors(
+                                containerColor = NuvioTheme.colors.BackgroundCard,
+                                contentColor = NuvioTheme.colors.TextPrimary
+                            )
+                        }
                     ) {
                         Icon(
                             Icons.Default.Download,
@@ -421,6 +460,9 @@ fun LibraryScreen(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
+            val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+            val hazeState = LocalLiquidGlassHazeState.current
+            val showBorder = LocalAppleTvBorderEnabled.current
             LibraryViewModeRow(
                 modes = viewModes,
                 selectedMode = viewMode,
@@ -432,13 +474,41 @@ fun LibraryScreen(
                 // Refresh belongs to the cloud view only, pinned right in line with the tabs.
                 trailing = if (viewMode == LibraryViewMode.Cloud) {
                     {
+                        var refreshFocused by remember { mutableStateOf(false) }
+                        val pillShape = RoundedCornerShape(999.dp)
                         Button(
                             onClick = viewModel::refreshCloudLibrary,
                             enabled = !uiState.cloudLibrary.isRefreshing,
-                            colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                            modifier = Modifier
+                                .onFocusChanged { refreshFocused = it.isFocused }
+                                .then(
+                                    if (liquidGlassButtons) {
+                                        Modifier.appleLiquidGlassActionButtonSurface(
+                                            shape = pillShape,
+                                            hazeState = hazeState,
+                                            isFocused = refreshFocused,
+                                            isSelected = false,
+                                            showBorder = showBorder,
+                                            videoActive = false
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            shape = if (liquidGlassButtons) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
+                            colors = if (liquidGlassButtons) {
+                                ButtonDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent,
+                                    contentColor = Color.White,
+                                    focusedContentColor = Color.White
+                                )
+                            } else {
+                                ButtonDefaults.colors(
+                                    containerColor = NuvioTheme.colors.BackgroundCard,
+                                    contentColor = NuvioTheme.colors.TextPrimary
+                                )
+                            }
                         ) {
                             Text(
                                 if (uiState.cloudLibrary.isRefreshing) {
@@ -874,6 +944,10 @@ private fun LibraryViewModeRow(
     /** Optional action pinned to the right of the tabs (used for the cloud refresh button). */
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val pillShape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -882,18 +956,46 @@ private fun LibraryViewModeRow(
         Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             modes.forEach { mode ->
                 val selected = mode == selectedMode
+                var isFocused by remember { mutableStateOf(false) }
                 Button(
                     onClick = { onSelected(mode) },
                     modifier = Modifier
                         .then(if (selected) Modifier.focusRequester(primaryFocusRequester) else Modifier)
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .then(
+                            if (liquidGlassButtons) {
+                                Modifier.appleLiquidGlassActionButtonSurface(
+                                    shape = pillShape,
+                                    hazeState = hazeState,
+                                    isFocused = isFocused,
+                                    isSelected = selected,
+                                    showBorder = showBorder,
+                                    videoActive = false,
+                                    unfocusedAlpha = if (selected) 0.48f else 0.34f,
+                                    focusedAlpha = 0.52f
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
                         .semantics {
                             role = Role.Tab
                             this.selected = selected
                         },
-                    colors = ButtonDefaults.colors(
-                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                    shape = if (liquidGlassButtons) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
+                    colors = if (liquidGlassButtons) {
+                        ButtonDefaults.colors(
+                            containerColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            contentColor = if (selected || isFocused) Color.White else Color.White.copy(alpha = 0.78f),
+                            focusedContentColor = Color.White
+                        )
+                    } else {
+                        ButtonDefaults.colors(
+                            containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextPrimary
+                        )
+                    }
                 ) {
                     Text(
                         text = when (mode) {
@@ -1129,19 +1231,74 @@ private fun CloudLibraryCard(
     onClick: () -> Unit
 ) {
     val fileLine = cloudLibraryFileLine(item)
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+    val appleTvStyle = LocalAppleTvCardStyleEnabled.current
+    val appleTvDepth = LocalAppleTvDepthEnabled.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    var isFocused by remember { mutableStateOf(false) }
+    val cardRadius = if (appleTvStyle || liquidGlassButtons) 16.dp else 10.dp
+    val cardShape = RoundedCornerShape(cardRadius)
+    val cardScale by animateFloatAsState(
+        targetValue = if (appleTvStyle && isFocused) 1.05f else if (isFocused) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "cloudCardScale"
+    )
     Card(
         onClick = { if (!isResolving) onClick() },
-        modifier = Modifier.fillMaxWidth(),
-        shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground
-        ),
-        border = CardDefaults.border(
-            border = Border(border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border), shape = RoundedCornerShape(10.dp)),
-            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = RoundedCornerShape(10.dp))
-        ),
-        scale = CardDefaults.scale(focusedScale = 1.02f)
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(if (isFocused) 1f else 0f)
+            .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
+            .onFocusChanged { isFocused = it.isFocused }
+            .then(
+                if (appleTvStyle && appleTvDepth && isFocused) {
+                    Modifier.shadow(
+                        elevation = 22.dp,
+                        shape = cardShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.8f),
+                        spotColor = Color.Black.copy(alpha = 0.8f)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (liquidGlassButtons) {
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = cardShape,
+                        hazeState = hazeState,
+                        isFocused = isFocused,
+                        isSelected = false,
+                        showBorder = showBorder,
+                        videoActive = false
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+        shape = CardDefaults.shape(cardShape),
+        colors = if (liquidGlassButtons) {
+            CardDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent
+            )
+        } else {
+            CardDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = NuvioTheme.colors.FocusBackground
+            )
+        },
+        border = if (liquidGlassButtons) {
+            CardDefaults.border(border = Border.None, focusedBorder = Border.None)
+        } else {
+            CardDefaults.border(
+                border = Border(border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border), shape = cardShape),
+                focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = cardShape)
+            )
+        },
+        scale = CardDefaults.scale(focusedScale = 1f)
     ) {
         Column(
             modifier = Modifier
@@ -1498,6 +1655,10 @@ private fun LibraryDropdownPicker(
         }
     }
 
+    val liquidGlassDropdowns = LocalLiquidGlassDropdownsEnabled.current || LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val showBorder = LocalAppleTvBorderEnabled.current
+    val pickerShape = RoundedCornerShape(if (liquidGlassDropdowns) 16.dp else 14.dp)
     Box(modifier = modifier) {
         Card(
             onClick = { onExpandedChange(!expanded) },
@@ -1511,22 +1672,50 @@ private fun LibraryDropdownPicker(
                     }
                 )
                 .onSizeChanged { anchorSize = it }
-                .onFocusChanged { isFocused = it.isFocused },
-            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-            colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
-            ),
-            border = CardDefaults.border(
-                border = androidx.tv.material3.Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(14.dp)
+                .onFocusChanged { isFocused = it.isFocused }
+                .then(
+                    if (liquidGlassDropdowns) {
+                        Modifier.appleLiquidGlassActionButtonSurface(
+                            shape = pickerShape,
+                            hazeState = hazeState,
+                            isFocused = isFocused,
+                            isSelected = expanded,
+                            showBorder = showBorder,
+                            videoActive = false
+                        )
+                    } else {
+                        Modifier
+                    }
                 ),
-                focusedBorder = androidx.tv.material3.Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(14.dp)
+            shape = CardDefaults.shape(shape = pickerShape),
+            colors = if (liquidGlassDropdowns) {
+                CardDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent
                 )
-            ),
+            } else {
+                CardDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    focusedContainerColor = NuvioTheme.colors.FocusBackground
+                )
+            },
+            border = if (liquidGlassDropdowns) {
+                CardDefaults.border(
+                    border = Border.None,
+                    focusedBorder = Border.None
+                )
+            } else {
+                CardDefaults.border(
+                    border = androidx.tv.material3.Border(
+                        border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
+                        shape = pickerShape
+                    ),
+                    focusedBorder = androidx.tv.material3.Border(
+                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                        shape = pickerShape
+                    )
+                )
+            },
             scale = CardDefaults.scale(
                 focusedScale = 1.0f,
                 pressedScale = 1.0f
@@ -1541,7 +1730,7 @@ private fun LibraryDropdownPicker(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary
+                    color = if (liquidGlassDropdowns) Color.White.copy(alpha = 0.70f) else NuvioTheme.colors.TextTertiary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1551,14 +1740,18 @@ private fun LibraryDropdownPicker(
                     Text(
                         text = value,
                         style = MaterialTheme.typography.titleMedium,
-                        color = NuvioTheme.colors.TextPrimary,
+                        color = if (liquidGlassDropdowns) Color.White else NuvioTheme.colors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
                         imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = if (expanded) stringResource(R.string.cd_collapse, title) else stringResource(R.string.cd_expand, title),
-                        tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
+                        tint = when {
+                            liquidGlassDropdowns -> Color.White
+                            isFocused -> NuvioTheme.colors.FocusRing
+                            else -> NuvioTheme.colors.TextSecondary
+                        }
                     )
                 }
             }
@@ -1572,22 +1765,40 @@ private fun LibraryDropdownPicker(
             },
             modifier = Modifier
                 .width(with(LocalDensity.current) { anchorSize.width.toDp() })
-                .heightIn(max = 320.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = NuvioTheme.colors.BackgroundCard,
+                .heightIn(max = 320.dp)
+                .then(
+                    if (liquidGlassDropdowns) {
+                        Modifier.appleLiquidGlassSurface(
+                            shape = pickerShape,
+                            hazeState = hazeState,
+                            blurEnabled = hazeState != null,
+                            tintAlpha = 0.72f,
+                            isHighlighted = true
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = pickerShape,
+            containerColor = if (liquidGlassDropdowns) Color(0xFF181B24).copy(alpha = 0.88f) else NuvioTheme.colors.BackgroundCard,
             tonalElevation = NuvioTheme.spacing.none,
             shadowElevation = NuvioTheme.spacing.sm,
-            border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            border = BorderStroke(
+                NuvioTheme.spacing.hairline,
+                if (liquidGlassDropdowns) Color.White.copy(alpha = 0.24f) else NuvioTheme.colors.Border
+            )
         ) {
             options.forEach { option ->
                 val isSelected = option.value == selectedValue
                 val isOptionFocused = option.value == focusedOptionValue
                 val itemTextColor = when {
+                    liquidGlassDropdowns -> Color.White
                     isOptionFocused -> NuvioTheme.colors.OnSecondary
-                    isSelected -> NuvioTheme.colors.TextPrimary
                     else -> NuvioTheme.colors.TextPrimary
                 }
                 val itemBackgroundColor = when {
+                    liquidGlassDropdowns && isOptionFocused -> Color.White.copy(alpha = 0.24f)
+                    liquidGlassDropdowns && isSelected -> Color.White.copy(alpha = 0.12f)
                     isOptionFocused -> NuvioTheme.colors.Secondary
                     isSelected -> NuvioTheme.colors.FocusBackground
                     else -> Color.Transparent

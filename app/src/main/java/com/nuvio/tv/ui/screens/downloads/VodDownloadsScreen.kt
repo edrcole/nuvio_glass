@@ -29,6 +29,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +39,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.tv.material3.ButtonDefaults
+import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled
+import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
+import com.nuvio.tv.ui.components.appleLiquidGlassActionButtonSurface
+import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -122,11 +133,43 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+                val hazeState = LocalLiquidGlassHazeState.current
+                val showBorder = LocalAppleTvBorderEnabled.current
+                val pillShape = RoundedCornerShape(999.dp)
                 if (hasClearable) {
+                    var clearFocused by remember { mutableStateOf(false) }
                     Button(
                         onClick = { VodDownloads.clearCompleted(context) },
-                        modifier = Modifier.focusProperties {
-                            if (firstItemId != null) down = firstDownloadFocusRequester
+                        modifier = Modifier
+                            .focusProperties {
+                                if (firstItemId != null) down = firstDownloadFocusRequester
+                            }
+                            .onFocusChanged { clearFocused = it.isFocused }
+                            .then(
+                                if (liquidGlass) {
+                                    Modifier.appleLiquidGlassActionButtonSurface(
+                                        shape = pillShape,
+                                        hazeState = hazeState,
+                                        isFocused = clearFocused,
+                                        isSelected = false,
+                                        showBorder = showBorder,
+                                        videoActive = false
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        shape = if (liquidGlass) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
+                        colors = if (liquidGlass) {
+                            ButtonDefaults.colors(
+                                containerColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                contentColor = Color.White,
+                                focusedContentColor = Color.White
+                            )
+                        } else {
+                            ButtonDefaults.colors()
                         }
                     ) {
                         Icon(Icons.Default.ClearAll, contentDescription = null)
@@ -134,6 +177,7 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                         Text(stringResource(R.string.vod_downloads_clear_completed))
                     }
                 }
+                var backFocused by remember { mutableStateOf(false) }
                 Button(
                     onClick = onBack,
                     modifier = Modifier
@@ -141,6 +185,32 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                         .focusProperties {
                             if (firstItemId != null) down = firstDownloadFocusRequester
                         }
+                        .onFocusChanged { backFocused = it.isFocused }
+                        .then(
+                            if (liquidGlass) {
+                                Modifier.appleLiquidGlassActionButtonSurface(
+                                    shape = pillShape,
+                                    hazeState = hazeState,
+                                    isFocused = backFocused,
+                                    isSelected = false,
+                                    showBorder = showBorder,
+                                    videoActive = false
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    shape = if (liquidGlass) ButtonDefaults.shape(pillShape) else ButtonDefaults.shape(),
+                    colors = if (liquidGlass) {
+                        ButtonDefaults.colors(
+                            containerColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            contentColor = Color.White,
+                            focusedContentColor = Color.White
+                        )
+                    } else {
+                        ButtonDefaults.colors()
+                    }
                 ) { Text(stringResource(R.string.action_back)) }
             }
         }
@@ -278,10 +348,25 @@ private fun DownloadItemRow(
 ) {
     val downloading = item.status == VodDownloads.Status.DOWNLOADING
     val context = LocalContext.current
+    val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+    val hazeState = LocalLiquidGlassHazeState.current
+    val rowShape = RoundedCornerShape(if (liquidGlass) 16.dp else 14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(14.dp))
+            .then(
+                if (liquidGlass) {
+                    Modifier.appleLiquidGlassSurface(
+                        shape = rowShape,
+                        hazeState = hazeState,
+                        blurEnabled = hazeState != null,
+                        tintAlpha = 0.34f,
+                        isHighlighted = false
+                    )
+                } else {
+                    Modifier.background(NuvioTheme.colors.BackgroundCard, rowShape)
+                }
+            )
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

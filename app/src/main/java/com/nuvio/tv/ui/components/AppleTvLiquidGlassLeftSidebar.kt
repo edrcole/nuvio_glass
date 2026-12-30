@@ -166,6 +166,112 @@ internal fun Modifier.appleLiquidGlassSurface(
 }
 
 /**
+ * Shared Liquid Glass surface for action buttons (Hero detail buttons & Player overlay controls).
+ * On Android 14+ (API 34+), adds shadow, inner specular sheen, crisp 0.9.dp rim border, and
+ * when [videoActive] is true (playing over a hardware SurfaceView video), adds a subtle frosted
+ * dark-glass backing so buttons remain crisp instead of turning into empty transparent outlines.
+ * Android < 14 is left unchanged.
+ */
+@Composable
+internal fun Modifier.appleLiquidGlassActionButtonSurface(
+    shape: androidx.compose.ui.graphics.Shape,
+    hazeState: HazeState?,
+    isFocused: Boolean,
+    isSelected: Boolean,
+    showBorder: Boolean,
+    videoActive: Boolean,
+    unfocusedAlpha: Float = 0.34f,
+    focusedAlpha: Float = 0.50f
+): Modifier {
+    val highlighted = isFocused || isSelected
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return this
+            .appleLiquidGlassSurface(
+                shape = shape,
+                hazeState = hazeState,
+                blurEnabled = hazeState != null || videoActive,
+                tintAlpha = if (highlighted) focusedAlpha else unfocusedAlpha,
+                isHighlighted = highlighted
+            )
+            .then(
+                if (showBorder && isFocused) {
+                    Modifier.border(
+                        APPLE_TV_FOCUS_BORDER_WIDTH,
+                        com.nuvio.tv.ui.theme.NuvioTheme.focusRing.brush(),
+                        shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+    }
+
+    val specularSheen = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (highlighted) 0.26f else 0.07f),
+            Color.White.copy(alpha = if (highlighted) 0.08f else 0.01f)
+        )
+    )
+    val videoFrostBacking = if (videoActive) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF282D3A).copy(alpha = if (highlighted) 0.56f else 0.42f),
+                Color(0xFF13161E).copy(alpha = if (highlighted) 0.66f else 0.52f)
+            )
+        )
+    } else {
+        null
+    }
+    val rimBorder = if (showBorder && isFocused) {
+        com.nuvio.tv.ui.theme.NuvioTheme.focusRing.brush()
+    } else {
+        Brush.verticalGradient(
+            colors = if (highlighted) {
+                listOf(
+                    Color.White.copy(alpha = 0.55f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.24f)
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.06f),
+                    Color.White.copy(alpha = 0.12f)
+                )
+            }
+        )
+    }
+    return this
+        .shadow(
+            elevation = if (highlighted) 12.dp else 5.dp,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = 0.38f),
+            spotColor = Color.Black.copy(alpha = 0.45f)
+        )
+        .clip(shape)
+        .appleLiquidGlassSurface(
+            shape = shape,
+            hazeState = hazeState,
+            blurEnabled = hazeState != null || videoActive,
+            tintAlpha = if (highlighted) focusedAlpha else unfocusedAlpha,
+            isHighlighted = highlighted
+        )
+        .then(
+            if (videoFrostBacking != null) {
+                Modifier.background(brush = videoFrostBacking, shape = shape)
+            } else {
+                Modifier
+            }
+        )
+        .background(brush = specularSheen, shape = shape)
+        .border(
+            width = if (showBorder && isFocused) APPLE_TV_FOCUS_BORDER_WIDTH else 0.9.dp,
+            brush = rimBorder,
+            shape = shape
+        )
+}
+
+/**
  * Left vertical 3-part Apple TV Liquid Glass sidebar:
  * 1) Separate Profile pill (expands on focus with name + "Cambia profilo" + 2nd account quick circle; OK opens profile picker)
  * 2) Separate Center Liquid Glass pill with sliding vertical bubble + 500ms settle auto-nav

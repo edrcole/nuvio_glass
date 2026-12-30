@@ -10,6 +10,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import android.graphics.RectF
 import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
 import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
+import com.nuvio.tv.ui.components.appleLiquidGlassActionButtonSurface
 import com.nuvio.tv.ui.components.appleLiquidGlassSurface
 import com.nuvio.tv.ui.components.appleTvFocusBorderOverlay
 import com.nuvio.tv.ui.screens.detail.formatPlaybackTime
@@ -4840,18 +4841,16 @@ private fun ControlButton(
             }
             .then(
                 if (liquidGlassEnabled) {
-                    Modifier
-                        .appleLiquidGlassSurface(
-                            shape = CircleShape,
-                            hazeState = null,
-                            blurEnabled = true,
-                            tintAlpha = if (isFocused) 0.52f else 0.36f,
-                            isHighlighted = isFocused
-                        )
-                        .appleTvFocusBorderOverlay(
-                            enabled = showBorder && isFocused,
-                            cornerRadius = 999.dp
-                        )
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = CircleShape,
+                        hazeState = null,
+                        isFocused = isFocused,
+                        isSelected = false,
+                        showBorder = showBorder,
+                        videoActive = true,
+                        unfocusedAlpha = 0.36f,
+                        focusedAlpha = 0.52f
+                    )
                 } else {
                     Modifier
                 }
@@ -5980,18 +5979,16 @@ internal fun PlayerOverlayButton(
             .onFocusChanged { isFocused = it.isFocused }
             .then(
                 if (liquidGlassEnabled) {
-                    Modifier
-                        .appleLiquidGlassSurface(
-                            shape = shape,
-                            hazeState = null,
-                            blurEnabled = true,
-                            tintAlpha = if (primary) 0.54f else 0.38f,
-                            isHighlighted = isFocused
-                        )
-                        .appleTvFocusBorderOverlay(
-                            enabled = showBorder && isFocused,
-                            cornerRadius = 999.dp
-                        )
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = shape,
+                        hazeState = null,
+                        isFocused = isFocused,
+                        isSelected = primary,
+                        showBorder = showBorder,
+                        videoActive = true,
+                        unfocusedAlpha = if (primary) 0.54f else 0.38f,
+                        focusedAlpha = 0.54f
+                    )
                 } else {
                     Modifier
                 }
@@ -6493,18 +6490,16 @@ internal fun DialogButton(
             .onFocusChanged { isFocused = it.isFocused }
             .then(
                 if (liquidGlassEnabled) {
-                    Modifier
-                        .appleLiquidGlassSurface(
-                            shape = btnShape,
-                            hazeState = null,
-                            blurEnabled = true,
-                            tintAlpha = if (isPrimary) 0.56f else 0.38f,
-                            isHighlighted = isFocused
-                        )
-                        .appleTvFocusBorderOverlay(
-                            enabled = showBorder && isFocused,
-                            cornerRadius = 999.dp
-                        )
+                    Modifier.appleLiquidGlassActionButtonSurface(
+                        shape = btnShape,
+                        hazeState = null,
+                        isFocused = isFocused,
+                        isSelected = isPrimary,
+                        showBorder = showBorder,
+                        videoActive = true,
+                        unfocusedAlpha = if (isPrimary) 0.56f else 0.38f,
+                        focusedAlpha = 0.56f
+                    )
                 } else {
                     Modifier
                 }
