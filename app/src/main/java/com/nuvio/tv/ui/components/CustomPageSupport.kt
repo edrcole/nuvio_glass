@@ -170,9 +170,14 @@ private fun isCatalogAllowedOnCustomPage(
     page: CustomPageConfig
 ): Boolean {
     val disableKey = com.nuvio.tv.core.sync.homeCatalogKey(addonId, apiType, catalogId)
-    if (disableKey in page.disabledCatalogKeys) return false
+    val directKey = catalogId.takeIf { it.isNotBlank() }
+    if (disableKey in page.disabledCatalogKeys || (directKey != null && directKey in page.disabledCatalogKeys)) {
+        return false
+    }
     if (page.unlinkedFromHome) {
-        return disableKey in page.pinnedCatalogKeys || disableKey in page.enabledCatalogKeys
+        return disableKey in page.pinnedCatalogKeys ||
+            disableKey in page.enabledCatalogKeys ||
+            (directKey != null && (directKey in page.pinnedCatalogKeys || directKey in page.enabledCatalogKeys))
     }
     return true
 }
@@ -244,14 +249,20 @@ fun filterHomeUiStateForCustomPage(
                 }
             }
             is HomeRow.CollectionRow -> {
-                if (page.category == CustomPageCategory.ALL && page.subMode == CustomPageSubMode.ALL && !page.unlinkedFromHome) {
+                val colKey = "collection_${homeRow.collection.id}"
+                if (colKey in page.disabledCatalogKeys) {
+                    null
+                } else if (page.category == CustomPageCategory.ALL && page.subMode == CustomPageSubMode.ALL && !page.unlinkedFromHome) {
                     homeRow
                 } else {
                     null
                 }
             }
             is HomeRow.LiveRow -> {
-                if (page.category == CustomPageCategory.ALL && page.subMode == CustomPageSubMode.ALL && !page.unlinkedFromHome) {
+                val liveKey = homeRow.key
+                if (liveKey in page.disabledCatalogKeys) {
+                    null
+                } else if (page.category == CustomPageCategory.ALL && page.subMode == CustomPageSubMode.ALL && !page.unlinkedFromHome) {
                     homeRow
                 } else {
                     null

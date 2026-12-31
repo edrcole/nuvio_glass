@@ -117,7 +117,7 @@ fun GridContentCard(
     val requestHeightPx = remember(density, cardHeight) { with(density) { cardHeight.roundToPx() }.coerceAtLeast(1) }
     var isFocused by remember { mutableStateOf(false) }
     val appleCardScale by animateFloatAsState(
-        targetValue = if (appleTvStyle && isFocused) 1.09f else 1f,
+        targetValue = if (appleTvStyle && isFocused) 1.06f else 1f,
         animationSpec = spring(
             dampingRatio = 0.78f,
             stiffness = Spring.StiffnessMediumLow

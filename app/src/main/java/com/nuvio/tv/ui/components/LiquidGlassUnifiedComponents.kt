@@ -202,27 +202,33 @@ fun LiquidGlassPillButton(
                 if (it.hasFocus) onFocused?.invoke()
             }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Box(
+            modifier = Modifier
+                .height(height)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isFocused || isSelected) Color.White else Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.size(18.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isFocused || isSelected) Color.White else Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    color = if (isFocused || isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = label,
-                color = if (isFocused || isSelected) Color.White else Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                fontWeight = if (isSelected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

@@ -167,6 +167,24 @@ internal fun MenuRateButton(currentRating: CurioReaction?, onRate: (CurioReactio
 @OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 @Composable
 private fun MenuRateChoice(rating: CurioReaction?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val label = stringResource(
+        when (rating) {
+            CurioReaction.Hidden -> R.string.curio_rate_not_for_me
+            CurioReaction.Liked -> R.string.curio_rate_like
+            CurioReaction.Loved -> R.string.curio_rate_love
+            else -> R.string.curio_action_rate
+        },
+    )
+    if (com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current) {
+        com.nuvio.tv.ui.components.LiquidGlassPillButton(
+            label = label,
+            icon = if (rating == CurioReaction.Hidden) Icons.Filled.ThumbDown else Icons.Filled.ThumbUp,
+            isSelected = rating != null,
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth()
+        )
+        return
+    }
     androidx.tv.material3.Button(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -187,16 +205,7 @@ private fun MenuRateChoice(rating: CurioReaction?, modifier: Modifier = Modifier
             )
         }
         Spacer(Modifier.width(NuvioTheme.spacing.sm))
-        androidx.tv.material3.Text(
-            stringResource(
-                when (rating) {
-                    CurioReaction.Hidden -> R.string.curio_rate_not_for_me
-                    CurioReaction.Liked -> R.string.curio_rate_like
-                    CurioReaction.Loved -> R.string.curio_rate_love
-                    else -> R.string.curio_action_rate
-                },
-            ),
-        )
+        androidx.tv.material3.Text(label)
     }
 }
 

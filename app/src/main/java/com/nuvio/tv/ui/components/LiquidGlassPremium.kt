@@ -66,16 +66,14 @@ internal fun Modifier.appleLiquidGlassPremiumSurface(
     val effectiveAlpha = (tintAlpha * opacityScale).coerceIn(0.06f, 0.88f)
     val baseGlassColor = userTintColor ?: Color.White
     val darkFrostAlpha = if (tintAlpha >= 0.55f) {
-        (effectiveAlpha * 0.82f).coerceIn(0.42f, 0.84f)
-    } else if (userTintColor != null) {
-        (effectiveAlpha * 0.45f).coerceIn(0.08f, 0.55f)
+        (effectiveAlpha * 0.72f).coerceIn(0.35f, 0.78f)
     } else {
         0f
     }
     val surfaceAlpha = if (userTintColor != null) {
-        (effectiveAlpha * (if (isHighlighted) 0.52f else 0.34f)).coerceIn(0.08f, 0.65f)
+        (effectiveAlpha * (if (isHighlighted) 0.34f else 0.14f)).coerceIn(0.05f, 0.42f)
     } else {
-        (if (isHighlighted) 0.16f else 0.07f) * opacityScale.coerceIn(0.5f, 1.8f)
+        (if (isHighlighted) 0.16f else 0.05f) * opacityScale.coerceIn(0.5f, 1.5f)
     }
 
     return this.drawBackdrop(

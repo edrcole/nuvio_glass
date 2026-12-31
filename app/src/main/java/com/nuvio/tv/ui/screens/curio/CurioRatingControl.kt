@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -87,31 +90,44 @@ internal fun CurioRatingDrawer(
     }
 
     if (!open) {
-        StudioButton(
-            label = stringResource(
-                when (currentRating) {
-                    CurioRating.NotForMe -> R.string.curio_rate_not_for_me
-                    CurioRating.Liked -> R.string.curio_rate_like
-                    CurioRating.Loved -> R.string.curio_rate_love
-                    else -> R.string.curio_action_rate
-                },
-            ),
-            tone = if (currentRating != null) StudioTone.Current else StudioTone.Soft,
-            onClick = { open = true },
-            icon = when (currentRating) {
-                CurioRating.NotForMe -> Icons.Filled.ThumbDown
-                CurioRating.Loved -> null
-                else -> Icons.Filled.ThumbUp
+        val rateLabel = stringResource(
+            when (currentRating) {
+                CurioRating.NotForMe -> R.string.curio_rate_not_for_me
+                CurioRating.Liked -> R.string.curio_rate_like
+                CurioRating.Loved -> R.string.curio_rate_love
+                else -> R.string.curio_action_rate
             },
-            iconSize = 14.dp,
-            height = 30.dp,
-            horizontalPadding = 13.dp,
-            fontSize = 12.sp,
-            iconSlot = if (currentRating == CurioRating.Loved) { ink -> DoubleThumbUpIcon(tint = ink, size = 12.dp) } else null,
-            focusRequester = rateFocus,
-            focusDown = focusDown,
-            onFocusChange = { gained -> if (gained && !holdClosed) open = true },
         )
+        val rateIcon = when (currentRating) {
+            CurioRating.NotForMe -> Icons.Filled.ThumbDown
+            else -> Icons.Filled.ThumbUp
+        }
+        if (com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current) {
+            com.nuvio.tv.ui.components.LiquidGlassPillButton(
+                label = rateLabel,
+                icon = rateIcon,
+                isSelected = currentRating != null,
+                onClick = { open = true },
+                height = 34.dp,
+                modifier = Modifier.focusRequester(rateFocus),
+                onFocused = { if (!holdClosed) open = true }
+            )
+        } else {
+            StudioButton(
+                label = rateLabel,
+                tone = if (currentRating != null) StudioTone.Current else StudioTone.Soft,
+                onClick = { open = true },
+                icon = if (currentRating == CurioRating.Loved) null else rateIcon,
+                iconSize = 14.dp,
+                height = 30.dp,
+                horizontalPadding = 13.dp,
+                fontSize = 12.sp,
+                iconSlot = if (currentRating == CurioRating.Loved) { ink -> DoubleThumbUpIcon(tint = ink, size = 12.dp) } else null,
+                focusRequester = rateFocus,
+                focusDown = focusDown,
+                onFocusChange = { gained -> if (gained && !holdClosed) open = true },
+            )
+        }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
             RatingChoice(
@@ -154,6 +170,20 @@ private fun RatingChoice(
     focusDown: FocusRequester?,
     focusRequester: FocusRequester? = null,
 ) {
+    if (com.nuvio.tv.ui.components.LocalLiquidGlassButtonsEnabled.current) {
+        com.nuvio.tv.ui.components.LiquidGlassPillButton(
+            label = if (current) "$label ✓" else label,
+            icon = if (label.contains("Not", ignoreCase = true)) Icons.Filled.ThumbDown else Icons.Filled.ThumbUp,
+            isSelected = current,
+            onClick = onClick,
+            height = 34.dp,
+            modifier = Modifier
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(if (focusDown != null) Modifier.focusProperties { down = focusDown } else Modifier)
+                .onFocusChanged { onFocusChange(it.hasFocus) }
+        )
+        return
+    }
     StudioButton(
         label = "",
         onClick = onClick,

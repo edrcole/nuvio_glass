@@ -746,407 +746,366 @@ fun SearchScreen(
             searchRowStates.values.toList().forEach { it.scrollToItem(0) }
         }
 
-        val showNetflixStartPane = !isDiscoverMode &&
-            trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH &&
+        val showStartSuggestions = trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH &&
             !hasPendingUnsubmittedQuery
 
-        LazyColumn(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .recompositionHighlighter()
-                .dpadRepeatThrottle(),
-            state = listState,
-            contentPadding = PaddingValues(
-                top = when {
-                    showNetflixStartPane -> 16.dp
-                    isDiscoverMode -> 10.dp
-                    else -> NuvioTheme.spacing.lg
-                },
-                bottom = NuvioTheme.spacing.lg
-            ),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+                .padding(start = 52.dp, end = 32.dp, top = 16.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            if (!showNetflixStartPane) {
-                item(key = "search_input") {
-                    SearchInputField(
-                        modifier = Modifier.onFocusChanged { inputRowHasFocus = it.hasFocus },
-                        query = uiState.query,
-                        canMoveToResults = (canMoveToResults && searchScope.catalog) || hasForkResults,
-                        voiceFocusRequester = if (isVoiceSearchAvailable) voiceFocusRequester else null,
-                        searchFocusRequester = searchFocusRequester,
-                        onSearchFieldFocusChanged = { focused ->
-                            isSearchFieldFocused = focused
-                            imeTeardownKeyBypass.onTextFieldFocusChanged(focused)
-                            if (focused) lastInputWasVoice = false
-                        },
-                        onVoiceFocusChanged = { focused -> if (focused) lastInputWasVoice = true },
-                        onQueryChanged = handleQueryChanged,
-                        onQueryCleared = handleQueryCleared,
-                        onSubmit = {
-                            submitCurrentQuery(uiState.query.trim())
-                        },
-                        showVoiceSearch = isVoiceSearchAvailable,
-                        isVoiceListening = isVoiceListening,
-                        voiceRmsLevel = voiceRmsLevel,
-                        onVoiceSearch = launchVoiceSearch,
-                        onMoveToResults = {
-                            viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
-                            val firstEntry = presentSections.firstOrNull()?.let { sectionEntry(it) }
-                            if (firstEntry != null && runCatching { firstEntry.requestFocus() }.isSuccess) {
-                                focusResults = false
-                            } else {
-                                focusResults = true
-                            }
-                        },
-                        onOpenDiscover = {
-                            pendingDiscoverRestoreOnResume = true
-                            onOpenDiscover()
-                        },
-                        discoverFocusRequester = discoverButtonFocusRequester,
-                        showDiscoverButton = uiState.discoverLocation == DiscoverLocation.IN_SEARCH,
-                        keyboardController = keyboardController,
-                        clearHistoryFocusRequester = if (showRecentSearches) recentClearHistoryFocusRequester else null,
-                        isScreenActive = isScreenActive
-                    )
+            // Fixed left column: query bar + Mic + compact Liquid Glass keyboard + Explore button
+            NetflixKeyboardSidebar(
+                query = uiState.query,
+                isVoiceListening = isVoiceListening,
+                firstKeyFocusRequester = searchFocusRequester,
+                discoverFocusRequester = discoverButtonFocusRequester,
+                onAppendChar = { ch -> handleQueryChanged(uiState.query + ch) },
+                onSpace = {
+                    if (uiState.query.isNotEmpty() && !uiState.query.endsWith(' ')) {
+                        handleQueryChanged(uiState.query + " ")
+                    }
+                },
+                onBackspace = {
+                    if (uiState.query.isNotEmpty()) {
+                        handleQueryChanged(uiState.query.dropLast(1))
+                    }
+                },
+                onClearQuery = handleQueryCleared,
+                onVoiceSearch = {
+                    if (isVoiceSearchAvailable) {
+                        launchVoiceSearch()
+                    } else {
+                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onOpenDiscover = {
+                    pendingDiscoverRestoreOnResume = true
+                    onOpenDiscover()
                 }
-            }
+            )
 
-            if (isDiscoverMode) {
-                if (showRecentSearches) {
-                    item(key = "recent_searches") {
-                        RecentSearchesSection(
-                            recentSearches = uiState.recentSearches,
-                            onSearchSelected = submitRecentSearch,
-                            onClearHistory = {
-                                viewModel.onEvent(SearchEvent.ClearRecentSearches)
-                            },
-                            onRemoveSearch = { query ->
-                                viewModel.onEvent(SearchEvent.RemoveRecentSearch(query))
-                            },
-                            onSectionFocusChanged = { focused -> isRecentSearchSectionFocused = focused },
-                            clearHistoryFocusRequester = recentClearHistoryFocusRequester,
-                            emptyHistoryFocusRequester = searchFocusRequester,
-                            modifier = Modifier.padding(horizontal = 52.dp)
+            // Right column: fixed header + scrollable vertical poster grid (Curio) or horizontal result carousels
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = if (showStartSuggestions) {
+                        "Ricerche suggerite da Curio"
+                    } else {
+                        "Risultati per \"${uiState.query.trim()}\""
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NuvioTheme.colors.TextPrimary
+                )
+
+                if (showStartSuggestions) {
+                    if (uiState.curioSuggestions.isNotEmpty()) {
+                        val verticalPosterStyle = remember(posterCardStyle) {
+                            PosterCardStyle(
+                                width = 132.dp,
+                                height = 198.dp,
+                                cornerRadius = posterCardStyle.cornerRadius,
+                                focusedBorderWidth = posterCardStyle.focusedBorderWidth,
+                                focusedScale = posterCardStyle.focusedScale
+                            )
+                        }
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.nuvio.tv.ui.components.LocalLandscapePosterMode provides false
+                        ) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(4),
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
+                            ) {
+                                gridItemsIndexed(
+                                    items = uiState.curioSuggestions.take(24),
+                                    key = { index, item -> "curio_sug_${item.apiType}_${item.id}_$index" }
+                                ) { _, item ->
+                                    val posterItem = remember(item) {
+                                        item.copy(
+                                            posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
+                                            landscapePoster = null
+                                        )
+                                    }
+                                    GridContentCard(
+                                        item = posterItem,
+                                        onClick = {
+                                            hideSearchKeyboard()
+                                            onNavigateToDetail(item.id, item.apiType, "")
+                                        },
+                                        posterCardStyle = verticalPosterStyle,
+                                        showLabel = false,
+                                        isWatched = item.id in watchedMovieIds || item.id in watchedSeriesIds
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Inizia a scrivere o esplora i cataloghi",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NuvioTheme.colors.TextSecondary
                         )
                     }
                 } else {
-                    item(key = "search_start") {
-                        EmptyScreenState(
-                            title = stringResource(R.string.search_start_title),
-                            subtitle = stringResource(R.string.search_start_subtitle),
-                            icon = Icons.Default.Search
-                        )
-                    }
-                }
-            } else {
-                // The "press Done to search" hint is gone: search now runs as you type, so the
-                // instruction is wrong, and it was re-appearing on every keystroke. Neither the
-                // mobile nor the desktop client shows an equivalent message.
-
-                // Live TV fork: the Live TV and On Demand rows, above or below the addon rows as
-                // set in Live TV settings (Search & Streams).
-                fun androidx.compose.foundation.lazy.LazyListScope.forkSection(kind: String) {
-                    when (kind) {
-                        "live" -> if (hasLiveTvResults) {
-                            item(key = "live_tv_results") {
-                                com.nuvio.tv.livetv.ui.LiveTvSearchRow(
-                                    results = liveTvResults,
-                                    entryFocusRequester = liveTvRowFocusRequester,
-                                    upFocusRequester = sectionUp("live"),
-                                    posterCardStyle = posterCardStyle
-                                )
-                            }
-                        }
-                        "ondemand" -> if (hasOnDemandResults) {
-                            item(key = "on_demand_results") {
-                                com.nuvio.tv.livetv.ondemand.OnDemandSearchRow(
-                                    results = onDemandResults,
-                                    entryFocusRequester = onDemandRowFocusRequester,
-                                    upFocusRequester = sectionUp("ondemand"),
-                                    onOpenDetail = { id, type, addonBaseUrl, uid ->
-                                        hideSearchKeyboard()
-                                        onOpenOnDemand(id, type, addonBaseUrl, uid)
-                                    },
-                                    onPlay = { url, title, type, poster, contentId, contentName, season, episode, episodeName ->
-                                        hideSearchKeyboard()
-                                        onPlayOnDemand(url, title, type, poster, contentId, contentName, season, episode, episodeName)
-                                    },
-                                    posterCardStyle = posterCardStyle
-                                )
-                            }
-                        }
-                    }
-                }
-                forkBeforeCatalog.forEach { forkSection(it) }
-
-                when {
-                    trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH && !hasPendingUnsubmittedQuery -> {
-                        item(key = "netflix_search_start") {
-                            NetflixSearchStartPane(
-                                query = uiState.query,
-                                curioSuggestions = uiState.curioSuggestions,
-                                posterCardStyle = posterCardStyle,
-                                watchedMovieIds = watchedMovieIds,
-                                watchedSeriesIds = watchedSeriesIds,
-                                isVoiceListening = isVoiceListening,
-                                firstKeyFocusRequester = searchFocusRequester,
-                                discoverFocusRequester = discoverButtonFocusRequester,
-                                onAppendChar = { ch ->
-                                    handleQueryChanged(uiState.query + ch)
-                                },
-                                onSpace = {
-                                    if (uiState.query.isNotEmpty() && !uiState.query.endsWith(' ')) {
-                                        handleQueryChanged(uiState.query + " ")
-                                    }
-                                },
-                                onBackspace = {
-                                    if (uiState.query.isNotEmpty()) {
-                                        handleQueryChanged(uiState.query.dropLast(1))
-                                    }
-                                },
-                                onClearQuery = handleQueryCleared,
-                                onVoiceSearch = {
-                                    if (isVoiceSearchAvailable) {
-                                        launchVoiceSearch()
-                                    } else {
-                                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onOpenDiscover = {
-                                    pendingDiscoverRestoreOnResume = true
-                                    onOpenDiscover()
-                                },
-                                onItemClick = { item ->
-                                    hideSearchKeyboard()
-                                    onNavigateToDetail(item.id, item.apiType, "")
-                                }
-                            )
-                        }
-                    }
-
-                    // Nothing to show yet, either still waiting on the debounce or on the first
-                    // responses. Mobile renders skeleton rows for both, so this does too. Unlike
-                    // mobile it only applies with an empty screen: mobile swaps results out for
-                    // skeletons on every keystroke, which on a remote reads as flicker because each
-                    // letter outlasts the debounce, so existing results are kept instead.
-                    searchScope.catalog && (hasPendingUnsubmittedQuery || uiState.isSearching) && visibleCatalogRows.isEmpty() -> {
-                        items(SEARCH_SKELETON_ROW_COUNT, key = { "search_skeleton_$it" }) { index ->
-                            val skeletonRow = remember(index) {
-                                com.nuvio.tv.domain.model.CatalogRow(
-                                    addonId = "__skeleton",
-                                    addonName = "",
-                                    addonBaseUrl = "",
-                                    catalogId = "skeleton_$index",
-                                    catalogName = "",
-                                    type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                    items = (0 until 8).map { i ->
-                                        com.nuvio.tv.domain.model.MetaPreview(
-                                            id = "__placeholder_skeleton_${index}_$i",
-                                            type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                            name = " ",
-                                            poster = com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL,
-                                            posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
-                                            background = null,
-                                            logo = null,
-                                            description = null,
-                                            releaseInfo = " ",
-                                            imdbRating = null,
-                                            genres = emptyList()
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .recompositionHighlighter()
+                            .dpadRepeatThrottle(),
+                        state = listState,
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+                    ) {
+                        fun androidx.compose.foundation.lazy.LazyListScope.forkSection(kind: String) {
+                            when (kind) {
+                                "live" -> if (hasLiveTvResults) {
+                                    item(key = "live_tv_results") {
+                                        com.nuvio.tv.livetv.ui.LiveTvSearchRow(
+                                            results = liveTvResults,
+                                            entryFocusRequester = liveTvRowFocusRequester,
+                                            upFocusRequester = sectionUp("live"),
+                                            posterCardStyle = posterCardStyle
                                         )
-                                    },
-                                    isLoading = true
-                                )
+                                    }
+                                }
+                                "ondemand" -> if (hasOnDemandResults) {
+                                    item(key = "on_demand_results") {
+                                        com.nuvio.tv.livetv.ondemand.OnDemandSearchRow(
+                                            results = onDemandResults,
+                                            entryFocusRequester = onDemandRowFocusRequester,
+                                            upFocusRequester = sectionUp("ondemand"),
+                                            onOpenDetail = { id, type, addonBaseUrl, uid ->
+                                                hideSearchKeyboard()
+                                                onOpenOnDemand(id, type, addonBaseUrl, uid)
+                                            },
+                                            onPlay = { url, title, type, poster, contentId, contentName, season, episode, episodeName ->
+                                                hideSearchKeyboard()
+                                                onPlayOnDemand(url, title, type, poster, contentId, contentName, season, episode, episodeName)
+                                            },
+                                            posterCardStyle = posterCardStyle
+                                        )
+                                    }
+                                }
                             }
-                            CatalogRowSection(
-                                catalogRow = skeletonRow,
-                                onItemClick = { _, _, _ -> },
-                                posterCardStyle = posterCardStyle,
-                                showAddonName = uiState.catalogAddonNameEnabled,
-                                modifier = Modifier.padding(bottom = 24.dp)
-                            )
                         }
-                    }
+                        forkBeforeCatalog.forEach { forkSection(it) }
 
-                    searchScope.catalog && uiState.error != null && uiState.catalogRows.isEmpty() -> {
-                        item {
-                            ErrorState(
-                                message = uiState.error ?: stringResource(R.string.search_error_failed),
-                                onRetry = { viewModel.onEvent(SearchEvent.Retry) }
-                            )
-                        }
-                    }
-
-                    // Live TV fork: On Demand is still looking (big providers take a few seconds):
-                    // say so, instead of "no results" until its row turns up.
-                    (!searchScope.catalog || (!uiState.isSearching && !hasPendingUnsubmittedQuery)) &&
-                        visibleCatalogRows.isEmpty() &&
-                        liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() && onDemandResults.searching -> {
-                        item {
-                            EmptyScreenState(
-                                title = uiText(context, "Still searching…"),
-                                subtitle = uiText(context, "Looking through your On Demand movies and series"),
-                                icon = Icons.Default.Search
-                            )
-                        }
-                    }
-
-                    (!searchScope.catalog || (!uiState.isSearching && !hasPendingUnsubmittedQuery)) &&
-                        visibleCatalogRows.isEmpty() &&
-                        liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() -> {
-                        item {
-                            EmptyScreenState(
-                                title = stringResource(R.string.search_no_results_title),
-                                subtitle = stringResource(R.string.search_no_results_subtitle),
-                                icon = Icons.Default.Search
-                            )
-                        }
-                    }
-
-                    else -> {
-                        itemsIndexed(
-                            items = visibleCatalogRows,
-                            key = { index, item ->
-                                "${item.stableKey()}_$index"
-                            },
-                            contentType = { _, _ -> "catalog_row" }
-                        ) { index, catalogRow ->
-                            val catalogKey = catalogRow.stableKey()
-                            val isPlaceholder = catalogRow.isLoading &&
-                                catalogRow.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                            val hasEnoughForSeeAll = !isPlaceholder && catalogRow.items.size >= 15
-
-                            val listState = searchRowStates.getOrPut(catalogKey) {
-                                val saved = viewModel.savedRowScrollPositions[catalogKey]
-                                LazyListState(
-                                    firstVisibleItemIndex = saved?.first ?: 0,
-                                    firstVisibleItemScrollOffset = saved?.second ?: 0
-                                )
-                            }
-                            val rowFocusRequester = searchRowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
-                            val entryFocusRequester = searchRowEntryFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
-
-                            CatalogRowSection(
-                                catalogRow = catalogRow,
-                                posterCardStyle = posterCardStyle,
-                                showSeeAll = hasEnoughForSeeAll,
-                                showPosterLabels = uiState.posterLabelsEnabled,
-                                showAddonName = uiState.catalogAddonNameEnabled,
-                                showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
-                                enableRowFocusRestorer = true,
-                                rowFocusRequester = rowFocusRequester,
-                                entryFocusRequester = entryFocusRequester,
-                                // Anchor Up to the field; geometric focus varies with the card.
-                                upFocusRequester = if (index == 0) sectionUp("catalog") else null,
-                                listState = listState,
-                                restorerFocusedIndex = if (restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey) {
-                                    viewModel.savedFocusItemIndex
-                                } else {
-                                    searchRowFocusedItemIndex[catalogKey] ?: -1
-                                },
-                                focusResetToken = if (catalogKey == focusResetRowKey) {
-                                    "${uiState.query}#$focusResetCounter"
-                                } else {
-                                    uiState.query
-                                },
-                                isItemWatched = { item ->
-                                    val isSeries = item.apiType.equals("series", ignoreCase = true) || item.apiType.equals("tv", ignoreCase = true)
-                                    if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds
-                                },
-                                focusedItemIndex = when {
-                                    restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey ->
-                                        viewModel.savedFocusItemIndex
-                                    // The remembered card, not item 0. A query change clears
-                                    // the map, so a new search still lands on the first item.
-                                    focusResults && index == 0 ->
-                                        searchRowFocusedItemIndex[catalogKey] ?: 0
-                                    else -> -1
-                                },
-                                onItemFocused = { itemIndex ->
-                                    if (focusResults) {
-                                        focusResults = false
+                        when {
+                            searchScope.catalog && (hasPendingUnsubmittedQuery || uiState.isSearching) && visibleCatalogRows.isEmpty() -> {
+                                items(SEARCH_SKELETON_ROW_COUNT, key = { "search_skeleton_$it" }) { index ->
+                                    val skeletonRow = remember(index) {
+                                        com.nuvio.tv.domain.model.CatalogRow(
+                                            addonId = "__skeleton",
+                                            addonName = "",
+                                            addonBaseUrl = "",
+                                            catalogId = "skeleton_$index",
+                                            catalogName = "",
+                                            type = com.nuvio.tv.domain.model.ContentType.MOVIE,
+                                            items = (0 until 8).map { i ->
+                                                com.nuvio.tv.domain.model.MetaPreview(
+                                                    id = "__placeholder_skeleton_${index}_$i",
+                                                    type = com.nuvio.tv.domain.model.ContentType.MOVIE,
+                                                    name = " ",
+                                                    poster = com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL,
+                                                    posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
+                                                    background = null,
+                                                    logo = null,
+                                                    description = null,
+                                                    releaseInfo = " ",
+                                                    imdbRating = null,
+                                                    genres = emptyList()
+                                                )
+                                            },
+                                            isLoading = true
+                                        )
                                     }
-                                    if (restoringSearchFocus.value) {
-                                        restoringSearchFocus.value = false
-                                        didRestoreSearchFocus.value = true
-                                        viewModel.hasSavedSearchFocus = false
-                                    }
-                                    // User manually navigated to a row — cancel any
-                                    // pending auto-focus so it doesn't steal focus later.
-                                    pendingFocusMoveToResultsQuery = null
-                                    searchRowFocusedItemIndex[catalogKey] = itemIndex
-                                    focusedResultItemIndex.intValue = itemIndex
-                                    // Prefetch meta for the focused item to warm cache for detail screen.
-                                    catalogRow.items.getOrNull(itemIndex)?.let { item ->
-                                        viewModel.prefetchMetaOnFocus(item.id, item.rawType)
-                                    }
-                                    lastFocusedRowKey = catalogKey
-                                },
-                                onItemClick = { id, type, addonBaseUrl ->
-                                    lastFocusedRowKey = catalogKey
-                                    saveSearchFocusForDetail(catalogKey)
-                                    val clickedItem = catalogRow.items.firstOrNull { it.id == id }
-                                    val backdrop = viewModel.getCachedBackdrop(id, type)
-                                        ?: clickedItem?.backdropUrl
-                                    HeroBackdropState.update(backdrop)
-                                    hideSearchKeyboard()
-                                    onNavigateToDetail(id, type, addonBaseUrl)
-                                },
-                                onItemLongPress = { item, addonBaseUrl ->
-                                    posterOptionsRowKey = catalogKey
-                                    viewModel.posterOptions.show(item, addonBaseUrl)
-                                },
-                                onSeeAll = {
-                                    onNavigateToSeeAll(
-                                        catalogRow.catalogId,
-                                        catalogRow.addonId,
-                                        catalogRow.apiType
+                                    CatalogRowSection(
+                                        catalogRow = skeletonRow,
+                                        onItemClick = { _, _, _ -> },
+                                        posterCardStyle = posterCardStyle,
+                                        showAddonName = uiState.catalogAddonNameEnabled,
+                                        modifier = Modifier.padding(bottom = 24.dp)
                                     )
                                 }
-                            )
-                        }
+                            }
 
-                        // Results are up but more catalogs are still answering, as on mobile.
-                        if (uiState.isSearching || hasPendingUnsubmittedQuery) {
-                            item(key = "search_loading_more") {
-                                val skeletonRow = remember {
-                                    com.nuvio.tv.domain.model.CatalogRow(
-                                        addonId = "__skeleton",
-                                        addonName = "",
-                                        addonBaseUrl = "",
-                                        catalogId = "skeleton_more",
-                                        catalogName = "",
-                                        type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                        items = (0 until 8).map { i ->
-                                            com.nuvio.tv.domain.model.MetaPreview(
-                                                id = "__placeholder_skeleton_more_$i",
-                                                type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                                name = " ",
-                                                poster = com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL,
-                                                posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
-                                                background = null,
-                                                logo = null,
-                                                description = null,
-                                                releaseInfo = " ",
-                                                imdbRating = null,
-                                                genres = emptyList()
-                                            )
+                            searchScope.catalog && uiState.error != null && uiState.catalogRows.isEmpty() -> {
+                                item {
+                                    ErrorState(
+                                        message = uiState.error ?: stringResource(R.string.search_error_failed),
+                                        onRetry = { viewModel.onEvent(SearchEvent.Retry) }
+                                    )
+                                }
+                            }
+
+                            (!searchScope.catalog || (!uiState.isSearching && !hasPendingUnsubmittedQuery)) &&
+                                visibleCatalogRows.isEmpty() &&
+                                liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() && onDemandResults.searching -> {
+                                item {
+                                    EmptyScreenState(
+                                        title = uiText(context, "Still searching…"),
+                                        subtitle = uiText(context, "Looking through your On Demand movies and series"),
+                                        icon = Icons.Default.Search
+                                    )
+                                }
+                            }
+
+                            (!searchScope.catalog || (!uiState.isSearching && !hasPendingUnsubmittedQuery)) &&
+                                visibleCatalogRows.isEmpty() &&
+                                liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() -> {
+                                item {
+                                    EmptyScreenState(
+                                        title = stringResource(R.string.search_no_results_title),
+                                        subtitle = stringResource(R.string.search_no_results_subtitle),
+                                        icon = Icons.Default.Search
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                itemsIndexed(
+                                    items = visibleCatalogRows,
+                                    key = { index, item -> "${item.stableKey()}_$index" },
+                                    contentType = { _, _ -> "catalog_row" }
+                                ) { index, catalogRow ->
+                                    val catalogKey = catalogRow.stableKey()
+                                    val isPlaceholder = catalogRow.isLoading &&
+                                        catalogRow.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
+                                    val hasEnoughForSeeAll = !isPlaceholder && catalogRow.items.size >= 15
+
+                                    val listState = searchRowStates.getOrPut(catalogKey) {
+                                        val saved = viewModel.savedRowScrollPositions[catalogKey]
+                                        LazyListState(
+                                            firstVisibleItemIndex = saved?.first ?: 0,
+                                            firstVisibleItemScrollOffset = saved?.second ?: 0
+                                        )
+                                    }
+                                    val rowFocusRequester = searchRowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
+                                    val entryFocusRequester = searchRowEntryFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
+
+                                    CatalogRowSection(
+                                        catalogRow = catalogRow,
+                                        posterCardStyle = posterCardStyle,
+                                        showSeeAll = hasEnoughForSeeAll,
+                                        showPosterLabels = uiState.posterLabelsEnabled,
+                                        showAddonName = uiState.catalogAddonNameEnabled,
+                                        showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
+                                        enableRowFocusRestorer = true,
+                                        rowFocusRequester = rowFocusRequester,
+                                        entryFocusRequester = entryFocusRequester,
+                                        upFocusRequester = if (index == 0) sectionUp("catalog") else null,
+                                        listState = listState,
+                                        restorerFocusedIndex = if (restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey) {
+                                            viewModel.savedFocusItemIndex
+                                        } else {
+                                            searchRowFocusedItemIndex[catalogKey] ?: -1
                                         },
-                                        isLoading = true
+                                        focusResetToken = if (catalogKey == focusResetRowKey) {
+                                            "${uiState.query}#$focusResetCounter"
+                                        } else {
+                                            uiState.query
+                                        },
+                                        isItemWatched = { item ->
+                                            val isSeries = item.apiType.equals("series", ignoreCase = true) || item.apiType.equals("tv", ignoreCase = true)
+                                            if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds
+                                        },
+                                        focusedItemIndex = when {
+                                            restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey ->
+                                                viewModel.savedFocusItemIndex
+                                            focusResults && index == 0 ->
+                                                searchRowFocusedItemIndex[catalogKey] ?: 0
+                                            else -> -1
+                                        },
+                                        onItemFocused = { itemIndex ->
+                                            if (focusResults) focusResults = false
+                                            if (restoringSearchFocus.value) {
+                                                restoringSearchFocus.value = false
+                                                didRestoreSearchFocus.value = true
+                                                viewModel.hasSavedSearchFocus = false
+                                            }
+                                            pendingFocusMoveToResultsQuery = null
+                                            searchRowFocusedItemIndex[catalogKey] = itemIndex
+                                            focusedResultItemIndex.intValue = itemIndex
+                                            catalogRow.items.getOrNull(itemIndex)?.let { item ->
+                                                viewModel.prefetchMetaOnFocus(item.id, item.rawType)
+                                            }
+                                            lastFocusedRowKey = catalogKey
+                                        },
+                                        onItemClick = { id, type, addonBaseUrl ->
+                                            lastFocusedRowKey = catalogKey
+                                            saveSearchFocusForDetail(catalogKey)
+                                            val clickedItem = catalogRow.items.firstOrNull { it.id == id }
+                                            val backdrop = viewModel.getCachedBackdrop(id, type)
+                                                ?: clickedItem?.backdropUrl
+                                            HeroBackdropState.update(backdrop)
+                                            hideSearchKeyboard()
+                                            onNavigateToDetail(id, type, addonBaseUrl)
+                                        },
+                                        onItemLongPress = { item, addonBaseUrl ->
+                                            posterOptionsRowKey = catalogKey
+                                            viewModel.posterOptions.show(item, addonBaseUrl)
+                                        },
+                                        onSeeAll = {
+                                            onNavigateToSeeAll(
+                                                catalogRow.catalogId,
+                                                catalogRow.addonId,
+                                                catalogRow.apiType
+                                            )
+                                        }
                                     )
                                 }
-                                CatalogRowSection(
-                                    catalogRow = skeletonRow,
-                                    onItemClick = { _, _, _ -> },
-                                    posterCardStyle = posterCardStyle,
-                                    showAddonName = uiState.catalogAddonNameEnabled,
-                                    modifier = Modifier.padding(bottom = 24.dp)
-                                )
+
+                                if (uiState.isSearching || hasPendingUnsubmittedQuery) {
+                                    item(key = "search_loading_more") {
+                                        val skeletonRow = remember {
+                                            com.nuvio.tv.domain.model.CatalogRow(
+                                                addonId = "__skeleton",
+                                                addonName = "",
+                                                addonBaseUrl = "",
+                                                catalogId = "skeleton_more",
+                                                catalogName = "",
+                                                type = com.nuvio.tv.domain.model.ContentType.MOVIE,
+                                                items = (0 until 8).map { i ->
+                                                    com.nuvio.tv.domain.model.MetaPreview(
+                                                        id = "__placeholder_skeleton_more_$i",
+                                                        type = com.nuvio.tv.domain.model.ContentType.MOVIE,
+                                                        name = " ",
+                                                        poster = com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL,
+                                                        posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
+                                                        background = null,
+                                                        logo = null,
+                                                        description = null,
+                                                        releaseInfo = " ",
+                                                        imdbRating = null,
+                                                        genres = emptyList()
+                                                    )
+                                                },
+                                                isLoading = true
+                                            )
+                                        }
+                                        CatalogRowSection(
+                                            catalogRow = skeletonRow,
+                                            onItemClick = { _, _, _ -> },
+                                            posterCardStyle = posterCardStyle,
+                                            showAddonName = uiState.catalogAddonNameEnabled,
+                                            modifier = Modifier.padding(bottom = 24.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
+                        forkAfterCatalog.forEach { forkSection(it) }
                     }
                 }
-                // Live TV fork: sections set to come after the addon rows.
-                forkAfterCatalog.forEach { forkSection(it) }
             }
         }
     }
@@ -1915,12 +1874,8 @@ private fun SearchInputField(
 }
 
 @Composable
-private fun NetflixSearchStartPane(
+private fun NetflixKeyboardSidebar(
     query: String,
-    curioSuggestions: List<MetaPreview>,
-    posterCardStyle: PosterCardStyle,
-    watchedMovieIds: Set<String>,
-    watchedSeriesIds: Set<String>,
     isVoiceListening: Boolean,
     firstKeyFocusRequester: FocusRequester,
     discoverFocusRequester: FocusRequester,
@@ -1929,8 +1884,7 @@ private fun NetflixSearchStartPane(
     onBackspace: () -> Unit,
     onClearQuery: () -> Unit,
     onVoiceSearch: () -> Unit,
-    onOpenDiscover: () -> Unit,
-    onItemClick: (MetaPreview) -> Unit
+    onOpenDiscover: () -> Unit
 ) {
     val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
     val hazeState = LocalLiquidGlassHazeState.current
@@ -1946,18 +1900,10 @@ private fun NetflixSearchStartPane(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 52.dp, end = 36.dp, top = 0.dp),
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
-        verticalAlignment = Alignment.Top
+    Column(
+        modifier = Modifier.width(256.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left column: query preview + Mic button + compact Liquid Glass keyboard + Explore button below
-        Column(
-            modifier = Modifier.width(256.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2121,49 +2067,7 @@ private fun NetflixSearchStartPane(
                 }
             }
         }
-
-        // Right column: Curio "Ricerche suggerite da Curio" grid (no Gitee / recent searches)
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Ricerche suggerite da Curio",
-                style = MaterialTheme.typography.titleLarge,
-                color = NuvioTheme.colors.TextPrimary
-            )
-
-            if (curioSuggestions.isNotEmpty()) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier.fillMaxWidth().height(540.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
-                ) {
-                    gridItemsIndexed(
-                        items = curioSuggestions.take(24),
-                        key = { index, item -> "curio_sug_${item.apiType}_${item.id}_$index" }
-                    ) { _, item ->
-                        GridContentCard(
-                            item = item,
-                            onClick = { onItemClick(item) },
-                            posterCardStyle = posterCardStyle,
-                            showLabel = false,
-                            isWatched = item.id in watchedMovieIds || item.id in watchedSeriesIds
-                        )
-                    }
-                }
-            } else {
-                Text(
-                    text = "Inizia a scrivere o esplora i cataloghi",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTheme.colors.TextSecondary
-                )
-            }
-        }
     }
-}
 
 @Composable
 private fun NetflixKeyboardKey(

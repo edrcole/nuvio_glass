@@ -3,9 +3,12 @@ package com.nuvio.tv.livetv.calendar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -401,6 +404,7 @@ fun CalendarScreen(
         viewModel.repo.canWaitForGuide(e), handlers(e, close), context
     )
 
+    val calBackdrop = com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop()
     Box(Modifier.fillMaxSize().guideBackdrop(settings.guideBackdrop).onFocusChanged { screenFocused = it.hasFocus }) {
         val showHero = when (tab) {
             CalTab.UPCOMING, CalTab.RECENT -> true
@@ -408,11 +412,28 @@ fun CalendarScreen(
             CalTab.FOLLOWING -> follows.isNotEmpty()
             else -> false
         }
-        if (showHero) HeroBackdrop(hero)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled.current &&
+                        com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported()
+                    ) {
+                        Modifier.recordLiquidGlassBackdrop(calBackdrop)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            if (showHero) HeroBackdrop(hero)
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop provides calBackdrop
+        ) {
         Column(Modifier.fillMaxSize()) {
-            // ---------------------------------------------------------------- top bar at profile height (tabs, view chooser, refresh)
+            // ---------------------------------------------------------------- top bar at profile height: primary switcher only
             Row(
-                Modifier.padding(start = 64.dp, end = 32.dp, top = 22.dp, bottom = 8.dp),
+                Modifier.padding(start = 64.dp, end = 32.dp, top = 22.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -474,145 +495,123 @@ fun CalendarScreen(
                         if (hidden.isNotEmpty() || tab == CalTab.HIDDEN) TabPill(uiText("Hidden"), tab == CalTab.HIDDEN, tabMod(tab == CalTab.HIDDEN, CalTab.HIDDEN)) { tab = CalTab.HIDDEN }
                     }
                 }
+            }
+            // ---------------------------------------------------------------- second row: Filtri dropdown + switches + Visualizza + Ricarica
+            var filterMenuOpen by remember { mutableStateOf(false) }
+            val hasFilters = tab == CalTab.UPCOMING || tab == CalTab.RECENT || tab == CalTab.AIRING
+            val downToContent = Modifier.focusProperties { down = firstItem }
+            Row(
+                Modifier.padding(start = 64.dp, end = 32.dp, top = 2.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (hasFilters) {
+                    val filterLabel = when (tab) {
+                        CalTab.AIRING -> when (airFilter) {
+                            AirFilter.ALL -> uiText("All")
+                            AirFilter.PRIME -> stringResource(R.string.iptv_cal_prime_time)
+                            AirFilter.STREAMING -> uiText("Streaming")
+                            AirFilter.FOLLOWING -> uiText("Following")
+                        }
+                        else -> when (kind) {
+                            CalKind.ALL -> uiText("All")
+                            CalKind.SHOWS -> uiText("Shows")
+                            CalKind.MOVIES -> uiText("Movies")
+                            CalKind.SPORTS -> uiText("Sports")
+                            CalKind.ON_TV -> stringResource(R.string.iptv_cal_on_my_tv)
+                        }
+                    }
+                    com.nuvio.tv.ui.components.LiquidGlassDropdownTrigger(
+                        title = "Filtri",
+                        value = filterLabel,
+                        onClick = { filterMenuOpen = true },
+                        modifier = Modifier
+                            .width(200.dp)
+                            .focusRequester(filterEnd)
+                            .then(downToContent)
+                    )
+                    if (tab == CalTab.RECENT && !grid) {
+                        SwitchPill(stringResource(R.string.iptv_cal_unwatched_only), settings.calendarHideWatched, downToContent) {
+                            viewModel.setHideWatched(!settings.calendarHideWatched); heroKey = null
+                        }
+                    } else if (tab == CalTab.AIRING) {
+                        SwitchPill(uiText("News & talk shows"), !settings.calendarSkipNewsTalk, downToContent) {
+                            viewModel.setSkipNewsTalk(!settings.calendarSkipNewsTalk)
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
-                val hasFilters = tab == CalTab.UPCOMING || tab == CalTab.RECENT || tab == CalTab.AIRING
-                val downToFilters = if (hasFilters) Modifier.focusProperties { down = filterEnd } else Modifier
                 if (tab == CalTab.UPCOMING || tab == CalTab.RECENT) {
                     ViewChooserButton(
                         selected = view,
-                        modifier = Modifier.focusRequester(viewFocus).then(downToFilters),
+                        modifier = Modifier.focusRequester(viewFocus).then(downToContent),
                         onPick = { v ->
                             viewModel.setView(v); heroKey = null
                             if (v != "LIST") tab = CalTab.UPCOMING
                         }
                     )
-                    Spacer(Modifier.width(6.dp))
                 }
-                IconPill(Modifier.focusRequester(refreshFocus).then(downToFilters).focusProperties { right = FocusRequester.Cancel }) {
+                IconPill(Modifier.focusRequester(refreshFocus).then(downToContent).focusProperties { right = FocusRequester.Cancel }) {
                     if (tab == CalTab.AIRING) viewModel.loadAiring(force = true) else viewModel.refresh()
                 }
             }
-            // ---------------------------------------------------------------- what you see: filters
-            if (tab == CalTab.UPCOMING || tab == CalTab.RECENT || tab == CalTab.AIRING) {
-                Row(
-                    Modifier.padding(start = 64.dp, end = 32.dp, top = 6.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (filterMenuOpen) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { filterMenuOpen = false },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                 ) {
-                    val endMod = Modifier.focusRequester(filterEnd).focusProperties {
-                        right = if (tab == CalTab.AIRING) refreshFocus else viewFocus
-                    }
-                    when (tab) {
-                        CalTab.UPCOMING, CalTab.RECENT -> {
-                            val switchShown = tab == CalTab.RECENT && !grid
-                            if (LocalLiquidGlassButtonsEnabled.current) {
-                                val kindItems = buildList {
-                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.ALL, uiText("All")))
-                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.SHOWS, uiText("Shows")))
-                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.MOVIES, uiText("Movies")))
-                                    if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) {
-                                        add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.SPORTS, uiText("Sports")))
-                                    }
-                                    add(com.nuvio.tv.ui.components.LiquidGlassTabItem(CalKind.ON_TV, stringResource(R.string.iptv_cal_on_my_tv)))
-                                }
-                                com.nuvio.tv.ui.components.LiquidGlassSegmentedBar(
-                                    items = kindItems,
-                                    selectedId = kind,
-                                    onSelect = { kind = it; heroKey = null },
-                                    itemFocusRequesters = if (!switchShown) mapOf(CalKind.ON_TV to filterEnd) else emptyMap(),
-                                    height = 40.dp
-                                )
-                            } else {
-                                Pill(uiText("All"), kind == CalKind.ALL, quiet = true) { kind = CalKind.ALL; heroKey = null }
-                                Pill(uiText("Shows"), kind == CalKind.SHOWS, quiet = true) { kind = CalKind.SHOWS; heroKey = null }
-                                Pill(uiText("Movies"), kind == CalKind.MOVIES, quiet = true) { kind = CalKind.MOVIES; heroKey = null }
-                                if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) Pill(uiText("Sports"), kind == CalKind.SPORTS, quiet = true) { kind = CalKind.SPORTS; heroKey = null }
-                                Pill(stringResource(R.string.iptv_cal_on_my_tv), kind == CalKind.ON_TV, if (switchShown) Modifier else endMod, quiet = true) { kind = CalKind.ON_TV; heroKey = null }
-                            }
-                            if (switchShown) {
-                                Divider()
-                                SwitchPill(stringResource(R.string.iptv_cal_unwatched_only), settings.calendarHideWatched, endMod) { viewModel.setHideWatched(!settings.calendarHideWatched); heroKey = null }
-                            }
-                        }
-                        CalTab.AIRING -> {
-                            if (LocalLiquidGlassButtonsEnabled.current) {
-                                val airItems = listOf(
-                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.ALL, uiText("All")),
-                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.PRIME, stringResource(R.string.iptv_cal_prime_time)),
-                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.STREAMING, uiText("Streaming")),
-                                    com.nuvio.tv.ui.components.LiquidGlassTabItem(AirFilter.FOLLOWING, uiText("Following"))
-                                )
-                                com.nuvio.tv.ui.components.LiquidGlassSegmentedBar(
-                                    items = airItems,
-                                    selectedId = airFilter,
-                                    onSelect = { airFilter = it; heroKey = null },
-                                    height = 40.dp
-                                )
-                            } else {
-                                Pill(uiText("All"), airFilter == AirFilter.ALL, quiet = true) { airFilter = AirFilter.ALL; heroKey = null }
-                                Pill(stringResource(R.string.iptv_cal_prime_time), airFilter == AirFilter.PRIME, quiet = true) { airFilter = AirFilter.PRIME; heroKey = null }
-                                Pill(uiText("Streaming"), airFilter == AirFilter.STREAMING, quiet = true) { airFilter = AirFilter.STREAMING; heroKey = null }
-                                Pill(uiText("Following"), airFilter == AirFilter.FOLLOWING, quiet = true) { airFilter = AirFilter.FOLLOWING; heroKey = null }
-                            }
-                            Divider()
-                            SwitchPill(uiText("News & talk shows"), !settings.calendarSkipNewsTalk, endMod) { viewModel.setSkipNewsTalk(!settings.calendarSkipNewsTalk) }
-                        }
-                        else -> Unit
-                    }
-                }
-            } else {
-                Spacer(Modifier.height(10.dp))
-            }
-            var listScrolledDown by remember(tab, view) { mutableStateOf(false) }
-            // ---------------------------------------------------------------- hero title & metadata below filters, right above carousels
-            if (showHero && !grid) {
-                val isListTab = view == "LIST" && (tab == CalTab.UPCOMING || tab == CalTab.RECENT)
-                androidx.compose.animation.AnimatedVisibility(visible = !isListTab || !listScrolledDown) {
-                    val st = hero?.let { viewModel.status(it) } ?: CalendarLiveStatus()
-                    if (isListTab && hero != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 64.dp, end = 32.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            WideCard(
-                                e = hero,
-                                use24h = use24h,
-                                now = now,
-                                st = st,
-                                width = 260.dp,
-                                aspect = 16f / 9f,
-                                gameHeight = 132.dp,
-                                compactCaption = true,
-                                modifier = Modifier,
-                                onFocus = {},
-                                onClick = { open(hero) },
-                                onLongClick = { options = hero }
-                            )
-                            Hero(
-                                e = hero,
-                                st = st,
-                                now = now,
-                                use24h = use24h,
-                                hideSoonBadge = true,
-                                loading = state.loading && state.entries.isEmpty(),
-                                modifier = Modifier.weight(1f),
-                                startPadding = 0.dp
-                            )
-                        }
+                    if (tab == CalTab.AIRING) {
+                        val airOptions = listOf(
+                            com.nuvio.tv.ui.components.LiquidGlassOption(uiText("All"), AirFilter.ALL),
+                            com.nuvio.tv.ui.components.LiquidGlassOption(stringResource(R.string.iptv_cal_prime_time), AirFilter.PRIME),
+                            com.nuvio.tv.ui.components.LiquidGlassOption(uiText("Streaming"), AirFilter.STREAMING),
+                            com.nuvio.tv.ui.components.LiquidGlassOption(uiText("Following"), AirFilter.FOLLOWING)
+                        )
+                        com.nuvio.tv.ui.components.LiquidGlassDropdownOverlay(
+                            options = airOptions,
+                            selectedValue = airFilter,
+                            onSelect = {
+                                airFilter = it
+                                heroKey = null
+                                filterMenuOpen = false
+                            },
+                            onDismiss = { filterMenuOpen = false }
+                        )
                     } else {
-                        Hero(
-                            e = hero,
-                            st = st,
-                            now = now,
-                            use24h = use24h,
-                            hideSoonBadge = tab == CalTab.UPCOMING || tab == CalTab.RECENT,
-                            loading = (state.loading && state.entries.isEmpty()) || (tab == CalTab.AIRING && airing.loading && airing.entries.isEmpty())
+                        val kindOptions = buildList {
+                            add(com.nuvio.tv.ui.components.LiquidGlassOption(uiText("All"), CalKind.ALL))
+                            add(com.nuvio.tv.ui.components.LiquidGlassOption(uiText("Shows"), CalKind.SHOWS))
+                            add(com.nuvio.tv.ui.components.LiquidGlassOption(uiText("Movies"), CalKind.MOVIES))
+                            if (kind == CalKind.SPORTS || all.any { it.kind == CalendarKind.GAME }) {
+                                add(com.nuvio.tv.ui.components.LiquidGlassOption(uiText("Sports"), CalKind.SPORTS))
+                            }
+                            add(com.nuvio.tv.ui.components.LiquidGlassOption(stringResource(R.string.iptv_cal_on_my_tv), CalKind.ON_TV))
+                        }
+                        com.nuvio.tv.ui.components.LiquidGlassDropdownOverlay(
+                            options = kindOptions,
+                            selectedValue = kind,
+                            onSelect = {
+                                kind = it
+                                heroKey = null
+                                filterMenuOpen = false
+                            },
+                            onDismiss = { filterMenuOpen = false }
                         )
                     }
                 }
+            }
+            // ---------------------------------------------------------------- hero title & metadata (only for Airing Today / Following; List shows details beside active row)
+            val isListTab = view == "LIST" && (tab == CalTab.UPCOMING || tab == CalTab.RECENT)
+            if (showHero && !grid && !isListTab) {
+                val st = hero?.let { viewModel.status(it) } ?: CalendarLiveStatus()
+                Hero(
+                    e = hero,
+                    st = st,
+                    now = now,
+                    use24h = use24h,
+                    hideSoonBadge = tab == CalTab.UPCOMING || tab == CalTab.RECENT,
+                    loading = (state.loading && state.entries.isEmpty()) || (tab == CalTab.AIRING && airing.loading && airing.entries.isEmpty())
+                )
             }
             // ---------------------------------------------------------------- what's on
             Box(
@@ -664,8 +663,7 @@ fun CalendarScreen(
                             newestFirst = tab == CalTab.RECENT,
                             use24h = use24h, now = now, firstFocus = firstItem, reset = resetKey, restore = restoreKey,
                             status = status,
-                            onFocus = onFocus, onOpen = ::open, onOptions = { options = it },
-                            onScrolledDownChanged = { listScrolledDown = it }
+                            onFocus = onFocus, onOpen = ::open, onOptions = { options = it }
                         )
                     }
                     CalTab.AIRING -> when {
@@ -725,6 +723,7 @@ fun CalendarScreen(
                     }
                 }
             } }
+        }
         }
 
         // Opening the Calendar: back on the card you were on (coming back from a game, a show page
@@ -1080,6 +1079,13 @@ private fun DayRows(
         val e = resting ?: return@LaunchedEffect
         if (!held) onFocus(e)
     }
+    var activeRowIndex by remember { mutableIntStateOf(0) }
+    var focusedInRow by remember { mutableStateOf<Map<Int, CalendarEntry>>(emptyMap()) }
+    LaunchedEffect(activeRowIndex) {
+        if (activeRowIndex in rows.indices) {
+            runCatching { listState.animateScrollToItem(activeRowIndex) }
+        }
+    }
     LazyColumn(
         state = listState, contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.onPreviewKeyEvent { k ->
@@ -1103,10 +1109,14 @@ private fun DayRows(
         }
     ) {
         itemsIndexed(rows, key = { _, r -> r.day.toString() + if (r.games) "g" else "s" }) { rowIndex, r ->
+            val isActiveRow = rowIndex == activeRowIndex
+            val cardW by animateDpAsState(targetValue = if (isActiveRow) 244.dp else 184.dp, label = "calRowCardW")
+            val gameH by animateDpAsState(targetValue = if (isActiveRow) 124.dp else 94.dp, label = "calRowGameH")
+            val activeEntry = focusedInRow[rowIndex] ?: r.list.firstOrNull()
             Column {
                 Row(Modifier.padding(start = 64.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
                     if (r.firstOfDay) {
-                        LiveText(dayWordUi(r.day, today), size = 17.sp, weight = FontWeight.Bold)
+                        LiveText(dayWordUi(r.day, today), size = if (isActiveRow) 19.sp else 16.sp, weight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
                         LiveText(r.day.format(DateTimeFormatter.ofPattern("EEE MMM d")), size = 13.sp, color = NuvioTheme.colors.TextSecondary)
                         Spacer(Modifier.width(8.dp))
@@ -1117,21 +1127,96 @@ private fun DayRows(
                     )
                 }
                 val rowKey = r.day.toString() + if (r.games) "g" else "s"
-                LazyRow(
-                    // Right at the end of a row stays there (no jumping to a card in the next row).
-                    modifier = Modifier.keepFocusIn(right = true),
-                    state = rowStates.getOrPut(rowKey) {
-                        LazyListState(restoreAt?.takeIf { it.second == rowKey }?.let { (it.third - 1).coerceAtLeast(0) } ?: 0)
-                    },
-                    contentPadding = PaddingValues(start = 64.dp, end = 40.dp, top = 6.dp, bottom = 6.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    itemsIndexed(r.list, key = { _, e -> e.key }) { i, e ->
-                        WideCard(
-                            e = e, use24h = use24h, now = now, st = status(e),
-                            modifier = (if (rowIndex == 0 && i == 0) Modifier.focusRequester(firstFocus).homeMark() else Modifier).cardFocus(e.key),
-                            onFocus = { resting = e }, onClick = { onOpen(e) }, onLongClick = { onOptions(e) }
-                        )
+                    LazyRow(
+                        modifier = Modifier.weight(if (isActiveRow) 0.56f else 1f).keepFocusIn(right = true),
+                        state = rowStates.getOrPut(rowKey) {
+                            LazyListState(restoreAt?.takeIf { it.second == rowKey }?.let { (it.third - 1).coerceAtLeast(0) } ?: 0)
+                        },
+                        contentPadding = PaddingValues(start = 64.dp, end = 24.dp, top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        itemsIndexed(r.list, key = { _, e -> e.key }) { i, e ->
+                            WideCard(
+                                e = e, use24h = use24h, now = now, st = status(e),
+                                width = cardW, gameHeight = gameH,
+                                modifier = (if (rowIndex == 0 && i == 0) Modifier.focusRequester(firstFocus).homeMark() else Modifier).cardFocus(e.key),
+                                onFocus = {
+                                    activeRowIndex = rowIndex
+                                    focusedInRow = focusedInRow + (rowIndex to e)
+                                    resting = e
+                                },
+                                onClick = { onOpen(e) },
+                                onLongClick = { onOptions(e) }
+                            )
+                        }
+                    }
+
+                    if (isActiveRow && activeEntry != null) {
+                        val liquidGlass = LocalLiquidGlassButtonsEnabled.current
+                        val hazeState = LocalLiquidGlassHazeState.current
+                        val boxShape = RoundedCornerShape(18.dp)
+                        Column(
+                            modifier = Modifier
+                                .weight(0.44f)
+                                .then(
+                                    if (liquidGlass) {
+                                        Modifier.appleLiquidGlassSurface(
+                                            shape = boxShape,
+                                            hazeState = hazeState,
+                                            blurEnabled = hazeState != null,
+                                            tintAlpha = 0.58f,
+                                            isHighlighted = false
+                                        )
+                                    } else {
+                                        Modifier.clip(boxShape)
+                                    }
+                                )
+                                .background(Color.Black.copy(alpha = 0.62f), boxShape)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.16f), boxShape)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            LiveText(
+                                text = activeEntry.title,
+                                size = 20.sp,
+                                weight = FontWeight.Bold,
+                                maxLines = 2
+                            )
+                            val epLine = when (activeEntry.kind) {
+                                CalendarKind.GAME -> listOfNotNull(activeEntry.league, activeEntry.note, activeEntry.score).joinToString(" · ")
+                                CalendarKind.MOVIE -> activeEntry.note ?: stringResource(R.string.iptv_cal_out_home)
+                                else -> listOfNotNull(
+                                    activeEntry.episodeCode,
+                                    seasonDropUi(activeEntry),
+                                    if (activeEntry.spoiler) stringResource(R.string.iptv_cal_title_hidden) else activeEntry.episodeTitle
+                                ).joinToString(" · ")
+                            }
+                            if (epLine.isNotBlank()) {
+                                LiveText(text = epLine, size = 14.sp, weight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f), maxLines = 2)
+                            }
+                            val whenText = dayWordUi(activeEntry.day, today) + when {
+                                activeEntry.airMs != null && !activeEntry.streaming -> " " + formatClock(activeEntry.airMs, use24h)
+                                activeEntry.streaming && activeEntry.kind == CalendarKind.EPISODE -> uiText(" · streaming")
+                                else -> ""
+                            }
+                            val metaLine = listOfNotNull(
+                                whenText,
+                                activeEntry.guide?.channelName ?: activeEntry.network,
+                                activeEntry.runtimeMin?.let { uiText("%1\$d min", it) }
+                            ).joinToString(" · ")
+                            if (metaLine.isNotBlank()) {
+                                LiveText(text = metaLine, size = 12.sp, color = NuvioTheme.colors.Secondary, maxLines = 1)
+                            }
+                            val about = activeEntry.description?.takeIf { !activeEntry.spoiler && it.isNotBlank() }
+                            if (about != null) {
+                                LiveText(text = about, size = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 3)
+                            }
+                        }
                     }
                 }
             }
