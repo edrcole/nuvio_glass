@@ -149,16 +149,27 @@ class WatchRemote @Inject internal constructor(
     fun pageClosed(offer: String) = link.offerShown(offer)
 
     private var homeSetup: Job? = null
+    private val setupCodes = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** The code for the Home button setup is being read from the TV's settings, so this goes on behind them. */
+    private var staying = false
+    private fun stay(on: Boolean) {
+        if (staying == on) return
+        staying = on
+        com.nuvio.tv.launcher.HomeWatchService.stayUp(context, on)
+        follow()
+    }
     private fun fromWeb(from: LinkedRemote, text: String) {
         val m = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return
         when (m.optString("t")) {
             "webBye" -> forget(from.remote.id)
+            "webSetupCode" -> m.optString("code").takeIf { it.length == 6 && it.all(Char::isDigit) }?.let { setupCodes.trySend(it) }
             "webSetupStop" -> scope.launch { homeSetup?.cancel() }
             // The TV asks on its own screen before anything changes.
             "webSetup" -> scope.launch {
                 homeSetup?.cancel()
                 homeSetup = launch {
-                    com.nuvio.tv.link.home.OwnHomeSetup.run(context, m.optBoolean("undo")) { step ->
+                    com.nuvio.tv.link.home.OwnHomeSetup.run(context, m.optBoolean("undo"), setupCodes, { on -> scope.launch { stay(on) } }) { step ->
+                        LinkLog.note("Home button setup: $step")
                         from.send(org.json.JSONObject().put("t", "webSetup").put("step", step).toString())
                     }
                     com.nuvio.tv.launcher.HomeButton.refresh(context)
@@ -213,7 +224,8 @@ class WatchRemote @Inject internal constructor(
     }
 
     private fun follow() {
-        val want = visible && _on.value
+        val want = (visible || staying) && _on.value
+        LinkLog.on = _on.value
         scope.launch(Dispatchers.IO) {
             synchronized(link) {
                 if (want) link.start() else link.stop()
@@ -290,6 +302,7 @@ class WatchRemote @Inject internal constructor(
             runCatching {
                 when (m) {
                     is Open -> {
+                        if (from.remote.kind == "web" || from.remote.kind == "phone") from.send(org.json.JSONObject().put("t", "webTv").put("fire", com.nuvio.tv.launcher.HomeButton.kind(context) == com.nuvio.tv.launcher.TvKind.FIRE_TV).toString())
                         from.send(state())
                         from.send(picks())
                         if (showsPages(from)) {

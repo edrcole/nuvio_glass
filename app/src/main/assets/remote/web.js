@@ -118,7 +118,8 @@ const Phone=(()=>{
           if(first) done(true)
           break
         }
-        case 'webSetup': if(setup){ event('setup',{step:m.step}); if(!['wait','allow','work'].includes(m.step)) setup=false } break
+        case 'webSetup': if(setup){ event('setup',{step:m.step}); if(!['wait','allow','code','wrong','work'].includes(m.step)) setup=false } break
+        case 'webTv': event('tvKind',{fire:!!m.fire}); break
         case 'picture': if(![960,480,240].includes(m.px)) break
         // The same way as the rest.
         case 'notice': case 'can': case 'page': case 'field': case 'details': case 'pinned': event('message',m)
@@ -177,6 +178,7 @@ const Phone=(()=>{
       case 'buzz': navigator.vibrate?.(12); break
       case 'options': store(OPTIONS,m); break
       case 'setup': setUp(m.undo); break
+      case 'setupCode': if(line?.readyState===1) line.send(JSON.stringify({t:'webSetupCode',code:m.code})); break
       case 'setupStop': setup=false; if(line?.readyState===1) line.send('{"t":"webSetupStop"}'); break
       default: if(joined&&line?.readyState===1) line.send(value)
     }

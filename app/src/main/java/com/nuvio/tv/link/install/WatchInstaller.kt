@@ -310,8 +310,8 @@ class WatchInstaller @Inject internal constructor(
         private val REPO = if (BuildConfig.GITHUB_OWNER.isBlank() || BuildConfig.GITHUB_REPO.isBlank()) "zoga2o3-ops/Nuvio-One" else BuildConfig.GITHUB_OWNER + "/" + BuildConfig.GITHUB_REPO
         private const val APP_ID = "app.onetube.mobile"
         private const val ACTIVITY = "com.nuvio.one.wear.MainActivity"
-        private const val PAIRING = "_adb-tls-pairing._tcp."
-        private const val CONNECT = "_adb-tls-connect._tcp."
+        internal const val PAIRING = "_adb-tls-pairing._tcp."
+        internal const val CONNECT = "_adb-tls-connect._tcp."
         internal const val CODE_LENGTH = 6
         /** Wear OS 3. */
         private const val MIN_SDK = 30
@@ -322,7 +322,7 @@ class WatchInstaller @Inject internal constructor(
         private const val DOWNLOAD_PART = 0.4f
         private const val SENT_PART = 0.9f
         /** Where Android takes the port of Wireless debugging from. */
-        private val PORTS = 30_000..61_000
+        internal val PORTS = 30_000..61_000
         private val FILE = Regex("""Nuvio-One-Watch-(\d+(?:\.\d+)*)\.apk""")
 
         /** The newest watch app among the releases, which also hold the TV app's files. */
@@ -352,7 +352,7 @@ class WatchInstaller @Inject internal constructor(
 
         /** What announces itself as [type] on the home network. */
         @Suppress("DEPRECATION")
-        private fun services(context: Context, type: String): Flow<Service> = callbackFlow {
+        internal fun services(context: Context, type: String): Flow<Service> = callbackFlow {
             val nsd = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
             if (nsd == null) { awaitClose(); return@callbackFlow }
             // Older Android looks up one at a time.

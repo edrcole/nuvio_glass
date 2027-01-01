@@ -25,7 +25,8 @@ import com.nuvio.tv.core.AppForeground
  * app opens for 5 seconds after Home.
  */
 internal class FireHome(
-    private val handler: Handler, private val doors: Doors, private val clock: () -> Long = SystemClock::uptimeMillis
+    private val handler: Handler, private val doors: Doors, private val clock: () -> Long = SystemClock::uptimeMillis,
+    /** How long the cover stays once the app is there. */ private val drawnMs: Long = DRAWN_MS
 ) {
     /** What it does to the TV, apart so the order of things can be tested. */
     interface Doors {
@@ -65,7 +66,7 @@ internal class FireHome(
             when {
                 now - since > LONGEST_MS -> stop()
                 // A moment longer, so that its page is drawn by then.
-                arrivedAt != 0L && doors.inFront && now - arrivedAt >= DRAWN_MS -> stop()
+                arrivedAt != 0L && doors.inFront && now - arrivedAt >= drawnMs -> stop()
                 // The TV's Home came on top after all.
                 arrivedAt != 0L && !doors.inFront && !openedAgain && now - arrivedAt > ON_TOP_MS -> { openedAgain = true; arrivedAt = 0L; open.run() }
                 else -> handler.postDelayed(this, LOOK_MS)
@@ -161,6 +162,8 @@ internal class FireHome(
         const val SETTINGS_MS = 3_000L
         const val LOOK_MS = 50L
         const val DRAWN_MS = 200L
+        /** Other TVs fade from one app to the next, with their own Home still visible until that ends. */
+        const val FADED_MS = 600L
         const val ON_TOP_MS = 2_500L
         /** Longer than the TV's hold and a slow start together. The cover never stays past it. */
         const val LONGEST_MS = 9_000L
@@ -168,7 +171,9 @@ internal class FireHome(
 }
 
 internal class FireHomeDoors(
-    private val service: Context, private val layer: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, private val mayOpen: () -> Boolean
+    private val service: Context, private val layer: Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    /** A Fire TV holds back everything else after Home. Other TVs let an app that may display over others open at once. */
+    private val byAlarm: Boolean = true, private val mayOpen: () -> Boolean
 ) : FireHome.Doors {
     private var view: View? = null
     private val windows get() = service.getSystemService(WindowManager::class.java)
@@ -201,6 +206,7 @@ internal class FireHomeDoors(
     }
 
     override fun open() {
+        if (!byAlarm) { HomeButton.open(service); return }
         val intent = HomeButton.openIntent(service) ?: return
         val set = runCatching {
             val alarms = checkNotNull(alarms)

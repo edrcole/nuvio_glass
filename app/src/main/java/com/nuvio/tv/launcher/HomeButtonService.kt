@@ -105,9 +105,18 @@ class HomeButtonService : AccessibilityService() {
 /** Opens the app when the TV has started, where the TV allows that. */
 class LauncherBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        HomeButton.keepOn(context)
         HomeWatchService.follow(context)
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) {
+            // The TV may tidy up after the update a while later, and switch it off then.
+            val app = context.applicationContext
+            Handler(Looper.getMainLooper()).postDelayed({ HomeButton.keepOn(app) }, AFTER_UPDATE_MS)
+            return
+        }
         val choices = LauncherSettings.state.value
         if (choices.useAsHome && choices.openOnBoot && !AppForeground.isShowing) HomeButton.open(context)
     }
+
+    private companion object { const val AFTER_UPDATE_MS = 60_000L }
 }

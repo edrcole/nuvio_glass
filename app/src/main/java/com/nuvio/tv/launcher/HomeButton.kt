@@ -73,8 +73,35 @@ object HomeButton {
             entry.substringBefore('/') == packageName && (if (name.startsWith('.')) packageName + name else name) == service
         }
 
+    private fun mayKeep(context: Context) =
+        context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    private fun list(context: Context, on: Boolean) = runCatching {
+        val resolver = context.contentResolver
+        val now = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        val next = listWith(now, context.packageName, HomeButtonService::class.java.name, on)
+        Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next)
+        if (on) Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+    }
+
+    /** The list with this service in or out of it. Other apps' services stay as they are. */
+    internal fun listWith(listed: String?, packageName: String, service: String, on: Boolean): String {
+        val others = listed.orEmpty().split(':').filter { it.isNotEmpty() && !isServiceListed(it, packageName, service) }
+        return (if (on) others + "$packageName/$service" else others).joinToString(":")
+    }
+
+    private var kept = false
+
+    /** Some TVs switch the Home button service off when the app is updated. Where the setup allowed it, it goes on again. */
+    fun keepOn(context: Context) {
+        kept = true
+        if (LauncherSettings.state.value.useAsHome && mayKeep(context) && !canNoticeHome(context)) list(context, true)
+    }
+
     /** Reads how things stand now. Called when the app comes back to the front and after each setup step. */
     fun refresh(context: Context) {
+        // Once each time the app is started, so switching it off in the TV's settings isn't undone right away.
+        if (!kept) keepOn(context)
         val wanted = LauncherSettings.state.value.useAsHome
         val ready = wanted && (isDefaultHome(context) || canNoticeHome(context) || HomeWatchService.allowed(context))
         HomeWatchService.follow(context)
@@ -92,6 +119,7 @@ object HomeButton {
     fun turnOn(context: Context) {
         LauncherSettings.update { it.copy(useAsHome = true) }
         setListed(context, true)
+        keepOn(context)
         refresh(context)
     }
 
@@ -100,6 +128,7 @@ object HomeButton {
         LauncherSettings.update { it.copy(useAsHome = false, homeWorkedBefore = false) }
         setListed(context, false)
         HomeButtonService.stop()
+        if (mayKeep(context) && canNoticeHome(context)) list(context, false)
         refresh(context)
     }
 
@@ -130,6 +159,13 @@ object HomeButton {
 
     fun openAccessibility(context: Context): Boolean = start(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
+    /** Android 15 and later block this one too for an app from a downloaded file. */
+    val overAppsHelps: Boolean get() = Build.VERSION.SDK_INT < 35
+
+    fun openOverApps(context: Context): Boolean =
+        start(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))) ||
+            start(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+
     fun openAppInfo(context: Context): Boolean = start(
         context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     )
@@ -155,7 +191,7 @@ object HomeButton {
         val pm = context.packageManager
         val intent = pm.getLeanbackLaunchIntentForPackage(context.packageName)
             ?: pm.getLaunchIntentForPackage(context.packageName) ?: return null
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         return intent.putExtra(EXTRA_HOME, true)
     }
 

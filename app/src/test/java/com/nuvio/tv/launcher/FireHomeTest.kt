@@ -133,6 +133,14 @@ class FireHomeTest {
         assertEquals(listOf("cover", "open"), tv.did)
     }
 
+    @Test fun theCoverOutlastsTheTvsOwnFade() {
+        val other = FireHome(Handler(Looper.getMainLooper()), tv, drawnMs = FireHome.FADED_MS)
+        other.pressed(); pass(200); tv.arrive(); pass(550)
+        assertTrue(other.covered)
+        pass(200)
+        assertFalse(other.covered)
+    }
+
     @Test fun settingsFromThePanelOverAnotherAppStayOpen() {
         home.settingsShown(panel = true); pass(6_000)
         home.homeShown(); pass(5_000)
@@ -168,6 +176,59 @@ class FireHomeTest {
             org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
             LauncherSettings.update { before }
         }
+    }
+
+    @Test @Config(sdk = [34]) fun otherTvsUseItOnNewerAndroidToo() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        LauncherSettings.init(app)
+        val before = LauncherSettings.state.value
+        try {
+            LauncherSettings.update { it.copy(useAsHome = true) }
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+            HomeWatchService.follow(app)
+            assertEquals(HomeWatchService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+            HomeButton.refresh(app)
+            assertEquals(HomeButtonStatus.READY, HomeButton.status.value)
+            // A newer Fire TV doesn't tell apps about Home.
+            shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+            assertFalse(HomeWatchService.allowed(app))
+        } finally {
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+            LauncherSettings.update { before }
+        }
+    }
+
+    @Test fun theListKeepsOtherAppsServices() {
+        val service = HomeButtonService::class.java.name
+        assertEquals("a.b/$service", HomeButton.listWith(null, "a.b", service, true))
+        assertEquals("x/.Y:a.b/$service", HomeButton.listWith("x/.Y", "a.b", service, true))
+        assertEquals("x/.Y:a.b/$service", HomeButton.listWith("a.b/$service:x/.Y", "a.b", service, true))
+        assertEquals("x/.Y", HomeButton.listWith("x/.Y:a.b/$service", "a.b", service, false))
+    }
+
+    @Test fun anUpdateDoesNotLeaveTheHomeButtonOff() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        LauncherSettings.init(app)
+        val before = LauncherSettings.state.value
+        try {
+            LauncherSettings.update { it.copy(useAsHome = true) }
+            LauncherBootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            assertFalse(HomeButton.canNoticeHome(app))
+            shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+            LauncherBootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            assertTrue(HomeButton.canNoticeHome(app))
+            HomeButton.turnOff(app)
+            assertFalse(HomeButton.canNoticeHome(app))
+        } finally { LauncherSettings.update { before } }
+    }
+
+    @Test fun withoutAnAlarmTheAppOpensDirectly() {
+        val service = Robolectric.buildService(HomeWatchService::class.java).create().get()
+        FireHomeDoors(service, byAlarm = false) { true }.open()
+        val opened = shadowOf(service).nextStartedActivity
+        assertEquals(service.packageName, opened?.component?.packageName)
+        assertTrue(opened.getBooleanExtra(HomeButton.EXTRA_HOME, false))
+        assertNull(shadowOf(service.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextScheduledAlarm)
     }
 
     @Test fun theHelperHearsHomeAndCoversTheScreen() {

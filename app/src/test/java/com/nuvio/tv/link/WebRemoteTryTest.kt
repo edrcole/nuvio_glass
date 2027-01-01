@@ -25,6 +25,7 @@ class WebRemoteTryTest {
             synchronized(log) { log.appendText("${from.remote.name}/${from.remote.kind}: ${m::class.simpleName} $m\n") }
             when (m) {
                 is Open -> {
+                    from.send("{\"t\":\"webTv\",\"fire\":false}")
                     from.send(State("Living Room", movie, Sound("tv", 12, 25)))
                     from.send(Can(listOf("movies", "library", "livetv", "music"), listOf(Person("1", "Sam"), Person("2", "Jordan", pin = true)), "1", "x"))
                 }
@@ -38,7 +39,8 @@ class WebRemoteTryTest {
             }
         }, fromWeb = { from, text ->
             log.appendText("web $text\n")
-            if ("\"webSetup\"" in text) for (s in listOf("wait", "allow", "work", "done")) { from.send("{\"t\":\"webSetup\",\"step\":\"$s\"}"); Thread.sleep(700) }
+            if ("\"webSetup\"" in text) for (s in listOf("wait", "allow", "code")) { from.send("{\"t\":\"webSetup\",\"step\":\"$s\"}"); Thread.sleep(700) }
+            if ("\"webSetupCode\"" in text) from.send("{\"t\":\"webSetup\",\"step\":\"${if ("482913" in text) "done" else "wrong"}\"}")
         })
         link.start()
         val stop = File(dir, "stop")

@@ -66,11 +66,15 @@ internal class WatchLink(
     }, page) { Caller(it) }
     internal val port: Int get() = server.address
 
-    fun start() { _status.value = if (server.start()) Status.ON else Status.PORT_TAKEN }
+    fun start() {
+        _status.value = if (server.start()) Status.ON else Status.PORT_TAKEN
+        LinkLog.status = _status.value.name
+    }
 
     fun stop() {
         server.stop()
         _status.value = Status.OFF
+        LinkLog.status = Status.OFF.name
     }
 
     /** Back, or "Don't connect". */
@@ -127,16 +131,23 @@ internal class WatchLink(
         @Synchronized
         override fun message(text: String) {
             val m = Wire.read(text) ?: run {
-                me?.takeIf { it.remote.kind == WEB }?.let { fromWeb(it, text) }
+                me?.takeIf { it.remote.kind == WEB || it.remote.kind == PHONE }?.let { fromWeb(it, text) }
                 return
             }
             me?.let { return answer(it, m) }
             if (m is Pair && !mayAsk()) {
+                LinkLog.note("asked for a code too soon after the last one", line.from)
                 line.send(Wire.write(Denied))
                 line.close()
                 return
             }
             val reply = door.take(m)
+            when (reply) {
+                is PairStart -> LinkLog.note("${r(m)}a code is on the TV", line.from)
+                is PairNo -> LinkLog.note("wrong code, ${reply.left} tries left", line.from)
+                is Denied -> LinkLog.note("refused, this TV doesn't know it", line.from)
+                else -> Unit
+            }
             reply?.let { line.send(Wire.write(it)) }
             if (reply is PairNo && reply.left > 0) _ask.value = _ask.value?.copy(triesLeft = reply.left)
             if (door.finished) {
@@ -152,6 +163,7 @@ internal class WatchLink(
                 letGo(refused = false)
                 // The same watch again: its old line is dead or about to be.
                 linked.filter { it.remote.id == r.id }.forEach { it.close(); linked -= it }
+                LinkLog.note("connected (${r.kind}${if (reply is PairOk) ", with a code" else if (scanned) ", with the QR code" else ""})", line.from)
                 me = LinkedRemote(r, line).also { linked += it }
                 changed()
                 if (reply is PairOk) expected = null
@@ -163,10 +175,13 @@ internal class WatchLink(
         override fun closed() {
             synchronized(this) { door.gone() }
             letGo(refused = true)
-            me?.let { linked -= it; changed() }
+            me?.let { LinkLog.note("left (${it.remote.kind})", line.from); linked -= it; changed() }
         }
 
+        private fun r(m: Msg) = (m as? Pair)?.let { "${it.kind}: " }.orEmpty()
+
         fun refused() {
+            LinkLog.note("closed on the TV, or Don't connect", line.from)
             letGo(refused = true)
             line.send(Wire.write(Denied))
             line.close()
@@ -195,6 +210,8 @@ internal class WatchLink(
     companion object {
         /** The kind of a remote that is a page in a browser. */
         const val WEB = "web"
+        /** The phone app, which sets up the Home button the way the page does. */
+        const val PHONE = "phone"
         private const val OFFER_MS = 1_800_000L
         private const val OFFER_LEFT_MS = 60_000L
 

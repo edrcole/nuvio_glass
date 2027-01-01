@@ -903,20 +903,6 @@ class SportsRepository @Inject constructor(
     private val backupOn: StateFlow<Boolean> = prefs.settings.map { it.autoBackupChannel }.distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, true)
 
-    init {
-        // A channel showing a live game won't play or keeps freezing: the player asks here for
-        // the next one showing it (wherever the game was started from: here, the Calendar, a
-        // reminder, the guide).
-        playback.gameFailover = ::nextChannelForGame
-        playback.onBackupSwitched = { failed -> probeHistory.recordBackup(prefs.currentProfile, failed) }
-        // Lightweight: stop all background work as soon as Sports is switched off. Never starts it.
-        scope.launch {
-            sportsSettings.active.collect { active ->
-                if (!active && !sportsSettings.active.value) stop()
-            }
-        }
-    }
-
     /**
      * The next channel for the game [failedKey] is showing: its other copies (FHD, HD, SD) first,
      * then the other channels sure to be showing it, in the game page's order (your region first).
@@ -4399,6 +4385,22 @@ class SportsRepository @Inject constructor(
         const val DAYS_BACK = 7
         /** Between saved answers when a league was asked one day at a time. */
         private const val RAW_SEP = "\n\u0001\n"
+    }
+
+    init {
+        // Keep this last in the class: stop() runs on another thread straight away and uses the
+        // values declared above, which must all exist by then.
+        // A channel showing a live game won't play or keeps freezing: the player asks here for
+        // the next one showing it (wherever the game was started from: here, the Calendar, a
+        // reminder, the guide).
+        playback.gameFailover = ::nextChannelForGame
+        playback.onBackupSwitched = { failed -> probeHistory.recordBackup(prefs.currentProfile, failed) }
+        // Lightweight: stop all background work as soon as Sports is switched off. Never starts it.
+        scope.launch {
+            sportsSettings.active.collect { active ->
+                if (!active && !sportsSettings.active.value) stop()
+            }
+        }
     }
 }
 

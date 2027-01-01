@@ -58,6 +58,7 @@ internal class LinkServer(
             while (!s.isClosed) {
                 val c = runCatching { s.accept() }.getOrNull() ?: continue
                 if (lines.size >= MAX_LINES || !isHome(c.inetAddress)) {
+                    LinkLog.note(if (isHome(c.inetAddress)) "turned away, too many connections" else "turned away, not on the home network", c.inetAddress)
                     runCatching { c.close() }
                     continue
                 }
@@ -91,9 +92,14 @@ internal class LinkServer(
         val out = c.getOutputStream()
         when {
             // Only browsers send this. Of all web pages, only this TV's own has any business here.
-            request.firstOrNull() != "GET" || headers["origin"]?.let { it != "http://${headers["host"]}" || !isOurs(headers["host"]) } == true ->
+            request.firstOrNull() != "GET" || headers["origin"]?.let { it != "http://${headers["host"]}" || !isOurs(headers["host"]) } == true -> {
+                LinkLog.note("turned away, asked from another web page", c.inetAddress)
                 answer(out, "403 Forbidden", "")
-            path == helloPath -> answer(out, "200 OK", hello())
+            }
+            path == helloPath -> {
+                LinkLog.note("found this TV", c.inetAddress)
+                answer(out, "200 OK", hello())
+            }
             path == socketPath && headers["upgrade"].equals("websocket", true) && headers["sec-websocket-key"] != null -> {
                 out.write(
                     ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
@@ -105,6 +111,7 @@ internal class LinkServer(
             }
             else -> {
                 val found = path.takeIf { isOurs(headers["host"]) }?.let { page(it.removePrefix("/").ifEmpty { "index.html" }) }
+                if (path == "/") LinkLog.note(if (found == null) "asked for the page with a name for an address" else "opened the page", c.inetAddress)
                 if (found == null) answer(out, "404 Not Found", "") else answer(out, "200 OK", found.data, found.type, PAGE_RULES)
             }
         }
@@ -178,6 +185,8 @@ internal class LinkServer(
                 }
             }
         }
+
+        internal val from: InetAddress? = socket.inetAddress
 
         fun send(text: String) = put(TEXT, text.toByteArray())
 

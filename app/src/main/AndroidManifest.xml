@@ -35,8 +35,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- Launcher: the cover while Home changes over, on a Fire TV that refuses the Home button service. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" android:maxSdkVersion="30" />
+    <!-- Launcher: opening the app on a Home press, and the cover meanwhile, on TVs that refuse the Home button service. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Launcher: only the Home button setup can give this. The app uses it to keep its own Home button service on after an update. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Music fork: the playback notification on Android 13+. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -135,7 +138,11 @@
         <!-- The phone's setup looks for this action to know that the app has it. -->
         <service
             android:name=".launcher.HomeWatchService"
-            android:exported="false">
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opens the app when the remote's Home button is pressed, after the user chose it as their Home screen" />
             <intent-filter>
                 <action android:name="com.nuvio.tv.launcher.HOME_WATCH" />
             </intent-filter>
@@ -146,6 +153,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

@@ -120,6 +120,9 @@ object DebugReportBuilder {
             section("LIVE TV")
             appendLine(LiveTvLoadReport.shortText(limit = 8_000))
 
+            section("PHONE REMOTE")
+            appendLine(com.nuvio.tv.link.LinkLog.text(context))
+
             section("LAST CRASH")
             appendLine(CrashCapture.lastCrash(context) ?: "none recorded")
 

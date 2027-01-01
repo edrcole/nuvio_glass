@@ -78,7 +78,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /** What is open on the right side of the page. */
-private enum class LauncherPane { LAYOUT, MENU, APPS, ROWS, LOOK, LIVE_SOURCE, BANNER_SOURCES, INTERVAL, SONG, CITY, CITY_RESULTS, TEMPERATURE, PICKER, ACCESS, GRAY, PHONE, PHONE_QR, ADDRESS_QR, LEAVE, DONE }
+private enum class LauncherPane { LAYOUT, MENU, APPS, ROWS, LOOK, LIVE_SOURCE, BANNER_SOURCES, INTERVAL, SONG, CITY, CITY_RESULTS, TEMPERATURE, PICKER, OVER, ACCESS, GRAY, PHONE, PHONE_QR, ADDRESS_QR, LEAVE, DONE }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -108,9 +108,10 @@ fun LauncherSettingsContent(initialFocusRequester: FocusRequester? = null) {
     var found by remember { mutableStateOf<List<WeatherCity>?>(null) }
     var searching by remember { mutableStateOf(false) }
     val close = { pane = null }
+    val byHand = if (HomeButton.overAppsHelps) LauncherPane.OVER else LauncherPane.ACCESS
     val setupPane = when (kind) {
         TvKind.ANDROID_TV -> LauncherPane.PICKER
-        TvKind.GOOGLE_TV -> LauncherPane.ACCESS
+        TvKind.GOOGLE_TV -> LauncherPane.PHONE
         TvKind.FIRE_TV -> LauncherPane.PHONE
     }
 
@@ -124,14 +125,17 @@ fun LauncherSettingsContent(initialFocusRequester: FocusRequester? = null) {
         val watch = LifecycleEventObserver { _, event ->
             if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
             HomeButton.refresh(context)
-            val settingUp = pane == LauncherPane.PICKER || pane == LauncherPane.ACCESS || pane == LauncherPane.GRAY
+            val settingUp = pane == LauncherPane.PICKER || pane == LauncherPane.OVER || pane == LauncherPane.ACCESS || pane == LauncherPane.GRAY
             if (settingUp && HomeButton.status.value == HomeButtonStatus.READY) pane = LauncherPane.DONE
-            else if (pane == LauncherPane.PICKER && askedPicker) pane = LauncherPane.ACCESS
+            else if (pane == LauncherPane.PICKER && askedPicker) pane = LauncherPane.PHONE
             askedPicker = false
         }
         lifecycle.addObserver(watch)
         onDispose { lifecycle.removeObserver(watch) }
     }
+
+    // The TV can be a moment late in telling that the switch is on.
+    LaunchedEffect(status) { if ((pane == LauncherPane.OVER || pane == LauncherPane.PHONE_QR) && kind != TvKind.FIRE_TV && status == HomeButtonStatus.READY) pane = LauncherPane.DONE }
 
     val layouts = remember {
         EntryPointAccessors.fromApplication(context.applicationContext, com.nuvio.tv.livetv.ui.LiveCornerEntryPoint::class.java).layoutPreferences()
@@ -525,9 +529,18 @@ fun LauncherSettingsContent(initialFocusRequester: FocusRequester? = null) {
                     open(context.findActivity()?.let(HomeButton::openPicker) == true)
                 })
                 // It was tried and the TV still opens its own Home.
-                if (status == HomeButtonStatus.STOPPED || test == HomeTest.FAILED) add(R.string.launcher_notice_instead to { pane = LauncherPane.ACCESS })
+                if (status == HomeButtonStatus.STOPPED || test == HomeTest.FAILED) add(R.string.launcher_notice_instead to { pane = LauncherPane.PHONE })
                 add(R.string.launcher_not_now to later)
             }
+        )
+        LauncherPane.OVER -> SetupPane(
+            R.string.launcher_setup_access, R.string.launcher_setup_over_text, onBack = later,
+            facts = listOf(R.string.launcher_setup_over_fact, R.string.launcher_setup_fact_2, R.string.launcher_setup_fact_3),
+            buttons = listOf(
+                R.string.launcher_open_over to { open(HomeButton.openOverApps(context)) },
+                R.string.launcher_use_accessibility to { pane = LauncherPane.ACCESS },
+                R.string.launcher_not_now to later
+            )
         )
         LauncherPane.ACCESS -> SetupPane(
             R.string.launcher_setup_access, R.string.launcher_setup_access_text, onBack = later,
@@ -546,10 +559,14 @@ fun LauncherSettingsContent(initialFocusRequester: FocusRequester? = null) {
             )
         )
         LauncherPane.PHONE -> SetupPane(
-            R.string.launcher_setup_phone, R.string.launcher_setup_phone_text, onBack = later, numbered = true,
-            facts = listOf(R.string.launcher_setup_phone_1, R.string.launcher_setup_phone_2, R.string.launcher_setup_phone_3),
+            R.string.launcher_setup_phone, if (kind == TvKind.FIRE_TV) R.string.launcher_setup_phone_text else R.string.launcher_setup_phone_text_google, onBack = later, numbered = true,
+            facts = listOf(if (kind == TvKind.FIRE_TV) R.string.launcher_setup_phone_1 else R.string.launcher_setup_phone_1_google, R.string.launcher_setup_phone_2, R.string.launcher_setup_phone_3),
             note = address?.let { stringResource(R.string.watch_link_address) + ": " + it },
-            buttons = listOf(R.string.watch_web_show to { pane = LauncherPane.PHONE_QR }, R.string.launcher_not_now to later)
+            buttons = buildList {
+                add(R.string.watch_web_show to { pane = LauncherPane.PHONE_QR })
+                if (kind != TvKind.FIRE_TV) add(R.string.launcher_without_phone to { pane = byHand })
+                add(R.string.launcher_not_now to later)
+            }
         )
         LauncherPane.PHONE_QR -> com.nuvio.tv.link.ui.WatchQrDialog(remote, home = true) { pane = LauncherPane.PHONE }
         LauncherPane.ADDRESS_QR -> com.nuvio.tv.link.ui.WatchQrDialog(remote, onDismiss = close)
