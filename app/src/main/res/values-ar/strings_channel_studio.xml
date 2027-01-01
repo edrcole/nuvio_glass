@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_studio_audio_language">لغة الصوت</string>
+    <string name="channel_studio_audio_original">اللغة الأصلية</string>
+    <string name="channel_studio_audio_use_channel">استخدام إعداد القناة</string>
+    <string name="channel_studio_audio_help">تُجرَّب المصادر بهذه اللغة أولاً. يتم فحص مسارات الصوت الفعلية عند بدء التشغيل.</string>
+    <string name="channel_studio_audio_title_help">اختر استخدام إعداد القناة لمتابعة القناة كاملة، أو اختر لغة لهذا العنوان فقط. الإصدارات المختارة يدوياً تبقى الأفضل.</string>
+    <string name="channel_studio_audio_missing">%1$s غير متوفرة</string>
+</resources>

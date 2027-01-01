@@ -109,7 +109,12 @@ internal object AudioRejectionReverifier {
             AudioPassthroughPolicy.Group.DTS -> AudioFormat.ENCODING_DTS
             AudioPassthroughPolicy.Group.DTS_HD -> AudioFormat.ENCODING_DTS_HD
         }
-        val channelMask = AudioFormat.CHANNEL_OUT_5POINT1
+        val lossless = group == AudioPassthroughPolicy.Group.TRUEHD || group == AudioPassthroughPolicy.Group.DTS_HD
+        return openAndRelease(encoding, AudioFormat.CHANNEL_OUT_5POINT1) ||
+            (lossless && openAndRelease(encoding, AudioFormat.CHANNEL_OUT_7POINT1_SURROUND))
+    }
+
+    private fun openAndRelease(encoding: Int, channelMask: Int): Boolean {
         val minBuffer = AudioTrack.getMinBufferSize(PROBE_SAMPLE_RATE, channelMask, encoding)
         if (minBuffer <= 0) return false
         return try {

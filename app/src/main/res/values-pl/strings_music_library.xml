@@ -140,4 +140,9 @@
     <string name="music_sync_copy_body">Utwory zapisane tu bez konta YouTube: %1$d. Możesz dodać je też do tego konta.</string>
     <string name="music_sync_copy_yes">Dodaj je</string>
     <string name="music_sync_copy_no">Trzymaj osobno</string>
+    <string name="music_account_send_title">Wysłać bibliotekę z tego telewizora do YouTube Music?</string>
+    <string name="music_account_send_counts">Polubione utwory: %1$d, playlisty: %2$d</string>
+    <string name="music_account_not_now">Nie teraz</string>
+    <string name="music_account_send">Wyślij</string>
+    <string name="music_account_sync_failed">Nie udało się zapisać w YouTube Music. Sprawdź połączenie i spróbuj ponownie.</string>
 </resources>

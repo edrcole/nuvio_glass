@@ -23,10 +23,17 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @Composable
 internal fun DebugReportDialog(
     onDismiss: () -> Unit,
+    /** From a player: what is known about the video on screen. */
+    playbackNote: String? = null,
     viewModel: DebugReportViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -134,7 +141,7 @@ internal fun DebugReportDialog(
                     )
                     DialogButton(
                         text = stringResource(R.string.debug_report_action_try_again),
-                        onClick = viewModel::send,
+                        onClick = { viewModel.send(playbackNote) },
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(actionFocusRequester)
@@ -154,7 +161,7 @@ internal fun DebugReportDialog(
                     )
                     DialogButton(
                         text = stringResource(R.string.debug_report_action_send),
-                        onClick = viewModel::send,
+                        onClick = { viewModel.send(playbackNote) },
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(actionFocusRequester)
@@ -179,9 +186,13 @@ private fun DialogButton(
         modifier = modifier,
         enabled = enabled,
         colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            contentColor = NuvioTheme.colors.TextPrimary
-        )
+            containerColor = buttonGray(),
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
+        ),
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder()
     ) {
         Text(text = text)
     }

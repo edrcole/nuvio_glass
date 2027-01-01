@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
@@ -82,7 +83,7 @@ internal enum class PanelMode { LIVE, CATCHUP, SHIFT }
  * the timeline, back 30, play/pause, forward 30 and the gear; the rest are kept for the keys
  * that still name them, and live in the gear panel.
  */
-internal enum class PanelControl { TIMELINE, BACK, PLAY, FORWARD, LIVE, CC, AUDIO, SIZE, SLEEP, GAME, PIN, BELL, BACKUPS, SPORTS, MORE, NEXT_EPISODE, RECORD, FAVORITE }
+internal enum class PanelControl { TIMELINE, BACK, PLAY, FORWARD, LIVE, CC, AUDIO, SIZE, SLEEP, GAME, PIN, BELL, BACKUPS, SPORTS, MORE, NEXT_EPISODE, RECORD, FAVORITE, WINDOW }
 
 /** Timeline: everything in wall-clock milliseconds. */
 internal data class PanelTimeline(
@@ -158,7 +159,9 @@ internal fun panelControls(mode: PanelMode, paused: Boolean, canSkip: Boolean, b
     /** The new layout: the everyday buttons on the bar itself (record and favorite only where they apply), and back to live. */
     everyday: Boolean = false, record: Boolean = false, favorite: Boolean = false, goLive: Boolean = false,
     /** Watching live, and it can be gone back from there (catch-up, or the stream's own rewind window). */
-    liveBack: Boolean = false): List<PanelControl> = buildList {
+    liveBack: Boolean = false,
+    /** It can go on in the small window. */
+    window: Boolean = false): List<PanelControl> = buildList {
     val transport = mode != PanelMode.LIVE || paused
     // The timeline itself can be grabbed (Up from the buttons) and moved with ◀ / ▶.
     if ((transport && canSkip) || liveBack) { add(PanelControl.TIMELINE); add(PanelControl.BACK) }
@@ -174,6 +177,7 @@ internal fun panelControls(mode: PanelMode, paused: Boolean, canSkip: Boolean, b
         add(PanelControl.CC)
         if (favorite) add(PanelControl.FAVORITE)
         if (sports) add(PanelControl.SPORTS)
+        if (window) add(PanelControl.WINDOW)
         add(PanelControl.SLEEP)
         if (pin) add(PanelControl.PIN)
         if (bell) add(PanelControl.BELL)
@@ -190,6 +194,7 @@ internal fun panelControls(mode: PanelMode, paused: Boolean, canSkip: Boolean, b
     // Other copies of this channel (same name, any quality or playlist), right before the gear.
     if (backups) add(PanelControl.BACKUPS)
     if (sports) add(PanelControl.SPORTS)
+    if (window) add(PanelControl.WINDOW)
     // Series channels: next episode (you can't fast-forward a live slot, so this jumps it).
     if (nextEpisode) add(PanelControl.NEXT_EPISODE)
     add(PanelControl.MORE)
@@ -489,6 +494,10 @@ internal fun LiveTvPlayerPanel(
                                         onClick = onMultiview)
                                     Spacer(Modifier.width(8.dp))
                                 }
+                                if (PanelControl.WINDOW in controls) {
+                                    RoundButton(Icons.Default.PictureInPictureAlt, focused = focused == PanelControl.WINDOW && !inRow, big = false)
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 if (PanelControl.NEXT_EPISODE in controls) {
                                     PillButton(Icons.Default.SkipNext, uiText("Next episode"), focused == PanelControl.NEXT_EPISODE && !inRow, onNextEpisode)
                                     Spacer(Modifier.width(8.dp))
@@ -694,6 +703,7 @@ private fun StagePlayerPanel(
                             button(PanelControl.CC, Icons.Default.ClosedCaption, uiText(if (captionsOn) "Subtitles on" else "Subtitles"))
                             button(PanelControl.FAVORITE, if (favorite) Icons.Default.Star else Icons.Default.StarBorder, uiText(if (favorite) "Remove favorite" else "Favorite"), tint = if (favorite) colors.Rating else null)
                             button(PanelControl.SPORTS, Icons.Default.GridView, uiText("Multiview"), onClick = onMultiview)
+                            button(PanelControl.WINDOW, Icons.Default.PictureInPictureAlt, uiText("Small window"))
                             button(PanelControl.SLEEP, Icons.Default.Bedtime, sleepLabel ?: uiText("Sleep timer"))
                             button(PanelControl.PIN, if (pinOn) Icons.Default.PushPin else Icons.Outlined.PushPin, uiText(if (pinOn) "Unpin score" else "Pin score"))
                             button(PanelControl.BELL, if (bellOn) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone, uiText(if (bellOn) "Following" else "Follow"))

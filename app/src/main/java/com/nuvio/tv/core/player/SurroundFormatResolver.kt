@@ -19,6 +19,9 @@ object SurroundFormatResolver {
         val dtsHd: Boolean
     )
 
+    /** Lossless formats the connected sound system lists itself, as opposed to what the TV claims. */
+    data class SinkLossless(val trueHd: Boolean, val dtsHd: Boolean)
+
     data class Resolution(
         val policy: AudioPassthroughPolicy,
         val transcodePreferred: Boolean,
@@ -57,7 +60,8 @@ object SurroundFormatResolver {
         forceOpticalActive: Boolean,
         learnedDeniedGroups: Set<AudioPassthroughPolicy.Group>,
         pcmProcessingWanted: Boolean = false,
-        livePcmProcessingActive: Boolean = false
+        livePcmProcessingActive: Boolean = false,
+        sinkLossless: SinkLossless? = null
     ): Resolution {
         if (routeIsBluetooth) return Resolution.INERT
 
@@ -65,6 +69,11 @@ object SurroundFormatResolver {
 
         val autoOnArc = !manualMode && routeIsHdmiArc
         val maxPcmChannels = if (autoOnArc) 2 else rawMaxPcmChannels
+
+        // Many TVs report an eARC sound system as plain ARC, so the route alone can't rule out lossless.
+        // The device has to claim the format, and the sound system's own list, when there is one, must agree.
+        val arcTrueHd = direct?.trueHd == true && sinkLossless?.trueHd != false
+        val arcDtsHd = direct?.dtsHd == true && sinkLossless?.dtsHd != false
 
         val policy = if (manualMode) {
             AudioPassthroughPolicy(
@@ -88,7 +97,7 @@ object SurroundFormatResolver {
             )
         } else {
             val dtsHdAllowed = when {
-                autoOnArc -> direct.dts && !direct.dtsHd
+                autoOnArc -> arcDtsHd || (direct.dts && !direct.dtsHd)
                 direct.dtsHd -> true
                 direct.dts -> !(maxPcmChannels != null && maxPcmChannels > 2)
                 else -> false
@@ -96,7 +105,7 @@ object SurroundFormatResolver {
             AudioPassthroughPolicy(
                 allowAc3 = direct.ac3,
                 allowEac3 = direct.eac3,
-                allowTrueHd = direct.trueHd && !autoOnArc,
+                allowTrueHd = if (autoOnArc) arcTrueHd else direct.trueHd,
                 allowDts = direct.dts,
                 allowDtsHd = dtsHdAllowed,
                 softwareDecodersAvailable = softwareDecodersAvailable,

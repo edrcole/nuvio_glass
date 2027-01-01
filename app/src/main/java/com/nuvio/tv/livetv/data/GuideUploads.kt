@@ -11,7 +11,7 @@ import java.util.zip.GZIPOutputStream
  * covers part of the playlist, or who hand out a file instead of a link. A guide made from one has
  * the link "upload:<id>": the file waits here until the guide is next read, then becomes that
  * guide's stored copy (kept zipped, like downloaded guides). A newer file sent under the same
- * guide name replaces that guide's copy.
+ * guide name replaces that guide's copy. Playlist files (M3U) sent from a phone wait here the same way.
  */
 object GuideUploads {
     const val SCHEME = "upload:"
@@ -33,9 +33,9 @@ object GuideUploads {
 
     /**
      * Reads [length] bytes of a guide file from [input] (plain XML or .gz) and keeps it zipped.
-     * Returns the new upload's id, or null when it didn't arrive in full or isn't a guide.
+     * Returns the new upload's id, or null when it didn't arrive in full or isn't a guide. With [playlist]: an M3U file.
      */
-    fun receive(input: InputStream, length: Long, id: String = UUID.randomUUID().toString()): String? {
+    fun receive(input: InputStream, length: Long, id: String = UUID.randomUUID().toString(), playlist: Boolean = false): String? {
         val dir = base ?: return null
         if (length <= 0 || length > MAX_BYTES) return null
         val part = File(dir, "$id.part")
@@ -59,20 +59,22 @@ object GuideUploads {
             part.delete()
             return null
         }
-        if (read != length || !looksLikeGuide(part)) { part.delete(); return null }
+        if (read != length || !looksRight(part, playlist)) { part.delete(); return null }
         val done = File(dir, "$id.xml")
         done.delete()
         if (!part.renameTo(done)) { part.copyTo(done, overwrite = true); part.delete() }
         return id
     }
 
-    /** The start of the (zipped) file has an XMLTV <tv> in it. */
-    private fun looksLikeGuide(zipped: File): Boolean = runCatching {
+    /** The start of the (zipped) file has an XMLTV <tv> in it, or for a [playlist] its header or first channel. */
+    private fun looksRight(zipped: File, playlist: Boolean): Boolean = runCatching {
         java.util.zip.GZIPInputStream(zipped.inputStream()).use { z ->
             val head = ByteArray(8 * 1024)
             var n = 0
             while (n < head.size) { val r = z.read(head, n, head.size - n); if (r < 0) break; n += r }
-            String(head, 0, n, Charsets.UTF_8).contains("<tv", ignoreCase = true)
+            val start = String(head, 0, n, Charsets.UTF_8)
+            if (playlist) start.contains("#EXTM3U", ignoreCase = true) || start.contains("#EXTINF", ignoreCase = true)
+            else start.contains("<tv", ignoreCase = true)
         }
     }.getOrDefault(false)
 

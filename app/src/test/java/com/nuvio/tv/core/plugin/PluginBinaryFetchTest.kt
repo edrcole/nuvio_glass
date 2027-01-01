@@ -2,7 +2,6 @@ package com.nuvio.tv.core.plugin
 
 import com.google.gson.JsonParser
 import java.util.Base64
-import okhttp3.Call
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
@@ -59,7 +58,7 @@ class PluginBinaryFetchTest {
             String::class.java,
             String::class.java,
             Boolean::class.javaPrimitiveType,
-            MutableSet::class.java
+            PluginStop::class.java
         ).apply { isAccessible = true }
             .invoke(
                 PluginRuntime(),
@@ -69,7 +68,7 @@ class PluginBinaryFetchTest {
                 bodyKind,
                 body,
                 true,
-                mutableSetOf<Call>()
+                PluginStop(null)
             )
             .let { JsonParser.parseString(it as String).asJsonObject }
 }

@@ -354,6 +354,17 @@ enum class DownmixLfeLevel(val settingValue: String, val level: Float) {
     }
 }
 
+/** Which videos are brought to about the same loudness. */
+enum class EvenVolume(val settingValue: String) {
+    OFF("off"),
+    LIVE("live"),
+    ALL("all");
+
+    companion object {
+        fun fromSettingValue(value: String?): EvenVolume = entries.firstOrNull { it.settingValue == value } ?: OFF
+    }
+}
+
 enum class NightMode(val settingValue: String) {
     OFF("off"),
     LIGHT("light"),
@@ -406,10 +417,13 @@ data class PlayerSettings(
     val deniedCodecHandling: DeniedCodecHandling = DeniedCodecHandling.DECODE_PCM,
     val audioRejectionsSeen: Set<String> = emptySet(),
     val audioRejectionsConfirmed: Set<String> = emptySet(),
+    /** Outputs where the device sends TrueHD or DTS-HD better than the app does. */
+    val losslessDeviceRoutes: Set<String> = emptySet(),
     val tunnelDeadAudioClasses: Set<String> = emptySet(),
     val tunnelDeadAudioSignature: String? = null,
     val skipSilence: Boolean = false,
     val nightMode: NightMode = NightMode.OFF,
+    val evenVolume: EvenVolume = EvenVolume.OFF,
     val audioAmplificationDb: Int = 0,
     val centerMixLevelDb: Int = 0,
     val persistAudioAmplification: Boolean = false,
@@ -892,10 +906,12 @@ class PlayerSettingsDataStore @Inject constructor(
     private val deniedCodecHandlingKey = stringPreferencesKey("denied_codec_handling")
     private val audioRejectionsSeenKey = stringSetPreferencesKey("audio_rejections_seen")
     private val audioRejectionsConfirmedKey = stringSetPreferencesKey("audio_rejections_confirmed")
+    private val losslessDeviceRoutesKey = stringSetPreferencesKey("lossless_device_routes")
     private val tunnelDeadAudioClassesKey = stringSetPreferencesKey("tunnel_dead_audio_classes")
     private val tunnelDeadAudioSignatureKey = stringPreferencesKey("tunnel_dead_audio_signature")
     private val skipSilenceKey = booleanPreferencesKey("skip_silence")
     private val nightModeKey = stringPreferencesKey("night_mode")
+    private val evenVolumeKey = stringPreferencesKey("even_volume")
     private val audioAmplificationDbKey = intPreferencesKey("audio_amplification_db")
     private val centerMixLevelDbKey = intPreferencesKey("center_mix_level_db")
     private val persistAudioAmplificationKey = booleanPreferencesKey("persist_audio_amplification")
@@ -1324,10 +1340,12 @@ class PlayerSettingsDataStore @Inject constructor(
                 deniedCodecHandling = DeniedCodecHandling.fromStoredString(prefs[deniedCodecHandlingKey]),
                 audioRejectionsSeen = prefs[audioRejectionsSeenKey] ?: emptySet(),
                 audioRejectionsConfirmed = prefs[audioRejectionsConfirmedKey] ?: emptySet(),
+                losslessDeviceRoutes = prefs[losslessDeviceRoutesKey] ?: emptySet(),
                 tunnelDeadAudioClasses = prefs[tunnelDeadAudioClassesKey] ?: emptySet(),
                 tunnelDeadAudioSignature = prefs[tunnelDeadAudioSignatureKey],
                 skipSilence = prefs[skipSilenceKey] ?: false,
                 nightMode = NightMode.fromSettingValue(prefs[nightModeKey]),
+                evenVolume = EvenVolume.fromSettingValue(prefs[evenVolumeKey]),
                 audioAmplificationDb = (prefs[audioAmplificationDbKey] ?: 0).coerceIn(
                     AUDIO_AMPLIFICATION_DB_MIN,
                     AUDIO_AMPLIFICATION_DB_MAX
@@ -1700,6 +1718,17 @@ class PlayerSettingsDataStore @Inject constructor(
             // Picking it again gives the formats this sound system refused another try.
             prefs.remove(audioRejectionsSeenKey)
             prefs.remove(audioRejectionsConfirmedKey)
+            prefs.remove(losslessDeviceRoutesKey)
+        }
+        com.nuvio.tv.ui.screens.player.LosslessRouteMemory.shared.forget()
+    }
+
+    /** [entry] ends in the app version it was found with; entries of other versions are dropped. */
+    suspend fun saveLosslessDeviceRoute(entry: String) {
+        val version = "::" + entry.substringAfterLast("::")
+        store().edit { prefs ->
+            prefs[losslessDeviceRoutesKey] =
+                prefs[losslessDeviceRoutesKey].orEmpty().filterTo(mutableSetOf()) { it.endsWith(version) } + entry
         }
     }
 
@@ -1808,6 +1837,10 @@ class PlayerSettingsDataStore @Inject constructor(
         store().edit { prefs ->
             prefs[skipSilenceKey] = enabled
         }
+    }
+
+    suspend fun setEvenVolume(mode: EvenVolume) {
+        store().edit { prefs -> prefs[evenVolumeKey] = mode.settingValue }
     }
 
     suspend fun setNightMode(mode: NightMode) {

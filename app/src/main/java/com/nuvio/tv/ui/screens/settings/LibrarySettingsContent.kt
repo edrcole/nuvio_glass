@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
+import com.nuvio.tv.livetv.home.HomeLiveRow
+import com.nuvio.tv.livetv.home.HomeRowsSetupViewModel
+import com.nuvio.tv.myfiles.HomeVideos
+import com.nuvio.tv.myfiles.MyFiles
+import com.nuvio.tv.ui.screens.library.FileWindow
+import com.nuvio.tv.ui.screens.library.MyFilesPage
+import com.nuvio.tv.ui.screens.library.MyFilesWindows
+import com.nuvio.tv.ui.screens.library.placeLabel
+import com.nuvio.tv.ui.screens.library.videosLabel
 import com.nuvio.tv.ui.util.uiText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -74,6 +84,7 @@ internal fun LibrarySettingsContent(
                 onClick = { if (com.nuvio.tv.livetv.parental.ParentalControls.loginsLocked(settings)) askPin = true else showShareDialog = true }
             )
         }
+        MyFilesSettings()
         SettingsGroupCard(title = uiText("Posters")) {
             SettingsActionRow(
                 title = stringResource(R.string.iptv_settings_download_posters),
@@ -107,4 +118,51 @@ internal fun LibrarySettingsContent(
             }
         }
     }
+}
+
+/** The same choices as Folders and scanning on the Library's My Files tab, with the same windows behind them. */
+@Composable
+private fun MyFilesSettings(homeSetup: HomeRowsSetupViewModel = hiltViewModel()) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { MyFiles.start(context) }
+    val files by MyFiles.state.collectAsState()
+    val homeRows by homeSetup.rows.collectAsState()
+    val changes by HomeVideos.changes.collectAsState()
+    val inContinue = remember(changes) { HomeVideos.onHome(context) }
+    val page = remember { MyFilesPage() }
+
+    SettingsGroupCard(title = stringResource(R.string.my_files_tab)) {
+        files.places.forEach { place ->
+            androidx.compose.runtime.key(place.id) {
+                SettingsActionRow(title = place.name, subtitle = placeLabel(files, place), onClick = { page.open(FileWindow.One(place.id)) })
+            }
+        }
+        SettingsActionRow(title = stringResource(R.string.my_files_add_folder), subtitle = null, onClick = { page.open(FileWindow.Where()) })
+        val scan = files.scan
+        SettingsActionRow(
+            title = stringResource(R.string.my_files_look),
+            subtitle = when {
+                scan == null -> stringResource(R.string.my_files_look_help)
+                scan.done == 0 -> stringResource(R.string.my_files_scan_finding, scan.place, videosLabel(scan.total))
+                else -> stringResource(R.string.my_files_scan, scan.place, scan.done, videosLabel(scan.total))
+            },
+            onClick = { MyFiles.scan(again = true) }
+        )
+        val titles = homeRows.firstOrNull { it.kind == HomeLiveRow.KIND_FILES && it.source == HomeLiveRow.FILES_TITLES }
+        SettingsToggleRow(
+            title = stringResource(R.string.my_files_row_titles), subtitle = stringResource(R.string.my_files_row_titles_help), checked = titles != null,
+            onToggle = { if (titles != null) homeSetup.remove(titles) else homeSetup.add(HomeLiveRow.files(HomeLiveRow.FILES_TITLES)) }
+        )
+        val homes = homeRows.firstOrNull { it.kind == HomeLiveRow.KIND_FILES && it.source == HomeLiveRow.FILES_HOME }
+        SettingsToggleRow(
+            title = stringResource(R.string.my_files_row_home), subtitle = stringResource(R.string.my_files_row_home_help), checked = homes != null,
+            onToggle = { if (homes != null) homeSetup.remove(homes) else homeSetup.add(HomeLiveRow.files(HomeLiveRow.FILES_HOME)) }
+        )
+        SettingsToggleRow(
+            title = stringResource(R.string.my_files_on_home), subtitle = stringResource(R.string.my_files_on_home_help), checked = inContinue,
+            onToggle = { HomeVideos.setOnHome(context, !inContinue) }
+        )
+    }
+    // Videos are not played from here: none of these windows leads to one.
+    MyFilesWindows(files, page) { _, _, _ -> }
 }

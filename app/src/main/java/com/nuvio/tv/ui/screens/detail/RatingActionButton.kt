@@ -52,11 +52,18 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import androidx.compose.foundation.BorderStroke
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.theme.ButtonLine
+import com.nuvio.tv.ui.theme.LocalButtonLook
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlin.math.PI
 import kotlin.math.sin
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -66,6 +73,7 @@ internal fun RatingActionButton(
     onFocused: () -> Unit = {}
 ) {
     val rated = rating != null
+    val look = LocalButtonLook.current
     val twirl = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(rating) }
     var focused by remember { mutableStateOf(false) }
@@ -170,7 +178,7 @@ internal fun RatingActionButton(
             Icon(
                 imageVector = if (rated) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                 contentDescription = null,
-                tint = if (rated && !focused) NuvioTheme.colors.Secondary else LocalContentColor.current,
+                tint = if (rated && !(focused && look.fullHighlight)) NuvioTheme.colors.Secondary else LocalContentColor.current,
                 modifier = Modifier
                     .size(NuvioTheme.spacing.xl)
                     .graphicsLayer {

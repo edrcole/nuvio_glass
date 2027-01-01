@@ -17,6 +17,11 @@ import androidx.tv.material3.ButtonScale
 import androidx.tv.material3.ButtonShape
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 /**
  * The usual button. On the right side of Settings it has the shape and highlight of the rows there
@@ -37,8 +42,12 @@ internal fun PaneButton(
     if (LocalSettingsPane.current == null) {
         Button(
             onClick = onClick, modifier = modifier, enabled = enabled,
-            scale = scale ?: ButtonDefaults.scale(), shape = shape ?: ButtonDefaults.shape(),
-            colors = colors ?: ButtonDefaults.colors(), border = border ?: ButtonDefaults.border(),
+            scale = scale ?: ButtonDefaults.scale(), shape = shape ?: ButtonDefaults.shape(RoundButtonShape),
+            colors = colors ?: ButtonDefaults.colors(
+                containerColor = buttonGray(), contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(), focusedContentColor = buttonFocusInk()
+            ),
+            border = border ?: buttonBorder(),
             contentPadding = contentPadding ?: ButtonDefaults.ContentPadding, content = content
         )
         return

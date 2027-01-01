@@ -308,7 +308,7 @@ internal fun GameChannelsDialog(
     }
     SportsDialog(onDismiss = onDismiss, width = 600.dp) {
         LiveText(
-            if (sides.size == 2) sides.joinToString(uiText(" v ")) { it.team.name } else ev.title,
+            if (sides.size == 2) sides.joinToString(uiText(" v ")) { it.rankedName() } else ev.title,
             size = 18.sp, weight = FontWeight.Bold
         )
         LiveText(

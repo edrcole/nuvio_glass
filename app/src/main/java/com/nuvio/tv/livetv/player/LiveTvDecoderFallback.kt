@@ -5,8 +5,10 @@ internal class LiveTvDecoderFallback {
     private var channel: String? = null
     private val failures = LinkedHashMap<String?, Boolean>()
     private var retryUsed = false
+    private var choppyRetryKey: String? = null
 
     @Synchronized fun reset() {
+        choppyRetryKey = null
         channel = null
         failures.clear()
         retryUsed = false
@@ -53,5 +55,36 @@ internal class LiveTvDecoderFallback {
         return true
     }
 
+    /**
+     * The software decoder can't keep up on this channel (see [ChoppySoftwareVideo]): gives the
+     * hardware decoder one more chance, once per channel. A second failure stays on software.
+     */
+    @Synchronized fun retryBecauseChoppy(key: String?): Boolean {
+        if (key == null || choppyRetryKey == key) return false
+        if (channel == key) failures.clear()
+        choppyRetryKey = key
+        return true
+    }
+
     private fun mimeKey(mime: String?): String? = mime?.takeIf { it.length <= 128 }
+}
+
+/** Notices a software decoder that keeps throwing frames away: a slide show rather than video. */
+internal class ChoppySoftwareVideo {
+    private var choppyMs = 0L
+
+    fun reset() { choppyMs = 0L }
+
+    /** [dropped] frames in the last [elapsedMs]. True once it has been choppy for a while. */
+    fun dropped(dropped: Int, elapsedMs: Long): Boolean {
+        if (elapsedMs <= 0L) return false
+        // A few lost frames now and then are normal, also while a channel starts.
+        choppyMs = if (dropped * 1000L / elapsedMs >= MIN_LOST_PER_SECOND) choppyMs + elapsedMs else 0L
+        return choppyMs >= CHOPPY_FOR_MS
+    }
+
+    private companion object {
+        const val MIN_LOST_PER_SECOND = 8L
+        const val CHOPPY_FOR_MS = 8_000L
+    }
 }

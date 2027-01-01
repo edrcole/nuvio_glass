@@ -65,6 +65,8 @@ import com.nuvio.tv.ui.screens.home.ModernHomePresentationInput
 import com.nuvio.tv.ui.screens.home.ModernHomePresentationState
 import com.nuvio.tv.ui.screens.home.buildModernHomePresentation
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.pillContent
+import com.nuvio.tv.ui.theme.pillControl
 import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -651,20 +653,17 @@ fun OnDemandHomeScreen(
 
 @Composable
 private fun TopButton(icon: ImageVector, onClick: () -> Unit) {
-    val colors = NuvioTheme.colors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(shape)
-            .background(if (focused) colors.FocusRing else Color.Black.copy(alpha = 0.45f))
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), shape)
+            .pillControl(focused, shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = if (focused) colors.Background else colors.TextPrimary, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = pillContent(focused), modifier = Modifier.size(24.dp))
     }
 }
 
@@ -735,18 +734,17 @@ private fun TidySwitch(on: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .height(40.dp)
-            .clip(shape)
-            .background(if (focused) colors.FocusRing else Color.Black.copy(alpha = 0.45f))
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), shape)
+            .pillControl(focused, shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(start = 18.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        LiveText(stringResource(R.string.iptv_od_tidy_view), size = 15.sp, weight = FontWeight.SemiBold, color = if (focused) colors.Background else colors.TextPrimary, maxLines = 1)
-        // The switch: filled with the theme's accent when on.
-        val track = if (on) colors.Secondary else Color.White.copy(alpha = 0.22f)
+        LiveText(stringResource(R.string.iptv_od_tidy_view), size = 15.sp, weight = FontWeight.SemiBold, color = pillContent(focused), maxLines = 1)
+        // The switch: filled with the theme's accent when on, or with what shows on it while the button has that color itself.
+        val filled = focused && com.nuvio.tv.ui.theme.LocalButtonLook.current.fullHighlight
+        val track = if (filled) colors.OnSecondary.copy(alpha = if (on) 0.7f else 0.25f) else if (on) colors.Secondary else Color.White.copy(alpha = 0.22f)
         Box(
             Modifier
                 .width(38.dp)

@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"أضف إلى التلفاز"</string>
     <string name="iptv_phone_instructions">"املأ هذا واضغط إرسال إلى التلفاز. سيظهر على التلفاز فورًا."</string>
     <string name="iptv_phone_what_to_add">"ماذا تريد أن تضيف"</string>
-    <string name="iptv_phone_m3u_tab">"رابط M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"EPG فقط"</string>
     <string name="iptv_phone_name_label">"الاسم (اختياري)"</string>
     <string name="iptv_phone_provider_placeholder">"مزوّدي"</string>
@@ -28,7 +28,7 @@
     <string name="iptv_phone_nothing_to_send">"لا شيء للإرسال."</string>
     <string name="iptv_phone_missing">"هناك شيء ناقص."</string>
     <string name="iptv_phone_could_not_add">"تعذّر على التلفاز إضافة ذلك. حاول مرة أخرى."</string>
-    <string name="iptv_phone_playlist_missing">"الصق رابط قائمة التشغيل."</string>
+    <string name="iptv_phone_playlist_missing">الصق رابط قائمة التشغيل أو اختر ملفًا.</string>
     <string name="iptv_phone_playlist_scheme">"يجب أن يبدأ رابط قائمة التشغيل بـ http:// أو https://."</string>
     <string name="iptv_phone_epg_scheme">"يجب أن يبدأ رابط EPG بـ http:// أو https://."</string>
     <string name="iptv_phone_server_missing">"أدخل عنوان الخادم."</string>
@@ -39,4 +39,7 @@
     <string name="iptv_phone_kind_missing">"اختر ما تريد إضافته."</string>
     <string name="iptv_phone_uploading">جارٍ الإرسال</string>
     <string name="iptv_phone_processing">جارٍ القراءة على تلفازك</string>
+    <string name="iptv_phone_m3u_file_label">أو اختر ملف M3U</string>
+    <string name="iptv_phone_m3u_file_wrong">لا توجد قنوات في هذا الملف. اختر ملف قائمة تشغيل M3U.</string>
+    <string name="iptv_playlist_file_other_device">أُرسل ملف قائمة التشغيل هذا إلى جهاز آخر. أرسله إلى هذا التلفاز أيضًا من صفحة الإضافة من الهاتف</string>
 </resources>

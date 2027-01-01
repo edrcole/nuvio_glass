@@ -182,6 +182,14 @@ class LibraryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
+    /** What the My Files tab was showing, kept while a video or a title's page is open. */
+    internal val myFiles = MyFilesPage()
+
+    /** How far each film was watched, for the posters under My Files. */
+    val ownWatched = watchProgressRepository.allProgress.map { all ->
+        all.filter { it.contentType == "movie" && it.isInProgress() }.associate { it.contentId to it.progressPercentage }
+    }
+
     private val _watchedMovieIds = MutableStateFlow<Set<String>>(emptySet())
     val watchedMovieIds: StateFlow<Set<String>> = _watchedMovieIds.asStateFlow()
     val watchedSeriesIds: StateFlow<Set<String>> = watchedSeriesStateHolder.fullyWatchedSeriesIds
@@ -637,12 +645,12 @@ class LibraryViewModel @Inject constructor(
             combine(
                 libraryRepository.sourceMode,
                 libraryRepository.isSyncing,
-                curioStore?.let { store ->
+                com.nuvio.tv.kids.KidsRatings.filtered(curioStore?.let { store ->
                     libraryRepository.libraryItems.combine(store.reactions) { items, reactions ->
                         if (reactions.hidden.isEmpty()) items
                         else items.filterNot { com.nuvio.tv.core.curio.curioRatingKey(it.type, it.id) in reactions.hidden }
                     }
-                } ?: libraryRepository.libraryItems,
+                } ?: libraryRepository.libraryItems) { allows(it.id, it.type) },
                 libraryRepository.listTabs,
                 libraryPreferences.sortOption,
                 authManager.authState,

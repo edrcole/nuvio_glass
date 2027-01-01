@@ -188,4 +188,33 @@
         <item quantity="many">%1$s z tym filmem</item>
         <item quantity="other">%1$s z tym filmem</item>
     </plurals>
+    <string name="community_all_languages">Wszystkie języki</string>
+    <string name="community_lang_first">Najpierw %1$s, potem pozostałe języki</string>
+    <string name="community_lang_only">Tylko %1$s</string>
+    <string name="community_lang_none">Nie ma jeszcze nic w tym języku.</string>
+    <string name="community_lang_yours">%1$s (twój)</string>
+    <string name="community_see_map">Zobacz mapę</string>
+    <string name="community_see_channel">Zobacz kanał</string>
+    <string name="community_translated">Przetłumaczono z języka: %1$s</string>
+    <string name="community_written">Język: %1$s</string>
+    <string name="community_no_translation">Język: %1$s. Tłumaczenie jest teraz niedostępne.</string>
+    <string name="community_show_original">Pokaż oryginał</string>
+    <string name="community_translate">Przetłumacz</string>
+    <string name="studio_day_at">%1$s, %2$s</string>
+    <string name="studio_no_slots_shuffled">Brak stałych pór, cały dzień losowo</string>
+    <string name="studio_no_slots_in_order">Brak stałych pór, cały dzień po kolei</string>
+    <string name="studio_set_time">Coś o stałej porze</string>
+    <string name="studio_until_then">Do tego czasu wszystko leci cały dzień</string>
+    <string name="studio_all_seasons">Wszystkie sezony</string>
+    <string name="studio_select_all">Zaznacz wszystko</string>
+    <string name="studio_deselect_all">Odznacz wszystko</string>
+    <string name="studio_release">Wydanie</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">%1$d stała pora, przez resztę dnia losowo</item>
+        <item quantity="other">Stałe pory: %1$d, przez resztę dnia losowo</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">%1$d stała pora, przez resztę dnia po kolei</item>
+        <item quantity="other">Stałe pory: %1$d, przez resztę dnia po kolei</item>
+    </plurals>
 </resources>

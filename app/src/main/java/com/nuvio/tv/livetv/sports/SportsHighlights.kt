@@ -87,7 +87,7 @@ internal object SportsHighlights {
     private val POLICY_KEY = Regex("policyKey:\"([^\"]+)\"")
     private val NHL_CLIP_ID = Regex("""(\d{10,})""")
     private const val SAME_GAME_MS = 5 * 60 * 60 * 1000L
-    private val SOURCE_ORDER = listOf("NHL", "MLB", "ESPN", "YouTube")
+    private val SOURCE_ORDER = listOf("NHL", "MLB", "ESPN", "OneTube")
 
     private val http: OkHttpClient by lazy {
         ForkHttp.builder()
@@ -419,7 +419,7 @@ internal object SportsHighlights {
                     id = "yt:$id",
                     title = item.title.orEmpty(),
                     kind = SportsVideo.Kind.HIGHLIGHTS,
-                    source = "YouTube",
+                    source = "OneTube",
                     seconds = (item.durationMs / 1000L).toInt().takeIf { it > 0 },
                     url = "https://www.youtube.com/watch?v=$id",
                 )

@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.ui.theme.buttonGray
+import com.nuvio.tv.ui.theme.pillContent
+import com.nuvio.tv.ui.theme.pillControl
 import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.platform.LocalContext
 import android.content.Context
@@ -1059,7 +1062,7 @@ internal fun SportsAction(
         ) {
             Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(dot))
             Spacer(Modifier.width(7.dp))
-            LiveText(uiText(text), color = Color.White.copy(alpha = if (enabled) 1f else 0.45f), size = 12.sp, weight = FontWeight.ExtraBold)
+            LiveText(uiText(text), color = pillContent(focused).copy(alpha = if (enabled) 1f else 0.45f), size = 12.sp, weight = FontWeight.ExtraBold)
         }
         return
     }
@@ -1070,7 +1073,7 @@ internal fun SportsAction(
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
-        color = Color.White.copy(alpha = if (enabled) 1f else 0.45f),
+        color = pillContent(focused).copy(alpha = if (enabled) 1f else 0.45f),
         size = 12.sp, weight = FontWeight.ExtraBold
     )
 }
@@ -1422,6 +1425,8 @@ internal object ChannelNameTags {
         return tags to withoutQualityWords(s)
     }
 
+    private val EMPTY_BRACKETS = Regex("[(\\[{]\\s*[)\\]}]")
+    private val WHITE_SPACE_RUN = Regex("\\s+")
     private val QUALITY_WORD = Regex(
         "(?:8k|4k|uhd|qhd|fhd|hd|sd|hevc|h\\.?26[45]|x26[45]|hdr10\\+?|hdr|" +
             "[0-9]{3,4}[pi](?:[0-9]{2,3}(?:fps)?)?|[0-9]{3,4}[x×][0-9]{3,4}|[0-9]{2,3}(?:[.][0-9]{1,3})?fps)",
@@ -1454,8 +1459,8 @@ internal object ChannelNameTags {
             }
         }
         val out = kept.joinToString(" ")
-            .replace(Regex("[(\\[{]\\s*[)\\]}]"), " ")      // brackets left empty
-            .replace(Regex("\\s+"), " ")
+            .replace(EMPTY_BRACKETS, " ")      // brackets left empty
+            .replace(WHITE_SPACE_RUN, " ")
             .trim { it in EDGE }
         return if (out.count { it.isLetterOrDigit() } >= 2) out else name.trim()
     }

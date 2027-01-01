@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">Now playing</string>
+    <string name="launcher_song_help">Shows the song playing in Music at the top of Home. It hides when nothing is playing.</string>
+    <string name="launcher_song_previous">Previous song</string>
+    <string name="launcher_song_play">Play</string>
+    <string name="launcher_song_pause">Pause</string>
+    <string name="launcher_song_next">Next song</string>
+    <string name="launcher_song_open">Open Music</string>
+    <string name="launcher_song_time">Hide the song after</string>
+    <string name="launcher_song_time_help">How long the song stays at the top of Home after the music stops. It comes back when you play something.</string>
+    <string name="launcher_song_always">Always show it</string>
+    <string name="launcher_minutes">%1$d minutes</string>
+</resources>

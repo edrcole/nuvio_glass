@@ -15,7 +15,10 @@ data class StudioTitle(
     val key: String,
     val name: String,
     val poster: String?,
-    val entries: List<CustomChannelEntry>
+    val entries: List<CustomChannelEntry>,
+    /** Its wide picture and its logo, when its details have them. */
+    val background: String? = null,
+    val logo: String? = null
 ) {
     val isMovie: Boolean get() = key.startsWith("movie:")
 }

@@ -268,7 +268,7 @@ internal class SportsVideos(
                     val id = youTubeId(video) ?: continue
                     val name = r.optString("event")
                     if ((tsdbId != null && r.optString("id") == tsdbId) || m.nameFits(name)) {
-                        add(id, "${name.ifBlank { gameTitle(ev) }} · Highlights", "YouTube", video, 0)
+                        add(id, "${name.ifBlank { gameTitle(ev) }} · Highlights", "OneTube", video, 0)
                     }
                 }
                 if (found.size > before) break
@@ -281,7 +281,7 @@ internal class SportsVideos(
                 val id = r.optString("v").takeIf { it.length == 11 } ?: continue
                 val title = r.optString("t")
                 if (m.channelFits(title, r.optLong("at") * 1000, r.optString("s"), r.optInt("d") == 1)) {
-                    add(id, title, r.optString("c").ifBlank { "YouTube" }, "https://www.youtube.com/watch?v=$id", 1)
+                    add(id, title, r.optString("c").ifBlank { "OneTube" }, "https://www.youtube.com/watch?v=$id", 1)
                 }
             }
         }
@@ -380,7 +380,7 @@ internal class SportsVideos(
         }
         private const val MAX_PLAYS = 30
         private const val MAX_YOUTUBE = 24
-        private val FROM_ORDER = listOf("NHL", "MLB", "ESPN", "YouTube")
+        private val FROM_ORDER = listOf("NHL", "MLB", "ESPN", "OneTube")
 
         /** Sound files for picked YouTube videos, by their picture file (links expire: kept in memory only). */
         private val sounds = object : LinkedHashMap<String, String>(8, 0.75f, true) {

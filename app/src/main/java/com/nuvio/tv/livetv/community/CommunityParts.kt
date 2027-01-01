@@ -4,15 +4,18 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -29,15 +32,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -49,6 +53,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -235,10 +242,11 @@ internal fun BoxScope.HeartBeat(vm: CommunityViewModel, id: String, place: Heart
     }
     if (!place.out) return
     val card = place.card?.takeIf { it.isAttached } ?: return
-    val icon = place.icon?.takeIf { it.isAttached } ?: return
-    val from = card.localPositionOf(icon, Offset(icon.size.width / 2f, icon.size.height / 2f))
+    // A card without its own little heart: it grows and goes where it is.
+    val icon = place.icon?.takeIf { it.isAttached }
+    val from = icon?.let { card.localPositionOf(it, Offset(it.size.width / 2f, it.size.height / 2f)) } ?: Offset(card.size.width / 2f, card.size.height / 2f)
     val to = if (inRow) from else Offset(card.size.width / 2f, card.size.height / 2f)
-    val px = if (inRow) icon.size.height * 1.9f else minOf(card.size.width, card.size.height) * .5f
+    val px = if (inRow && icon != null) icon.size.height * 1.9f else minOf(card.size.width, card.size.height) * .5f
     val size = with(LocalDensity.current) { px.toDp() }
     androidx.tv.material3.Icon(
         Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFF2F57),
@@ -247,7 +255,7 @@ internal fun BoxScope.HeartBeat(vm: CommunityViewModel, id: String, place: Heart
             val next = beats.indexOfFirst { it.first >= t }.coerceAtLeast(1)
             val (a, b) = beats[next - 1] to beats[next]
             val part = FastOutSlowInEasing.transform(((t - a.first) / (b.first - a.first)).coerceIn(0f, 1f))
-            val small = icon.size.width / px
+            val small = (icon?.size?.width ?: 0) / px
             fun big(v: Float) = if (v == 0f) small else v
             val way = a.second + (b.second - a.second) * part
             val scale = big(a.third) + (big(b.third) - big(a.third)) * part
@@ -264,12 +272,11 @@ internal fun BoxScope.HeartBeat(vm: CommunityViewModel, id: String, place: Heart
 /** A picture that can be opened, and liked by holding OK. Its look is its own: the highlight is a ring around it. */
 @Composable
 internal fun PictureItem(
-    s: StudioFocus, id: String, modifier: Modifier, shape: Shape, onClick: () -> Unit, onHold: (() -> Unit)?, onHolding: (Boolean) -> Unit = {},
-    onSide: ((Int) -> Unit)? = null, content: @Composable BoxScope.(focused: Boolean) -> Unit
+    s: StudioFocus, id: String, modifier: Modifier, /** Null: it shows the highlight itself. */ corner: RoundedCornerShape?, onClick: () -> Unit, onHold: (() -> Unit)?, onHolding: (Boolean) -> Unit = {},
+    onSide: ((Int) -> Unit)? = null, grows: Boolean = false, content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit = liveCellColors(true, Color.Transparent)
-    val ring = if (lit.border.alpha > 0f) lit.border else lit.background
+    val ring = ringColor()
     Box(
         modifier.studioFocus(s, id).then(
             if (onSide == null) Modifier else Modifier.onPreviewKeyEvent { e ->
@@ -278,10 +285,16 @@ internal fun PictureItem(
                 by != 0
             }
         ).holdsToLike(onClick, onHold, onHolding)
-            .clip(shape).then(if (focused) Modifier.border(3.dp, ring, shape) else Modifier)
+            .graphicsLayer { if (grows && focused) { scaleX = 1.04f; scaleY = 1.04f } }
+            .then(if (corner == null) Modifier else Modifier.drawBehind { if (focused) ringAround(corner, ring) }.clip(corner))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) { content(focused) }
+}
+
+private fun DrawScope.ringAround(corner: RoundedCornerShape, color: Color) {
+    val gap = 4.dp.toPx()
+    drawRoundRect(color, Offset(-gap, -gap), Size(size.width + 2 * gap, size.height + 2 * gap), CornerRadius(corner.topStart.toPx(size, this) + gap), Stroke(2.5.dp.toPx()))
 }
 
 /** OK opens; holding it likes. [onHolding] tells the hint at the bottom to fill up meanwhile. */
@@ -294,24 +307,52 @@ internal fun Modifier.holdsToLike(onClick: () -> Unit, onHold: (() -> Unit)?, on
     }
     .okTapOrHold(onClick, onHold)
 
+/** Keeps a highlighted card [top] below the edge, clear of the header. One at least [whole] high goes to the very top. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun clearOfEdges(top: Float, bottom: Float) = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
-        offset < top || size + top + bottom > containerSize -> offset - top
-        offset + size > containerSize - bottom -> offset + size - (containerSize - bottom)
-        else -> 0f
-    }
+internal fun underHeader(top: Float, whole: Float) = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = if (size >= whole - 2f) offset else offset - top
 }
 
-/** Fades the bottom (and top) edge while there is more past it. */
-internal fun Modifier.softEdges(above: () -> Boolean, below: () -> Boolean): Modifier = this
-    .graphicsLayer { compositingStrategy = if (above() || below()) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
-    .drawWithContent {
-        drawContent()
-        val (top, bottom) = above() to below()
-        if (top) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, 14.dp.toPx()), size = size.copy(height = 14.dp.toPx()), blendMode = BlendMode.DstIn)
-        if (bottom) {
-            val h = 46.dp.toPx()
-            drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - h, size.height), Offset(0f, size.height - h), size.copy(height = h), blendMode = BlendMode.DstIn)
-        }
+/** Up goes to item [id], also where something else is closer. */
+internal fun Modifier.upTo(s: StudioFocus, id: () -> String): Modifier = onPreviewKeyEvent { e ->
+    val up = e.key == Key.DirectionUp
+    if (up && e.type == KeyEventType.KeyDown) s.focusOn(id())
+    up
+}
+
+internal val PillFill = Color(0xD118181B)
+
+/** The theme's highlight as a ring that stands clear of what it is around. */
+@Composable
+internal fun ringColor(): Color = liveCellColors(true, Color.Transparent).let { if (it.border.alpha > 0f) it.border else it.background }
+
+internal fun Modifier.pillRing(on: Boolean, color: Color, corner: Dp? = null): Modifier = if (!on) this else drawBehind {
+    val gap = 3.5.dp.toPx()
+    val r = CornerRadius((corner?.toPx() ?: (size.height / 2)) + gap)
+    val area = Size(size.width + 2 * gap, size.height + 2 * gap)
+    // Black between the two, so it also shows around something white or over a bright picture.
+    drawRoundRect(Color.Black, Offset(-gap, -gap), area, r)
+    drawRoundRect(color, Offset(-gap, -gap), area, r, Stroke(2.5.dp.toPx()))
+}
+
+/** The round buttons in the header. [bare] ones show only their icon. */
+@Composable
+internal fun Pill(
+    s: StudioFocus, id: String, label: String, icon: ImageVector, modifier: Modifier = Modifier, on: Boolean = false, box: Boolean = false, bare: Boolean = false, turn: Float = 0f, badge: Int = 0, onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val color = if (on) Color(0xFF0A0A0A) else Color(0xFFE4E6E9)
+    Row(
+        modifier.studioFocus(s, id).height(32.dp).pillRing(focused, ringColor())
+            .background(if (on) Color.White else if (box || focused) PillFill else Color.Transparent, CircleShape)
+            .then(if (box) Modifier.border(1.dp, Color.White.copy(alpha = .17f), CircleShape) else Modifier)
+            .onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label; if (on) selected = true }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = if (bare) 8.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(Modifier.graphicsLayer { rotationZ = turn }) { StudioIcon(icon, color, if (bare) 16.dp else 14.dp) }
+        if (!bare) LiveText(label, color = color, size = 13.sp, weight = FontWeight.SemiBold)
+        if (badge > 0) Box(Modifier.size(17.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) { LiveText(numberText(badge), color = Color(0xFF0A0A0A), size = 10.sp, weight = FontWeight.Bold) }
     }
+}

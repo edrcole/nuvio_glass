@@ -253,6 +253,10 @@ fun SportsScreen(
     val known by viewModel.known.collectAsStateWithLifecycle()
     val matches by viewModel.matches.collectAsStateWithLifecycle()
     val follows by viewModel.follows.collectAsStateWithLifecycle()
+    val rankings by viewModel.rankings.collectAsStateWithLifecycle()
+    val rankingsUnavailable = remember(follows, rankings) {
+        SportsCatalog.leagues.filter { follows.isTop25Only(it.id) && rankings[it.id].isNullOrEmpty() }
+    }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val clock = viewModel.now.collectAsStateWithLifecycle()
     val now by remember(clock) {
@@ -808,6 +812,7 @@ fun SportsScreen(
                 onTopBarFocus = { topBarFocused = it },
                 preparedPage = preparedPage,
                 events = events,
+                rankingsUnavailable = rankingsUnavailable,
                 rowsState = rowsState,
                 rowState = { key, start -> rowStates.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState(start) } },
                 lastRowFocus = rowFocus[0],
@@ -1015,6 +1020,7 @@ private fun SportsHub(
     onTopBarFocus: (Boolean) -> Unit,
     matches: Map<String, List<ChannelMatch>>,
     follows: SportsFollows,
+    rankingsUnavailable: List<League>,
     settings: SportsSettings,
     now: Long,
     use24h: Boolean,
@@ -1450,6 +1456,7 @@ private fun SportsHub(
                 places = places,
                 sport = rowsSport,
                 follows = follows,
+                rankingsUnavailable = rankingsUnavailable,
                 settings = settings,
                 matches = matches,
                 now = now,
@@ -2942,7 +2949,7 @@ private fun PeriodTable(sides: List<Side>) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(teamColor(s.team)))
                 Spacer(Modifier.width(7.dp))
-                LiveText(s.team.name, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                LiveText(s.rankedName(), size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 (0 until n).forEach { i -> LiveText(s.periods.getOrNull(i) ?: "–", size = 12.sp, modifier = Modifier.width(30.dp)) }
                 LiveText(s.score.orEmpty(), size = 13.sp, weight = FontWeight.Black, modifier = Modifier.width(30.dp))
             }

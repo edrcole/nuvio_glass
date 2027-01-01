@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.player
 import android.content.Context
 import android.util.Log
 import androidx.media3.common.MimeTypes
+import com.nuvio.tv.core.player.AudioPassthroughPolicy
 import com.nuvio.tv.core.player.DeniedTranscodePlanner
 import com.nuvio.tv.core.player.SurroundFormatResolver
 import com.nuvio.tv.data.local.AudioOutputChannels
@@ -29,7 +30,9 @@ internal data class SurroundResolveResult(
     val deniedTranscodeMimes: Set<String>,
     val eac3Target: Boolean = false,
     val limitEac3ToFiveOne: Boolean = false,
-    val effectiveForceOptical: Boolean = false
+    val effectiveForceOptical: Boolean = false,
+    /** Lossless formats to hand to the device as they are, not repacked by the app. */
+    val systemLosslessMimes: Set<String> = emptySet()
 )
 
 internal fun resolveSurroundForRoute(
@@ -37,7 +40,8 @@ internal fun resolveSurroundForRoute(
     playerSettings: PlayerSettings,
     inputs: SurroundResolveInputs,
     retryEac3AtFiveOne: Boolean = false,
-    eac3DisabledForRoute: Boolean = false
+    eac3DisabledForRoute: Boolean = false,
+    deviceLosslessGroups: Set<AudioPassthroughPolicy.Group> = emptySet()
 ): SurroundResolveResult {
     val currentRouteKey = inputs.routeKey
     val manualMode = playerSettings.surroundFormatMode == SurroundFormatMode.MANUAL
@@ -48,10 +52,11 @@ internal fun resolveSurroundForRoute(
         SurroundChannelTarget.CH_7_1 -> 8
     }
     val effectiveForceOptical = inputs.forceOpticalActive && !inputs.livePcmProcessingActive
-    val surroundResolution = if (inputs.isBluetooth) {
+    val routeIsHdmiArc = SurroundFormatResolver.routeKeyIsHdmiArc(currentRouteKey)
+    val chainSnapshot = if (inputs.isBluetooth) null else AudioChainProbe.snapshot(context, currentRouteKey)
+    val surroundResolution = if (chainSnapshot == null) {
         SurroundFormatResolver.Resolution.INERT
     } else {
-        val chainSnapshot = AudioChainProbe.snapshot(context, currentRouteKey)
         val learnedDeniedGroups = AudioRejectionReverifier.ledger.learnedFor(
             currentRouteKey,
             playerSettings.audioRejectionsConfirmed
@@ -72,12 +77,13 @@ internal fun resolveSurroundForRoute(
             direct = chainSnapshot.direct,
             rawMaxPcmChannels = chainSnapshot.maxPcmChannels,
             routeIsBluetooth = false,
-            routeIsHdmiArc = SurroundFormatResolver.routeKeyIsHdmiArc(currentRouteKey),
+            routeIsHdmiArc = routeIsHdmiArc,
             softwareDecodersAvailable = inputs.softwareDecodersAvailable,
             forceOpticalActive = effectiveForceOptical,
             learnedDeniedGroups = learnedDeniedGroups,
             pcmProcessingWanted = inputs.effectiveDownmixEnabled || inputs.livePcmProcessingActive,
-            livePcmProcessingActive = inputs.livePcmProcessingActive
+            livePcmProcessingActive = inputs.livePcmProcessingActive,
+            sinkLossless = chainSnapshot.sinkLossless
         )
     }
     val surroundTargetChannels = surroundResolution.inferredChannelTarget
@@ -106,8 +112,23 @@ internal fun resolveSurroundForRoute(
         deniedTranscodeMimes = deniedTranscodeMimes,
         eac3Target = eac3Target,
         limitEac3ToFiveOne = eac3Target && (selectedChannels == 6 || retryEac3AtFiveOne),
-        effectiveForceOptical = effectiveForceOptical
+        effectiveForceOptical = effectiveForceOptical,
+        systemLosslessMimes = buildSet {
+            if (routeIsHdmiArc) addAll(arcSystemLosslessMimes(surroundResolution.policy, chainSnapshot?.direct))
+            // The app's own way failed on this output before, so the device goes first.
+            if (AudioPassthroughPolicy.Group.TRUEHD in deviceLosslessGroups) add(MimeTypes.AUDIO_TRUEHD)
+            if (AudioPassthroughPolicy.Group.DTS_HD in deviceLosslessGroups) add(MimeTypes.AUDIO_DTS_HD)
+        }
     )
+}
+
+/** Over ARC the TV forwards the sound, and it only does that reliably for formats it was given as they are. */
+internal fun arcSystemLosslessMimes(
+    policy: AudioPassthroughPolicy,
+    direct: SurroundFormatResolver.DirectSupport?
+): Set<String> = buildSet {
+    if (direct?.trueHd == true && !policy.deniesPassthrough(MimeTypes.AUDIO_TRUEHD)) add(MimeTypes.AUDIO_TRUEHD)
+    if (direct?.dtsHd == true && !policy.deniesPassthrough(MimeTypes.AUDIO_DTS_HD)) add(MimeTypes.AUDIO_DTS_HD)
 }
 
 /** Volume boost, night mode or the equalizer changes the sound, so it has to be decoded here instead of sent on as it is. */
@@ -135,7 +156,10 @@ internal fun PlayerRuntimeController.applySurroundResolutionInPlace(reason: Stri
             livePcmProcessingActive = livePcmProcessingActive
         ),
         retryEac3AtFiveOne = eac3Retry.shouldLimitToFiveOne(currentStreamUrl, routeKey),
-        eac3DisabledForRoute = eac3Retry.isEac3OpenFailedForRoute(routeKey)
+        eac3DisabledForRoute = eac3Retry.isEac3OpenFailedForRoute(routeKey),
+        deviceLosslessGroups = losslessRoutes.deviceGroups(
+            routeKey, settings.losslessDeviceRoutes, com.nuvio.tv.BuildConfig.VERSION_CODE
+        )
     )
     val previousSurround = lastAppliedSurroundResolve
     val policy = surround.resolution.policy

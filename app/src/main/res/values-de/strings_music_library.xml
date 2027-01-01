@@ -138,4 +138,9 @@
     <string name="music_sync_copy_body">%1$d Songs wurden hier ohne YouTube-Konto gespeichert. Du kannst sie auch zu diesem Konto hinzufügen.</string>
     <string name="music_sync_copy_yes">Hinzufügen</string>
     <string name="music_sync_copy_no">Getrennt lassen</string>
+    <string name="music_account_send_title">Bibliothek dieses TVs an YouTube Music senden?</string>
+    <string name="music_account_send_counts">Lieblingssongs: %1$d, Playlists: %2$d</string>
+    <string name="music_account_not_now">Nicht jetzt</string>
+    <string name="music_account_send">Senden</string>
+    <string name="music_account_sync_failed">Das konnte nicht auf YouTube Music gespeichert werden. Prüfe die Verbindung und versuche es erneut.</string>
 </resources>

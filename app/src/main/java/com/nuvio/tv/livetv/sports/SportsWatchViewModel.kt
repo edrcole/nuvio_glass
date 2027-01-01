@@ -105,7 +105,10 @@ class SportsWatchViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val matchesFlow = activeRepoFlow(emptyMap<String, List<ChannelMatch>>()) { it.matches }
-    private val followsFlow = activeRepoFlow(SportsFollows()) { it.follows }
+    internal val follows: StateFlow<SportsFollows> = activeRepoFlow(SportsFollows()) { it.follows }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SportsFollows())
+    internal val rankings: StateFlow<TeamRankings> = activeRepoFlow(emptyMap()) { it.rankings }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     private val knownFlow = activeRepoFlow(emptyList<SportsEvent>()) { it.known }
     private val loadingFlow = activeRepoFlow(false) { it.loading }
     private val matchingFlow = activeRepoFlow(false) { it.matching }
@@ -141,12 +144,13 @@ class SportsWatchViewModel @Inject constructor(
 
     private data class PageInputs(
         val events: List<SportsEvent>, val known: List<SportsEvent>, val follows: SportsFollows,
-        val settings: SportsSettings, val selection: SportsWatchPageSelection?,
+        val settings: SportsSettings, val selection: SportsWatchPageSelection?, val rankings: TeamRankings,
     )
 
-    private val pageInputs = combine(events, knownFlow, followsFlow, settings, selection.current) {
-        events, known, follows, sports, selected -> PageInputs(events, known, follows, sports, selected)
-    }
+    private val pageInputs = combine(
+        combine(events, knownFlow, follows) { events, known, follows -> Triple(events, known, follows) },
+        combine(settings, selection.current, rankings) { sports, selected, ranks -> Triple(sports, selected, ranks) }
+    ) { a, b -> PageInputs(a.first, a.second, a.third, b.first, b.second, b.third) }
 
     /** Preserve the page's selected filter and arranged rows, dropping results and distant games. */
     internal val rows: StateFlow<List<SportsWatchRow>> = combine(
@@ -156,18 +160,18 @@ class SportsWatchViewModel @Inject constructor(
         else {
             val query = SportsWatchPolicy.pageQuery(input.selection, profile, input.follows)
             val page = SportsPageLists.build(repo, query, input.events, input.known, snapshot.matches,
-                input.follows, input.settings, snapshot.playlist.isNotEmpty(), now)
+                input.follows, input.settings, snapshot.playlist.isNotEmpty(), now, rankings = input.rankings)
             SportsWatchPolicy.rows(page, input.events, snapshot.matches, snapshot.allowed, input.settings, now)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Multiview's filter chips, from the games that are on now or about to start. */
-    internal val filters: StateFlow<List<SportsWatchFilter>> = combine(games, followsFlow, settings) { list, follows, sports ->
+    internal val filters: StateFlow<List<SportsWatchFilter>> = combine(games, follows, settings) { list, follows, sports ->
         SportsWatchPolicy.filters(list, follows, sports)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The chip that matches what the list shows now (the Sports page's filter, or the last chip picked). */
-    internal val filterKey: StateFlow<String?> = combine(selection.current, currentProfile, followsFlow) { selected, profile, follows ->
+    internal val filterKey: StateFlow<String?> = combine(selection.current, currentProfile, follows) { selected, profile, follows ->
         SportsWatchPolicy.filterKey(SportsWatchPolicy.pageQuery(selected, profile, follows))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

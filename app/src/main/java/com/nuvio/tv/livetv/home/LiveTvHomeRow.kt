@@ -1,5 +1,8 @@
 package com.nuvio.tv.livetv.home
 
+import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
@@ -77,7 +80,11 @@ data class LiveTvHomeActions(
     /** Open a franchise's road map. */
     val openFranchise: (String) -> Unit = {},
     /** Road maps people make: build one, or add one from the community. */
-    val openRoadBuilder: () -> Unit = {}
+    val openRoadBuilder: () -> Unit = {},
+    /** Open the page with every app on this TV. */
+    val openAllApps: () -> Unit = {},
+    /** Open a movie or series by its id and type, playing it right away when asked. */
+    val openTitle: (String, String, Boolean) -> Unit = { _, _, _ -> }
 )
 
 val LocalLiveTvHomeActions = compositionLocalOf { LiveTvHomeActions() }
@@ -259,7 +266,8 @@ private fun LiveTvHomeRowContent(
     val cardFocus = remember { mutableMapOf<String, androidx.compose.ui.focus.FocusRequester>() }
     var lastFocusedKey by remember { mutableStateOf<String?>(null) }
     val actions = LocalLiveTvHomeActions.current
-    val entries by viewModel.homeRow.collectAsStateWithLifecycle()
+    val every by viewModel.homeRow.collectAsStateWithLifecycle()
+    val entries = com.nuvio.tv.kids.kidsChannels(every)
     val now by viewModel.now.collectAsStateWithLifecycle()
     HomeGuideWindow(listState, entries, now, viewModel::requestCards)
     val playback by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -365,6 +373,8 @@ private fun LiveTvHomeRowContent(
                     LiveText(title, size = 16.sp, weight = FontWeight.SemiBold)
                 }
             }
+            val liveCard = com.nuvio.tv.ui.components.rememberHomeCard { it.liveTv }
+                ?: com.nuvio.tv.ui.components.HomeCard(ContinueWatchingCardStyle.CARD, 209.dp, 118.dp)
             LazyRow(
                 state = listState,
                 contentPadding = PaddingValues(start = startPadding, end = maxOf(startPadding, 24.dp)),
@@ -399,7 +409,7 @@ private fun LiveTvHomeRowContent(
                         entry = e,
                         now = now,
                         playing = e.channel.key == playback.channelKey,
-                        compact = settings.homeRowCompact,
+                        card = liveCard,
                         showNext = settings.homeRowShowNext,
                         use24h = settings.use24HourClock,
                         onClick = {
@@ -418,13 +428,13 @@ private fun LiveTvHomeRowContent(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeCard(
+internal fun HomeCard(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
     entry: LiveTvViewModel.HomeRowEntry,
     now: Long,
     playing: Boolean,
-    compact: Boolean,
+    card: com.nuvio.tv.ui.components.HomeCard,
     showNext: Boolean,
     use24h: Boolean,
     onClick: () -> Unit
@@ -432,115 +442,85 @@ private fun HomeCard(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(com.nuvio.tv.livetv.ui.liveCorner())
     val p = entry.now
-    val next = entry.next
-    val cardHeight = if (compact) 64.dp else 88.dp
-    // Two tiles wide, like the Upcoming cards; the height stays 88.
-    val homeTile = com.nuvio.tv.ui.components.rememberHomeTile()
-    val liveTvWidthScale = com.nuvio.tv.ui.components.rememberLiveTvHomeRowScale()
-    val cardWidth = (if (compact) (homeTile?.width ?: 260.dp) else (homeTile?.wideWidth ?: 330.dp)) * liveTvWidthScale
-    Row(
-        modifier = modifier
-            .width(cardWidth)
-            .height(cardHeight)
-            .clip(shape)
-            .background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.92f))
-            .border(
-                if (focused) 2.dp else 1.dp,
-                if (focused) NuvioTheme.colors.FocusRing else Color.White.copy(alpha = 0.12f),
-                shape
-            )
-            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Where an Upcoming card has its poster: the channel logo on a dark tile.
-        Box(
-            modifier = Modifier
-                .width(if (compact) 80.dp else 112.dp)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.Black.copy(alpha = 0.35f)),
-            contentAlignment = Alignment.Center
-        ) {
-            ChannelLogo(entry.channel.logo, if (compact) 36.dp else 50.dp)
+    val left = p?.let { minutesLeftLabel(it.stopMs, now) }
+    val next = entry.next?.takeIf { showNext }?.let { uiText("Next: %1\$s %2\$s", formatClock(it.startMs, use24h), it.title) }
+    val poster = card.style == ContinueWatchingCardStyle.POSTER
+    val title: @Composable (Modifier, androidx.compose.ui.unit.TextUnit) -> Unit = { m, size ->
+        Row(m, verticalAlignment = Alignment.CenterVertically) {
+            if (playing) LiveText("● ", color = NuvioTheme.colors.Error, size = 12.sp)
+            LiveText(p?.title ?: entry.channel.name, Modifier.weight(1f), color = NuvioTheme.colors.TextPrimary, size = size, weight = FontWeight.SemiBold, marquee = focused)
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(start = 12.dp, end = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!compact) {
-                    val pill = if (p != null) uiText("LIVE") to Color(0xFF0284C7) else uiText("CH %1\$d", entry.channel.number) to Color(0xFF334155)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(pill.second)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        LiveText(
-                            pill.first,
-                            color = Color.White,
-                            size = 10.sp,
-                            weight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (playing) LiveText("● ", color = NuvioTheme.colors.Error, size = 12.sp)
-                LiveText(
-                    p?.title ?: entry.channel.name,
-                    modifier = Modifier.weight(1f),
-                    color = NuvioTheme.colors.TextPrimary,
-                    size = if (compact) 14.sp else 16.sp,
-                    weight = FontWeight.SemiBold,
-                    marquee = focused
-                )
+    }
+    val focus = Modifier
+        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+        .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    val frame = Modifier.clip(shape).background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.92f))
+        .border(if (focused) 2.dp else 1.dp, if (focused) NuvioTheme.colors.FocusRing else Color.White.copy(alpha = 0.12f), shape)
+    when (card.style) {
+        ContinueWatchingCardStyle.WIDE -> Row(modifier.width(card.width).height(card.height).then(focus).then(frame), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(card.height * .9f).fillMaxHeight().padding(2.dp).clip(shape).background(logoLight), contentAlignment = Alignment.Center) {
+                ChannelLogo(entry.channel.logo, card.height * .5f)
             }
-            val sub = if (p != null || entry.channel.number != 0) {
-                listOfNotNull(
-                    "${entry.channel.number}  ${entry.channel.name}",
-                    p?.let { minutesLeftLabel(it.stopMs, now) }
-                ).joinToString(" · ")
-            } else {
-                entry.channel.name
+            Column(
+                Modifier.weight(1f).fillMaxHeight().padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+            ) {
+                val roomy = card.height >= 100.dp
+                HomeLivePill(entry)
+                title(Modifier, if (roomy) 16.sp else 14.sp)
+                val about = listOfNotNull(if (entry.channel.number != 0) "${entry.channel.number}  ${entry.channel.name}" else entry.channel.name, left)
+                LiveText((if (roomy) about else about + listOfNotNull(next)).joinToString(" · "), color = NuvioTheme.colors.TextSecondary, size = 12.sp, marquee = focused)
+                // How far through the show it is: between what's playing and what's next.
+                if (p != null) HomeLiveBar(p.progress(now))
+                if (roomy && next != null) LiveText(next, color = NuvioTheme.colors.TextSecondary, size = 12.sp, marquee = focused)
             }
-            LiveText(sub, color = NuvioTheme.colors.TextSecondary, size = 12.sp, marquee = focused)
-            // How far through the show it is: between what's playing and what's next.
-            if (!compact && p != null) {
+        }
+        else -> Column(modifier.width(card.width).then(focus)) {
+            val sub = listOfNotNull(left ?: entry.channel.name.takeIf { p != null }, next).joinToString(" · ")
+            Box(Modifier.fillMaxWidth().height(card.height).then(frame).background(logoLight)) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.18f))
+                    Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = if (poster) 26.dp else 14.dp, bottom = if (poster) 26.dp else 42.dp),
+                    contentAlignment = Alignment.Center
+                ) { ChannelLogo(entry.channel.logo, if (poster) card.width * .6f else (card.height * .42f)) }
+                HomeLivePill(entry, Modifier.align(if (poster) Alignment.TopStart else Alignment.TopEnd).padding(7.dp))
+                if (!poster) Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Black.copy(alpha = .78f), 1f to Color.Black.copy(alpha = .9f)))
+                        .padding(start = 9.dp, end = 9.dp, top = 16.dp, bottom = if (p != null) 11.dp else 7.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(p.progress(now))
-                            .height(3.dp)
-                            .background(NuvioTheme.colors.Secondary)
-                    )
+                    title(Modifier, 14.sp)
+                    if (sub.isNotEmpty()) LiveText(sub, color = NuvioTheme.colors.TextSecondary, size = 12.sp, marquee = focused)
                 }
+                if (p != null) HomeLiveBar(p.progress(now), Modifier.align(Alignment.BottomStart).padding(horizontal = 9.dp, vertical = if (poster) 8.dp else 5.dp))
             }
-            if (!compact && showNext && next != null) {
-                LiveText(
-                    uiText("Next: %1\$s %2\$s", formatClock(next.startMs, use24h), next.title),
-                    color = NuvioTheme.colors.TextSecondary,
-                    size = 12.sp,
-                    marquee = focused
-                )
+            if (poster) {
+                title(Modifier.padding(start = 2.dp, end = 2.dp, top = 5.dp), 14.sp)
+                LiveText(sub.ifEmpty { " " }, Modifier.padding(horizontal = 2.dp), color = NuvioTheme.colors.TextSecondary, size = 12.sp, marquee = focused)
             }
         }
     }
 }
+
+/** A soft light spot behind a channel's logo, so a dark one still shows. */
+private val logoLight = Brush.radialGradient(listOf(Color(0xFF34343C), Color(0xFF17171B)))
+
+@Composable
+private fun HomeLivePill(entry: LiveTvViewModel.HomeRowEntry, modifier: Modifier = Modifier) {
+    val (text, color) = when {
+        entry.now != null -> uiText("LIVE") to Color(0xFF0284C7)
+        entry.channel.number != 0 -> uiText("CH %1\$d", entry.channel.number) to Color(0xFF334155)
+        else -> return
+    }
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 7.dp, vertical = 2.dp)) {
+        LiveText(text, color = Color.White, size = 10.sp, weight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun HomeLiveBar(done: Float, modifier: Modifier = Modifier) =
+    Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f))) {
+        Box(Modifier.fillMaxWidth(done).height(3.dp).background(NuvioTheme.colors.Secondary))
+    }
 
 /** How long the Live TV row takes to slide open / closed on the home screen. */
 private const val OPEN_MS = 280

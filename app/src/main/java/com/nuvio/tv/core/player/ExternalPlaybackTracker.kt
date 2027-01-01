@@ -1449,7 +1449,7 @@ class ExternalPlaybackTracker @Inject constructor(
         val effectiveDuration = durationMs ?: 0L
 
         scope.launch {
-            val progress = WatchProgress(
+            val reported = WatchProgress(
                 contentId = metadata.contentId,
                 contentType = metadata.contentType,
                 name = metadata.contentName,
@@ -1465,6 +1465,19 @@ class ExternalPlaybackTracker @Inject constructor(
                 progressPercent = explicitPercent,
                 lastWatched = System.currentTimeMillis()
             )
+            // Same rule as the internal player: a source that counts a watch only from a higher
+            // point decides after the app's own bar. A completion the external player reported
+            // itself stays one.
+            val progress = if (
+                explicitPercent == null &&
+                reported.progressPercentage >= WatchProgress.COMPLETED_THRESHOLD
+            ) {
+                reported.copy(
+                    completionThresholdOverride = watchProgressRepository.sourceCompletionThreshold(null)
+                )
+            } else {
+                reported
+            }
             Log.d(TAG, "Saving progress: pos=${positionMs}ms, dur=${effectiveDuration}ms, " +
                 "content=${metadata.contentId}, video=${metadata.videoId}, " +
                 "progressPct=${progress.progressPercentage}, isInProgress=${progress.isInProgress()}")

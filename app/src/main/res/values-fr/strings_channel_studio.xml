@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_studio_audio_language">Langue audio</string>
+    <string name="channel_studio_audio_original">Langue d\'origine</string>
+    <string name="channel_studio_audio_use_channel">Utiliser le réglage de la chaîne</string>
+    <string name="channel_studio_audio_help">Les sources dans cette langue sont essayées en premier. Les pistes audio réelles sont vérifiées au début de la lecture.</string>
+    <string name="channel_studio_audio_title_help">Choisissez Utiliser le réglage de la chaîne pour suivre toute la chaîne, ou choisissez une langue uniquement pour ce titre. Les versions choisies à la main restent prioritaires.</string>
+    <string name="channel_studio_audio_missing">%1$s n\'est pas disponible</string>
+</resources>

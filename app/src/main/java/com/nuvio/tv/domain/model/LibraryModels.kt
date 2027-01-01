@@ -62,7 +62,8 @@ enum class LibrarySourceMode {
     SIMKL,
     MDBLIST,
     WETRAKR,
-    ANILIST
+    ANILIST,
+    FLOPPY
 }
 
 enum class LibraryListPrivacy(val apiValue: String) {

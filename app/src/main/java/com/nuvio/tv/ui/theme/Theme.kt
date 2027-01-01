@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -98,7 +99,10 @@ fun NuvioTheme(
         rating = colorScheme.Rating
     )
 
+    val launcher = com.nuvio.tv.launcher.LauncherSettings.state.collectAsState().value
+
     CompositionLocalProvider(
+        LocalButtonLook provides ButtonLook(launcher.fullHighlight, launcher.buttonTransparency, launcher.buttonBorder),
         LocalNuvioColors provides colorScheme,
         LocalNuvioExtendedColors provides extendedColors,
         LocalNuvioTextStyles provides textStyles,

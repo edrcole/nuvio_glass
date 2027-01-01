@@ -28,6 +28,11 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @Composable
 internal fun EpisodeShuffleDialog(
@@ -106,7 +111,16 @@ internal fun EpisodeShuffleDialog(
             readyPicker == null -> Text(stringResource(R.string.random_episode_loading))
             allCount == 0 -> {
                 Text(stringResource(R.string.random_episode_empty_subtitle))
-                Button(onClick = onDismiss, modifier = Modifier.focusRequester(focusRequester)) {
+                Button(onClick = onDismiss, modifier = Modifier.focusRequester(focusRequester),
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
+                ) {
                     Text(stringResource(R.string.action_close))
                 }
             }
@@ -121,9 +135,13 @@ internal fun EpisodeShuffleDialog(
                         modifier = Modifier.fillMaxWidth()
                             .then(if (include == focusAll) Modifier.focusRequester(focusRequester) else Modifier),
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Text(stringResource(if (include) R.string.random_episode_include_watched else R.string.random_episode_unwatched))
                     }

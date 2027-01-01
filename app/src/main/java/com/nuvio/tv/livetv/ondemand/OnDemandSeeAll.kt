@@ -49,6 +49,8 @@ import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.nuvio.tv.ui.theme.pillContent
+import com.nuvio.tv.ui.theme.pillControl
 
 /**
  * "See all" for an On Demand row, in Nuvio's own See all style (the same grid of poster cards
@@ -224,15 +226,12 @@ internal fun OnDemandSeeAll(
 /** "Sort: A–Z" next to the group's name in See all. */
 @Composable
 private fun SortButton(label: String, onClick: () -> Unit) {
-    val colors = NuvioTheme.colors
     var focused by remember { mutableStateOf(false) }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
     androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .height(40.dp)
-            .clip(shape)
-            .background(if (focused) colors.FocusRing else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f))
-            .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = if (focused) 0f else 0.18f), shape)
+            .pillControl(focused, shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -240,13 +239,13 @@ private fun SortButton(label: String, onClick: () -> Unit) {
     ) {
         androidx.tv.material3.Icon(
             Icons.AutoMirrored.Filled.Sort, contentDescription = null,
-            tint = if (focused) colors.Background else colors.TextPrimary,
+            tint = pillContent(focused),
             modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(8.dp))
         com.nuvio.tv.livetv.ui.LiveText(
             stringResource(R.string.iptv_od_sort_button, label), size = 14.sp, weight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-            color = if (focused) colors.Background else colors.TextPrimary
+            color = pillContent(focused)
         )
     }
 }

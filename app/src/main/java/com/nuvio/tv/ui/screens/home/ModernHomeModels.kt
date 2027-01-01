@@ -159,7 +159,9 @@ data class ModernHomePresentationState(
         activeItemKeysByRow = StableMap(),
         itemIdentitiesByRow = StableMap(),
         activeCatalogItemIds = StableSet()
-    )
+    ),
+    /** As in [HomeUiState.kidsRules]. */
+    val kidsRules: com.nuvio.tv.kids.KidsRules? = null
 )
 
 @Immutable
@@ -244,7 +246,7 @@ internal fun ModernCarouselItem.catalogCardMetrics(
         useLandscapePosters, portraitCardWidth, portraitCardHeight, landscapeCardWidth, landscapeCardHeight
     )
     if (payload !is ModernPayload.CollectionFolder) return base
-    val scale = com.nuvio.tv.ui.components.HomeTiles.scale.value
+    val scale = com.nuvio.tv.ui.components.HomeTiles.choices.value.tileScale
     return if (scale == 1f) base else ModernCatalogCardMetrics(base.width * scale, base.height * scale)
 }
 

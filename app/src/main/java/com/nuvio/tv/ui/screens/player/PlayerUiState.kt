@@ -149,8 +149,19 @@ data class PlayerUiState(
     val centerMixLevelDb: Int = 0,
     val isCenterMixAvailable: Boolean = false,
     val nightMode: NightMode = NightMode.OFF,
+    val evenVolume: com.nuvio.tv.data.local.EvenVolume = com.nuvio.tv.data.local.EvenVolume.OFF,
     val isNightModeAvailable: Boolean = false,
     val showAudioOverlay: Boolean = false,
+    /** One video source and a second source's audio. */
+    val externalAudioActive: Boolean = false,
+    val externalAudioSourceName: String? = null,
+    val showExternalAudioPanel: Boolean = false,
+    /** The source whose sound is being fetched, and the last one that couldn't be opened. */
+    val externalAudioPickingKey: String? = null,
+    val externalAudioFailedKey: String? = null,
+    val audioAutoSync: AudioAutoSync = AudioAutoSync.IDLE,
+    val audioExternalNotice: String? = null,
+    val audioMergeLengthWarning: String? = null,
     /** Video sizes the stream offers, tallest first; only set when there is a real choice. */
     val videoQualities: List<VideoQualityOption> = emptyList(),
     val showQualityOverlay: Boolean = false,
@@ -226,10 +237,6 @@ data class PlayerUiState(
     val partyBehind: Boolean = false,
     val partyBehindMs: Long? = null,
     // Stream sources side panel (for switching streams during playback)
-    /** The link that is playing stopped like a placeholder: the card offers the next best source. */
-    val deadLinkCardVisible: Boolean = false,
-    /** The link keeps buffering and this lighter one is offered in its place. */
-    val lighterLinkOffer: LighterLinkOffer? = null,
     /** The Anime4K passes running on this video; null when there are none. */
     val animeShaders: AnimeShaderStatus? = null,
     val showSourcesPanel: Boolean = false,
@@ -376,7 +383,8 @@ data class TrackInfo(
     val channelCount: Int? = null,
     val isForced: Boolean = false,
     val isSelected: Boolean = false,
-    val sampleRate: Int? = null
+    val sampleRate: Int? = null,
+    val isExternalAudio: Boolean = false
 )
 
 /** The aspect the picture uses. Portrait videos follow the same setting so the More menu can change them. */
@@ -422,6 +430,7 @@ sealed class PlayerEvent {
     data class OnSetPersistAudioAmplification(val enabled: Boolean) : PlayerEvent()
     data class OnSetCenterMixLevelDb(val db: Int) : PlayerEvent()
     data class OnSetNightMode(val mode: NightMode) : PlayerEvent()
+    data class OnSetEvenVolume(val mode: com.nuvio.tv.data.local.EvenVolume) : PlayerEvent()
     data class OnSetSoundOutput(val output: com.nuvio.tv.data.local.SoundOutput) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
@@ -434,6 +443,10 @@ sealed class PlayerEvent {
     data class OnSetPlaybackSpeed(val speed: Float) : PlayerEvent()
     data object OnToggleControls : PlayerEvent()
     data object OnShowAudioOverlay : PlayerEvent()
+    data object OnShowExternalAudioPanel : PlayerEvent()
+    data object OnDismissExternalAudioPanel : PlayerEvent()
+    data class OnExternalAudioSourceSelected(val stream: Stream, val languages: List<String> = emptyList()) : PlayerEvent()
+    data object OnSyncAudioAutomatically : PlayerEvent()
     data object OnShowQualityOverlay : PlayerEvent()
     data object OnShowYouTubeRecommendations : PlayerEvent()
     data object OnShowYouTubeComments : PlayerEvent()
@@ -474,16 +487,9 @@ sealed class PlayerEvent {
     data class OnSourceStreamMarkedNotWorking(val stream: Stream) : PlayerEvent()
     /** Mark the link that is playing now as not working (the player's Mark link button). */
     object OnCurrentLinkMarkedNotWorking : PlayerEvent()
-    /** Dead-link card: play the next best source instead of the link that stopped. */
-    data object OnDeadLinkPlayNextBest : PlayerEvent()
-    /** Dead-link card: keep the current link playing (it stays marked). */
-    data object OnDeadLinkKeepWatching : PlayerEvent()
-    data object OnSwitchToLighterLink : PlayerEvent()
-    data object OnDismissLighterLink : PlayerEvent()
     data object OnDismissTransientOverlay : PlayerEvent()
     data object OnRetry : PlayerEvent()
     data object OnReportPlaybackIssue : PlayerEvent()
-    data object OnConfirmPlaybackIssueReport : PlayerEvent()
     data object OnDismissPlaybackIssueReport : PlayerEvent()
     data object OnParentalGuideHide : PlayerEvent()
     data class OnShowDisplayModeInfo(val info: DisplayModeInfo) : PlayerEvent()

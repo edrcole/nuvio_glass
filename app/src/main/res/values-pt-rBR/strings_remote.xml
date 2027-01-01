@@ -207,7 +207,7 @@
     <string name="remote_action_next_audio_pane_help">Move o som para a próxima imagem na Multivisão.</string>
     <string name="remote_action_none">Não fazer nada</string>
     <string name="remote_action_none_help">Este pressionamento não tem ação na tela selecionada.</string>
-    <string name="remote_buttons_title">Botões do controle remoto</string>
+    <string name="remote_buttons_title">Controle remoto</string>
     <string name="remote_buttons_subtitle">O que cada botão faz nesta TV. Escolha onde e pressione OK em um botão para alterá-lo.</string>
     <string name="remote_buttons_column_button">Botão</string>
     <string name="remote_buttons_changed">Alterado</string>
@@ -255,4 +255,9 @@
     <string name="remote_action_stop_playback_help">Para o que está reproduzindo e sai do player. Diferentemente de Voltar, nada continua reproduzindo na prévia do guia.</string>
     <string name="remote_favorite_added">%1$s adicionado aos Favoritos</string>
     <string name="remote_favorite_removed">%1$s removido dos Favoritos</string>
+    <string name="remote_action_next_backup">Próximo canal alternativo</string>
+    <string name="remote_action_next_backup_help">Muda para o próximo canal alternativo deste canal ou jogo.</string>
+    <string name="remote_action_previous_backup">Canal alternativo anterior</string>
+    <string name="remote_action_previous_backup_help">Muda para o canal alternativo anterior deste canal ou jogo.</string>
+    <string name="remote_backup_step">Alternativa %1$d de %2$d: %3$s</string>
 </resources>

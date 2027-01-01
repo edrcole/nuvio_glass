@@ -54,6 +54,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayCircle
@@ -65,7 +66,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
@@ -84,6 +84,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -221,6 +222,7 @@ import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.theme.NuvioStrokes
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.toColorPalette
 import com.nuvio.tv.ui.theme.ThemeColors
 import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.ui.theme.brandWordmarkResource
@@ -242,6 +244,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -359,10 +362,12 @@ internal interface MainActivityEntryPoint {
     fun deepLinkHandler(): DeepLinkHandler
     fun trackingAddonConsentController(): TrackingAddonConsentController
     fun appIconManager(): com.nuvio.tv.launcher.AppIconManager
+    fun watchRemote(): com.nuvio.tv.link.WatchRemote
+    fun discordPresence(): com.nuvio.tv.discord.DiscordPresence
 }
 
 @AndroidEntryPoint
-open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOwner {
+open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOwner, com.nuvio.tv.link.WatchHost {
 
     private val remoteControlStore by lazy { com.nuvio.tv.remote.RemoteControls.store(applicationContext) }
 
@@ -394,6 +399,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     private val deepLinkHandler: DeepLinkHandler by lazy { mainEntryPoint().deepLinkHandler() }
     private val trackingAddonConsentController: TrackingAddonConsentController by lazy { mainEntryPoint().trackingAddonConsentController() }
     private val appIconManager: com.nuvio.tv.launcher.AppIconManager by lazy { mainEntryPoint().appIconManager() }
+    private val watchRemote: com.nuvio.tv.link.WatchRemote by lazy { mainEntryPoint().watchRemote() }
 
     /** Snapshot of the effective launcher color, taken once per launch for the startup splash. */
     private val launchSplashIconOption: AppIconOption by lazy {
@@ -453,6 +459,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     @Inject
     lateinit var partyRepository: PartyRepository
 
+    @Inject
+    lateinit var profileLocks: com.nuvio.tv.data.local.ProfileLockStateDataStore
+
     private val pendingDeepLinkUrl = MutableStateFlow<String?>(null)
     private val pendingLaunchIntent = MutableStateFlow<Intent?>(null)
 
@@ -508,6 +517,12 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }
         }
         lifecycleScope.launch { runCatching { com.nuvio.tv.livetv.startup.LiveTvPreload.start(this@MainActivity) } }
+        // My Files: what was found before is ready at once; looking for new videos can wait until the app is up.
+        com.nuvio.tv.myfiles.MyFiles.start(this)
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(15_000)
+            com.nuvio.tv.myfiles.MyFiles.lookOnOpen(this@MainActivity)
+        }
         // Resolve and normalize launcher component entries at startup, and snapshot the
         // effective icon choice once for this launch's Four Corners splash.
         runCatching { launchSplashIconOption }
@@ -691,6 +706,13 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }
 
             val activeProfileId by profileManager.activeProfileId.collectAsState()
+            // The launcher keeps its rows, and a copy of the layout, for each profile.
+            LaunchedEffect(activeProfileId) {
+                com.nuvio.tv.launcher.LauncherSettings.useProfile(activeProfileId)
+                layoutPreferenceDataStore.nuvioOneHome.collect { on ->
+                    com.nuvio.tv.launcher.LauncherSettings.update { it.copy(newHome = on) }
+                }
+            }
             val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
             val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
             val profiles by profileManager.profiles.collectAsState()
@@ -699,26 +721,25 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             val activeProfile = remember(activeProfileId, profiles) {
                 profiles.firstOrNull { it.id == activeProfileId }
             }
-            var profilePinStates by remember { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
+            // Which profiles have a PIN, as saved on this TV: known at once, and without internet too.
+            val profilePinStates by remember { profileLocks.pinEnabled.map<Map<Int, Boolean>, Map<Int, Boolean>?> { it } }
+                .collectAsState(initial = null)
+            val activeProfileReady by profileManager.activeProfileReady.collectAsState()
 
             LaunchedEffect(authState, profiles) {
                 if (authState is AuthState.FullAccount) {
-                    profileSyncService.pullProfileLockStates()
-                        .onSuccess { profilePinStates = it }
-                        .onFailure { profilePinStates = emptyMap() }
-                } else {
-                    profilePinStates = emptyMap()
+                    profileSyncService.pullProfileLockStates().onSuccess { profileLocks.replaceAll(it) }
                 }
             }
 
-            val activeProfileHasPin = remember(activeProfileId, profilePinStates) {
-                profilePinStates[activeProfileId] == true
-            }
+            val activeProfileHasPin = profilePinStates?.get(activeProfileId) == true
 
             var profileSwitchedManually by remember { mutableStateOf(false) }
-            val shouldAutoSelectProfile = rememberLastProfileEnabled &&
-                hasEverSelectedProfile && !activeProfileHasPin &&
-                !hasSelectedProfileThisSession && !profileSwitchedManually
+            val startupProfile = com.nuvio.tv.core.profile.StartupProfile.of(
+                rememberLastProfileEnabled, hasEverSelectedProfile, activeProfileId, activeProfileReady, profilePinStates
+            )
+            val atProfileStart = !hasSelectedProfileThisSession && !profileSwitchedManually
+            val shouldAutoSelectProfile = atProfileStart && startupProfile == com.nuvio.tv.core.profile.StartupProfile.OPEN
             if (shouldAutoSelectProfile && !splashTriggered) {
                 splashTriggered = true
                 hasSelectedProfileThisSession = true
@@ -738,6 +759,27 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         }
                     }
                 }
+            }
+
+            // Picked on the phone remote, its PIN already checked: the same steps as the profile page.
+            val pickedOnPhone by profileFromRemote.collectAsState()
+            LaunchedEffect(pickedOnPhone) {
+                val id = pickedOnPhone ?: return@LaunchedEffect
+                startupSession++
+                splashTriggered = true
+                profileSwitchedManually = true
+                focusedSplashColor = null
+                focusedSplashBgUrl = null
+                focusedSplashCacheKey = null
+                focusedSplashTheme = null
+                hasSelectedProfileThisSession = false
+                // The pages of the one before have to be gone first.
+                repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                profileManager.setActiveProfile(id)
+                profileManager.activeProfileId.first { it == id }
+                hasSelectedProfileThisSession = true
+                profileFromRemote.value = null
+                if (authManager.authState.value is AuthState.FullAccount) startupSyncService.requestSyncNow()
             }
 
             var avatarCatalog by remember { mutableStateOf(emptyList<com.nuvio.tv.data.remote.supabase.AvatarCatalogItem>()) }
@@ -971,7 +1013,6 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     snapshotSharedPrefs.edit().putBoolean("addonsKnown", true).apply()
                 }
             }
-            val discoverLocation = mainUiPrefs.discoverLocation
 
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
@@ -981,6 +1022,16 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                 amoledSurfacesMode = mainUiPrefs.amoledSurfacesMode,
                 settingsUiStyle = mainUiPrefs.settingsUiStyle
             ) {
+                val watchColors = NuvioTheme.colors
+                SideEffect {
+                    val custom = mainUiPrefs.theme == AppTheme.CUSTOM
+                    watchRemote.setTheme(
+                        mainUiPrefs.theme.displayName, watchColors,
+                        // Two or more colors only; the built-in themes stay plain, so text on them reads.
+                        mainUiPrefs.customThemeColors.takeIf { custom && !it.isSolid }?.toColorPalette()?.accentGradient.orEmpty()
+                    )
+                }
+                com.nuvio.tv.link.ui.WatchLinkScreens(watchRemote)
                 val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
                 val bringIntoViewSpec = if (mainUiPrefs.smoothBringIntoViewEnabled) {
                     NuvioScrollDefaults.smoothScrollSpec
@@ -1188,7 +1239,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val shouldShowProfileSelection =
                         !hasSelectedProfileThisSession && (profiles.size > 1 || activeProfileHasPin)
 
-                    if (shouldShowProfileSelection) {
+                    if (atProfileStart && startupProfile == com.nuvio.tv.core.profile.StartupProfile.WAIT) {
+                        startupDestination = StartupDestination.Loading
+                    } else if (shouldShowProfileSelection) {
                         startupDestination = if (splashTriggered) StartupDestination.Loading else StartupDestination.ProfileSelection
                         ProfileSelectionScreen(
                             onProfileClicked = {
@@ -1218,13 +1271,15 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         )
                     } else {
 
-                    val layoutChosen = mainUiPrefs.hasChosenLayout
+                    // Setting the app up isn't for the child: a kids profile starts as if both questions were answered.
+                    val childHere = com.nuvio.tv.kids.KidsProfiles.active.collectAsState().value.on
+                    val layoutChosen = mainUiPrefs.hasChosenLayout?.let { it || childHere }
                     val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
                     if (!prefsLoading) {
                     val effectiveExperienceMode = mainUiPrefs.experienceMode
                         ?: if (layoutChosen) ExperienceMode.ADVANCED else null
                     val needsExperienceSelection = effectiveExperienceMode == null
-                    val needsEssentialAddonSetup =
+                    val needsEssentialAddonSetup = !childHere &&
                         effectiveExperienceMode == ExperienceMode.ESSENTIAL &&
                             installedAddons.orEmpty().isEmpty() &&
                             !mainUiPrefs.addonSetupSkipped
@@ -1290,7 +1345,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
                     // Live TV fork: "Open the App On": that page is the first screen, in place of
                     // Home (read once, so the first screen never changes underneath).
-                    val openOnRoute = remember { com.nuvio.tv.livetv.startup.StartPage.cachedRoute(this@MainActivity) }
+                    val openOnRoute = remember { com.nuvio.tv.livetv.startup.StartPage.cachedRoute(this@MainActivity)?.takeIf { com.nuvio.tv.kids.kidsMenuShows(it, com.nuvio.tv.kids.KidsProfiles.now) } }
                     val startDestination = when {
                         needsExperienceSelection -> Screen.ExperienceModeSelection.route
                         layoutChosen -> openOnRoute ?: Screen.Home.route
@@ -1398,6 +1453,32 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         }
                     }
 
+                    DisposableEffect(Unit) {
+                        val discord = mainEntryPoint().discordPresence()
+                        watchRemote.setInside(true)
+                        discord.setInside(true)
+                        onDispose { watchRemote.setInside(false); discord.setInside(false) }
+                    }
+
+                    val pendingVideo by videoFromRemote.collectAsState()
+                    LaunchedEffect(navController, pendingVideo) {
+                        val video = pendingVideo ?: return@LaunchedEffect
+                        videoFromRemote.value = null
+                        // One picked while another plays takes its place, as it does on the TV.
+                        val playing = navController.currentDestination?.takeIf { it.route == Screen.Player.route }
+                        navController.navigate(com.nuvio.tv.ui.navigation.youtubePlayerRoute(video)) {
+                            if (playing != null) popUpTo(playing.id) { inclusive = true }
+                        }
+                    }
+
+                    val musicVideoAsked by musicVideoFromRemote.collectAsState()
+                    LaunchedEffect(navController, musicVideoAsked) {
+                        if (!musicVideoAsked) return@LaunchedEffect
+                        musicVideoFromRemote.value = false
+                        com.nuvio.tv.launcher.MusicOpening.video.value = true
+                        navController.navigate(Screen.Music.route) { launchSingleTop = true }
+                    }
+
                     val pendingLaunch by pendingLaunchIntent.collectAsState()
                     LaunchedEffect(navController, layoutChosen, pendingLaunch) {
                         val intent = pendingLaunch ?: return@LaunchedEffect
@@ -1422,7 +1503,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                     contentId = contentId,
                                     contentName = name,
                                     returnToDetailOnBack = contentType.equals("series", ignoreCase = true),
-                                    returnToHomeOnBack = true
+                                    returnToHomeOnBack = true,
+                                    startFromBeginning = intent.getBooleanExtra("startFromBeginning", false)
                                 )
                             )
                         } else {
@@ -1490,18 +1572,6 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     }
 
                     com.nuvio.tv.core.performance.PerformanceOffer(onHome = currentRoute == Screen.Home.route)
-
-                    LaunchedEffect(discoverLocation, currentRoute) {
-                        if (discoverLocation == null) return@LaunchedEffect
-                        val onDiscoverRoute = currentRoute == Screen.Discover.route ||
-                            currentRoute?.startsWith("${Screen.Discover.route}/") == true
-                        if (discoverLocation == DiscoverLocation.OFF && onDiscoverRoute) {
-                            navController.navigate(Screen.Home.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = false }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
 
                     val liveTvSettingsFlow = remember { liveTvPreferences.settings }
                     val liveTvSettingsNow = liveTvSettingsFlow
@@ -1625,14 +1695,11 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             add(Screen.Settings.route)
                             // Curio opens the side menu on Back, like the other sections, and its next Back exits.
                             add(Screen.Curio.route)
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                                add(Screen.Discover.route)
-                            }
+                            add(Screen.AllApps.route)
                         }
                     }
 
                     val strNavHome = stringResource(R.string.nav_home)
-                    val strNavDiscover = stringResource(R.string.nav_discover)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
                     val strNavMusic = stringResource(R.string.music_nav_label)
@@ -1644,9 +1711,18 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     val strNavOnDemand = uiText("On Demand")
                     // Live TV fork: Home first and Settings at the bottom; the pages between in the
                     // order set in Settings → Menu & Features, with a thin line above Live TV's own pages.
+                    // The other apps on this TV have a page in the menu while Home has the launcher's look.
+                    val launcherNow by com.nuvio.tv.launcher.LauncherSettings.state.collectAsState()
+                    // Nuvio One's layout has its menu at the top, in every section.
+                    val topMenu = launcherNow.newHome
+                    val appsInMenu = topMenu
+                    val strNavApps = stringResource(R.string.launcher_apps)
+                    val kidsRules by com.nuvio.tv.kids.KidsProfiles.active.collectAsState()
                     val drawerItems = remember(
+                        kidsRules,
+                        appsInMenu,
+                        strNavApps,
                         strNavHome,
-                        strNavDiscover,
                         strNavSearch,
                         strNavLibrary,
                         strNavMusic,
@@ -1656,7 +1732,6 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         strNavRecordings,
                         strNavSports,
                         strNavOnDemand,
-                        discoverLocation,
                         liveTvInSidebar,
                         onDemandInSidebar,
                         recordingNow,
@@ -1673,9 +1748,6 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         val hiddenPages = pages.hidden(sideMenuHidden)
                         fun page(id: String): DrawerItem? = when (id) {
                             pages.HOME -> if (!homeHidden) DrawerItem(route = Screen.Home.route, label = strNavHome, icon = Icons.Default.Home) else null
-                            pages.DISCOVER -> if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                                DrawerItem(route = Screen.Discover.route, label = strNavDiscover, icon = Icons.Default.Explore)
-                            } else null
                             pages.SEARCH -> if (id !in hiddenPages) DrawerItem(route = Screen.Search.route, label = strNavSearch, iconRes = R.raw.sidebar_search) else null
                             pages.LIBRARY -> if (id !in hiddenPages) DrawerItem(route = Screen.Library.route, label = strNavLibrary, iconRes = R.raw.sidebar_library) else null
                             pages.CALENDAR -> if (calendarInSidebar && id !in hiddenPages) DrawerItem(route = Screen.Calendar.route, label = strNavCalendar, icon = Icons.Default.DateRange) else null
@@ -1701,12 +1773,13 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                         buildList {
                             var lineDone = false
                             pages.orderWithCustom(sideMenuOrder, customPagesNow.map { it.id }).forEach { id ->
-                                val item = page(id) ?: return@forEach
+                                val item = page(id)?.takeIf { com.nuvio.tv.kids.kidsMenuShows(it.route, kidsRules) } ?: return@forEach
                                 // The thin line goes above the first of Live TV's pages (not when it's first).
                                 val line = sideMenuLine && !lineDone && id in pages.LIVE_FAMILY && isNotEmpty()
                                 if (id in pages.LIVE_FAMILY) lineDone = true
                                 add(if (line) item.copy(sectionStart = true) else item)
                             }
+                            if (appsInMenu && !kidsRules.on) add(DrawerItem(route = Screen.AllApps.route, label = strNavApps, icon = Icons.Default.Apps))
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
@@ -1741,6 +1814,17 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     SideEffect { sidebarBackToHome = handleSidebarBack }
                     DisposableEffect(Unit) { onDispose { sidebarBackToHome = null } }
 
+                    // The remote's Home button, while it opens this app: out of whatever is open, to Home.
+                    val homeTarget by rememberUpdatedState(if (homeHidden) startRouteNow ?: Screen.Home.route else Screen.Home.route)
+                    val routeNow by rememberUpdatedState(actualRoute)
+                    LaunchedEffect(navController) {
+                        com.nuvio.tv.launcher.HomeButton.pressed.drop(1).collect {
+                            if (routeNow == homeTarget || !navController.popBackStack(homeTarget, inclusive = false)) {
+                                navigateToDrawerRoute(navController, routeNow, homeTarget)
+                            }
+                        }
+                    }
+
                     val updateViewModel: UpdateViewModel = hiltViewModel(this@MainActivity)
                     val updateState by updateViewModel.uiState.collectAsState()
                     val updateBannerState = updateState.copy(
@@ -1774,8 +1858,42 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             focusedSplashTheme = null
                             hasSelectedProfileThisSession = false
                         }
+                        com.nuvio.tv.kids.KidsTimeHost(currentRoute == Screen.Home.route) { handleSwitchProfile() }
+                        // The same pages, for the bar of icons on Home.
+                        val profileName = activeProfile?.name.orEmpty()
+                        val profileColor = activeProfile?.avatarColorHex ?: "#1E88E5"
+                        val switchProfile by rememberUpdatedState(handleSwitchProfile)
+                        val launcherMenu = remember(
+                            drawerItems, currentRoute, profiles.size > 1, profileName, profileColor, activeProfileAvatarImageUrl
+                        ) {
+                            drawerItems.map { item ->
+                                com.nuvio.tv.launcher.LauncherMenuItem(
+                                    item.route, item.label, item.badge,
+                                    icon = { DrawerItemIcon(item.iconRes, item.icon, Modifier.fillMaxSize()) },
+                                    onClick = {
+                                        optimisticRoute = item.route
+                                        navigateToDrawerRoute(navController, currentRoute, item.route)
+                                    }
+                                )
+                            } + if (profiles.size > 1 && profileName.isNotEmpty()) listOf(
+                                com.nuvio.tv.launcher.LauncherMenuItem(
+                                    com.nuvio.tv.launcher.PROFILE_ITEM, profileName, false,
+                                    icon = {
+                                        // As big as the place it is in: small in a list, larger at the end of the bar.
+                                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                                            ProfileAvatarCircle(
+                                                name = profileName, colorHex = profileColor, size = minOf(maxWidth, maxHeight),
+                                                avatarImageUrl = activeProfileAvatarImageUrl, imageCrossfade = false
+                                            )
+                                        }
+                                    },
+                                    onClick = { switchProfile() }
+                                )
+                            ) else emptyList()
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             CompositionLocalProvider(
+                                com.nuvio.tv.launcher.LocalLauncherMenu provides launcherMenu,
                                 LocalNavViewModelStoreOwner provides navViewModelStoreOwner,
                                 com.nuvio.tv.livetv.ui.LocalSideMenuFit provides liveTvSettingsNow.sideMenuFit,
                                 com.nuvio.tv.ui.screens.home.LocalTop10NetflixStyleEnabled provides mainUiPrefs.top10NetflixStyleEnabled,
@@ -1783,10 +1901,12 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                 com.nuvio.tv.ui.components.LocalAppleTvDepthEnabled provides mainUiPrefs.appleTvDepthEnabled,
                                 com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled provides mainUiPrefs.appleTvBorderEnabled
                             ) {
-                                if (modernSidebarEnabled) {
+                                if (topMenu || modernSidebarEnabled) {
                                     val pinSearchToTop by layoutPreferenceDataStore.pinSearchToTop.collectAsState(initial = true)
                                     ModernSidebarScaffold(
                                         pinSearchToTop = pinSearchToTop,
+                                        topMenu = topMenu,
+                                        use24h = liveTvSettingsNow.use24HourClock,
                                         longPressBackHeld = longPressBackHeld,
                                         navController = navController,
                                         startDestination = startDestination,
@@ -1883,7 +2003,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                     currentRoute != Screen.SportsMultiview.route &&
                                     autoNextOverlay == null &&
                                     !isTrailerPlaying &&
-                                    liveTvPlaying == null,
+                                    liveTvPlaying == null &&
+                                    !com.nuvio.tv.smallwindow.SmallWindow.open,
                                 musicActive = musicActive,
                                 onShown = { trailerPlayerPool.stop() }
                             )
@@ -1999,6 +2120,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
 
     override fun onResume() {
         super.onResume()
+        com.nuvio.tv.launcher.HomeButton.refresh(this)
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         memberAccessRepository.refreshIfStale()
@@ -2022,14 +2144,33 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        captureHomePress(intent)
         captureDeepLinkIntent(intent)
         captureLaunchIntent(intent)
+    }
+
+    /** Opened by the remote's Home button. The mark is taken off, so turning the screen doesn't count again. */
+    private fun captureHomePress(intent: Intent?) {
+        if (intent?.getBooleanExtra(com.nuvio.tv.launcher.HomeButton.EXTRA_HOME, false) != true) return
+        intent.removeExtra(com.nuvio.tv.launcher.HomeButton.EXTRA_HOME)
+        com.nuvio.tv.launcher.HomeButton.arrived()
     }
 
     private fun captureDeepLinkIntent(intent: Intent?) {
         val url = intent?.dataString?.trim()?.takeIf(String::isNotBlank) ?: return
         pendingDeepLinkUrl.value = url
     }
+
+    override fun openTitleFromWatch(intent: Intent) { pendingLaunchIntent.value = intent }
+    override fun openLinkFromWatch(url: String) { pendingDeepLinkUrl.value = url }
+    private val videoFromRemote = MutableStateFlow<com.nuvio.tv.youtube.YtPlayable?>(null)
+    private val profileFromRemote = MutableStateFlow<Int?>(null)
+    override fun oneTubeForRemote(): com.nuvio.tv.youtube.YouTubeViewModel =
+        androidx.lifecycle.ViewModelProvider(this)[com.nuvio.tv.youtube.YouTubeViewModel::class.java]
+    override fun playFromRemote(video: com.nuvio.tv.youtube.YtPlayable) { videoFromRemote.value = video }
+    override fun watchAsFromRemote(profileId: Int) { profileFromRemote.value = profileId }
+    private val musicVideoFromRemote = MutableStateFlow(false)
+    override fun openMusicVideoFromRemote() { musicVideoFromRemote.value = true }
 
     private fun captureLaunchIntent(intent: Intent?) {
         val contentId = intent?.getStringExtra("contentId") ?: return
@@ -2068,6 +2209,11 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
      * sidebar is open.
      */
     private fun handleAppExit() {
+        // As the TV's Home there is nothing to leave to: the TV would only open it again.
+        if (com.nuvio.tv.launcher.HomeButton.status.value == com.nuvio.tv.launcher.HomeButtonStatus.READY) {
+            com.nuvio.tv.launcher.HomeButton.goHome()
+            return
+        }
         val confirm = runCatching { profileManager.confirmExitEnabled.value }.getOrDefault(true)
         if (!confirm || confirmExitPressedOnce) {
             finishAffinity()
@@ -2128,6 +2274,13 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             com.nuvio.tv.core.sound.UiSoundPlayer.play()
         }
         if (ambientIdleController.consumeKeyEvent(event)) return true
+        // Live TV fork: holding Back goes to the small window (or puts a full-screen player in it).
+        if (com.nuvio.tv.smallwindow.SmallWindow.onKey(event) { dispatchToPage(it) }) return true
+        return dispatchToPage(event)
+    }
+
+    /** A key that isn't for the small window. */
+    private fun dispatchToPage(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (longPressBackHeld.value) {
                 if (event.action == KeyEvent.ACTION_UP) longPressBackHeld.value = false
@@ -2186,6 +2339,8 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         // tracked; onActivityResult keeps it for a completion or dismisses it otherwise.
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
+        com.nuvio.tv.core.diagnostics.MemorySnapshot.listen(this)
+        watchRemote.onStart(this)
         val bgAt = backgroundedAtElapsedMs
         backgroundedAtElapsedMs = 0L
         val music = com.nuvio.tv.music.MusicPlayer.state.value
@@ -2229,6 +2384,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             0L
         }
         super.onStop()
+        watchRemote.onStop(this)
         startupSyncService.stopPeriodicSurfacePulls()
         // App going to background (e.g. user returning to the launcher): reconcile the
         // Continue Watching channel once so Projectivy repaints it with fresh progress.
@@ -2305,7 +2461,8 @@ private fun LegacySidebarScaffold(
     // Live TV fork: full screen now happens inside the Live TV screen (one video view that just
     // grows), which is one of the menu's pages, so the menu has to step aside for it.
     val liveTvFullscreen by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
-    val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen &&
+    val oneTubeFullscreen by com.nuvio.tv.youtube.OneTubeFullscreen.active.collectAsState()
+    val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen && !oneTubeFullscreen &&
         !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
     // Music is a full-bleed page: its rail only appears when the menu is opened, not as a
     // permanently visible collapsed strip along the left edge.
@@ -2328,7 +2485,8 @@ private fun LegacySidebarScaffold(
     // resets while the user navigates between drawer items.
     var legacyDrawerInteractionVersion by remember { mutableStateOf(0) }
 
-    LaunchedEffect(currentRoute) {
+    val homePresses by com.nuvio.tv.launcher.HomeButton.pressed.collectAsState()
+    LaunchedEffect(currentRoute, homePresses) {
         longPressBackHeld.value = false
         drawerState.setValue(DrawerValue.Closed)
     }
@@ -2351,6 +2509,7 @@ private fun LegacySidebarScaffold(
         }
         // Back opens the side menu from every section, Home included (the same as Left).
         // With the menu open, the next Back shows the exit prompt on Home.
+        if (com.nuvio.tv.launcher.LauncherBar.open()) return@BackHandler
         pendingSidebarFocusRequest = true
         drawerState.setValue(DrawerValue.Open)
     }
@@ -2674,8 +2833,10 @@ private fun LegacySidebarScaffold(
                         ) {
                             if (!longPressBackHeld.value) {
                                 longPressBackHeld.value = true
-                                pendingSidebarFocusRequest = true
-                                drawerState.setValue(DrawerValue.Open)
+                                if (!com.nuvio.tv.launcher.LauncherBar.open()) {
+                                    pendingSidebarFocusRequest = true
+                                    drawerState.setValue(DrawerValue.Open)
+                                }
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -2702,6 +2863,8 @@ private fun LegacySidebarScaffold(
                             // Move across the current content row first. With the rail hidden,
                             // Left opens the menu only after there is no in-content target.
                             true
+                        } else if (com.nuvio.tv.launcher.LauncherBar.open()) {
+                            true
                         } else {
                             pendingSidebarFocusRequest = true
                             drawerState.setValue(DrawerValue.Open)
@@ -2718,7 +2881,8 @@ private fun LegacySidebarScaffold(
                 LocalForkPageInset provides forkPageInset,
                 LocalContentFocusRequester provides contentFocusRequester,
                 LocalRequestAppExit provides onExitApp,
-                LocalOpenSidebar provides {
+                LocalOpenSidebar provides open@{
+                    if (com.nuvio.tv.launcher.LauncherBar.open()) return@open
                     pendingSidebarFocusRequest = true
                     drawerState.setValue(DrawerValue.Open)
                 }
@@ -2727,8 +2891,7 @@ private fun LegacySidebarScaffold(
                     NuvioNavHost(
                         navController = navController,
                         startDestination = startDestination,
-                        hideBuiltInHeaders = hideBuiltInHeaders,
-                        discoverIsRoot = Screen.Discover.route in rootRoutes
+                        hideBuiltInHeaders = hideBuiltInHeaders
                     )
                     GlobalStatsOverlay()
                     CurioRatingPromptHost()
@@ -2876,6 +3039,9 @@ private fun LegacySidebarButton(
 @Composable
 private fun ModernSidebarScaffold(
     pinSearchToTop: Boolean = true,
+    /** The menu comes down from the top as a strip of icons, instead of in from the side. */
+    topMenu: Boolean = false,
+    use24h: Boolean = false,
     longPressBackHeld: MutableState<Boolean>,
     navController: NavHostController,
     startDestination: String,
@@ -2905,7 +3071,8 @@ private fun ModernSidebarScaffold(
     // Live TV fork: full screen now happens inside the Live TV screen (one video view that just
     // grows), which is one of the menu's pages, so the menu has to step aside for it.
     val liveTvFullscreen by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
-    val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen &&
+    val oneTubeFullscreen by com.nuvio.tv.youtube.OneTubeFullscreen.active.collectAsState()
+    val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen && !oneTubeFullscreen &&
         !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
     // Music is full-bleed: no permanent collapsed strip or pill until the menu is opened.
     // Live TV fork: the whole app now behaves that way; Left/Menu/Back opens the menu.
@@ -2967,7 +3134,8 @@ private fun ModernSidebarScaffold(
 
     // Collapse sidebar when navigating between root routes (e.g. Settings -> Home via Back),
     // unless Liquid Glass auto-navigated while the user is still browsing the sidebar.
-    LaunchedEffect(currentRoute) {
+    val homePresses by com.nuvio.tv.launcher.HomeButton.pressed.collectAsState()
+    LaunchedEffect(currentRoute, homePresses) {
         if (isSidebarExpanded && showSidebar && !(liquidGlassMode && sidebarHasFocus)) {
             sidebarCollapsePending = true
         }
@@ -3012,6 +3180,7 @@ private fun ModernSidebarScaffold(
         }
         // Back opens the side menu from every section, Home included (the same as Left).
         // With the menu open, the next Back shows the exit prompt on Home.
+        if (com.nuvio.tv.launcher.LauncherBar.open()) return@BackHandler
         isSidebarExpanded = true
         sidebarCollapsePending = false
         pendingSidebarFocusRequest = true
@@ -3066,7 +3235,7 @@ private fun ModernSidebarScaffold(
         label = "sidebarSurfaceAlpha"
     )
     val premiumGlassActive = com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled.current && com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported()
-    val shouldApplySidebarHaze = showSidebar && modernSidebarBlurEnabled && !premiumGlassActive &&
+    val shouldApplySidebarHaze = showSidebar && !topMenu && modernSidebarBlurEnabled && !premiumGlassActive &&
         (isSidebarExpanded || !hideSidebarRail)
     val liquidGlassBackdrop = if (premiumGlassActive && showSidebar) {
         com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop()
@@ -3234,9 +3403,11 @@ private fun ModernSidebarScaffold(
                         ) {
                             if (!longPressBackHeld.value) {
                                 longPressBackHeld.value = true
-                                isSidebarExpanded = true
-                                sidebarCollapsePending = false
-                                pendingSidebarFocusRequest = true
+                                if (!com.nuvio.tv.launcher.LauncherBar.open()) {
+                                    isSidebarExpanded = true
+                                    sidebarCollapsePending = false
+                                    pendingSidebarFocusRequest = true
+                                }
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -3279,6 +3450,8 @@ private fun ModernSidebarScaffold(
                                 // Preserve leftward row navigation even though the sidebar rail
                                 // is hidden; open the menu only when content has no left target.
                                 true
+                            } else if (com.nuvio.tv.launcher.LauncherBar.open()) {
+                                true
                             } else {
                                 isSidebarExpanded = true
                                 sidebarCollapsePending = false
@@ -3304,7 +3477,8 @@ private fun ModernSidebarScaffold(
                 com.nuvio.tv.ui.components.LocalLiquidGlassHazeState provides if (shouldApplySidebarHaze) sidebarHazeState else null,
                 com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop provides (liquidGlassBackdrop != null),
                 com.nuvio.tv.ui.screens.home.LocalLiquidGlassSidebarInset provides if (showSidebar && liquidGlassMode && !sidebarCollapsed) 44.dp else 0.dp,
-                LocalOpenSidebar provides {
+                LocalOpenSidebar provides open@{
+                    if (com.nuvio.tv.launcher.LauncherBar.open()) return@open
                     isSidebarExpanded = true
                     sidebarCollapsePending = false
                     pendingSidebarFocusRequest = true
@@ -3330,7 +3504,36 @@ private fun ModernSidebarScaffold(
             }
         }
 
-        if (showSidebar && (sidebarVisible || sidebarShowExpandedPanel)) {
+        val pickPage: (String) -> Unit = { targetRoute ->
+            keyboardController?.hide()
+            onNavigate(targetRoute)
+            navigateToDrawerRoute(
+                navController = navController,
+                currentRoute = currentRoute,
+                targetRoute = targetRoute
+            )
+            pendingSidebarFocusRequest = false
+            isSidebarExpanded = false
+            sidebarCollapsePending = false
+            pendingContentFocusTransfer = currentRoute == targetRoute
+        }
+
+        if (topMenu && showSidebar && (sidebarVisible || sidebarShowExpandedPanel)) {
+            com.nuvio.tv.launcher.LauncherSectionMenu(
+                progress = { sidebarExpandProgress },
+                selectedRoute = selectedDrawerRoute,
+                requesters = drawerItemFocusRequesters,
+                use24h = use24h,
+                onPick = { item -> if (drawerItems.any { it.route == item.route }) pickPage(item.route) else item.onClick() },
+                onClose = {
+                    if (isSidebarExpanded) {
+                        pendingContentFocusTransfer = false
+                        sidebarCollapsePending = true
+                    }
+                },
+                onFocusChange = { sidebarHasFocus = it }
+            )
+        } else if (showSidebar && (sidebarVisible || sidebarShowExpandedPanel)) {
             val showExpandedPanel = isSidebarExpanded || sidebarShowExpandedPanel
             if (liquidGlassMode) {
                 val alwaysVisibleLiquidGlass = !sidebarCollapsed
@@ -3520,17 +3723,7 @@ private fun ModernSidebarScaffold(
                                 onToggleLiveTvGroup()
                                 return@click
                             }
-                            keyboardController?.hide()
-                            onNavigate(targetRoute)
-                            navigateToDrawerRoute(
-                                navController = navController,
-                                currentRoute = currentRoute,
-                                targetRoute = targetRoute
-                            )
-                            pendingSidebarFocusRequest = false
-                            isSidebarExpanded = false
-                            sidebarCollapsePending = false
-                            pendingContentFocusTransfer = currentRoute == targetRoute
+                            pickPage(targetRoute)
                         },
                         activeProfileName = activeProfileName,
                         activeProfileColorHex = activeProfileColorHex,

@@ -139,4 +139,9 @@
     <string name="music_sync_copy_body">%1$d músicas foram salvas aqui sem uma conta do YouTube. Você também pode adicioná-las a esta conta.</string>
     <string name="music_sync_copy_yes">Adicionar</string>
     <string name="music_sync_copy_no">Manter separadas</string>
+    <string name="music_account_send_title">Enviar a biblioteca deste aparelho para o YouTube Music?</string>
+    <string name="music_account_send_counts">Músicas curtidas: %1$d, playlists: %2$d</string>
+    <string name="music_account_not_now">Agora não</string>
+    <string name="music_account_send">Enviar</string>
+    <string name="music_account_sync_failed">Não foi possível salvar no YouTube Music. Verifique a conexão e tente novamente.</string>
 </resources>

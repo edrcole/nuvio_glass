@@ -90,7 +90,7 @@
     <string name="iptv_settings_each_profile_has_its_own_playlists">"Cada perfil tem suas próprias playlists"</string>
     <string name="iptv_settings_deleting_one_here_only_removes_it">"Excluir uma aqui só a remove deste perfil. Os outros perfis mantêm suas cópias."</string>
     <string name="iptv_settings_add_from_your_phone">"Adicionar pelo Celular"</string>
-    <string name="iptv_settings_scan_a_qr_code_then_paste_your_playlist">"Escaneie um código QR e cole o link da playlist, o login Xtream ou o link da EPG no celular, em vez de digitar com o controle remoto"</string>
+    <string name="iptv_settings_scan_a_qr_code_then_paste_your_playlist">"Escaneie um código QR e cole o link da playlist, um arquivo M3U, o login Xtream ou o link da EPG no celular, em vez de digitar com o controle remoto"</string>
     <string name="iptv_settings_stalker">" (Stalker)"</string>
     <string name="iptv_settings_xtream">" (Xtream)"</string>
     <string name="iptv_settings_movies_series_only_tv_channels_off">"Somente filmes e séries (canais de TV desativados)"</string>
@@ -645,7 +645,7 @@
     <string name="iptv_settings_playlist_1_s">"Playlist \"%1$s\""</string>
     <string name="iptv_settings_added_1_s_it_s_loading_on_your">"Adicionado: %1$s. Carregando na sua TV agora. Você pode adicionar outro."</string>
     <string name="iptv_settings_connect_this_tv_to_your_home_wi_fi">"Conecte esta TV ao Wi-Fi ou à rede da sua casa para adicionar playlists pelo celular."</string>
-    <string name="iptv_settings_1_put_your_phone_on_the_same_wi">"1. Coloque seu celular no mesmo Wi-Fi desta TV.\n2. Escaneie o código com a câmera do celular.\n3. Cole o link da playlist, o login Xtream, o portal Stalker ou o link de EPG e toque em Enviar para a TV."</string>
+    <string name="iptv_settings_1_put_your_phone_on_the_same_wi">"1. Coloque seu celular no mesmo Wi-Fi desta TV.\n2. Escaneie o código com a câmera do celular.\n3. Cole o link da playlist, um arquivo M3U, o login Xtream, o portal Stalker ou o link de EPG e toque em Enviar para a TV."</string>
     <string name="iptv_settings_waiting_for_your_phone_you_can_add_more">"Aguardando seu celular… você pode adicionar mais de um."</string>
     <string name="iptv_settings_done">"Concluído"</string>
     <string name="iptv_settings_add_stalker_ministra_portal_2">"Adicionar portal Stalker / Ministra"</string>
@@ -784,7 +784,7 @@
     <string name="iptv_settings_restore_phone_selected">"Arquivo selecionado: %1$s"</string>
     <string name="iptv_sync_host_title">"Sincronização da configuração"</string>
     <string name="iptv_sync_host_question">"Manter sua configuração da TV ao Vivo em todos os seus dispositivos?"</string>
-    <string name="iptv_sync_host_help">"Suas playlists (incluindo os logins), guias, favoritos, escolhas de Esportes e Calendário e configurações da TV ao Vivo são salvos, para que todas as TVs em que você entrar tenham a mesma configuração. Um celular mantém sua própria aparência e layout. Você pode alterar o que está incluído, ou desativar, a qualquer momento em Configurações → TV ao Vivo → Sincronização da configuração."</string>
+    <string name="iptv_sync_host_help">"Suas playlists (incluindo os logins), guias, favoritos, escolhas de Esportes e Calendário, perfis infantis e configurações da TV ao Vivo são salvos, para que todas as TVs em que você entrar tenham a mesma configuração. Um celular mantém sua própria aparência e layout. Você pode alterar o que está incluído, ou desativar, a qualquer momento em Configurações → TV ao Vivo → Sincronização da configuração."</string>
     <string name="iptv_sync_host_save">"Salvar minha configuração"</string>
     <string name="iptv_sync_host_not_now">"Agora não"</string>
     <string name="iptv_sync_host_saved_title">"Você tem uma configuração da TV ao Vivo salva"</string>
@@ -843,4 +843,6 @@
     <string name="iptv_settings_sync_usenet_description">Salva os logins e chaves de API deles no seu próprio Google Drive também. Ative em cada dispositivo</string>
     <string name="iptv_settings_open_on_favorites">Abrir nos Favoritos</string>
     <string name="iptv_settings_open_on_favorites_line">A TV ao vivo abre nos seus canais favoritos em vez do último grupo</string>
+    <string name="iptv_xtream_backup_hosts">Servidores de reserva (opcional, separados por vírgulas)</string>
+    <string name="iptv_xtream_backup_hosts_error">Digite até cinco endereços de servidor HTTP ou HTTPS, sem dados de login nem nada depois de um ponto de interrogação.</string>
 </resources>

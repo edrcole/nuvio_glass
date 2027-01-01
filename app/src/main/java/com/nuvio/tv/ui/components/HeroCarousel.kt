@@ -233,6 +233,8 @@ fun HeroCarousel(
             )
         }
 
+        com.nuvio.tv.season.NewYearHome(com.nuvio.tv.season.NewYearPlace.Wide, Modifier.matchParentSize())
+
         // Indicator dots — optimized to minimize recompositions and layout passes
         val focusRingBrush = NuvioTheme.focusRing.brush()
         val dotColorInactive = remember { Color.White.copy(alpha = 0.3f) }

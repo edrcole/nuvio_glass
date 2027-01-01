@@ -420,6 +420,10 @@ private fun PlayerRuntimeController.executeSubtitleDownload(
     languageHint: String? = null,
     customHeaders: Map<String, String>? = null
 ): String {
+    if (com.nuvio.tv.core.player.LocalSubtitleFile.isLocal(url)) {
+        return com.nuvio.tv.core.player.LocalSubtitleFile.read(url, languageHint)
+            .ifBlank { error(context.getString(com.nuvio.tv.R.string.subtitle_download_empty_content)) }
+    }
     val explicitHeaders = customHeaders
         ?: streamSubtitles.firstOrNull { it.url == url }?.headers
         ?: _uiState.value.addonSubtitles.firstOrNull { it.url == url }?.headers

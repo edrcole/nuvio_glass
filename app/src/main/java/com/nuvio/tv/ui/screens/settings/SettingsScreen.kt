@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -124,7 +125,8 @@ internal enum class IntegrationSettingsSection {
     Usenet,
     Tmdb,
     MdbList,
-    AnimeSkip
+    AnimeSkip,
+    Discord
 }
 
 internal enum class SettingsSectionDestination {
@@ -191,6 +193,7 @@ internal fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpe
     SettingsCategory.SPORTS -> SettingsSectionSpec(category, "Sports", Icons.Default.EmojiEvents, destination = SettingsSectionDestination.Inline)
     SettingsCategory.YOUTUBE -> SettingsSectionSpec(category, "OneTube", Icons.Default.PlayCircle, destination = SettingsSectionDestination.Inline)
     SettingsCategory.SIDE_MENU -> SettingsSectionSpec(category, "Menu & Features", Icons.Default.Menu, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.LAUNCHER -> SettingsSectionSpec(category, stringResource(R.string.settings_launcher), Icons.Default.Home, destination = SettingsSectionDestination.Inline)
     SettingsCategory.CALENDAR -> SettingsSectionSpec(category, "Calendar", Icons.Default.DateRange, destination = SettingsSectionDestination.Inline)
     SettingsCategory.CURIO -> SettingsSectionSpec(category, "Curio", Icons.Default.Star, destination = SettingsSectionDestination.Inline)
     SettingsCategory.REMOTE_BUTTONS -> SettingsSectionSpec(category, stringResource(R.string.remote_buttons_title), Icons.Default.SettingsRemote, destination = SettingsSectionDestination.Inline)
@@ -288,6 +291,7 @@ fun SettingsScreen(
             SettingsCategory.SPORTS to FocusRequester(),
             SettingsCategory.YOUTUBE to FocusRequester(),
             SettingsCategory.SIDE_MENU to FocusRequester(),
+            SettingsCategory.LAUNCHER to FocusRequester(),
             SettingsCategory.CALENDAR to FocusRequester(),
             SettingsCategory.CURIO to FocusRequester(),
             SettingsCategory.REMOTE_BUTTONS to FocusRequester(),
@@ -1185,6 +1189,9 @@ private fun SettingsDetailPane(
                 null
             }
         )
+        SettingsCategory.LAUNCHER -> LauncherSettingsContent(
+            initialFocusRequester = if (allowDetailAutofocus) contentFocusRequesters[SettingsCategory.LAUNCHER] else null
+        )
         SettingsCategory.SIDE_MENU -> SideMenuSettingsContent(
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.SIDE_MENU]
@@ -1325,7 +1332,7 @@ private fun IntegrationSettingsContent(
         IntegrationSettingsSection.Usenet -> usenetFocusRequester
         IntegrationSettingsSection.Tmdb -> tmdbFocusRequester
         IntegrationSettingsSection.MdbList -> mdbListFocusRequester
-        IntegrationSettingsSection.AnimeSkip -> animeSkipFocusRequester
+        IntegrationSettingsSection.AnimeSkip, IntegrationSettingsSection.Discord -> animeSkipFocusRequester
     }
     val hubEntryTargetSection = hubReturnSection.takeIf {
         it != IntegrationSettingsSection.Hub
@@ -1339,7 +1346,7 @@ private fun IntegrationSettingsContent(
             IntegrationSettingsSection.Usenet -> usenetFocusRequester
             IntegrationSettingsSection.Tmdb -> tmdbFocusRequester
             IntegrationSettingsSection.MdbList -> mdbListFocusRequester
-            IntegrationSettingsSection.AnimeSkip -> animeSkipFocusRequester
+            IntegrationSettingsSection.AnimeSkip, IntegrationSettingsSection.Discord -> animeSkipFocusRequester
         }
         runCatching { requester.requestFocus() }
     }
@@ -1459,6 +1466,8 @@ private fun IntegrationSettingsContent(
                 initialFocusRequester = mdbListFocusRequester
             )
         }
+
+        IntegrationSettingsSection.Discord -> DiscordSettingsContent(initialFocusRequester = animeSkipFocusRequester)
 
         IntegrationSettingsSection.AnimeSkip -> {
             AnimeSkipSettingsContent(

@@ -370,7 +370,8 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     showFullReleaseDate = state.showFullReleaseDate,
                     showImdbRatings = state.homeImdbRatingsVisibility.showRatings,
                     detailImdbRatingsVisibility = state.detailImdbRatingsVisibility,
-                    localeTag = localeTag
+                    localeTag = localeTag,
+                    kidsRules = state.kidsRules
                 )
             }
             // Compare by row structure only (keys + item counts), not by
@@ -379,6 +380,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
             // via lastEnrichedPreview instead.
             .distinctUntilChanged { old, new ->
                 old.homeRows === new.homeRows
+                    && old.kidsRules == new.kidsRules
                     && old.continueWatchingItems == new.continueWatchingItems
                     && old.onDemandItems == new.onDemandItems
                     && old.youtubeItems == new.youtubeItems
@@ -468,7 +470,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
 ) {
     if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
     if (startupGracePeriodActive) return
-    if (ServerItemRef.isServerId(itemId)) return
+    if (ServerItemRef.isServerId(itemId) || com.nuvio.tv.myfiles.HomeVideos.isHome(itemId)) return
 
     // Resolve fallbackYtId from catalog item if not provided
     val resolvedFallbackYtId = fallbackYtId ?: findCatalogItemById(itemId)?.trailerYtIds?.firstOrNull()
@@ -614,6 +616,14 @@ private suspend fun HomeViewModel.fetchExternalMetaOutcome(item: MetaPreview): E
     }
 
 internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
+    if (com.nuvio.tv.myfiles.HomeVideos.isHome(item.id)) {
+        // The viewer's own recordings are never looked up. What the last card was still waiting for stops here.
+        deferredEnrichItem = null
+        tmdbEnrichFocusJob?.cancel()
+        pendingTmdbEnrichItemId = null
+        setEnrichingItemId(null)
+        return
+    }
     if (startupGracePeriodActive) {
         deferredEnrichItem = item
         return
@@ -800,6 +810,7 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
  * opportunistic and the focused path retries anyway, so aligning the two would only add requests.
  */
 internal fun HomeViewModel.preloadAdjacentItemPipeline(item: MetaPreview) {
+    if (com.nuvio.tv.myfiles.HomeVideos.isHome(item.id)) return
     if (startupGracePeriodActive) return
     if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return
     if (pendingTmdbEnrichItemId == item.id || pendingAdjacentPrefetchItemId == item.id) return

@@ -207,7 +207,7 @@
     <string name="remote_action_next_audio_pane_help">نقل الصوت إلى الصورة التالية في العرض المتعدد.</string>
     <string name="remote_action_none">عدم فعل شيء</string>
     <string name="remote_action_none_help">لا يؤدي هذا الضغط إلى أي إجراء في الشاشة المحددة.</string>
-    <string name="remote_buttons_title">أزرار جهاز التحكم</string>
+    <string name="remote_buttons_title">جهاز التحكم</string>
     <string name="remote_buttons_subtitle">وظيفة كل زر على هذا التلفزيون. اختر المكان، ثم اضغط OK على زر لتغييره.</string>
     <string name="remote_buttons_column_button">الزر</string>
     <string name="remote_buttons_changed">مغيَّر</string>
@@ -255,4 +255,9 @@
     <string name="remote_action_stop_playback_help">أوقف ما يُعرض واخرج من المشغّل. بخلاف رجوع، لن يستمر شيء في التشغيل في معاينة الدليل.</string>
     <string name="remote_favorite_added">تمت إضافة %1$s إلى المفضلة</string>
     <string name="remote_favorite_removed">تمت إزالة %1$s من المفضلة</string>
+    <string name="remote_action_next_backup">قناة احتياطية تالية</string>
+    <string name="remote_action_next_backup_help">الانتقال إلى القناة الاحتياطية التالية لهذه القناة أو المباراة.</string>
+    <string name="remote_action_previous_backup">قناة احتياطية سابقة</string>
+    <string name="remote_action_previous_backup_help">الانتقال إلى القناة الاحتياطية السابقة لهذه القناة أو المباراة.</string>
+    <string name="remote_backup_step">احتياطي %1$d من %2$d: %3$s</string>
 </resources>

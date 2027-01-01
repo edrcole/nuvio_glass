@@ -1,5 +1,10 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -379,9 +384,13 @@ fun CommentsSection(
                                 }
                             ),
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Text(stringResource(R.string.action_retry))
                     }
@@ -513,9 +522,13 @@ private fun CommentModeButton(
                 this.selected = selected
             },
         colors = ButtonDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
-            contentColor = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
-        )
+            containerColor = if (selected) NuvioTheme.colors.Secondary else buttonGray(),
+            contentColor = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = buttonFocusFill(if (selected) NuvioTheme.colors.Secondary else buttonGray()),
+            focusedContentColor = buttonFocusInk(if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary)
+        ),
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder()
     ) {
         Text(text)
     }
@@ -703,14 +716,26 @@ private fun EpisodeCommentPickerDialog(
                                 containerColor = if (seasonNumber == season) {
                                     NuvioTheme.colors.Secondary
                                 } else {
-                                    NuvioTheme.colors.BackgroundCard
+                                    buttonGray()
                                 },
                                 contentColor = if (seasonNumber == season) {
                                     NuvioTheme.colors.OnSecondary
                                 } else {
                                     NuvioTheme.colors.TextPrimary
-                                }
-                            )
+                                },
+                                focusedContainerColor = buttonFocusFill(if (seasonNumber == season) {
+                                    NuvioTheme.colors.Secondary
+                                } else {
+                                    buttonGray()
+                                }),
+                                focusedContentColor = buttonFocusInk(if (seasonNumber == season) {
+                                    NuvioTheme.colors.OnSecondary
+                                } else {
+                                    NuvioTheme.colors.TextPrimary
+                                })
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
                         ) {
                             Text(
                                 text = if (seasonNumber == 0) {
@@ -748,10 +773,18 @@ private fun EpisodeCommentPickerDialog(
                             containerColor = if (episode.id == selectedEpisodeId) {
                                 NuvioTheme.colors.FocusBackground
                             } else {
-                                NuvioTheme.colors.BackgroundCard
+                                buttonGray()
                             },
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(if (episode.id == selectedEpisodeId) {
+                                NuvioTheme.colors.FocusBackground
+                            } else {
+                                buttonGray()
+                            }),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Text(
                             text = "${selectedEpisodeLabel(episode)}  ${episode.title.localizeEpisodeTitle(androidx.compose.ui.platform.LocalContext.current)}",

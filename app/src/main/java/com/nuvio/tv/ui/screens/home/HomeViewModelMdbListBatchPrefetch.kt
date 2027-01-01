@@ -90,7 +90,7 @@ private suspend fun HomeViewModel.batchFetchRatingsForItems(items: List<MetaPrev
     // One fetch per item at a time across all batches, and only a few at once: a whole row
     // arriving used to fire a request per item, all at once, on top of poster decoding.
     val freshItems = items.filter {
-        it.id !in mdbBatchNegativeIds && mdbBatchInFlightIds.add(it.id)
+        !com.nuvio.tv.myfiles.HomeVideos.isHome(it.id) && it.id !in mdbBatchNegativeIds && mdbBatchInFlightIds.add(it.id)
     }
     if (freshItems.isEmpty()) return
     val profile = profileManager.activeProfileId.value

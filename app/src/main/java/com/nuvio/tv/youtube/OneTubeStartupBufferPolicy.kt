@@ -22,7 +22,7 @@ internal data class OneTubeBufferLimits(
 
 /** Avoids making OneTube VOD playback wait on the general-purpose player's larger startup buffer. */
 internal object OneTubeStartupBufferPolicy {
-    const val MAX_INITIAL_BUFFER_MS = 2_500
+    const val MAX_INITIAL_BUFFER_MS = 1_000
     const val SHORT_BACK_BUFFER_MS = 1_500
 
     // One 10 second skip back, plus a little.

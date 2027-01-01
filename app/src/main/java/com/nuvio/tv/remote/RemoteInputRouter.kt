@@ -83,6 +83,12 @@ class RemoteInputRouter(
         }
     }
 
+    /** Does [action] on the screen in front, without a button. False when that screen has no use for it. */
+    fun perform(action: RemoteAction): Boolean {
+        val route = activeRoute()?.takeIf { !closed } ?: return false
+        return canHandle(route, action) && runCatching { route.action(action) }.getOrDefault(false)
+    }
+
     fun hasActiveHost(screen: RemoteScreen): Boolean = activeRoute()?.screen == screen
 
     fun defaultsFor(screen: RemoteScreen, fallback: List<RemoteDefaultBinding> = RemoteCatalog.defaults(screen)): List<RemoteDefaultBinding> {

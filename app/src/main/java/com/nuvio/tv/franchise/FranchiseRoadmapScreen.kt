@@ -133,6 +133,7 @@ fun FranchiseRoadmapScreen(
         }
         LaunchedEffect(shown) {
             repo.markOpened(shown)
+            repo.wantNames(pack)
             if (s.packs.any { it.id == shown && it.id !in s.choices.hidden }) FranchiseHomeFocus.tile = shown
         }
         val route = s.route(pack)
@@ -141,7 +142,7 @@ fun FranchiseRoadmapScreen(
         Roadmap(
             state = s, repo = repo, pack = pack, route = route, stops = stops, tabs = tabs,
             focusCode = focusCode, onFocus = { focusCode = it },
-            onPack = { shown = it }, onOpenTitle = onOpenTitle, onContinue = onContinue
+            onPack = { shown = it }, onRoute = { repo.chooseRoute(pack.id, it) }, onOpenTitle = onOpenTitle, onContinue = onContinue
         )
     }
 }
@@ -156,17 +157,18 @@ private fun rememberCast(pack: FranchisePack, repo: FranchiseRepository): Franch
 
 /** A road map that needn't be on this TV's list: a draft, or one from the community. The page around it handles Back. */
 @Composable
-internal fun FranchisePreview(pack: FranchisePack, repo: FranchiseRepository, onOpenTitle: (FranchiseStop) -> Unit, onContinue: (FranchiseStop) -> Unit) {
+internal fun FranchisePreview(pack: FranchisePack, repo: FranchiseRepository, onOpenTitle: (FranchiseStop) -> Unit, onContinue: (FranchiseStop) -> Unit, first: String? = null) {
+    var shown by rememberSaveable(pack.id) { mutableStateOf(first) }
     val state by repo.state.collectAsStateWithLifecycle()
     var focusCode by rememberSaveable(pack.id) { mutableStateOf<String?>(null) }
     RoadStage {
         val s = state ?: return@RoadStage
         @Suppress("NAME_SHADOWING") val pack = rememberCast(pack, repo)
-        val route = pack.routes.first()
-        val stops = remember(s, pack) { s.stops(pack, route) }
+        val route = pack.routes.firstOrNull { it.id == shown } ?: pack.routes.first()
+        val stops = remember(s, pack, route) { s.stops(pack, route) }
         Roadmap(
             state = s, repo = repo, pack = pack, route = route, stops = stops, tabs = remember(pack) { listOf(pack) },
-            focusCode = focusCode, onFocus = { focusCode = it }, onPack = { }, onOpenTitle = onOpenTitle, onContinue = onContinue
+            focusCode = focusCode, onFocus = { focusCode = it }, onPack = { }, onRoute = { shown = it }, onOpenTitle = onOpenTitle, onContinue = onContinue
         )
     }
 }
@@ -175,7 +177,7 @@ internal fun FranchisePreview(pack: FranchisePack, repo: FranchiseRepository, on
 private fun Roadmap(
     state: FranchiseState, repo: FranchiseRepository, pack: FranchisePack, route: FranchiseRoute,
     stops: List<FranchiseStop>, tabs: List<FranchisePack>, focusCode: String?, onFocus: (String) -> Unit,
-    onPack: (String) -> Unit, onOpenTitle: (FranchiseStop) -> Unit, onContinue: (FranchiseStop) -> Unit
+    onPack: (String) -> Unit, onRoute: (String) -> Unit, onOpenTitle: (FranchiseStop) -> Unit, onContinue: (FranchiseStop) -> Unit
 ) {
     val accent = Color(pack.accent)
     val next = remember(stops) { FranchiseProgress.nextUp(stops) }
@@ -200,7 +202,7 @@ private fun Roadmap(
             RoadFocus.Continue -> next?.let(onContinue)
             RoadFocus.Details -> onOpenTitle(next ?: stops.last())
             is RoadFocus.Pack -> if (focus.id != pack.id) { onFocus(focus.encode()); onPack(focus.id) }
-            is RoadFocus.Route -> if (focus.id != route.id) { onFocus(focus.encode()); repo.chooseRoute(pack.id, focus.id) }
+            is RoadFocus.Route -> if (focus.id != route.id) { onFocus(focus.encode()); onRoute(focus.id) }
             is RoadFocus.Stop -> onOpenTitle(stops[focus.index])
         }
     }
@@ -293,7 +295,7 @@ private fun spokenLabel(focus: RoadFocus, pack: FranchisePack, tabs: List<Franch
     RoadFocus.Continue -> continueText(FranchiseProgress.nextUp(stops))
     RoadFocus.Details -> stringResource(R.string.franchise_details)
     is RoadFocus.Pack -> tabs.firstOrNull { it.id == focus.id }?.name.orEmpty()
-    is RoadFocus.Route -> pack.route(focus.id).name
+    is RoadFocus.Route -> routeName(pack, pack.route(focus.id))
     is RoadFocus.Stop -> stops[focus.index].let { listOfNotNull(it.node.title, it.node.year.toString(), progressText(it)).joinToString(", ") }
 }
 
@@ -319,7 +321,7 @@ private fun Hero(
             Row {
                 DisplayText(pack.name, 18, color = RoadColors.Muted, spacing = .18f)
                 DisplayText("  /  ", 18, color = accent)
-                DisplayText(route.name, 18, color = RoadColors.Muted, spacing = .18f)
+                DisplayText(routeName(pack, route), 18, color = RoadColors.Muted, spacing = .18f)
             }
             Spacer(Modifier.height(14.u))
             val fill = if (next == null) RoadColors.Text else accent
@@ -463,7 +465,7 @@ private fun RouteTabs(pack: FranchisePack, route: FranchiseRoute, focus: RoadFoc
                     .padding(horizontal = 12.u),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.u)
             ) {
-                DisplayText(r.name, 26, color = if (active || on) RoadColors.Text else RoadColors.Muted, spacing = .06f)
+                DisplayText(routeName(pack, r), 26, color = if (active || on) RoadColors.Text else RoadColors.Muted, spacing = .06f)
                 BodyText("${remember(pack, r) { pack.nodesOf(r).size }}", 15, bold = true)
             }
         }

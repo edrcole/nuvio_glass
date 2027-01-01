@@ -227,9 +227,13 @@ fun PosterListPickerDialog(
                         toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                     },
                     colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) {
                     Text(
                         text = tab.localizedMembershipTitle(),
@@ -258,9 +262,13 @@ fun PosterListPickerDialog(
                 onClick = onSave,
                 enabled = !isPending,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
             }
@@ -442,7 +450,15 @@ fun TrackingRemovalConfirmationDialog(
         Button(
             onClick = onConfirm,
             enabled = !isPending,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.action_remove_anyway))
         }
@@ -450,9 +466,13 @@ fun TrackingRemovalConfirmationDialog(
             onClick = onDismiss,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.action_cancel))
         }

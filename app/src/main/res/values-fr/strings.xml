@@ -1571,7 +1571,7 @@
     <string name="trakt_description">Synchronisez votre liste de suivi, votre progression de visionnage, la section Continuer à regarder, vos scrobbles et vos listes personnelles avec Trakt.</string>
     <string name="trakt_connected_as">Connecté en tant que %1$s</string>
     <string name="trakt_account_login">Connexion au compte</string>
-    <string name="trakt_awaiting_instruction">Rendez-vous sur trakt.tv/activate et saisissez ce code&#160;:</string>
+    <string name="trakt_awaiting_instruction">Rendez-vous sur auth.trakt.tv/activate et saisissez ce code&#160;:</string>
     <string name="trakt_waiting_approval">En attente d’approbation…</string>
     <string name="qr_login_approved">Connexion approuvée. Finalisation de la connexion…</string>
     <string name="qr_login_pending">En attente d’approbation sur votre téléphone…</string>
@@ -2029,7 +2029,7 @@
     <string name="audio_dialog_tab_mix">Mixage</string>
     <string name="audio_delay_label">Délai audio</string>
     <string name="audio_delay_range">Plage&#160;: %1$.2f s à %2$.2f s</string>
-    <string name="audio_mix_label">Amplification (PCM)</string>
+    <string name="audio_mix_label">Amplification du volume</string>
     <string name="audio_mix_value_db">%1$d dB</string>
     <string name="audio_mix_persist_on">Conserver d’une session à l’autre&#160;: activé</string>
     <string name="audio_mix_persist_off">Conserver d’une session à l’autre&#160;: désactivé</string>
@@ -2602,7 +2602,7 @@
     <string name="trakt_error_public_request_failed">Échec de la requête Trakt</string>
     <string name="trakt_error_list_not_found_or_private">Liste Trakt introuvable ou non publique</string>
     <string name="trakt_error_rate_limit_reached">Limite de requêtes Trakt atteinte</string>
-    <string name="trakt_status_enter_activation_code">Saisissez le code sur trakt.tv/activate</string>
+    <string name="trakt_status_enter_activation_code">Saisissez le code sur auth.trakt.tv/activate</string>
     <string name="trakt_status_syncing">Synchronisation…</string>
     <string name="trakt_status_sync_completed">Synchronisation terminée</string>
     <string name="trakt_status_disconnected">Déconnecté de Trakt</string>
@@ -3694,10 +3694,9 @@
     <string name="play_best_addon_order_title">Toujours suivre l\'ordre des modules</string>
     <string name="play_best_addon_order_subtitle">Activé : Lire le meilleur choisit toujours dans votre premier module qui a des liens. Désactivé : un lien nettement meilleur d\'un autre module l\'emporte.</string>
     <string name="play_best_waiting">En attente des derniers modules. Appuyez à nouveau pour lire maintenant.</string>
-    <string name="lighter_link_title">Ce lien se met sans cesse en mémoire tampon</string>
-    <string name="lighter_link_body">Il existe un lien plus léger qui devrait être plus fluide. Il reprend au même endroit.</string>
-    <string name="lighter_link_body_detail">Un lien plus léger devrait être plus fluide, au même endroit : %1$s</string>
-    <string name="lighter_link_switch">Changer de lien</string>
+    <string name="play_best_moved_on">Cette source n\'était pas prête. Lecture de la meilleure suivante.</string>
+    <string name="play_best_lighter">Cette source chargeait sans cesse. Passage à une plus légère.</string>
+    <string name="play_best_lighter_in_sources">Cette source charge sans cesse. Il y en a une plus légère dans Sources.</string>
     <string name="detail_best_searching">Recherche de la meilleure source\u2026</string>
     <string name="detail_best_none">Aucune source trouvée pour l\'instant</string>
     <string name="detail_best_found">Meilleure source : %1$s</string>
@@ -3721,8 +3720,6 @@
     <string name="audio_mpv_anime_line_sharpen_title">Netteté des lignes 4K pour anime (MPV uniquement)</string>
     <string name="audio_mpv_anime_line_sharpen_subtitle">Passes Anime4K de restauration, d\'assombrissement et d\'affinage des lignes sur le lecteur MPV. Les autres lecteurs l\'ignorent. Nécessite un appareil performant ; désactivez si la lecture saccade.</string>
     <string name="layout_tile_size">Taille des tuiles</string>
-    <string name="layout_live_tv_row_width">Largeur de la rangée TV en direct</string>
-    <string name="layout_upcoming_row_width">Largeur de la rangée À venir</string>
     <string name="layout_upcoming_row_enabled">Afficher la rangée À venir</string>
     <string name="layout_upcoming_row_enabled_sub">Afficher ou masquer toute la rangée À venir sur l\'accueil.</string>
     <string name="appearance_section_scaling">Mise à l\'échelle des sections</string>
@@ -3856,10 +3853,6 @@
     <string name="curio_level_title_7">Cinéphile</string>
     <string name="curio_level_title_8">Connaisseur Curio</string>
     <string name="curio_level_title_9">Légende du canapé</string>
-    <string name="dead_link_title">Ce lien ne fonctionne pas</string>
-    <string name="dead_link_body">Il s\'est arrêté au bout de quelques minutes, il s\'agit donc probablement d\'un espace réservé. Il ne sera plus sélectionné.</string>
-    <string name="dead_link_play_next_best">Lire la meilleure correspondance suivante</string>
-    <string name="dead_link_keep_watching">Continuer à regarder</string>
     <string name="playback_buffer_adaptive">Limite de mémoire tampon adaptative (expérimentale)</string>
     <string name="playback_buffer_adaptive_sub">Réduit la quantité qu\'ExoPlayer télécharge à l\'avance pendant les films et les épisodes lorsque la mémoire est faible. S\'applique à la prochaine ouverture de la lecture.</string>
     <string name="player_finding_next_stream">Recherche du flux suivant…</string>
@@ -4129,4 +4122,26 @@
     <string name="performance_offer_text">Activer le mode Performance pour une navigation plus fluide ? Les visuels sont simplifiés et les longues rangées de l\'accueil se terminent par Voir tout. Tout fonctionne toujours. Vous pouvez modifier cela à tout moment dans Paramètres, rubrique Avancé.</string>
     <string name="performance_offer_yes">Activer</string>
     <string name="performance_offer_no">Pas maintenant</string>
+    <string name="watch_no_channel">Aucune chaîne ici ne diffuse ce match.</string>
+    <string name="watch_no_highlights">Pas encore de temps forts.</string>
+    <string name="watch_multi_full">Le multi-écran est plein.</string>
+    <string name="music_menu_go_album">Voir l\'album</string>
+    <string name="music_menu_go_artist">Voir l\'artiste</string>
+    <string name="music_menu_no_page">Ce titre n\'a pas de page à ouvrir.</string>
+    <string name="music_liked_sort_button">Trier : %1$s</string>
+    <string name="music_liked_sort_heading">Trier les titres aimés</string>
+    <string name="music_liked_sort_hint">Appuyez sur OK sur le tri actif pour l’inverser.</string>
+    <string name="music_liked_sort_recent">Ajoutés récemment</string>
+    <string name="music_liked_sort_title">Titre</string>
+    <string name="music_liked_sort_artist">Artiste</string>
+    <string name="music_liked_sort_album">Album</string>
+    <string name="music_liked_sort_asc">A à Z</string>
+    <string name="music_liked_sort_desc">Z à A</string>
+    <string name="music_liked_sort_newest">Plus récents d’abord</string>
+    <string name="music_liked_sort_oldest">Plus anciens d’abord</string>
+    <string name="music_liked_filter_button">Afficher : %1$s</string>
+    <string name="music_liked_filter_heading">Afficher</string>
+    <string name="music_liked_filter_all">Tous les titres</string>
+    <string name="music_liked_filter_downloaded">Téléchargés</string>
+    <string name="music_liked_filter_none">Aucun titre aimé ne correspond à ce filtre.</string>
 </resources>

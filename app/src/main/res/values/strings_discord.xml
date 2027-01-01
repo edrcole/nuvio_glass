@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discord_help">Show friends on Discord what you’re watching or listening to on this TV. Only for this profile.</string>
+    <string name="discord_connect">Connect Discord</string>
+    <string name="discord_connect_help">Scan a code with your phone. You don’t type your password on the TV.</string>
+    <string name="discord_connected">Connected</string>
+    <string name="discord_connected_as">Connected as %1$s</string>
+    <string name="discord_disconnect_help">Press OK to disconnect</string>
+    <string name="discord_show">Show What’s Playing</string>
+    <string name="discord_show_help">Turns everything below on or off.</string>
+    <string name="discord_movies">Movies and Shows</string>
+    <string name="discord_onetube">OneTube</string>
+    <string name="discord_browsing">Browsing Nuvio One</string>
+    <string name="discord_browsing_title">While Browsing</string>
+    <string name="discord_browsing_help">Shows “Browsing Nuvio One” when the app is open and nothing is playing.</string>
+    <string name="discord_picture">Picture</string>
+    <string name="discord_picture_help">The poster, channel or album. When off, the Nuvio One logo is shown.</string>
+    <string name="discord_logo">Logo Color</string>
+    <string name="discord_logo_help">The small Nuvio One logo on your Discord card.</string>
+    <string name="discord_logo_match">Match the App Icon</string>
+    <string name="discord_logo_match_help">Changes when you pick another app icon.</string>
+    <string name="discord_time">Time Left</string>
+    <string name="discord_hide_paused">Hide While Paused</string>
+    <string name="discord_button">“Get Nuvio One” Button</string>
+    <string name="discord_button_help">Friends can press it. You may not see it on your own profile.</string>
+    <string name="discord_scan">Scan this with your phone and approve Nuvio One.</string>
+    <string name="discord_type_code">Or go to %1$s and type the code</string>
+    <string name="discord_getting_code">Getting a code…</string>
+    <string name="discord_waiting">Waiting for you to approve it…</string>
+    <string name="discord_failed">Discord didn’t connect. The code may have run out. Try again.</string>
+    <string name="discord_leave_title">Disconnect Discord?</string>
+    <string name="discord_leave_text">Discord stops showing what you play. You can connect again at any time.</string>
+    <string name="discord_paused">Paused</string>
+    <string name="discord_live">Live</string>
+</resources>

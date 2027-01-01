@@ -109,6 +109,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.painter.Painter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.ui.util.uiText
@@ -120,12 +125,15 @@ private const val MAX_VISIBLE_HERO_GENRES = 6
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun HeroContentSection(
+internal fun HeroContentSection(
     meta: Meta,
     nextEpisode: Video?,
     nextToWatch: NextToWatch?,
     /** The source Play starts, named under the buttons; null shows no line. */
     bestSource: DetailBestSource? = null,
+    /** The viewer's own copy, which Play starts; it adds a way to the other sources. */
+    ownCopy: com.nuvio.tv.myfiles.OwnCopy? = null,
+    onOtherSources: () -> Unit = {},
     onPlayClick: () -> Unit,
     isPlayEnabled: Boolean = true,
     onPlayLongPress: (() -> Unit)? = null,
@@ -306,6 +314,10 @@ fun HeroContentSection(
                             }
                         )
 
+                        if (ownCopy?.connected == true) {
+                            OtherSourcesButton(onClick = onOtherSources, onFocused = onHeroActionFocused)
+                        }
+
                         ActionIconButton(
                             icon = if (isInLibrary) Icons.Default.Check else null,
                             painter = if (!isInLibrary) {
@@ -407,7 +419,10 @@ fun HeroContentSection(
                         }
                     }
 
-                    if (bestSource != null) {
+                    if (ownCopy != null) {
+                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+                        OwnCopyLine(ownCopy, onPlay = onPlayClick, onFocused = onHeroActionFocused)
+                    } else if (bestSource != null) {
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
                         DetailBestSourceLine(bestSource)
                     }

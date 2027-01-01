@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_box_keyboard">Escribir con el teclado del televisor</string>
+    <string name="search_key_space">Espacio</string>
+    <string name="search_key_delete">Borrar</string>
+    <string name="search_key_clear">Vaciar</string>
+    <string name="search_recent_clear_short">Vaciar</string>
+    <string name="search_all_genres">Todos los géneros</string>
+    <string name="search_anything_title">Busca lo que quieras</string>
+    <string name="search_anything_text">Las películas, series, canales, vídeos y música aparecen aquí mientras escribes.</string>
+    <string name="search_anything_titles">Las películas y series aparecen aquí mientras escribes.</string>
+    <string name="search_looking">Buscando todavía…</string>
+    <string name="search_nothing_title">No se encontró nada para “%1$s”</string>
+    <string name="search_nothing_text">Revisa la ortografía e inténtalo de nuevo.</string>
+    <string name="search_nothing_text_discover">Revisa la ortografía o vacía la búsqueda para volver a Descubrir.</string>
+    <string name="search_listening">Di un título, una persona o un canal</string>
+    <string name="search_everything">Buscar también canales, OneTube y música</string>
+    <string name="search_everything_sub">La búsqueda desde Inicio y el menú muestra canales, vídeos y canciones junto a las películas y series. Desactivado: solo películas y series.</string>
+</resources>

@@ -79,6 +79,7 @@ class CatalogOrderViewModelTest {
         initialOrderKeys: List<String> = emptyList(),
         initialFollowAddons: Boolean = false,
         layoutPrefs: LayoutPreferenceDataStore = mockk(relaxed = true),
+        disabled: List<String> = emptyList(),
     ): Harness {
         val diskOrderFlow = MutableStateFlow(initialOrderKeys)
         val followFlow = MutableStateFlow(initialFollowAddons)
@@ -92,7 +93,7 @@ class CatalogOrderViewModelTest {
             every { this@mockk.addons } returns MutableStateFlow(emptyList())
         }
         every { layoutPrefs.homeCatalogOrderKeys } returns diskOrderFlow
-        every { layoutPrefs.disabledHomeCatalogKeys } returns flowOf(emptyList())
+        every { layoutPrefs.disabledHomeCatalogKeys } returns flowOf(disabled)
         every { layoutPrefs.customCatalogTitles } returns flowOf(emptyMap())
         every { layoutPrefs.followAddonsOrder } returns followFlow
 
@@ -418,5 +419,42 @@ class CatalogOrderViewModelTest {
             listOf("collection_p1", "collection_p2", keyA1, "collection_u1"),
             h.vm.uiState.value.items.map { it.key }
         )
+    }
+
+    @Test
+    fun `disabled catalogs are hidden and one press moves past the next visible one`() = runTest {
+        fun key(id: String) = homeCatalogKey("addonA", "movie", id)
+        val h = createHarness(
+            addons = listOf(testAddon("addonA", catalogIds = listOf("a", "b", "c", "d", "e"))),
+            disabled = listOf(key("b"), key("c"), key("e"))
+        )
+        runCurrent()
+        assertEquals(listOf(key("a"), key("d")), h.vm.uiState.value.visible.map { it.key })
+        assertEquals(3, h.vm.uiState.value.disabledCount)
+        assertFalse(h.vm.uiState.value.visible.last().canMoveDown)
+
+        h.vm.enterMoveMode(key("a"))
+        assertEquals(1, h.vm.moveDuringDrag(key("a"), 1))
+        assertEquals(listOf("b", "c", "d", "a", "e").map(::key), h.vm.uiState.value.items.map { it.key })
+        // Only a hidden one is left below it.
+        assertNull(h.vm.moveDuringDrag(key("a"), 1))
+        h.vm.confirmMove()
+        runCurrent()
+        coVerify { h.layoutPrefs.setHomeCatalogOrderKeys(listOf("b", "c", "d", "a", "e").map(::key)) }
+    }
+
+    @Test
+    fun `a catalog turned off on the page stays on it until the page is left`() = runTest {
+        fun key(id: String) = homeCatalogKey("addonA", "movie", id)
+        val h = createHarness(addons = listOf(testAddon("addonA", catalogIds = listOf("a", "b"))), disabled = listOf(key("b")))
+        runCurrent()
+        // The page turns b on and off again.
+        h.vm.toggleCatalogEnabled(key("b"))
+        h.vm.toggleCatalogEnabled(key("b"))
+        assertEquals(listOf(key("a"), key("b")), h.vm.uiState.value.visible.map { it.key })
+        h.vm.left()
+        assertEquals(listOf(key("a")), h.vm.uiState.value.visible.map { it.key })
+        h.vm.setShowDisabled(true)
+        assertEquals(listOf(key("a"), key("b")), h.vm.uiState.value.visible.map { it.key })
     }
 }

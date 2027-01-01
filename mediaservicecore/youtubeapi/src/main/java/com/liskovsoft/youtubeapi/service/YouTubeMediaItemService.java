@@ -379,6 +379,13 @@ public class YouTubeMediaItemService implements MediaItemService {
         getPlaylistService().removePlaylist(playlistId);
     }
 
+    @Override
+    public String createPlaylistWithId(String playlistName, String videoId) {
+        checkSigned();
+
+        return getPlaylistService().createPlaylistWithId(playlistName, videoId);
+    }
+
     private void createPlaylist(String playlistName, String videoId) {
         checkSigned();
 
@@ -429,6 +436,22 @@ public class YouTubeMediaItemService implements MediaItemService {
     @Override
     public Observable<Void> renamePlaylistObserve(String playlistId, String newName) {
         return RxHelper.fromRunnable(() -> renamePlaylist(playlistId, newName));
+    }
+
+    @Override
+    public Observable<Void> renamePlaylistStrictObserve(String playlistId, String newName) {
+        return RxHelper.fromRunnable(() -> {
+            checkSigned();
+            getStrictPlaylistService().renamePlaylist(playlistId, newName);
+        });
+    }
+
+    @Override
+    public Observable<Void> removePlaylistStrictObserve(String playlistId) {
+        return RxHelper.fromRunnable(() -> {
+            checkSigned();
+            getStrictPlaylistService().removePlaylist(playlistId);
+        });
     }
 
     @Override
@@ -535,6 +558,15 @@ public class YouTubeMediaItemService implements MediaItemService {
     @NonNull
     private static PlaylistService getPlaylistService() {
         return PlaylistServiceWrapper.instance();
+    }
+
+    @NonNull
+    private static PlaylistService getStrictPlaylistService() {
+        return StrictPlaylistServiceHolder.INSTANCE;
+    }
+
+    private static final class StrictPlaylistServiceHolder {
+        private static final PlaylistService INSTANCE = new PlaylistService();
     }
 
     @NonNull

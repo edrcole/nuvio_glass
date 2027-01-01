@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_order_show_disabled">إظهار الكتالوجات المعطلة</string>
+    <plurals name="catalog_order_disabled_hidden">
+        <item quantity="zero">الكتالوجات المعطلة: %d. فعّل هذا لإعادة أحدها.</item>
+        <item quantity="one">الكتالوجات المعطلة: %d. فعّل هذا لإعادة أحدها.</item>
+        <item quantity="two">الكتالوجات المعطلة: %d. فعّل هذا لإعادة أحدها.</item>
+        <item quantity="few">الكتالوجات المعطلة: %d. فعّل هذا لإعادة أحدها.</item>
+        <item quantity="many">الكتالوجات المعطلة: %d. فعّل هذا لإعادة أحدها.</item>
+        <item quantity="other">الكتالوجات المعطلة: %d. فعّل هذا لإعادة أحدها.</item>
+    </plurals>
+    <plurals name="catalog_order_disabled_shown">
+        <item quantity="zero">الكتالوجات المعطلة: %d. تجدها في القائمة أدناه.</item>
+        <item quantity="one">الكتالوجات المعطلة: %d. تجدها في القائمة أدناه.</item>
+        <item quantity="two">الكتالوجات المعطلة: %d. تجدها في القائمة أدناه.</item>
+        <item quantity="few">الكتالوجات المعطلة: %d. تجدها في القائمة أدناه.</item>
+        <item quantity="many">الكتالوجات المعطلة: %d. تجدها في القائمة أدناه.</item>
+        <item quantity="other">الكتالوجات المعطلة: %d. تجدها في القائمة أدناه.</item>
+    </plurals>
+</resources>

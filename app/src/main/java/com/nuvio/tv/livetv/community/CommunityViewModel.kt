@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -17,6 +18,7 @@ import com.nuvio.tv.franchise.FranchiseRepository
 import com.nuvio.tv.franchise.RoadShareException
 import com.nuvio.tv.franchise.RoadShareJson
 import com.nuvio.tv.franchise.ShareStatus
+import com.nuvio.tv.franchise.RoadNames
 import com.nuvio.tv.franchise.SharedCard
 import com.nuvio.tv.livetv.data.CustomChannelDef
 import com.nuvio.tv.livetv.data.CustomChannelEntry
@@ -55,6 +57,8 @@ internal sealed interface CommunityWindow {
     data class Stop(val key: String) : CommunityWindow
     data class Picked(val card: ChannelCard) : CommunityWindow
     data object SignIn : CommunityWindow
+    data object Language : CommunityWindow
+    data object Filters : CommunityWindow
 }
 
 /** A channel under Your channels: the one on this TV, what the service says about it, or both. */
@@ -91,6 +95,17 @@ class CommunityViewModel @Inject constructor(
     val canShare: Boolean get() = service.canShare
     fun emblem(name: String): String = roads.emblem(name)
 
+    /** What titles are called in the viewer's language, as far as that is known. */
+    internal var names by mutableStateOf(RoadNames())
+        private set
+    internal fun nameOf(c: SharedCard): String = names.of(c)
+    private suspend fun someMaps(top: Boolean, page: Int = 0, only: String?) = service.maps(top, page, only).also { roads.wantNames(it.items + it.spot) }
+    private suspend fun someChannels(top: Boolean, page: Int = 0, with: String? = null, only: String? = null) = service.channels(top, page, with, only).also { l -> (l.items + l.spot).groupBy { it.lang }.forEach { (lang, c) -> roads.wantNames(c.flatMap { it.pics }.map { it.first to null }, lang) } }
+    init {
+        viewModelScope.launch { roads.names.collect { names = it } }
+        viewModelScope.launch { roads.addedRoads.collect { l -> added = l.mapTo(HashSet()) { it.id } } }
+    }
+
     internal var s by mutableStateOf(StudioFocus())
         private set
     private var open: CommunityStart? = null
@@ -102,7 +117,28 @@ class CommunityViewModel @Inject constructor(
         private set
     /** Every list that was asked for, by what it is of. */
     internal val channels = mutableStateMapOf<String, Listing<ChannelCard>>()
-    internal val maps = mutableStateMapOf<Boolean, Listing<SharedCard>>()
+    internal val maps = mutableStateMapOf<String, Listing<SharedCard>>()
+    /** The one language to show, or null for all of them. */
+    internal var only by mutableStateOf<String?>(null)
+        private set
+    /** Every road map, to search and filter here. Null until it is there, or when the service has no such list: then they come in pages. */
+    internal var finder by mutableStateOf<RoadFinder?>(null)
+        private set
+    private var finding: Job? = null
+    /** The search field is in the header's place. */
+    internal var searching by mutableStateOf(false)
+        private set
+    internal var query by mutableStateOf("")
+        private set
+    internal var filters by mutableStateOf(RoadFilters())
+        private set
+    internal var sort by mutableStateOf(RoadSort.POPULAR)
+        private set
+    /** Road maps from others that are on this TV already. */
+    private var added by mutableStateOf<Set<String>>(emptySet())
+    internal val search: RoadSearch? by derivedStateOf { finder?.takeIf { it.all.isNotEmpty() }?.let { RoadSearch(it, query, filters, sort, added, names) } }
+    /** Something is being looked for, so the spotlight steps aside. */
+    internal val looking: Boolean get() = tab == CommunityTab.MAPS && search != null && (searching || filters.picked.isNotEmpty())
     internal var me by mutableStateOf<CommunityMe?>(null)
         private set
     internal var defs by mutableStateOf<List<CustomChannelDef>>(emptyList())
@@ -140,12 +176,17 @@ class CommunityViewModel @Inject constructor(
 
     /** The page is on screen. One that was only covered carries on where it was. */
     internal fun begin(start: CommunityStart) {
-        if (open == start) { s.focused?.let(s::focusOn); loadMine(); return }
+        if (open == start) { s.focused?.let(s::focusOn); loadMine(); loadMe(); return }
         open = start
         this.start = start
         s = StudioFocus()
         tab = if (start.maps) CommunityTab.MAPS else CommunityTab.CHANNELS
         top = true
+        only = null
+        searching = false
+        query = ""
+        filters = RoadFilters()
+        sort = RoadSort.POPULAR
         card = null
         window = null
         spotAt = 0
@@ -163,17 +204,27 @@ class CommunityViewModel @Inject constructor(
 
     // ------------------------------------------------------------------ the lists
 
-    private fun keyOf(top: Boolean) = "${start.with.orEmpty()}:$top"
+    private fun keyOf(top: Boolean) = "${start.with.orEmpty()}:$top:${only.orEmpty()}"
     internal val shown: Listing<ChannelCard> get() = channels[keyOf(top)] ?: Listing()
-    internal val shownMaps: Listing<SharedCard> get() = maps[top] ?: Listing()
+    private val pagedMaps: Listing<SharedCard> get() = maps[keyOf(top)] ?: Listing()
+    internal val shownMaps: Listing<SharedCard> by derivedStateOf {
+        val l = pagedMaps
+        val found = search
+        // The spotlight comes with the first page, so everything shows up together.
+        if (found == null || l.loading && l.spot.isEmpty() && l.items.isEmpty()) l
+        else l.copy(items = found.cards, spot = if (looking) emptyList() else l.spot, more = false, loading = false, failed = false, langs = emptyMap())
+    }
+    internal val languages: Map<String, Int> get() = if (start.with != null) emptyMap() else if (tab == CommunityTab.MAPS) shownMaps.langs else shown.langs
 
     internal fun load() {
         val top = top
-        if (tab == CommunityTab.MAPS) fetch({ maps[top] }, { maps[top] = it }) { service.maps(top) }
+        val only = only
+        val key = keyOf(top)
+        if (tab == CommunityTab.MAPS && finder == null) viewModelScope.launch { findAll() }
+        if (tab == CommunityTab.MAPS) fetch({ maps[key] }, { maps[key] = it }) { someMaps(top, only = only) }
         else {
             val with = start.with
-            val key = keyOf(top)
-            fetch({ channels[key] }, { channels[key] = it }) { service.channels(top, with = with) }
+            fetch({ channels[key] }, { channels[key] = it }) { someChannels(top, with = with, only = only) }
         }
     }
 
@@ -187,12 +238,31 @@ class CommunityViewModel @Inject constructor(
         }
     }
 
+    /** False when there was no answer. What was there before stays. */
+    private suspend fun findAll(): Boolean {
+        finding?.join()
+        val job = viewModelScope.async { attempt { service.finder() ?: RoadFinder(emptyList()) } }
+        finding = job
+        val f = job.await() ?: return false
+        finder = f
+        roads.wantNames(f.all.take(NAMED).map { it.card })
+        if (search != null && s.focused == "lang") s.focusOn("filters")
+        return true
+    }
+
+    internal fun openSearch() { searching = true; s.focusOn("field") }
+    internal fun lookFor(text: String) { query = text }
+    internal fun filter(f: RoadFilters) { filters = f }
+    internal fun nextSort() { sort = RoadSort.entries[(sort.ordinal + 1) % RoadSort.entries.size] }
+
     internal fun loadMore() {
+        if (tab == CommunityTab.MAPS && search != null) return
         val top = top
         val key = keyOf(top)
         val with = start.with
-        if (tab == CommunityTab.MAPS) more(maps[top], { maps[top] = it }, { it.id }) { service.maps(top, it) }
-        else more(channels[key], { channels[key] = it }, { it.id }) { service.channels(top, it, with) }
+        val only = only
+        if (tab == CommunityTab.MAPS) more(maps[key], { maps[key] = it }, { it.id }) { someMaps(top, it, only) }
+        else more(channels[key], { channels[key] = it }, { it.id }) { someChannels(top, it, with, only) }
     }
 
     private fun <T> more(now: Listing<T>?, set: (Listing<T>) -> Unit, id: (T) -> String, ask: suspend (Int) -> Listing<T>) {
@@ -207,13 +277,24 @@ class CommunityViewModel @Inject constructor(
     internal fun pickTab(t: CommunityTab) {
         tab = t
         spotAt = 0
-        if (t == CommunityTab.MAPS && maps[top] == null || t == CommunityTab.CHANNELS && channels[keyOf(top)] == null) load()
+        if (missing()) load()
         noticePick()
     }
 
-    internal fun sortBy(top: Boolean) {
-        this.top = top
-        if (if (tab == CommunityTab.MAPS) maps[top] == null else channels[keyOf(top)] == null) load()
+    private fun missing() = when (tab) { CommunityTab.MAPS -> maps[keyOf(top)] == null; CommunityTab.CHANNELS -> channels[keyOf(top)] == null; else -> false }
+
+    internal fun sortBy(top: Boolean) = change { this.top = top }
+
+    /** Null shows every language again. */
+    internal fun pickLanguage(l: String?) { closeWindow(); if (l != only) change { only = l } }
+
+    /** The spotlight and the languages are the same for every choice, so they stay while the rest loads. */
+    private fun change(what: () -> Unit) {
+        val (c, m) = shown to pagedMaps
+        what()
+        if (!missing()) return
+        if (tab == CommunityTab.MAPS) maps[keyOf(top)] = Listing(spot = m.spot, langs = m.langs) else channels[keyOf(top)] = Listing(spot = c.spot, langs = c.langs)
+        load()
     }
 
     /** Asks for everything again. What is on screen stays there meanwhile. */
@@ -223,11 +304,12 @@ class CommunityViewModel @Inject constructor(
         viewModelScope.launch {
             val top = top
             val key = keyOf(top)
+            val only = only
             val onMaps = tab == CommunityTab.MAPS
             val ok = attempt {
-                if (onMaps) maps[top] = service.maps(top) else channels[key] = service.channels(top)
-                if (onMaps) maps.remove(!top) else channels.remove(keyOf(!top))
-            } != null
+                if (onMaps) maps[key] = someMaps(top, only = only) else channels[key] = someChannels(top, only = only)
+                (if (onMaps) maps else channels).keys.removeAll { it != key }
+            } != null && (!onMaps || findAll())
             refreshing = false
             say(if (ok) R.string.community_up_to_date else R.string.community_no_answer)
         }
@@ -263,6 +345,7 @@ class CommunityViewModel @Inject constructor(
             channels.keys.toList().forEach { k -> channels[k] = channels.getValue(k).each { if (it.id == id) it.copy(likes = count(it.likes).coerceAtLeast(0)) else it } }
             maps.keys.toList().forEach { k -> maps[k] = maps.getValue(k).each { if (it.id == id) it.copy(likes = count(it.likes).coerceAtLeast(0)) else it } }
             card = card?.let { if (it.id == id) it.copy(likes = count(it.likes).coerceAtLeast(0)) else it }
+            if (map) finder = finder?.each { if (it.id == id) it.copy(likes = count(it.likes).coerceAtLeast(0)) else it }
         }
         set(like) { it + if (like) 1 else -1 }
         if (like) { beatOn = on; beat++ }
@@ -317,6 +400,7 @@ class CommunityViewModel @Inject constructor(
             if (r == null) { packFailed = true; return@launch }
             card = r.first
             pack = r.second
+            roads.wantNames(r.second.titles.map { it.imdb to it.show }, r.first.lang)
         }
     }
 
@@ -324,13 +408,15 @@ class CommunityViewModel @Inject constructor(
         if (window == null) windowFrom = s.focused
         window = w
         s.focusOn(focus.ifEmpty { firstOf(w) })
-        if (w == CommunityWindow.Add) addName = card?.name.orEmpty()
+        if (w == CommunityWindow.Add) addName = card?.let { names.of(it).name }.orEmpty()
     }
 
     private fun firstOf(w: CommunityWindow) = when (w) {
         CommunityWindow.Add -> "add-ok"
         CommunityWindow.Report -> "report-0"
         CommunityWindow.SignIn -> "signin-yes"
+        CommunityWindow.Language -> "l-${only.orEmpty()}"
+        CommunityWindow.Filters -> finder?.let { it.genres.firstOrNull() ?: it.kinds.firstOrNull() }?.let(::choiceId) ?: "p-go"
         is CommunityWindow.Own -> "own-first"
         is CommunityWindow.Stop -> "stop-no"
         is CommunityWindow.Picked -> "pick-see"
@@ -364,7 +450,7 @@ class CommunityViewModel @Inject constructor(
             val (entries, plan) = p.build(found)
             val missing = p.titles.indices.count { i -> found[i]?.any(p.titles[i]::plays) != true }
             val made = if (entries.isEmpty()) null else attempt {
-                repository.createCustomChannel(addName.ifBlank { c.name }, poster, p.shuffle, entries, plan, language = p.language, from = c.id)
+                repository.createCustomChannel(addName.ifBlank { names.of(c).name }, poster, p.shuffle, entries, plan, language = p.language, from = c.id)
             }
             adding = null
             if (made == null) { say(if (entries.isEmpty()) R.string.community_add_none else R.string.community_add_failed); return@launch }
@@ -446,6 +532,7 @@ class CommunityViewModel @Inject constructor(
         when {
             window != null -> closeWindow()
             card != null -> { card = null; cameFrom?.let(s::focusOn) }
+            searching && tab == CommunityTab.MAPS -> { searching = false; query = ""; s.focusOn("search") }
             else -> return false
         }
         return true
@@ -463,6 +550,8 @@ class CommunityViewModel @Inject constructor(
     private companion object {
         const val TAG = "Community"
         const val PAGE = 48
+        /** How many get their official names looked up right away. */
+        const val NAMED = 150
         const val ANONYMOUS = "Anonymous"
         const val PICKED = "picked"
     }

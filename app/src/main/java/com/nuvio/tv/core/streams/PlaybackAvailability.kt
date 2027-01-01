@@ -41,6 +41,8 @@ internal data class PlaybackAvailability(
         // Built-in sources are searched on play, so a title can play even with no addon installed.
         (usenetReady && builtInUsenetCanSearch(type, videoId)) ||
         serverStreams(type, videoId) ||
+        // The viewer's own copy on a drive or shared folder.
+        com.nuvio.tv.myfiles.MyFiles.has(videoId) ||
         // Live TV fork: your IPTV provider's On Demand may have it (offered as "📡 On Demand").
         ((type == "movie" || type == "series") && com.nuvio.tv.livetv.ondemand.OnDemandStreams.offeredInStreams)
 }

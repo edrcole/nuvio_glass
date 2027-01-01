@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.player.autosync
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.nuvio.tv.core.player.LocalSubtitleFile
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.player.SubtitleDownloadBody
 import com.nuvio.tv.ui.screens.player.PlayerPlaybackNetworking
@@ -27,6 +30,10 @@ internal object AutoSyncSubtitleHttp {
         maxResponseBodyBytes: Int,
         languageHint: String? = null,
     ): AutoSyncRawHttpResponse {
+        if (LocalSubtitleFile.isLocal(url)) {
+            val body = withContext(Dispatchers.IO) { LocalSubtitleFile.read(url, languageHint, maxResponseBodyBytes) }
+            return AutoSyncRawHttpResponse(status = 200, statusText = "OK", url = url, body = body, headers = emptyMap())
+        }
         val requestBuilder = Request.Builder()
             .url(url)
             .get()

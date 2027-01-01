@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="small_window">Petite fenêtre</string>
+    <string name="small_window_hint">Maintenez Retour pour aller à la fenêtre</string>
+    <string name="small_window_play">Lire</string>
+    <string name="small_window_pause">Pause</string>
+    <string name="small_window_full">Plein écran</string>
+    <string name="small_window_move">Déplacer ou redimensionner</string>
+    <string name="small_window_close">Fermer</string>
+    <string name="small_window_channels">Haut et Bas changent de chaîne</string>
+    <string name="small_window_move_help">OK : taille %1$s · Retour : terminé</string>
+    <string name="small_window_size_small">petite</string>
+    <string name="small_window_size_medium">moyenne</string>
+    <string name="small_window_size_large">grande</string>
+    <string name="small_window_problem">La lecture est interrompue pour le moment</string>
+</resources>

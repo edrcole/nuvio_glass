@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_card_style_sub">Para Continuar viendo, TV en vivo y Próximamente.</string>
+    <string name="layout_live_tv_row_style">Fila de TV en vivo</string>
+    <string name="layout_upcoming_row_style">Fila Próximamente</string>
+    <string name="layout_row_style_sub">Elige otro estilo solo para esta fila.</string>
+    <string name="layout_same_as_card_style">Igual que el estilo de tarjeta</string>
+    <string name="layout_same_as_other_rows">Igual que las otras filas</string>
+    <string name="layout_live_tv_row_size">Tamaño de la fila de TV en vivo</string>
+    <string name="layout_upcoming_row_size">Tamaño de la fila Próximamente</string>
+    <string name="upcoming_every_show">Todas las series en la fila Próximamente</string>
+    <string name="upcoming_every_show_sub">Todas las series con un episodio en los próximos 7 días. Desactivado: se omiten las que ya están en Continuar viendo.</string>
+</resources>

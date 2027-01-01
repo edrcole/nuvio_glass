@@ -357,7 +357,7 @@ internal fun NewSettingsScreen(
                     host.sections.forEach { section ->
                         key(section.id) {
                             SectionItem(
-                                title = uiText(section.title), current = section.id == host.sectionId,
+                                title = uiText(section.title), logo = section.logo, current = section.id == host.sectionId,
                                 modifier = Modifier.focusRequester(section.list),
                                 onFocused = { host.sectionId = section.id },
                                 onClick = { scope.launch { enterRows(section) } }
@@ -486,7 +486,7 @@ private fun PageItem(
 }
 
 @Composable
-private fun SectionItem(title: String, current: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+private fun SectionItem(title: String, logo: SettingsLogo?, current: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val palette = settingsPalette()
     val corner = settingsCorner().coerceAtMost(16.dp)
@@ -502,8 +502,10 @@ private fun SectionItem(title: String, current: Boolean, modifier: Modifier, onF
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.CenterStart
     ) {
+        if (logo != null) SettingsLogoImage(logo, 20.dp)
         Text(
-            title, color = ink(if (focused || current) 1f else 0.62f), fontSize = 12.5.sp, lineHeight = 15.5.sp,
+            title, modifier = if (logo != null) Modifier.padding(start = 29.dp) else Modifier,
+            color = ink(if (focused || current) 1f else 0.62f), fontSize = 12.5.sp, lineHeight = 15.5.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontWeight = if (focused || current) FontWeight.SemiBold else FontWeight.Medium
         )

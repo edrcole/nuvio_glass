@@ -1497,7 +1497,7 @@
     <string name="trakt_description">Sincroniza tu lista de deseos, progreso de visualización, continuar viendo, scrobbles y listas personales con Trakt.</string>
     <string name="trakt_connected_as">Conectado como %1$s</string>
     <string name="trakt_account_login">Inicio de sesión de cuenta</string>
-    <string name="trakt_awaiting_instruction">Ve a trakt.tv/activate e introduce este código:</string>
+    <string name="trakt_awaiting_instruction">Ve a auth.trakt.tv/activate e introduce este código:</string>
     <string name="trakt_waiting_approval">Esperando aprobación…</string>
     <string name="qr_login_approved">Inicio de sesión aprobado. Finalizando acceso…</string>
     <string name="qr_login_pending">Esperando aprobación en tu teléfono…</string>
@@ -1953,7 +1953,7 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="audio_dialog_tab_mix">Mezcla</string>
     <string name="audio_delay_label">Retraso de audio</string>
     <string name="audio_delay_range">Rango: %1$.2fs a %2$.2fs</string>
-    <string name="audio_mix_label">Amplificación (PCM)</string>
+    <string name="audio_mix_label">Aumento de volumen</string>
     <string name="audio_mix_value_db">%1$d dB</string>
     <string name="audio_mix_persist_on">Persistir entre sesiones: ACTIVADO</string>
     <string name="audio_mix_persist_off">Persistir entre sesiones: DESACTIVADO</string>
@@ -2509,7 +2509,7 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="trakt_error_public_request_failed">Error en la solicitud a Trakt</string>
     <string name="trakt_error_list_not_found_or_private">Lista de Trakt no encontrada o no pública</string>
     <string name="trakt_error_rate_limit_reached">Límite de solicitudes de Trakt alcanzado</string>
-    <string name="trakt_status_enter_activation_code">Introduce el código en trakt.tv/activate</string>
+    <string name="trakt_status_enter_activation_code">Introduce el código en auth.trakt.tv/activate</string>
     <string name="trakt_status_syncing">Sincronizando...</string>
     <string name="trakt_status_sync_completed">Sincronización completada</string>
     <string name="trakt_status_disconnected">Desconectado de Trakt</string>
@@ -3627,10 +3627,9 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="play_best_addon_order_title">Seguir siempre el orden de los complementos</string>
     <string name="play_best_addon_order_subtitle">Activado: Reproducción óptima elige siempre de tu primer complemento con enlaces. Desactivado: gana un enlace claramente mejor de otro complemento.</string>
     <string name="play_best_waiting">Esperando a los últimos complementos. Pulsa de nuevo para reproducir ya.</string>
-    <string name="lighter_link_title">Este enlace se detiene a cargar</string>
-    <string name="lighter_link_body">Hay uno más pequeño que debería ir más fluido. Empieza en el mismo punto.</string>
-    <string name="lighter_link_body_detail">Uno más pequeño debería ir más fluido, desde el mismo punto: %1$s</string>
-    <string name="lighter_link_switch">Cambiar enlace</string>
+    <string name="play_best_moved_on">Esa fuente no estaba lista. Se reproduce la siguiente mejor.</string>
+    <string name="play_best_lighter">Esa fuente se detenía a cargar. Se cambió a una más ligera.</string>
+    <string name="play_best_lighter_in_sources">Esta fuente se detiene a cargar. Hay una más ligera en Fuentes.</string>
     <string name="detail_best_searching">Buscando la mejor fuente\u2026</string>
     <string name="detail_best_none">Aún no se han encontrado fuentes</string>
     <string name="detail_best_found">Mejor fuente: %1$s</string>
@@ -3676,8 +3675,6 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="sub_shadow_size">Tamaño de la sombra</string>
     <string name="sub_reset_appearance">Restablecer apariencia</string>
     <string name="layout_tile_size">Tamaño de tarjeta</string>
-    <string name="layout_live_tv_row_width">Ancho de la fila de TV en vivo</string>
-    <string name="layout_upcoming_row_width">Ancho de la fila Próximamente</string>
     <string name="layout_upcoming_row_enabled">Mostrar fila Próximamente</string>
     <string name="layout_upcoming_row_enabled_sub">Muestra u oculta toda la fila Próximamente en Inicio.</string>
     <string name="appearance_section_scaling">Escalado por sección</string>
@@ -3848,10 +3845,6 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="curio_level_title_7">Cinéfilo</string>
     <string name="curio_level_title_8">Conocedor de Curio</string>
     <string name="curio_level_title_9">Leyenda del sofá</string>
-    <string name="dead_link_title">Este enlace no funciona</string>
-    <string name="dead_link_body">Se detuvo a los pocos minutos, así que parece un marcador de posición. No se volverá a elegir.</string>
-    <string name="dead_link_play_next_best">Reproducir la siguiente mejor coincidencia</string>
-    <string name="dead_link_keep_watching">Seguir viendo</string>
     <string name="cast_detail_filter_all">Todos</string>
     <string name="plugin_repo_delete_confirm_title">¿Eliminar repositorio?</string>
     <string name="plugin_repo_delete_confirm_message">¿Seguro que quieres eliminarlo?</string>
@@ -4145,4 +4138,26 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="performance_offer_text">¿Activar el modo de rendimiento para navegar con más fluidez? El aspecto se vuelve más sencillo y las filas largas de Inicio terminan en Ver todo. Todo sigue funcionando. Puedes cambiarlo cuando quieras en Ajustes, dentro de Avanzado.</string>
     <string name="performance_offer_yes">Activar</string>
     <string name="performance_offer_no">Ahora no</string>
+    <string name="watch_no_channel">Ningún canal de aquí emite este partido.</string>
+    <string name="watch_no_highlights">Aún no hay resúmenes.</string>
+    <string name="watch_multi_full">La multipantalla está llena.</string>
+    <string name="music_menu_go_album">Ir al álbum</string>
+    <string name="music_menu_go_artist">Ir al artista</string>
+    <string name="music_menu_no_page">Esta canción no tiene una página que abrir.</string>
+    <string name="music_liked_sort_button">Ordenar: %1$s</string>
+    <string name="music_liked_sort_heading">Ordenar canciones que te gustan</string>
+    <string name="music_liked_sort_hint">Pulsa OK en la opción activa para invertir el orden.</string>
+    <string name="music_liked_sort_recent">Añadidas recientemente</string>
+    <string name="music_liked_sort_title">Título</string>
+    <string name="music_liked_sort_artist">Artista</string>
+    <string name="music_liked_sort_album">Álbum</string>
+    <string name="music_liked_sort_asc">A a Z</string>
+    <string name="music_liked_sort_desc">Z a A</string>
+    <string name="music_liked_sort_newest">Más recientes primero</string>
+    <string name="music_liked_sort_oldest">Más antiguas primero</string>
+    <string name="music_liked_filter_button">Mostrar: %1$s</string>
+    <string name="music_liked_filter_heading">Mostrar</string>
+    <string name="music_liked_filter_all">Todas las canciones</string>
+    <string name="music_liked_filter_downloaded">Descargadas</string>
+    <string name="music_liked_filter_none">Ninguna canción coincide con este filtro.</string>
 </resources>

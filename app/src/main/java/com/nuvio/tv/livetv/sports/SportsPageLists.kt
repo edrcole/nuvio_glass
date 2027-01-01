@@ -75,7 +75,8 @@ internal object SportsPageLists {
         settings: SportsSettings,
         hasChannels: Boolean,
         now: Long,
-        restoredRows: MyTeamsPage? = null
+        restoredRows: MyTeamsPage? = null,
+        rankings: TeamRankings = emptyMap()
     ): SportsPageData {
         val listings = SportsEventListings.forPage(
             events, known, follows, repo.dayStart(-SportsRepository.DAYS_BACK - 1),
@@ -109,7 +110,7 @@ internal object SportsPageLists {
                 else -> dayEnd > now && ev.startMs < dayEnd && (ev.endMs ?: (ev.startMs + 1)) >= dayStart
             }
             return ev.leagueId in active && onDay &&
-                (!filterToChannels || ev.state == GameState.POST || isMine(ev, follows, includeLeagues = false) ||
+                (!filterToChannels || ev.state == GameState.POST || isMine(ev, follows, includeLeagues = false, rankings = rankings) ||
                     matches[ev.id]?.isNotEmpty() == true)
         }
         val weekStart = repo.dayStart(-1)
@@ -144,7 +145,7 @@ internal object SportsPageLists {
             emptyList()
         }
         val shown = when (q.chip) {
-            CHIP_MINE -> dayEvents.filter { isMine(it, follows) }
+            CHIP_MINE -> dayEvents.filter { isMine(it, follows, rankings = rankings) }
             CHIP_LIVE -> dayEvents.filter { it.state == GameState.LIVE }
             CHIP_ALL -> when {
                 leagueGames != null -> leagueGames
@@ -163,14 +164,16 @@ internal object SportsPageLists {
         val weekLong = shown.filter { !it.hasTime && it.state == GameState.LIVE && !airingNow(it) }
         val weekIds = weekLong.mapTo(HashSet()) { it.id }
         val live = shown.filter { it.state == GameState.LIVE && it.id !in weekIds }
-            .sortedWith(compareByDescending<SportsEvent> { isMine(it, follows) }.thenByDescending { matches[it.id]?.isNotEmpty() == true }.thenBy { rank(it) }.thenBy { it.startMs })
+            .sortedWith(compareByDescending<SportsEvent> { isMine(it, follows, rankings = rankings) }.thenByDescending { matches[it.id]?.isNotEmpty() == true }.thenBy { rank(it) }.thenBy { it.startMs })
         val upcoming = shown.filter { it.state == GameState.PRE || it.state == GameState.OFF }
-            .sortedWith(compareBy<SportsEvent> { if (it.hasTime) it.startMs else Long.MIN_VALUE }.thenByDescending { isMine(it, follows) }.thenBy { rank(it) })
+            .sortedWith(compareBy<SportsEvent> { if (it.hasTime) it.startMs else Long.MIN_VALUE }.thenByDescending { isMine(it, follows, rankings = rankings) }.thenBy { rank(it) })
         val finished = shown.filter { it.state == GameState.POST }
             .sortedWith(compareByDescending<SportsEvent> { it.startMs }.thenBy { rank(it) })
             .let { if (leagueView != null) it.take(12) else it }
         val liveCount = dayEvents.count { it.state == GameState.LIVE && (it.hasTime || airingNow(it)) }
-        val rows = if (q.rowsPage) restoredRows ?: SportsRows.build(known, follows, now, q.rowsSport) { isMine(it, follows) } else null
+        val rows = if (q.rowsPage) restoredRows ?: SportsRows.build(known, follows, now, q.rowsSport, rankings) {
+            isMine(it, follows, rankings = rankings)
+        } else null
         return SportsPageData(q, dayEvents, allSports, allSport, DaySections(weekLong, live, upcoming, finished, liveCount), rows, sportLeagues, league, nextDay)
     }
 }

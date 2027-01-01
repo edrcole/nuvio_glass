@@ -2,20 +2,20 @@ package com.nuvio.tv.ui.screens.player
 
 import android.os.SystemClock
 import android.util.Log
+import com.nuvio.tv.R
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.player.BufferingWatch
 import com.nuvio.tv.core.player.DeviceMatchScore
+import com.nuvio.tv.core.player.LinkProbe
 import com.nuvio.tv.core.player.PlayBest
 import com.nuvio.tv.core.player.PlaybackLinkCheck
 import com.nuvio.tv.core.player.StreamThroughputStore
 import com.nuvio.tv.core.player.StreamTroubleStore
 import com.nuvio.tv.data.local.BadStreamLinks
 import com.nuvio.tv.domain.model.Stream
-import com.nuvio.tv.ui.screens.stream.bestMatchDetail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,12 +24,13 @@ private const val TAG = "BufferingWatch"
 private const val SOURCE_WAIT_MS = 20_000L
 private const val LIGHTER_TRIES = 3
 
-/** Offered while the link that is playing keeps buffering. */
-data class LighterLinkOffer(val stream: Stream, val detail: String?)
+/** Most times one title moves to a lighter link by itself. After that the connection is the likelier cause. */
+private const val MAX_LIGHTER_SWITCHES = 2
 
 /**
  * Looks once a second whether the film or episode that is on keeps buffering, on any engine. The first time a link
- * does, it is remembered for Play best, and a lighter link is offered. Each link is judged once.
+ * does, it is remembered for Play best, and a link Play best chose makes way for a lighter one. Each link is judged once.
+ * With the sound coming from another source nothing is judged: either of the two may be the slow one.
  */
 internal fun PlayerRuntimeController.watchForBuffering() {
     scope.launch {
@@ -42,6 +43,10 @@ internal fun PlayerRuntimeController.watchForBuffering() {
                 watchedUrl = currentStreamUrl
                 watch = BufferingWatch()
                 linkKeepsBuffering = false
+            }
+            if (hasActiveExternalAudio()) {
+                watch = BufferingWatch()
+                continue
             }
             if (linkKeepsBuffering || !hasRenderedFirstFrame || isInBackground || userPausedManually ||
                 state.error != null || state.playbackEnded || !usesEqualizer(playbackTimeline.value.isLive)
@@ -62,49 +67,48 @@ private fun PlayerRuntimeController.onLinkKeepsBuffering(url: String) {
     StreamTroubleStore.buffered(PlaybackLinkCheck.lastArmedKeys())
     needed?.let { StreamThroughputStore.recordStall(currentAddonName, it) }
     if (size == null) return
-    scope.launch {
+    val chosenByPlayBest = url == autoSelectedSourceUrl
+    val title = "$contentId|$currentVideoId"
+    if (chosenByPlayBest && lighterSwitches.first == title && lighterSwitches.second >= MAX_LIGHTER_SWITCHES) return
+    if (sourceFallbackJob?.isActive == true) return
+    val stillOn = { currentStreamUrl == url && !hasActiveExternalAudio() && !_uiState.value.playbackEnded && !_uiState.value.showSourcesPanel }
+    val job = scope.launch {
         loadSourceStreams(forceRefresh = false)
         withTimeoutOrNull(SOURCE_WAIT_MS) { sourceStreamsJob?.join() }
         val choices = playBestChoices()
-        val lighter = withContext(Dispatchers.Default) {
-            PlayBest.lighter(_uiState.value.sourceAllStreams, choices, size)?.let { LighterLinkOffer(it, bestMatchDetail(it)) }
-        } ?: return@launch
-        if (currentStreamUrl != url || _uiState.value.deadLinkCardVisible || _uiState.value.playbackEnded) return@launch
-        _uiState.update { it.copy(lighterLinkOffer = lighter) }
-    }
-}
-
-/** Plays the lighter link from the same spot; when it can't be opened, the next lighter ones are tried. */
-internal fun PlayerRuntimeController.switchToLighterLink() {
-    val offer = _uiState.value.lighterLinkOffer ?: return
-    dismissLighterLinkOffer()
-    val size = currentVideoSize
-    val fromUrl = currentStreamUrl
-    sourceFallbackJob?.cancel()
-    sourceFallbackJob = scope.launch {
-        val choices = playBestChoices()
         var pool = _uiState.value.sourceAllStreams
-        var next: Stream? = offer.stream
         repeat(LIGHTER_TRIES) {
-            val candidate = next ?: return@repeat
-            val playable = (directDebridResolver.resolveToPlayableStream(candidate, currentSeason, currentEpisode)
-                as? DirectDebridPlayableResult.Success)?.stream
-            if (currentStreamUrl != fromUrl) return@launch
-            if (playable != null && !playable.getStreamUrl().isNullOrBlank()) {
-                switchToSourceStream(playable, listedKey = BadStreamLinks.keyOf(candidate))
+            val candidate = withContext(Dispatchers.Default) { PlayBest.lighter(pool, choices, size) } ?: return@launch
+            if (!stillOn()) return@launch
+            // A link picked by hand stays on. The viewer only hears that there is a lighter one.
+            if (!chosenByPlayBest) {
+                showPlayerTransientNotice(context.getString(R.string.play_best_lighter_in_sources))
                 return@launch
             }
-            StreamTroubleStore.failed(candidate)
+            // This one goes on playing until the other is known to work.
+            val playable = (directDebridResolver.resolveToPlayableStream(candidate, currentSeason, currentEpisode)
+                as? DirectDebridPlayableResult.Success)?.stream
+            val address = playable?.getStreamUrl()
+            val dead = playable == null || address.isNullOrBlank() || LinkProbe.isDead(
+                url = address,
+                headers = playable.behaviorHints?.proxyHeaders?.request,
+                expectedBytes = playable.behaviorHints?.videoSize ?: candidate.behaviorHints?.videoSize,
+                runtimeMinutes = choices.runtimeMinutes,
+                listedBytes = null
+            )
+            if (!stillOn()) return@launch
+            if (!dead && playable != null) {
+                lighterSwitches = title to (if (lighterSwitches.first == title) lighterSwitches.second + 1 else 1)
+                showPlayerTransientNotice(context.getString(R.string.play_best_lighter))
+                switchToSourceStream(playable, listedKey = BadStreamLinks.keyOf(candidate))
+                autoSelectedSourceUrl = currentStreamUrl
+                return@launch
+            }
+            if (LinkProbe.isOnline(context)) StreamTroubleStore.failed(candidate)
             pool = pool.filterNot { it === candidate }
-            next = withContext(Dispatchers.Default) { PlayBest.lighter(pool, choices, size) }
         }
-        // None of them opened: let the user choose.
-        showSourcesPanel()
     }
-}
-
-internal fun PlayerRuntimeController.dismissLighterLinkOffer() {
-    _uiState.update { it.copy(lighterLinkOffer = null) }
+    if (chosenByPlayBest) sourceFallbackJob = job
 }
 
 private fun PlayerRuntimeController.playingMinutes(): Int? =

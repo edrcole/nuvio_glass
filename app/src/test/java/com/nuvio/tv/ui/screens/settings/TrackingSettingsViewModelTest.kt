@@ -53,6 +53,9 @@ class TrackingSettingsViewModelTest {
         }
         val settings = mockk<TraktSettingsDataStore> {
             every { simklAnimeIdPreference } returns MutableStateFlow(SimklAnimeIdPreference.DEFAULT)
+            every { floppyWatchedThresholdPercent } returns MutableStateFlow(
+                TraktSettingsDataStore.DEFAULT_FLOPPY_WATCHED_THRESHOLD_PERCENT
+            )
         }
         val trakt = mockk<TraktAuthDataStore> { every { state } returns flowOf(TraktAuthState()) }
         val simkl = mockk<SimklAuthRepository> { every { state } returns MutableStateFlow(SimklAuthState()) }
@@ -66,7 +69,8 @@ class TrackingSettingsViewModelTest {
         val aniList = mockk<com.nuvio.tv.data.anilist.AniListAuthStore> {
             every { state } returns MutableStateFlow(com.nuvio.tv.data.anilist.AniListAuthState())
         }
-        val viewModel = TrackingSettingsViewModel(controller, settings, mockk(), ratings, trakt, simkl, harness.store, weTrakr, aniList, profiles)
+        val floppy = com.nuvio.tv.data.floppy.FloppyAuthStore(com.nuvio.tv.data.floppy.FakeFloppyPersistence())
+        val viewModel = TrackingSettingsViewModel(controller, settings, mockk(), ratings, trakt, simkl, harness.store, weTrakr, aniList, floppy, profiles)
         runCurrent()
         assertEquals(setOf(TrackingProviderId.MDBLIST), viewModel.uiState.value.connectedProviderIds)
         val previousCount = reconciliations.size

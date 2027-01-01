@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -84,6 +85,7 @@ internal fun LayoutContinueWatchingSection(
     var showSortModeDialog by rememberSaveable { mutableStateOf(false) }
     var showClickActionDialog by rememberSaveable { mutableStateOf(false) }
 
+    HomeCardStyles(uiState, onEvent)
     SettingsToggleRow(
         title = stringResource(R.string.layout_cw_enabled),
         subtitle = stringResource(R.string.layout_cw_enabled_sub),
@@ -92,29 +94,6 @@ internal fun LayoutContinueWatchingSection(
     )
 
     if (uiState.continueWatchingEnabled) {
-        val firstStyleFocusRequester = remember { FocusRequester() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .settingsOptionRow(firstStyleFocusRequester),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            listOf(
-                ContinueWatchingCardStyle.CARD,
-                ContinueWatchingCardStyle.WIDE,
-                ContinueWatchingCardStyle.POSTER
-            ).forEachIndexed { index, style ->
-                CwStyleCard(
-                    style = style,
-                    isSelected = uiState.continueWatchingCardStyle == style,
-                    onClick = { onEvent(LayoutSettingsEvent.SetContinueWatchingCardStyle(style)) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(if (index == 0) Modifier.focusRequester(firstStyleFocusRequester) else Modifier)
-                )
-            }
-        }
-
         val episodeThumbnailsApply = uiState.continueWatchingCardStyle != ContinueWatchingCardStyle.POSTER
         if (episodeThumbnailsApply) {
             SettingsToggleRow(
@@ -200,6 +179,50 @@ internal fun LayoutContinueWatchingSection(
         )
     }
 }
+
+/** One style for Continue Watching, Live TV and Upcoming, and another for the last two if wanted. */
+@Composable
+private fun HomeCardStyles(uiState: LayoutSettingsUiState, onEvent: (LayoutSettingsEvent) -> Unit) {
+    val firstStyle = remember { FocusRequester() }
+    SettingsNote(text = stringResource(R.string.layout_card_style_sub))
+    Row(
+        modifier = Modifier.fillMaxWidth().settingsOptionRow(firstStyle),
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+    ) {
+        ContinueWatchingCardStyle.entries.forEachIndexed { index, style ->
+            CwStyleCard(
+                style = style,
+                isSelected = uiState.continueWatchingCardStyle == style,
+                onClick = { onEvent(LayoutSettingsEvent.SetContinueWatchingCardStyle(style)) },
+                modifier = Modifier.weight(1f).then(if (index == 0) Modifier.focusRequester(firstStyle) else Modifier)
+            )
+        }
+    }
+    val same = stringResource(R.string.layout_same_as_card_style)
+    val options = listOf(SettingsPickerOption<ContinueWatchingCardStyle?>(null, same)) + ContinueWatchingCardStyle.entries.map { SettingsPickerOption<ContinueWatchingCardStyle?>(it, it.label()) }
+    val sub = stringResource(R.string.layout_row_style_sub)
+    // The launcher's Home draws its Live TV row in looks of its own, picked in Settings, Launcher.
+    val launcher by com.nuvio.tv.launcher.LauncherSettings.state.collectAsStateWithLifecycle()
+    if (!launcher.newHome || uiState.selectedLayout != HomeLayout.MODERN) SettingsChoiceRow(
+        title = stringResource(R.string.layout_live_tv_row_style), options = options, selected = uiState.liveTvRowCard.style,
+        valueText = uiState.liveTvRowCard.style?.label() ?: same, subtitle = sub,
+        onSelected = { onEvent(LayoutSettingsEvent.SetLiveTvRowCard(uiState.liveTvRowCard.copy(style = it))) }
+    )
+    SettingsChoiceRow(
+        title = stringResource(R.string.layout_upcoming_row_style), options = options, selected = uiState.upcomingRowCard.style,
+        valueText = uiState.upcomingRowCard.style?.label() ?: same, subtitle = sub,
+        onSelected = { onEvent(LayoutSettingsEvent.SetUpcomingRowCard(uiState.upcomingRowCard.copy(style = it))) }
+    )
+}
+
+@Composable
+private fun ContinueWatchingCardStyle.label(): String = stringResource(
+    when (this) {
+        ContinueWatchingCardStyle.CARD -> R.string.layout_cw_card_style_card
+        ContinueWatchingCardStyle.WIDE -> R.string.layout_cw_card_style_wide
+        ContinueWatchingCardStyle.POSTER -> R.string.layout_cw_card_style_poster
+    }
+)
 
 internal fun LayoutSettingsUiState.focusedPosterHasOptions(): Boolean {
     val modernLandscape = selectedLayout == HomeLayout.MODERN && modernLandscapePostersEnabled
@@ -304,7 +327,9 @@ internal fun LayoutPosterCardSection(
         PresetOption(stringResource(R.string.layout_preset_comfort), 134),
         PresetOption(stringResource(R.string.layout_preset_large), 140)
     )
-    val rowWidthOptions = listOf(
+    // A row's own size takes the place of the shared one; 0 is the same as the other rows.
+    val rowSizeOptions = listOf(
+        PresetOption(stringResource(R.string.layout_same_as_other_rows), 0),
         PresetOption(stringResource(R.string.layout_preset_tiny), 88),
         PresetOption(stringResource(R.string.layout_preset_extra_compact), 96)
     ) + widthOptions
@@ -326,16 +351,16 @@ internal fun LayoutPosterCardSection(
         onSelected = { width -> onEvent(LayoutSettingsEvent.SetHomeTileWidth(width)) }
     )
     OptionRow(
-        title = stringResource(R.string.layout_live_tv_row_width),
-        selectedValue = uiState.liveTvRowWidthDp,
-        options = rowWidthOptions,
-        onSelected = { width -> onEvent(LayoutSettingsEvent.SetLiveTvRowWidth(width)) }
+        title = stringResource(R.string.layout_live_tv_row_size),
+        selectedValue = uiState.liveTvRowCard.size ?: 0,
+        options = rowSizeOptions,
+        onSelected = { size -> onEvent(LayoutSettingsEvent.SetLiveTvRowCard(uiState.liveTvRowCard.copy(size = size.takeIf { it > 0 }))) }
     )
     OptionRow(
-        title = stringResource(R.string.layout_upcoming_row_width),
-        selectedValue = uiState.upcomingRowWidthDp,
-        options = rowWidthOptions,
-        onSelected = { width -> onEvent(LayoutSettingsEvent.SetUpcomingRowWidth(width)) }
+        title = stringResource(R.string.layout_upcoming_row_size),
+        selectedValue = uiState.upcomingRowCard.size ?: 0,
+        options = rowSizeOptions,
+        onSelected = { size -> onEvent(LayoutSettingsEvent.SetUpcomingRowCard(uiState.upcomingRowCard.copy(size = size.takeIf { it > 0 }))) }
     )
     OptionRow(
         title = stringResource(R.string.layout_card_width),
@@ -553,11 +578,7 @@ private fun CwStyleCard(
                     )
                 }
                 Text(
-                    text = when (style) {
-                        ContinueWatchingCardStyle.CARD -> stringResource(R.string.layout_cw_card_style_card)
-                        ContinueWatchingCardStyle.WIDE -> stringResource(R.string.layout_cw_card_style_wide)
-                        ContinueWatchingCardStyle.POSTER -> stringResource(R.string.layout_cw_card_style_poster)
-                    },
+                    text = style.label(),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isSelected || isFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary
                 )

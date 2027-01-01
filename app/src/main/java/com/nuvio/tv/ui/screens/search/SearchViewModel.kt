@@ -96,8 +96,10 @@ class SearchViewModel @Inject constructor(
     private var liveSearchJob: Job? = null
     private var lastRequestKey: String? = null
     private var lastCompletedRequestKey: String? = null
-    private var hasRenderedFirstCatalog = false
-    private var pendingCatalogResponses = 0
+    /** This search has put its first results on screen. */
+    private var hasShownResults = false
+    /** The catalogs this search still waits for. */
+    private val waitingCatalogs = mutableSetOf<String>()
     private var revealBatchAfterNextDiscoverFetch = false
     private var hideUnreleasedContent = false
 
@@ -111,6 +113,9 @@ class SearchViewModel @Inject constructor(
          * it waits longer than the suggestion debounce to avoid a request storm per keystroke.
          */
         const val LIVE_SEARCH_DEBOUNCE_MS = 350L
+
+        /** How long the first answer waits for the other add-ons, so the results change once and not with every answer. */
+        const val GATHER_MS = 700L
 
         const val MAX_SUGGESTIONS = 8
         /** Splits titles and queries into words. */
@@ -514,8 +519,8 @@ class SearchViewModel @Inject constructor(
     private fun resetCatalogAccumulator() {
         catalogsMap.clear()
         catalogOrder.clear()
-        hasRenderedFirstCatalog = false
-        pendingCatalogResponses = 0
+        hasShownResults = false
+        waitingCatalogs.clear()
     }
 
     private fun cancelSearchRun() {
@@ -719,12 +724,12 @@ class SearchViewModel @Inject constructor(
                 if (showingRealRows) state else state.copy(catalogRows = placeholderRows)
             }
 
+            waitingCatalogs.addAll(catalogOrder)
             val jobs = searchTargets.map { (addon, catalog) ->
                 launch {
                     loadCatalog(addon, catalog, query, generation)
                 }
             }
-            pendingCatalogResponses = jobs.size
             activeSearchJobs = jobs
 
             // Wait for all jobs to complete so we can stop showing the global loading state.
@@ -737,6 +742,10 @@ class SearchViewModel @Inject constructor(
                     uiState.value.submittedQuery.trim() == query
                 ) {
                     lastCompletedRequestKey = requestKey
+                    // The last answers and "done" together, or the page would say for a moment that nothing was found.
+                    waitingCatalogs.clear()
+                    catalogRowsUpdateJob?.cancel()
+                    updateCatalogRowsNow()
                     _uiState.update { it.copy(isSearching = false) }
                     // Only explicit submit (or moving into results from the text input — see
                     // rememberSearchFromTextInput)
@@ -761,6 +770,12 @@ class SearchViewModel @Inject constructor(
     ) {
         val supportsSkip = catalog.supportsExtra("skip")
         val skipStep = catalog.skipStep()
+        val key = catalogKey(
+            addonId = addon.id,
+            addonBaseUrl = addon.baseUrl,
+            type = catalog.apiType,
+            catalogId = catalog.id
+        )
         catalogRepository.getCatalog(
             addonBaseUrl = addon.baseUrl,
             addonId = addon.id,
@@ -777,19 +792,13 @@ class SearchViewModel @Inject constructor(
             when (result) {
                 is NetworkResult.Success -> {
                     if (!isCurrentSearch(generation, query)) return@collect
-                    val key = catalogKey(
-                        addonId = addon.id,
-                        addonBaseUrl = addon.baseUrl,
-                        type = catalog.apiType,
-                        catalogId = catalog.id
-                    )
                     catalogsMap[key] = result.data
-                    pendingCatalogResponses = (pendingCatalogResponses - 1).coerceAtLeast(0)
+                    waitingCatalogs.remove(key)
                     scheduleCatalogRowsUpdate()
                 }
                 is NetworkResult.Error -> {
                     if (!isCurrentSearch(generation, query)) return@collect
-                    pendingCatalogResponses = (pendingCatalogResponses - 1).coerceAtLeast(0)
+                    waitingCatalogs.remove(key)
                     // Ignore per-catalog errors unless we have nothing to show.
                     if (catalogsMap.isEmpty()) {
                         _uiState.update { it.copy(error = result.message ?: context.getString(com.nuvio.tv.R.string.search_error_failed)) }
@@ -879,16 +888,23 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun scheduleCatalogRowsUpdate() {
+        if (waitingCatalogs.isNotEmpty() && !hasShownResults) {
+            // The wait counts from the first answer: the next ones don't make it longer.
+            if (catalogRowsUpdateJob?.isActive == true) return
+            catalogRowsUpdateJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(GATHER_MS)
+                if (catalogsMap.values.any { it.items.isNotEmpty() }) {
+                    hasShownResults = true
+                    updateCatalogRowsNow()
+                }
+            }
+            return
+        }
         catalogRowsUpdateJob?.cancel()
         catalogRowsUpdateJob = viewModelScope.launch {
-            if (!hasRenderedFirstCatalog && catalogsMap.isNotEmpty()) {
-                hasRenderedFirstCatalog = true
-                updateCatalogRowsNow()
-                return@launch
-            }
             val debounceMs = when {
-                pendingCatalogResponses > 5 -> 220L
-                pendingCatalogResponses > 0 -> 140L
+                waitingCatalogs.size > 5 -> 220L
+                waitingCatalogs.isNotEmpty() -> 140L
                 else -> 90L
             }
             kotlinx.coroutines.delay(debounceMs)
@@ -898,11 +914,13 @@ class SearchViewModel @Inject constructor(
 
     private fun updateCatalogRowsNow() {
         _uiState.update { state ->
+            // The search before stays up only for a kind nothing has answered yet: mixed into one row, its posters would come and go.
+            val answeredTypes = catalogsMap.values.filter { it.items.isNotEmpty() }.mapTo(HashSet()) { it.apiType.lowercase() }
             val orderedRows = catalogOrder.map { key ->
                 catalogsMap[key]
                     ?: state.catalogRows.find {
-                        it.stableKey() == key
-                    }
+                        it.stableKey() == key && (it.apiType.lowercase() !in answeredTypes || it.items.firstOrNull()?.id?.startsWith("__placeholder_") == true)
+                    }.takeIf { key in waitingCatalogs }
             }.filterNotNull().filter { row ->
                 // Keep placeholder rows (shimmer) and rows with real items.
                 // Drop rows that came back empty from the API.
@@ -923,7 +941,8 @@ class SearchViewModel @Inject constructor(
                 orderedRows
             }
             state.copy(
-                catalogRows = filteredRows
+                catalogRows = filteredRows,
+                catalogQuery = activeSearchQuery ?: state.catalogQuery
             )
         }
     }

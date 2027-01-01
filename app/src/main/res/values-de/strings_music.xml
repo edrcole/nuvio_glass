@@ -607,4 +607,8 @@
     <string name="music_settings_prefer_songs_detail">Wenn ein Musikvideo auftaucht, stattdessen die Albumversion des Songs abspielen. Das Video bleibt im Player verfügbar.</string>
     <string name="music_settings_hide_kids">Kindermusik ausblenden</string>
     <string name="music_settings_hide_kids_detail">Kinderlieder und Kinderkanäle aus Startseite, Mixes und Vorschlägen heraushalten.</string>
+    <string name="music_video_own_sound">Ton des Musikvideos verwenden</string>
+    <string name="music_video_own_sound_detail">Immer synchron zum Bild. Ausschalten, um den Ton des Songs zu behalten.</string>
+    <string name="music_video_sound_video">Ton vom Musikvideo</string>
+    <string name="music_video_sound_song">Ton vom Song</string>
 </resources>

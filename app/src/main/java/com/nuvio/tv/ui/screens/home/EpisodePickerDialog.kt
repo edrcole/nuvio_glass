@@ -31,6 +31,11 @@ import com.nuvio.tv.ui.components.GlassRimColor
 import com.nuvio.tv.ui.components.rememberGlassBackdrop
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 /**
  * Choosing an episode to download, from a series poster.
@@ -88,10 +93,18 @@ internal fun EpisodePickerDialog(
                             containerColor = if (season == state.selectedSeason) {
                                 NuvioTheme.colors.FocusBackground
                             } else {
-                                NuvioTheme.colors.BackgroundCard
+                                buttonGray()
                             },
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(if (season == state.selectedSeason) {
+                                NuvioTheme.colors.FocusBackground
+                            } else {
+                                buttonGray()
+                            }),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Text(stringResource(R.string.episode_picker_season, season))
                     }
@@ -119,9 +132,13 @@ internal fun EpisodePickerDialog(
                             Modifier.fillMaxWidth()
                         },
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),

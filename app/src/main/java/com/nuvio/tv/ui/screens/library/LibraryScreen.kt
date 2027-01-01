@@ -172,6 +172,7 @@ fun LibraryScreen(
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
     onCloudPlaybackResolved: (CloudLibraryPlaybackInfo) -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    onPlayFile: (file: com.nuvio.tv.myfiles.MyFile, startOver: Boolean, wholeFolder: Boolean) -> Unit = { _, _, _ -> },
     /** A downloaded title was pressed: play it from the file on this device. */
     onPlayDownload: (com.nuvio.tv.core.downloads.VodDownloads.Item) -> Unit = {},
     /** A downloaded title was held: remove it. */

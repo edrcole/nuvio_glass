@@ -28,6 +28,7 @@ In accordance with **Section 5(a) of the GNU General Public License, version 3 (
 | `2026-12-28` | `172e7630e` | Initial Nuvio Glass fork branched from `zoga2o3-ops/Nuvio-One` |
 | `2026-12-28` | `c08f270e7` | Upstream sync with `zoga2o3-ops/Nuvio-One` (preserving Nuvio Glass branding) |
 | `2026-12-29` | `b5c3ed57b` | Merged `zoga2o3-ops/Nuvio-One` `1.2.0-beta.8.2` preserving Nuvio Glass features and branding |
+| `2027-01-01` | `upstream-beta91` | Merged `zoga2o3-ops/Nuvio-One` `1.2.0-beta.9.1` (Launcher, Wear OS/Phone remote, Kids profile, My Files, DirectMux, Even Out Volume & Boost, OneTube/Music/Sports updates) preserving Nuvio Glass UI, Search, Calendar, Library, Custom Pages, and default layout |
 
 ---
 
@@ -74,3 +75,7 @@ All core features inherited from `NuvioTV`, `NuvioPlusIPTV`, and `Nuvio One` rem
 | `v1.1.1` | `2026-12-29` | `dd52718` | Restored Nuvio Glass icons/wordmark, persistent Liquid Glass sidebar, custom page reorder fix |
 | `v1.1.2` | `2026-12-30` | `8adc2b4` | Player & Library Liquid Glass, Apple TV franchise cards, Calendar segmented bars |
 | `v1.1.3` | `2026-12-30` | `630f80c` | Netflix-style Search + Curio, Pin Search, Library & Calendar Liquid Glass redesign, Franchise inset |
+
+| `v1.1.4` | `2026-12-30` | `27718af` | Unified Liquid Glass UI components, Netflix+Curio Search with Mic/Explore, Custom Page keyboard & catalog reorder fixes, Library & Calendar refinements |
+| `v1.1.5` | `2026-12-31` | `340bb50` | Crystal-clear Liquid Glass, centered pill buttons, Liquid Glass Rate & choices, fixed Netflix Search + vertical Curio posters, Calendar LayerBackdrop + Filtri + expandable List rows |
+| `v1.1.6` | `2027-01-01` | — | Merged `zoga2o3-ops/Nuvio-One` `1.2.0-beta.9.1` (Launcher, Phone/Wear OS remote, Kids profile, My Files, DirectMux, Volume Boost, OneTube/Music/Sports updates) while keeping Nuvio Glass UI & default layout |

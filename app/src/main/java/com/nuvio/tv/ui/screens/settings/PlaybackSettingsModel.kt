@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
@@ -32,6 +33,7 @@ internal enum class PlaybackSection(
     SKIP_SEGMENTS(R.string.playback_section_skip, R.string.playback_section_skip_desc, Icons.Default.FastForward),
     PLAYER_INTERFACE(R.string.playback_section_interface, R.string.playback_section_interface_desc, Icons.Default.Layers),
     SEEK_THUMBNAILS(R.string.playback_section_seek_thumbnails, R.string.playback_section_seek_thumbnails_desc, Icons.Default.Image),
+    VOLUME(R.string.volume_section, R.string.volume_section_desc, Icons.Default.GraphicEq),
     AUDIO(R.string.audio_section, R.string.playback_section_audio_only_desc, Icons.AutoMirrored.Filled.VolumeUp),
     SUBTITLES(R.string.playback_section_subtitles, R.string.playback_section_subtitles_desc, Icons.Default.Subtitles),
     VIDEO(R.string.video_section, R.string.playback_section_video_desc, Icons.Default.VideoSettings),
@@ -70,6 +72,8 @@ internal enum class PlaybackDialog {
     AUDIO_OUTPUT_CHANNELS,
     DOWNMIX_LFE_LEVEL,
     NIGHT_MODE,
+    EVEN_VOLUME,
+    VOLUME_BOOST,
     SOUND_OUTPUT,
     SUBTITLE_LANGUAGE,
     SECONDARY_SUBTITLE_LANGUAGE,

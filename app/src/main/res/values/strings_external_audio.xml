@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_external_source_choose">Audio from another source</string>
+    <string name="audio_external_source_choose_help">Another language or better sound</string>
+    <string name="audio_external_source_other">Choose a different source</string>
+    <string name="audio_in_this_video">In this video</string>
+    <string name="audio_from_other_source">From another source: %1$s</string>
+    <string name="audio_external_source_all">All</string>
+    <string name="audio_external_source_no_language">Language not listed</string>
+    <string name="audio_external_source_same_version">Same version</string>
+    <string name="audio_external_source_getting">Getting the sound. Your video keeps playing.</string>
+    <string name="audio_external_source_not_opened">Couldn\'t be opened. Try another one.</string>
+    <string name="audio_external_source_looking">Looking for sources...</string>
+    <string name="audio_external_source_none">No sources with sound to use were found.</string>
+    <string name="audio_auto_sync">Sync automatically</string>
+    <string name="audio_auto_sync_help">Lines it up with your video\'s own sound</string>
+    <string name="audio_auto_sync_running">Comparing the two sounds...</string>
+    <string name="audio_auto_sync_matched">Matched. Moved by %1$d ms.</string>
+    <string name="audio_auto_sync_failed">Couldn\'t match them. Adjust it by hand.</string>
+    <string name="audio_merge_length_warning_shorter">This source is %1$s shorter than your video, so the sound may drift. A source marked Same version fits better.</string>
+    <string name="audio_merge_length_warning_longer">This source is %1$s longer than your video, so the sound may drift. A source marked Same version fits better.</string>
+    <plurals name="audio_external_source_left_out">
+        <item quantity="one">%1$d link isn\'t shown because its sound can\'t be used on its own (torrents, live streams).</item>
+        <item quantity="other">%1$d links aren\'t shown because their sound can\'t be used on its own (torrents, live streams).</item>
+    </plurals>
+    <string name="audio_external_source_addon">External audio</string>
+    <string name="audio_external_source_failed">That audio source couldn\'t be played. Using this video\'s own audio.</string>
+    <string name="audio_external_source_unsupported">This source can\'t be used for audio with the active player. Use an ordinary video file with the standard player.</string>
+    <string name="licenses_attributions_directmux_title">Nuvio-DirectMux</string>
+    <string name="licenses_attributions_directmux_body">Separate audio source support adapted from CRaulD\'s Nuvio-DirectMux, used under the GNU General Public License v3.0 and modified for Nuvio TV.</string>
+    <string name="audio_external_source_surround">5.1 or 7.1</string>
+    <string name="audio_external_source_stereo">Stereo</string>
+    <string name="audio_external_source_lossless">Lossless</string>
+    <string name="audio_external_source_every">Show all %1$d sources</string>
+    <string name="audio_external_source_every_help">More copies with the same languages and sound</string>
+    <string name="audio_external_source_clear">Clear filters</string>
+    <string name="audio_external_source_no_match">No source matches these filters.</string>
+    <string name="audio_external_source_not_in_it">This source has no %1$s sound after all. It has: %2$s.</string>
+    <string name="audio_external_source_unnamed">This source lists %1$s, but it doesn’t have sound for all of them and doesn’t say which it has.</string>
+</resources>

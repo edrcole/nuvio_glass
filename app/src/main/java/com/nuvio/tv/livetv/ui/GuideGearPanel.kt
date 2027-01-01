@@ -296,6 +296,9 @@ private fun StageGuideOptions(
             Modifier.focusRequester(first), onFilters
         )
         line(stringResource(R.string.iptv_gg_update_all), null, action = onUpdate)
+        line(uiText("Group channels by"), uiText(if (settings.look.byCategory) "Category" else "Playlist")) {
+            onChange { it.copy(look = it.look.copy(byCategory = !it.look.byCategory)) }
+        }
         heading(R.string.iptv_gg_info_panel)
         toggle(stringResource(R.string.iptv_gg_info_panel), settings.showProgramDetails) { onChange { it.copy(showProgramDetails = !it.showProgramDetails) } }
         toggle(stringResource(R.string.iptv_gg_preview), settings.showPreview) { onChange { it.copy(showPreview = !it.showPreview) } }

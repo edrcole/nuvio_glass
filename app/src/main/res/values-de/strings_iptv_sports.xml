@@ -130,4 +130,9 @@
     <string name="iptv_sports_from_addons">"VON DEINEN ADD-ONS"</string>
     <string name="iptv_sports_finding_highlights">"Highlights werden gesucht?"</string>
     <string name="iptv_sports_no_official_highlights">"Noch keine offiziellen Highlights f?r dieses Spiel."</string>
+    <string name="iptv_sports_games_on_my_sports">"Spiele in Meine Sportarten"</string>
+    <string name="iptv_sports_follow_all_games">"Alle Spiele"</string>
+    <string name="iptv_sports_follow_top25_only">"Nur Top 25"</string>
+    <string name="iptv_sports_top25_only_help">"Nur Top 25 zeigt Spiele, in denen mindestens ein Team im aktuellen Ranking steht. Direkt gefolgte Teams, Erinnerungen und Einzelspiel-Benachrichtigungen bleiben. Die Ligaseite unter Alle Events zeigt weiterhin alle Spiele."</string>
+    <string name="iptv_sports_rankings_unavailable">"Rankings für %1$s sind noch nicht verfügbar. Top-25-Spiele erscheinen, sobald sie geladen sind."</string>
 </resources>

@@ -130,4 +130,9 @@
     <string name="iptv_sports_from_addons">"DE VOS EXTENSIONS"</string>
     <string name="iptv_sports_finding_highlights">"Recherche des temps forts?"</string>
     <string name="iptv_sports_no_official_highlights">"Pas encore de temps forts officiels pour ce match."</string>
+    <string name="iptv_sports_games_on_my_sports">"Matchs dans Mes sports"</string>
+    <string name="iptv_sports_follow_all_games">"Tous les matchs"</string>
+    <string name="iptv_sports_follow_top25_only">"Top 25 uniquement"</string>
+    <string name="iptv_sports_top25_only_help">"Top 25 uniquement affiche les matchs où l\'une des équipes figure au classement actuel. Les équipes suivies directement, les rappels et les alertes de match individuel restent. La page de la ligue dans Tous les événements affiche toujours tous les matchs."</string>
+    <string name="iptv_sports_rankings_unavailable">"Le classement n\'est pas encore disponible pour %1$s. Les matchs du Top 25 apparaîtront dès son chargement."</string>
 </resources>

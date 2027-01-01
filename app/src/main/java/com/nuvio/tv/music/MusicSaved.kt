@@ -131,14 +131,23 @@ internal object MusicSaved {
     }
 
     private fun tellAccount(album: SavedAlbum, saved: Boolean) {
-        val owner = slot
         scope.launch {
             if (!MusicAccountRepository.isSignedIn()) return@launch
-            val id = album.playlistId ?: YtMusicRepository.albumPlaylistId(album.browseId).getOrNull() ?: return@launch
-            val sent = if (saved) MusicAccountRepository.saveAlbum(id) else MusicAccountRepository.unsaveAlbum(id)
-            sent.onFailure { Log.w(TAG, "The account did not take the album change: ${it.javaClass.simpleName}") }
-            if (saved && album.playlistId == null) noteId(owner, album.browseId, id)
+            MusicAccountQueue.enqueue(
+                MusicWrite(
+                    kind = if (saved) MusicWriteKind.SAVE_ALBUM else MusicWriteKind.UNSAVE_ALBUM,
+                    playlistId = album.playlistId.orEmpty(),
+                    videoId = album.browseId,
+                    name = album.title
+                )
+            )
         }
+    }
+
+    /** Remembers the playlist id the queue resolved for an album saved here. */
+    @Synchronized
+    internal fun recordPlaylistId(browseId: String, playlistId: String) {
+        noteId(slot, browseId, playlistId)
     }
 
     /** Remembers the album's playlist id, so taking it out later needs no second lookup. */

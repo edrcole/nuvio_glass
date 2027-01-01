@@ -1,3 +1,4 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.player
 
 import android.content.Context
@@ -32,10 +33,39 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
 
     private var initialized = false
     private val playbackFailure = AtomicReference<String?>(null)
+    private var lastVideoUrl: String? = null
+    private var lastVideoHeaders: Map<String, String> = emptyMap()
+    private var pendingExternalAudioUrl: String? = null
+    private var pendingExternalAudioHeaders: Map<String, String>? = null
+    private var pendingExternalAudioLanguage: String? = null
+    private var externalAudioAddedForCurrentLoad: Boolean = false
     private val failureObserver = object : MPV.EventObserver {
         override fun event(eventId: Int, data: MPVNode) {
             if (eventId == MPV.mpvEvent.MPV_EVENT_END_FILE) {
                 mpvPlaybackFailure(data)?.let(playbackFailure::set)
+            } else if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) {
+                val extUrl = pendingExternalAudioUrl
+                if (!externalAudioAddedForCurrentLoad && !extUrl.isNullOrBlank()) {
+                    externalAudioAddedForCurrentLoad = true
+                    val safeHeaders = ExternalAudioMergePolicy.effectiveAudioHeaders(
+                        videoUrl = lastVideoUrl,
+                        audioUrl = extUrl,
+                        videoHeaders = lastVideoHeaders,
+                        audioHeaders = pendingExternalAudioHeaders
+                    )
+                    val swapHeaders = safeHeaders != lastVideoHeaders
+                    runCatching {
+                        if (swapHeaders) applyHeaders(safeHeaders)
+                        mpv.command("audio-add", extUrl, "auto")
+                        selectBestExternalAudioTrack(pendingExternalAudioLanguage)
+                    }.onFailure {
+                        Log.w(TAG, "External audio-add failed: ${it.javaClass.simpleName}")
+                    }.also {
+                        if (swapHeaders) {
+                            runCatching { applyHeaders(lastVideoHeaders) }
+                        }
+                    }
+                }
             }
         }
         override fun eventProperty(property: String) = Unit
@@ -47,6 +77,47 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     }
 
     fun consumePlaybackFailure(): String? = playbackFailure.getAndSet(null)
+
+    fun setExternalAudioUrl(
+        audioUrl: String?,
+        audioHeaders: Map<String, String>? = null,
+        preferredLanguage: String? = null
+    ) {
+        pendingExternalAudioUrl = ExternalAudioMergePolicy.normalizeAudioUrl(audioUrl)
+        pendingExternalAudioHeaders = audioHeaders?.takeIf { it.isNotEmpty() }
+        pendingExternalAudioLanguage = preferredLanguage?.trim()?.takeIf { it.isNotEmpty() }
+        externalAudioAddedForCurrentLoad = false
+    }
+
+    private fun selectBestExternalAudioTrack(preferredLanguage: String?) {
+        val count = mpv.getPropertyInt("track-list/count") ?: return
+        val normalizedPref = preferredLanguage?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val prefPrefix = normalizedPref?.substringBefore('-')?.substringBefore('_')
+        var firstExternalId: Int? = null
+        var matchingExternalId: Int? = null
+        for (i in 0 until count) {
+            val type = mpv.getPropertyString("track-list/$i/type")?.lowercase(Locale.ROOT)
+            if (type != "audio") continue
+            if (mpv.getPropertyBoolean("track-list/$i/external") != true) continue
+            val id = mpv.getPropertyInt("track-list/$i/id") ?: continue
+            if (firstExternalId == null) firstExternalId = id
+            val lang = mpv.getPropertyString("track-list/$i/lang")?.trim()?.lowercase(Locale.ROOT)
+            if (prefPrefix != null && lang != null) {
+                val matches = lang == normalizedPref ||
+                    lang == prefPrefix ||
+                    lang.startsWith("$prefPrefix-") ||
+                    (prefPrefix == "pt" && (lang == "por" || lang == "pob")) ||
+                    (prefPrefix == "por" && (lang == "pt" || lang.startsWith("pt-") || lang == "pob"))
+                if (matches) {
+                    matchingExternalId = id
+                    break
+                }
+            }
+        }
+        val chosenId = matchingExternalId ?: firstExternalId ?: return
+        mpv.setPropertyInt("aid", chosenId)
+    }
+
     private var hasQueuedInitialMedia = false
     private var lastMediaRequestKey: String? = null
     private var pendingInitialMediaUrl: String? = null
@@ -100,6 +171,7 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         startPercent: Float? = null
     ) {
         playbackFailure.set(null)
+        externalAudioAddedForCurrentLoad = false
         ensureInitialized()
         val percentStart = startPercent?.takeIf { startPositionMs <= 0L && it > 0f && it < 100f }
         val requestKey = buildMediaRequestKey(url = url, headers = headers) +
@@ -109,6 +181,8 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             return
         }
         applyHeaders(headers)
+        lastVideoUrl = url
+        lastVideoHeaders = headers
         markMediaRequested(url)
         val startValue = when {
             startPositionMs > 0L -> String.format(Locale.US, "+%.3f", startPositionMs / 1000.0)
@@ -183,9 +257,12 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
     }
 
     fun setMediaUsingLoadfile(url: String, headers: Map<String, String>) {
+        externalAudioAddedForCurrentLoad = false
         ensureInitialized()
         val requestKey = buildMediaRequestKey(url = url, headers = headers)
         applyHeaders(headers)
+        lastVideoUrl = url
+        lastVideoHeaders = headers
         markMediaRequested(url)
         pendingInitialMediaUrl = null
         pendingInitialStartOption = null

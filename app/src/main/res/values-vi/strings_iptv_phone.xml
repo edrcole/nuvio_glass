@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Thêm vào TV"</string>
     <string name="iptv_phone_instructions">"Điền thông tin rồi chạm Gửi tới TV. Nó sẽ xuất hiện trên TV ngay."</string>
     <string name="iptv_phone_what_to_add">"Thêm gì"</string>
-    <string name="iptv_phone_m3u_tab">"Liên kết M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Chỉ EPG"</string>
     <string name="iptv_phone_name_label">"Tên (không bắt buộc)"</string>
     <string name="iptv_phone_provider_placeholder">"Nhà cung cấp của tôi"</string>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="volume_section">Volumen</string>
+    <string name="volume_section_desc">Aumento de volumen, modo nocturno y volumen parejo</string>
+    <string name="volume_even">Igualar el volumen</string>
+    <string name="volume_even_help">Mantiene los canales y vídeos a un volumen parecido, para no tener que buscar el mando al cambiar. El sonido Dolby y DTS enviado a una barra de sonido o receptor no cambia.</string>
+    <string name="volume_even_live">TV en directo y OneTube</string>
+    <string name="volume_even_all">Todo</string>
+    <string name="volume_even_value">Igualar el volumen: %1$s</string>
+    <string name="volume_boost_help">Hace que las películas, series y OneTube suenen más fuerte, conteniendo los picos para que no distorsionen.</string>
+    <string name="volume_boost_keep">Mantener el aumento para el siguiente vídeo</string>
+    <string name="volume_boost_keep_help">Si está desactivado, el aumento elegido en el reproductor termina con ese vídeo.</string>
+    <string name="remote_group_arrows">Flechas y OK</string>
+    <string name="remote_group_back">Atrás, Menú e Info</string>
+    <string name="remote_group_channels">Canales y guía</string>
+    <string name="remote_group_playback">Reproducción</string>
+    <string name="remote_group_colors">Colores y números</string>
+    <string name="remote_group_extra">Tus botones adicionales</string>
+    <string name="remote_group_changed">%1$d cambiados</string>
+    <string name="remote_find_fix">Buscar y arreglar</string>
+</resources>

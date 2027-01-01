@@ -166,4 +166,33 @@
         <item quantity="one">%1$s com este filme</item>
         <item quantity="other">%1$s com este filme</item>
     </plurals>
+    <string name="community_all_languages">Todos os idiomas</string>
+    <string name="community_lang_first">%1$s primeiro, depois os outros idiomas</string>
+    <string name="community_lang_only">Somente %1$s</string>
+    <string name="community_lang_none">Ainda não há nada neste idioma.</string>
+    <string name="community_lang_yours">%1$s (o seu)</string>
+    <string name="community_see_map">Ver mapa de rotas</string>
+    <string name="community_see_channel">Ver canal</string>
+    <string name="community_translated">Traduzido do %1$s</string>
+    <string name="community_written">Em %1$s</string>
+    <string name="community_no_translation">Em %1$s. A tradução não está disponível no momento.</string>
+    <string name="community_show_original">Mostrar original</string>
+    <string name="community_translate">Traduzir</string>
+    <string name="studio_day_at">%1$s às %2$s</string>
+    <string name="studio_no_slots_shuffled">Sem horários, tudo embaralhado o dia todo</string>
+    <string name="studio_no_slots_in_order">Sem horários, tudo em ordem o dia todo</string>
+    <string name="studio_set_time">Algo em um horário fixo</string>
+    <string name="studio_until_then">Até lá, tudo passa o dia todo</string>
+    <string name="studio_all_seasons">Todas as temporadas</string>
+    <string name="studio_select_all">Selecionar tudo</string>
+    <string name="studio_deselect_all">Desmarcar tudo</string>
+    <string name="studio_release">Versão</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">%1$d horário, embaralhado no resto do dia</item>
+        <item quantity="other">%1$d horários, embaralhado no resto do dia</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">%1$d horário, em ordem no resto do dia</item>
+        <item quantity="other">%1$d horários, em ordem no resto do dia</item>
+    </plurals>
 </resources>

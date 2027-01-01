@@ -230,6 +230,26 @@ internal open class BrowseService2 {
         return RetrofitHelper.get(result)?.let { WatchNexContinuationMediaGroup(it, options) }
     }
 
+    fun getMusicLikedPlaylists(): MediaGroup? =
+        getMusicLibraryFeed { BrowseApiHelper.getMusicLikedPlaylistsContinuation(it) }
+
+    fun getMusicLikedAlbums(): MediaGroup? =
+        getMusicLibraryFeed { BrowseApiHelper.getMusicLikedAlbumsContinuation(it) }
+
+    fun getMusicLibraryTrackArtists(): MediaGroup? =
+        getMusicLibraryFeed { BrowseApiHelper.getMusicLibraryTrackArtistsContinuation(it) }
+
+    fun getMusicLibraryArtists(): MediaGroup? =
+        getMusicLibraryFeed { BrowseApiHelper.getMusicLibraryArtistsContinuation(it) }
+
+    private fun getMusicLibraryFeed(query: (AppClient) -> String): MediaGroup? {
+        val options = MediaGroupOptions.create(MediaGroup.TYPE_MUSIC)
+        val result = mBrowseApi.getContinuationResultTV(query(options.clientTV))
+
+        // Errors are surfaced so the caller can tell a refused or failed load from a really empty list.
+        return RetrofitHelper.getWithErrors(result)?.let { WatchNexContinuationMediaGroup(it, options) }
+    }
+
     fun getNewMusicAlbums(): MediaGroup? {
         val result = mBrowseApi.getBrowseResult(BrowseApiHelper.getNewMusicAlbumsQuery())
 

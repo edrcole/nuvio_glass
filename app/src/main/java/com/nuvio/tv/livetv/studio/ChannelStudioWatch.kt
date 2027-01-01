@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.studio
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,33 +42,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.platform.LocalDensity
-import com.nuvio.tv.livetv.ui.drawGuideBackdrop
-import com.nuvio.tv.livetv.ui.drawThemeGlow
-import com.nuvio.tv.livetv.ui.liveCorner
-import com.nuvio.tv.livetv.ui.rememberDelayedTrue
-import com.nuvio.tv.livetv.ui.resolveBackdrop
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.coerceAtMost
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -92,20 +84,25 @@ import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.livetv.ui.guideSurfaceVariant
+import com.nuvio.tv.livetv.ui.liveCorner
+import com.nuvio.tv.livetv.ui.rememberDelayedTrue
 import com.nuvio.tv.ui.scale.LocalSectionScales
 import com.nuvio.tv.ui.scale.SectionScaleHost
-import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.uiText
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /** The card open over the page while something to watch is picked. */
 internal enum class WatchCard { CHOOSE, CHANNELS, TITLES, EPISODES, SOURCES }
 
 /** A movie or an episode in the small player, and which release of it (null: the best that works). */
-internal data class WatchTitle(val entry: CustomChannelEntry, val pin: ChannelPin?)
+internal data class WatchTitle(
+    val entry: CustomChannelEntry,
+    val pin: ChannelPin?,
+    val sources: com.nuvio.tv.livetv.data.ChannelSources = com.nuvio.tv.livetv.data.ChannelSources.NONE
+)
 
 /** The video beside the page: Live TV or a title, while the channel is built. */
 @Stable
@@ -161,10 +158,14 @@ internal class StudioWatch {
         on = true
     }
 
-    fun watch(entry: CustomChannelEntry, pin: ChannelPin?) {
+    fun watch(
+        entry: CustomChannelEntry,
+        pin: ChannelPin?,
+        sources: com.nuvio.tv.livetv.data.ChannelSources = com.nuvio.tv.livetv.data.ChannelSources.NONE
+    ) {
         live = null
         attempt = 0
-        title = WatchTitle(entry, pin)
+        title = WatchTitle(entry, pin, sources)
         on = true
         card = null
     }
@@ -267,9 +268,9 @@ private fun Modifier.overPicture(w: StudioWatch): Modifier = layout { measurable
     layout(constraints.maxWidth, constraints.maxHeight) { picture.place(at.left.roundToInt(), at.top.roundToInt()) }
 }
 
-/** The picture itself, over the room left for it on the page. [glowHeight]: how far down the page's glow reaches. */
+/** The picture itself, over the room left for it on the page. */
 @Composable
-internal fun StudioVideo(s: ChannelStudioState, vm: ChannelStudioViewModel, settings: LiveTvSettings, glowHeight: Float) {
+internal fun StudioVideo(s: ChannelStudioState, vm: ChannelStudioViewModel, settings: LiveTvSettings) {
     val w = s.watch
     if (!w.on || w.place == null) return
     val state by vm.playback.collectAsState()
@@ -280,7 +281,7 @@ internal fun StudioVideo(s: ChannelStudioState, vm: ChannelStudioViewModel, sett
         modifier = Modifier.overPicture(w),
         onAttached = { vm.player.onSurfaceAttached() }
     )
-    PictureCorners(w, settings.guideBackdrop, glowHeight)
+    PictureCorners(w)
     // Only while there is no picture to look at.
     val failed = state.error != null && (w.title == null || w.title?.pin != null || w.attempt >= 3)
     val starting = rememberDelayedTrue(!failed && (state.isBuffering || state.channelKey == null), 1_200)
@@ -291,27 +292,14 @@ internal fun StudioVideo(s: ChannelStudioState, vm: ChannelStudioViewModel, sett
 
 /**
  * Rounded corners for the picture. A video layer can't be cut to a shape on most TVs, so its corners are
- * painted over with exactly what is behind them, as the guide does for its own preview.
+ * painted over with the black that is behind them, as the guide does for its own preview.
  */
 @Composable
-private fun PictureCorners(w: StudioWatch, backdropKey: String, glowHeight: Float) {
-    val backdrop = resolveBackdrop(backdropKey)
-    val page = NuvioTheme.colors.Background
-    val accent = NuvioTheme.colors.Secondary
-    val glowTop = NuvioTheme.colors.BackgroundElevated
+private fun PictureCorners(w: StudioWatch) {
     val corner = with(LocalDensity.current) { liveCorner().toPx() }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = constraints.maxWidth.toFloat()
-        val high = constraints.maxHeight.toFloat()
-        Canvas(Modifier.overPicture(w).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-            val at = w.place ?: return@Canvas
-            translate(-at.left.roundToInt().toFloat(), -at.top.roundToInt().toFloat()) {
-                drawRect(page, size = Size(wide, high))
-                drawGuideBackdrop(backdrop, wide, high)
-                drawThemeGlow(accent, glowTop, wide, glowHeight, backdrop)
-            }
-            drawRoundRect(Color.Black, cornerRadius = CornerRadius(corner, corner), blendMode = BlendMode.Clear)
-        }
+    Canvas(Modifier.overPicture(w).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        drawRect(Color.Black)
+        drawRoundRect(Color.Black, cornerRadius = CornerRadius(corner, corner), blendMode = BlendMode.Clear)
     }
 }
 
@@ -447,7 +435,8 @@ private fun ChannelsCard(s: ChannelStudioState, live: LiveTvViewModel, settings:
     LaunchedEffect(channels == null) { w.loading = channels == null }
     DisposableEffect(Unit) { onDispose { w.loading = false } }
     val openGroup = remember { FocusRequester() }
-    val sourceNames by live.playlistNames.collectAsState()
+    val playlists by live.playlistNames.collectAsState()
+    val sourceNames = com.nuvio.tv.livetv.ui.headingNames(playlists)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             StudioHeading(uiText("Channels"), Modifier.weight(1f))
@@ -477,7 +466,7 @@ private fun ChannelsCard(s: ChannelStudioState, live: LiveTvViewModel, settings:
                     val g = lines[i].second
                     if (g == null) StudioHint(lines[i].first, Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp), maxLines = 1)
                     else StudioRow(
-                        s, "cg-${g.id}", g.title, value = g.count.takeIf { !g.locked && it > 0 }?.toString(),
+                        s, "cg-${g.id}", com.nuvio.tv.livetv.ui.groupTitle(g), value = g.count.takeIf { !g.locked && it > 0 }?.toString(),
                         modifier = if (g.id == group?.id) Modifier.focusRequester(openGroup) else Modifier,
                         selected = !finding && g.id == group?.id,
                         onFocus = { w.group = g.id; w.channelQuery = "" },
@@ -666,8 +655,7 @@ private fun EpisodesCard(s: ChannelStudioState) {
                 val on = season == w.season
                 StudioButton(
                     s, "ws-$season", if (season == 0) uiText("Specials") else uiText("Season %1\$d", season), if (on) Modifier.focusRequester(open) else Modifier,
-                    idle = if (on) slotColor() else guideSurface(), idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary,
-                    onFocus = { w.season = season }, onClick = { w.season = season }
+                    on = on, onFocus = { w.season = season }, onClick = { w.season = season }
                 )
             }
         }
@@ -695,7 +683,7 @@ private fun SourcesCard(s: ChannelStudioState, vm: ChannelStudioViewModel) {
     val entry = w.entry ?: return
     PosterCard(title, uiText("%1\$s, %2\$s. Pick a source to play in the small player.", entry.placeName(), studioLengthText(entry.durationMs))) {
         ReleaseList(s, vm, StudioPick(title.key, title.name, entry), "wr", onPlay = { pin ->
-            w.watch(entry, pin)
+            w.watch(entry, pin, s.def.sources)
             s.focusOn("watch")
         }) {}
     }

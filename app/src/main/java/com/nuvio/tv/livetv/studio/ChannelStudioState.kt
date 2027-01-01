@@ -69,6 +69,9 @@ internal class ChannelStudioState(initial: CustomChannelDef, private val saved: 
     var season by mutableIntStateOf(1)
     var pick by mutableStateOf<StudioPick?>(null)
     var sourceKey by mutableStateOf(WHOLE_CHANNEL)
+    /** The title of the highlighted line in the preview. */
+    var previewed by mutableStateOf<String?>(null)
+    var audioLanguagePicker by mutableStateOf<String?>(null)
     var askToSave by mutableStateOf(false)
     var renaming by mutableStateOf(false)
 

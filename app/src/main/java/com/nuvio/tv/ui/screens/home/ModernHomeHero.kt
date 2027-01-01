@@ -387,6 +387,10 @@ internal fun HeroTitleBlock(
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     trailerPlaying: () -> Boolean = { false },
     descriptionAutoScrollEnabled: Boolean = false,
+    /** A shorter block, for a Home with a bar of icons above it. */
+    compact: Boolean = false,
+    /** Something else is drawn in this place for now. */
+    hidden: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     // The providers read hero state that is rewritten on every focus move, often with an equal
@@ -412,7 +416,9 @@ internal fun HeroTitleBlock(
     }
 
     val displayPreview = if (!isEnriching && currentPreview != null) currentPreview else stablePreview
-    if (displayPreview == null) return
+    val latestHidden = rememberUpdatedState(hidden)
+    val hiddenNow by remember { derivedStateOf { latestHidden.value() } }
+    if (displayPreview == null || hiddenNow) return
     
     Box(
         modifier = modifier,
@@ -425,7 +431,8 @@ internal fun HeroTitleBlock(
             mdbListShowOnHero = mdbListShowOnHero,
             mdbListRatingOrder = mdbListRatingOrder,
             trailerPlaying = trailerPlaying,
-            descriptionAutoScrollEnabled = descriptionAutoScrollEnabled
+            descriptionAutoScrollEnabled = descriptionAutoScrollEnabled,
+            compact = compact
         )
     }
 }
@@ -438,11 +445,13 @@ private fun HeroTitleContent(
     mdbListShowOnHero: Boolean = false,
     mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
     trailerPlaying: () -> Boolean = { false },
-    descriptionAutoScrollEnabled: Boolean = false
+    descriptionAutoScrollEnabled: Boolean = false,
+    compact: Boolean = false
 ) {
     val preview = previewProvider() ?: return
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val descriptionMaxLines = 4
+    val descriptionMaxLines = if (compact) 3 else 4
+    val logoHeight = if (compact) 68.dp else 100.dp
     val descriptionScale = if (portraitMode) 0.90f else 1f
     val titleScale = if (portraitMode) 0.92f else 1f
     val metaScale = 1f
@@ -455,7 +464,7 @@ private fun HeroTitleContent(
     val labelMedium = MaterialTheme.typography.labelMedium
     val bodyMedium = MaterialTheme.typography.bodyMedium
     val logoMaxWidthPx = remember(density) { with(density) { 220.dp.roundToPx() } }
-    val logoHeightPx = remember(density) { with(density) { 100.dp.roundToPx() } }
+    val logoHeightPx = remember(density, logoHeight) { with(density) { logoHeight.roundToPx() } }
 
     val logoModel = remember(context, preview.logo, logoMaxWidthPx, logoHeightPx) {
         preview.logo?.let {
@@ -499,7 +508,7 @@ private fun HeroTitleContent(
                 contentDescription = preview.title,
                 onError = { logoLoadFailed = true },
                 modifier = Modifier
-                    .height(100.dp)
+                    .height(logoHeight)
                     .widthIn(min = 100.dp, max = 220.dp)
                     .fillMaxWidth(),
                 contentScale = ContentScale.Fit,
@@ -708,14 +717,16 @@ private fun HeroTitleContent(
         }
 
         preview.description?.takeIf { it.isNotBlank() }?.let { description ->
-            AutoScrollingText(
+            if (compact && !descriptionAutoScrollEnabled) com.nuvio.tv.launcher.LauncherDescription(
+                description, Modifier.graphicsLayer { alpha = metaAlpha }
+            ) else AutoScrollingText(
                 text = description,
                 style = scaledDescriptionStyle.copy(textDirection = description.contentTextDirection()),
                 color = NuvioTheme.colors.TextPrimary,
                 maxLines = descriptionMaxLines,
                 autoScrollEnabled = descriptionAutoScrollEnabled,
                 paused = trailerPlaying,
-                modifier = Modifier.graphicsLayer { alpha = metaAlpha }
+                modifier = (if (compact) Modifier.widthIn(max = 390.dp) else Modifier).graphicsLayer { alpha = metaAlpha }
             )
         }
     }

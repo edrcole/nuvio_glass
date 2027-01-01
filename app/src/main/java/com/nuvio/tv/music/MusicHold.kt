@@ -242,7 +242,7 @@ internal fun MusicChoiceOverlay(
 }
 
 @Composable
-private fun MusicChoiceRow(choice: MusicChoice, modifier: Modifier = Modifier) {
+internal fun MusicChoiceRow(choice: MusicChoice, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val tint = when {
         focused -> Color(0xFF0D0D0D)

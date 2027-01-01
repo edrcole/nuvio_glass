@@ -138,4 +138,9 @@
     <string name="music_sync_copy_body">%1$d songs were saved here without a YouTube account. You can add them to this account too.</string>
     <string name="music_sync_copy_yes">Add them</string>
     <string name="music_sync_copy_no">Keep them apart</string>
+    <string name="music_account_send_title">Send this TV\'s library to YouTube Music?</string>
+    <string name="music_account_send_counts">Liked songs: %1$d, playlists: %2$d</string>
+    <string name="music_account_not_now">Not now</string>
+    <string name="music_account_send">Send</string>
+    <string name="music_account_sync_failed">Couldn\'t save that to YouTube Music. Check the connection and try again.</string>
 </resources>

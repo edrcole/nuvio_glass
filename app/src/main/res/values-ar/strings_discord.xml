@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discord_help">أظهر لأصدقائك على Discord ما تشاهده أو تستمع إليه على هذا التلفاز. لهذا الملف الشخصي فقط.</string>
+    <string name="discord_connect">ربط Discord</string>
+    <string name="discord_connect_help">امسح رمزًا بهاتفك. لن تكتب كلمة مرورك على التلفاز.</string>
+    <string name="discord_connected">متصل</string>
+    <string name="discord_connected_as">متصل باسم %1$s</string>
+    <string name="discord_disconnect_help">اضغط OK لقطع الاتصال</string>
+    <string name="discord_show">إظهار ما يتم تشغيله</string>
+    <string name="discord_show_help">يشغّل كل ما يلي أو يوقفه.</string>
+    <string name="discord_movies">الأفلام والمسلسلات</string>
+    <string name="discord_onetube">OneTube</string>
+    <string name="discord_browsing">يتصفّح Nuvio One</string>
+    <string name="discord_browsing_title">أثناء التصفّح</string>
+    <string name="discord_browsing_help">يعرض «يتصفّح Nuvio One» عندما يكون التطبيق مفتوحًا ولا يوجد شيء قيد التشغيل.</string>
+    <string name="discord_picture">الصورة</string>
+    <string name="discord_picture_help">الملصق أو القناة أو الألبوم. عند الإيقاف يظهر شعار Nuvio One.</string>
+    <string name="discord_logo">لون الشعار</string>
+    <string name="discord_logo_help">شعار Nuvio One الصغير على بطاقتك في Discord.</string>
+    <string name="discord_logo_match">مطابق لأيقونة التطبيق</string>
+    <string name="discord_logo_match_help">يتغير عند اختيار أيقونة أخرى للتطبيق.</string>
+    <string name="discord_time">الوقت المتبقي</string>
+    <string name="discord_hide_paused">إخفاء عند الإيقاف المؤقت</string>
+    <string name="discord_button">زر “Get Nuvio One”</string>
+    <string name="discord_button_help">يمكن لأصدقائك الضغط عليه. قد لا تراه في ملفك أنت.</string>
+    <string name="discord_scan">امسح هذا بهاتفك ووافق على Nuvio One.</string>
+    <string name="discord_type_code">أو انتقل إلى %1$s واكتب الرمز</string>
+    <string name="discord_getting_code">جارٍ الحصول على رمز…</string>
+    <string name="discord_waiting">بانتظار موافقتك…</string>
+    <string name="discord_failed">لم يتصل Discord. ربما انتهت صلاحية الرمز. حاول مرة أخرى.</string>
+    <string name="discord_leave_title">قطع اتصال Discord؟</string>
+    <string name="discord_leave_text">سيتوقف Discord عن إظهار ما تشغّله. يمكنك الربط مجددًا في أي وقت.</string>
+    <string name="discord_paused">متوقف مؤقتًا</string>
+    <string name="discord_live">مباشر</string>
+</resources>

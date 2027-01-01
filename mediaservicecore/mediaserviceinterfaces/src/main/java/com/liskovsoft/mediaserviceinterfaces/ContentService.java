@@ -67,6 +67,11 @@ public interface ContentService {
     Observable<MediaGroup> getChannelSearchObserve(String channelId, String query);
     Observable<List<MediaGroup>> getPlaylistRowsObserve();
     Observable<MediaGroup> getPlaylistsObserve();
+    /** The signed-in YouTube Music library's own lists, which are separate from the regular YouTube ones. */
+    Observable<MediaGroup> getMusicLikedPlaylistsObserve();
+    Observable<MediaGroup> getMusicLikedAlbumsObserve();
+    Observable<MediaGroup> getMusicLibraryTrackArtistsObserve();
+    Observable<MediaGroup> getMusicLibraryArtistsObserve();
     Observable<MediaGroup> getSubscribedChannelsObserve();
     Observable<MediaGroup> getSubscribedChannelsByNewContentObserve();
     Observable<MediaGroup> getSubscribedChannelsByNameObserve();

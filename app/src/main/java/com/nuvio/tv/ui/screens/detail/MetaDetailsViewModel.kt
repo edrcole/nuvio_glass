@@ -1411,14 +1411,14 @@ class MetaDetailsViewModel @Inject constructor(
 
             val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
             val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-            val recommendations = if (hideUnreleasedContent) {
+            val recommendations = com.nuvio.tv.kids.KidsRatings.titles(if (hideUnreleasedContent) {
                 val today = LocalDate.now()
                 rawRecommendations.filterNot { it.isUnreleased(today) }
             } else {
                 rawRecommendations
             }.withCustomPosterUrls(
                 com.nuvio.tv.core.poster.patternForScreen(pattern, com.nuvio.tv.core.poster.CustomPosterScreen.DETAILS, enabledScreens)
-            )
+            ))
 
             _uiState.update { state ->
                 if (state.meta == null || state.meta.id == meta.id) {

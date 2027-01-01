@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">التحكم من الهاتف والساعة</string>
+    <string name="watch_link_help">يتيح لهاتف أو ساعة على شبكة منزلك التحكم في هذا التلفاز. يجب على أي جهاز جديد إدخال رمز يظهر على هذه الشاشة أولًا.</string>
+    <string name="watch_link_address">عنوان التلفاز</string>
+    <string name="watch_link_address_help">يعثر الهاتف أو الساعة على هذا التلفاز تلقائيًا. إن لم يحدث ذلك، فاكتب هذا العنوان عليه.</string>
+    <string name="watch_link_unavailable">غير متاح</string>
+    <string name="watch_link_taken_help">يستخدم تطبيق آخر على هذا التلفاز الاتصال الذي يحتاجه الهاتف أو الساعة. أغلق ذلك التطبيق، ثم أوقف هذا الخيار وشغّله من جديد.</string>
+    <string name="watch_link_connected">الهواتف والساعات المتصلة</string>
+    <string name="watch_link_none">لا يوجد شيء متصل بعد. افتح Nuvio One على الهاتف أو الساعة واختر هذا التلفاز.</string>
+    <string name="watch_link_now">متصل الآن</string>
+    <string name="watch_link_last">آخر استخدام: %1$s</string>
+    <string name="watch_link_remove_help">عند إزالته لن يتمكن من التحكم في هذا التلفاز حتى يُدخل رمزًا جديدًا.</string>
+    <string name="watch_link_remove_title">إزالة %1$s؟</string>
+    <string name="watch_link_remove_message">لن يتمكن من التحكم في هذا التلفاز حتى يُدخل رمزًا جديدًا.</string>
+    <string name="watch_link_remove">إزالة</string>
+    <string name="watch_link_keep">إبقاء</string>
+    <string name="watch_link_ask">توصيل %1$s؟</string>
+    <string name="watch_link_enter">أدخل هذا الرمز على الهاتف أو الساعة.</string>
+    <string name="watch_link_wrong">الرمز غير مطابق. المحاولات المتبقية: %1$d</string>
+    <string name="watch_link_refuse">عدم التوصيل</string>
+    <string name="watch_link_done">تم توصيل %1$s</string>
+    <string name="watch_link_done_help">يمكنه الآن التحكم في هذا التلفاز.</string>
+    <string name="watch_web_row">الاتصال برمز QR</string>
+    <string name="watch_web_row_help">يفتح جهاز التحكم في متصفح الهاتف، من دون تثبيت أي تطبيق.</string>
+    <string name="watch_web_title">توصيل هاتف أو جهاز لوحي</string>
+    <string name="watch_web_steps">امسح هذا بكاميرا الهاتف. يُفتح جهاز التحكم في متصفحه.</string>
+    <string name="watch_web_home">امسح هذا بكاميرا هاتفك. ترشدك الصفحة خطوة بخطوة.</string>
+    <string name="watch_web_app">هل Nuvio One على الهاتف؟ افتح جهاز التحكم بالتلفاز فيه بدلاً من ذلك.</string>
+    <string name="watch_web_wifi">يجب أن يكون الهاتف على شبكة Wi-Fi نفسها. يعمل ما دام Nuvio One مفتوحًا على هذا التلفاز.</string>
+    <string name="watch_web_address_help">لجهاز التحكم بالتلفاز على الهاتف. اضغط OK لعرض رمز QR.</string>
+    <string name="watch_web_show">عرض رمز QR</string>
+</resources>

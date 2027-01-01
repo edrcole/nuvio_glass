@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.data.mediaserver.ServerConnection
 import com.nuvio.tv.data.mediaserver.ServerException
 import com.nuvio.tv.data.mediaserver.ServerFailure
+import com.nuvio.tv.data.mediaserver.ServerLibrary
 import com.nuvio.tv.data.mediaserver.ServerProvider
 import com.nuvio.tv.data.mediaserver.ServerRepository
 import com.nuvio.tv.data.mediaserver.ServersUiState
@@ -105,6 +106,19 @@ class MediaServersViewModel @Inject constructor(
 
     fun setLibrarySelected(connectionId: String, libraryId: String, selected: Boolean) =
         repository.setLibrarySelected(connectionId, libraryId, selected)
+
+    /** Null when the server couldn't be asked; [onFailure] says why. */
+    suspend fun collections(connectionId: String, onFailure: (ServerFailure) -> Unit): List<ServerLibrary>? = try {
+        repository.collections(connectionId)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        onFailure(error.serverFailure())
+        null
+    }
+
+    fun setCollectionRow(connectionId: String, collection: ServerLibrary, shown: Boolean) =
+        repository.setCollectionRow(connectionId, collection, shown)
 
     fun remove(connectionId: String) = repository.remove(connectionId)
 

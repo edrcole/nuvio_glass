@@ -167,6 +167,16 @@ internal object SmbClient {
         return if (clean.isEmpty()) base else SmbFile(base, clean)
     }
 
+    /**
+     * [path] on the share itself, wherever the config's own folder is. The library takes names as they are here,
+     * so spaces, # and % in them need no care (written into the address, they would).
+     */
+    fun raw(config: SmbConfig, path: String, folder: Boolean): SmbFile {
+        val host = config.host.trim().removePrefix("smb://").trimEnd('/') + if (config.port in 1..65535 && config.port != 445) ":${config.port}" else ""
+        val name = listOf(config.share.trim('/'), path.trim('/')).filter { it.isNotEmpty() }.joinToString("/")
+        return SmbFile(SmbFile("smb://$host/", context(config)), if (folder) "$name/" else name)
+    }
+
     fun recordingDir(config: SmbConfig, id: String): SmbFile =
         SmbFile(config.baseUrl + SmbConfig.encode(id) + "/", context(config))
 

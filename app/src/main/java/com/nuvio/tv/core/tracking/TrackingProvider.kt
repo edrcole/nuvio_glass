@@ -9,7 +9,8 @@ enum class TrackingProviderId(val storageId: String) {
     SIMKL("simkl"),
     MDBLIST("mdblist"),
     WETRAKR("wetrakr"),
-    ANILIST("anilist");
+    ANILIST("anilist"),
+    FLOPPY("floppy");
 
     companion object {
         fun fromStorage(value: String?): TrackingProviderId? {

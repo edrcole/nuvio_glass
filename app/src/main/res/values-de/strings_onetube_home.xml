@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onetube_row_continue">Weiterschauen</string>
+    <string name="onetube_row_suggested">Vorschläge für dich</string>
+    <string name="onetube_row_because">Weil du %1$s gesehen hast</string>
+    <string name="onetube_row_more_from">Mehr von %1$s</string>
+    <string name="onetube_without_account">Ohne Konto nutzen</string>
+    <string name="onetube_without_account_sub">Die Startseite richtet sich nach dem, was du auf diesem TV ansiehst. Auch Abos und Playlists werden auf diesem TV gespeichert.</string>
+    <string name="onetube_new_code">Neuen Code holen</string>
+    <string name="onetube_preview_side">Seite der Vorschau</string>
+    <string name="onetube_preview_side_sub">Wo die Vorschau auf der Startseite steht. Der Titel nimmt die andere Seite.</string>
+    <string name="onetube_side_left">Links</string>
+    <string name="onetube_side_right">Rechts</string>
+    <string name="onetube_shorts_view">Shorts-Ansicht</string>
+    <string name="onetube_shorts_view_sub">Vollbild füllt die ganze Höhe des TVs. Im Fenster bleiben die Tabs sichtbar.</string>
+    <string name="onetube_shorts_window">Fenster</string>
+    <string name="onetube_full_screen">Vollbild</string>
+    <string name="onetube_exit_full_screen">Beenden</string>
+    <string name="onetube_clear_history">Wiedergabeverlauf auf diesem TV löschen</string>
+    <string name="onetube_clear_history_sub">Vergisst, was dieses Profil hier in OneTube gesehen hat. Dein Konto bleibt unverändert.</string>
+    <string name="onetube_watch_later">Später ansehen</string>
+    <string name="onetube_local_channels_empty">Abonniere einen Kanal, dann erscheinen seine neuen Videos hier. Ein Konto ist nicht nötig. Du kannst dich auch anmelden, um deine YouTube-Abos zu sehen.</string>
+    <string name="onetube_local_playlists_empty">Speichere ein Video in einer Playlist, dann erscheint sie hier. Ein Konto ist nicht nötig. Du kannst dich auch anmelden, um deine YouTube-Playlists zu sehen.</string>
+</resources>

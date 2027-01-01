@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onetube_row_continue">متابعة المشاهدة</string>
+    <string name="onetube_row_suggested">مقترحات لك</string>
+    <string name="onetube_row_because">لأنك شاهدت %1$s</string>
+    <string name="onetube_row_more_from">المزيد من %1$s</string>
+    <string name="onetube_without_account">الاستخدام بدون حساب</string>
+    <string name="onetube_without_account_sub">ستتبع الصفحة الرئيسية ما تشاهده على هذا التلفاز. وتُحفظ الاشتراكات وقوائم التشغيل عليه أيضًا.</string>
+    <string name="onetube_new_code">الحصول على رمز جديد</string>
+    <string name="onetube_preview_side">جهة المعاينة</string>
+    <string name="onetube_preview_side_sub">مكان المعاينة في الصفحة الرئيسية. يأخذ العنوان الجهة الأخرى.</string>
+    <string name="onetube_side_left">اليسار</string>
+    <string name="onetube_side_right">اليمين</string>
+    <string name="onetube_shorts_view">عرض Shorts</string>
+    <string name="onetube_shorts_view_sub">يملأ ملء الشاشة ارتفاع التلفاز كله. تُبقي النافذة علامات التبويب ظاهرة.</string>
+    <string name="onetube_shorts_window">نافذة</string>
+    <string name="onetube_full_screen">ملء الشاشة</string>
+    <string name="onetube_exit_full_screen">خروج</string>
+    <string name="onetube_clear_history">مسح سجل المشاهدة على هذا التلفاز</string>
+    <string name="onetube_clear_history_sub">ينسى ما شاهده هذا الملف الشخصي هنا في OneTube. لا يتغير حسابك.</string>
+    <string name="onetube_watch_later">المشاهدة لاحقًا</string>
+    <string name="onetube_local_channels_empty">اشترك في قناة لتظهر مقاطعها الجديدة هنا. لا حاجة إلى حساب. يمكنك أيضًا تسجيل الدخول لرؤية اشتراكاتك في YouTube.</string>
+    <string name="onetube_local_playlists_empty">احفظ مقطعًا في قائمة تشغيل لتظهر هنا. لا حاجة إلى حساب. يمكنك أيضًا تسجيل الدخول لرؤية قوائم التشغيل الخاصة بك في YouTube.</string>
+</resources>

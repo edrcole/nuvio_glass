@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_card_style_sub">Für „Weiter ansehen“, Live-TV und „Demnächst“.</string>
+    <string name="layout_live_tv_row_style">Live-TV-Zeile</string>
+    <string name="layout_upcoming_row_style">Zeile „Demnächst“</string>
+    <string name="layout_row_style_sub">Einen anderen Stil nur für diese Zeile wählen.</string>
+    <string name="layout_same_as_card_style">Wie der Kartenstil</string>
+    <string name="layout_same_as_other_rows">Wie die anderen Zeilen</string>
+    <string name="layout_live_tv_row_size">Größe der Live-TV-Zeile</string>
+    <string name="layout_upcoming_row_size">Größe der Zeile „Demnächst“</string>
+    <string name="upcoming_every_show">Alle Serien in der Zeile „Demnächst“</string>
+    <string name="upcoming_every_show_sub">Alle Serien mit einer Folge in den nächsten 7 Tagen. Aus: Serien, die schon unter „Weiter ansehen“ stehen, werden weggelassen.</string>
+</resources>

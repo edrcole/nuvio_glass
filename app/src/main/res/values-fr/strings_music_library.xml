@@ -139,4 +139,9 @@
     <string name="music_sync_copy_body">%1$d chansons ont été enregistrées ici sans compte YouTube. Vous pouvez aussi les ajouter à ce compte.</string>
     <string name="music_sync_copy_yes">Les ajouter</string>
     <string name="music_sync_copy_no">Les garder séparées</string>
+    <string name="music_account_send_title">Envoyer la bibliothèque de ce téléviseur vers YouTube Music ?</string>
+    <string name="music_account_send_counts">Titres aimés : %1$d, playlists : %2$d</string>
+    <string name="music_account_not_now">Plus tard</string>
+    <string name="music_account_send">Envoyer</string>
+    <string name="music_account_sync_failed">Impossible d\'enregistrer sur YouTube Music. Vérifiez la connexion et réessayez.</string>
 </resources>

@@ -22,7 +22,51 @@ import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.SoundOutput
 import com.nuvio.tv.data.local.displayName
 import com.nuvio.tv.music.VideoEqualizerDialog
+import com.nuvio.tv.data.local.EvenVolume
 import com.nuvio.tv.music.VideoEqualizerSettings
+import com.nuvio.tv.ui.screens.player.evenVolumeLabel
+
+/** How loud things are. The same choices are in the player's audio menu. */
+@Composable
+internal fun PlaybackVolumeSection(
+    settings: PlayerSettings,
+    onUpdate: PlaybackSettingsUpdate,
+    onOpenDialog: (PlaybackDialog) -> Unit
+) {
+    val enabled = settings.playerPreference != PlayerPreference.EXTERNAL
+    // Live TV has its own player, so this one always does something.
+    SettingsActionRow(
+        title = stringResource(R.string.volume_even),
+        subtitle = stringResource(R.string.volume_even_help),
+        value = evenVolumeLabel(settings.evenVolume),
+        onClick = { onOpenDialog(PlaybackDialog.EVEN_VOLUME) }
+    )
+    if (settings.usesExoPlayerEngine) SettingsActionRow(
+        title = stringResource(R.string.audio_night_mode),
+        subtitle = stringResource(R.string.audio_night_mode_sub),
+        value = nightModeLabel(settings.nightMode),
+        enabled = enabled,
+        onClick = { onOpenDialog(PlaybackDialog.NIGHT_MODE) }
+    )
+    SettingsActionRow(
+        title = stringResource(R.string.audio_mix_label),
+        subtitle = stringResource(R.string.volume_boost_help),
+        value = volumeBoostLabel(if (settings.persistAudioAmplification) settings.audioAmplificationDb else 0),
+        enabled = enabled,
+        onClick = { onOpenDialog(PlaybackDialog.VOLUME_BOOST) }
+    )
+    SettingsToggleRow(
+        title = stringResource(R.string.volume_boost_keep),
+        subtitle = stringResource(R.string.volume_boost_keep_help),
+        checked = settings.persistAudioAmplification,
+        onToggle = { onUpdate { setPersistAudioAmplification(!settings.persistAudioAmplification) } },
+        enabled = enabled
+    )
+}
+
+@Composable
+private fun volumeBoostLabel(db: Int): String =
+    if (db <= 0) stringResource(R.string.audio_night_mode_off) else "+$db dB"
 
 @Composable
 internal fun PlaybackAudioSection(
@@ -64,13 +108,6 @@ internal fun PlaybackAudioSection(
             checked = settings.skipSilence,
             onToggle = { onUpdate { setSkipSilence(!settings.skipSilence) } },
             enabled = enabled
-        )
-        SettingsActionRow(
-            title = stringResource(R.string.audio_night_mode),
-            subtitle = stringResource(R.string.audio_night_mode_sub),
-            value = nightModeLabel(settings.nightMode),
-            enabled = enabled,
-            onClick = { onOpenDialog(PlaybackDialog.NIGHT_MODE) }
         )
     }
 
@@ -254,6 +291,33 @@ internal fun AudioSettingsDialogs(
                 onDismiss()
             },
             onDismiss = onDismiss
+        )
+        PlaybackDialog.EVEN_VOLUME -> SettingsSingleChoiceDialog(
+            title = stringResource(R.string.volume_even),
+            subtitle = stringResource(R.string.volume_even_help),
+            options = EvenVolume.entries.map { SettingsPickerOption(it, evenVolumeLabel(it)) },
+            selectedValue = settings.evenVolume,
+            onOptionSelected = { mode ->
+                onUpdate { setEvenVolume(mode) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+            width = 420.dp,
+            maxHeight = 320.dp
+        )
+        PlaybackDialog.VOLUME_BOOST -> SettingsSingleChoiceDialog(
+            title = stringResource(R.string.audio_mix_label),
+            subtitle = stringResource(R.string.volume_boost_help),
+            options = (0..10).map { SettingsPickerOption(it, volumeBoostLabel(it)) },
+            selectedValue = if (settings.persistAudioAmplification) settings.audioAmplificationDb else 0,
+            onOptionSelected = { db ->
+                // Chosen here it is meant for every video, so it has to be kept.
+                onUpdate { if (db > 0) setPersistAudioAmplification(true, db) else setAudioAmplificationDb(0) }
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+            width = 420.dp,
+            maxHeight = 420.dp
         )
         PlaybackDialog.NIGHT_MODE -> NightModeDialog(
             selectedMode = settings.nightMode,

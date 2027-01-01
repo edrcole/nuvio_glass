@@ -15,11 +15,14 @@ class AudioDelayRouteDataStore @Inject constructor(
     companion object {
         private const val FEATURE = "audio_delay_route_preference"
         private const val DELAY_MS = "delay_ms"
+        private const val PAIR_DELAY_MS = "pair_delay_ms"
     }
 
     private fun store() = factory.get(profileManager.activeProfileId.value, FEATURE)
 
     private fun key(routeKey: String) = intPreferencesKey("$DELAY_MS|$routeKey")
+
+    private fun pairStorageKey(pairKey: String) = intPreferencesKey("$PAIR_DELAY_MS|$pairKey")
 
     suspend fun saveDelayMs(routeKey: String, delayMs: Int?) {
         store().edit { prefs ->
@@ -34,5 +37,19 @@ class AudioDelayRouteDataStore @Inject constructor(
 
     suspend fun loadDelayMs(routeKey: String): Int? {
         return store().data.first()[key(routeKey)]
+    }
+
+    /** Delay for one video and separate audio source pair, kept apart from device route delays. */
+    suspend fun savePairDelayMs(pairKey: String, delayMs: Int?) {
+        if (pairKey.isBlank()) return
+        store().edit { prefs ->
+            val storageKey = pairStorageKey(pairKey)
+            if (delayMs != null && delayMs != 0) prefs[storageKey] = delayMs else prefs.remove(storageKey)
+        }
+    }
+
+    suspend fun loadPairDelayMs(pairKey: String): Int? {
+        if (pairKey.isBlank()) return null
+        return store().data.first()[pairStorageKey(pairKey)]
     }
 }

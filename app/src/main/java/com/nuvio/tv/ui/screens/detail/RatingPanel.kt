@@ -226,6 +226,7 @@ internal fun trackingProviderNameRes(provider: TrackingProviderId): Int = when (
     TrackingProviderId.MDBLIST -> R.string.mdblist_name
     TrackingProviderId.WETRAKR -> R.string.wetrakr_name
     TrackingProviderId.ANILIST -> R.string.anilist_name
+    TrackingProviderId.FLOPPY -> R.string.floppy_name
 }
 
 internal fun formatRating(value: Double): String =

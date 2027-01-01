@@ -345,8 +345,8 @@ object SeriesChannels {
     fun entryText(name: String, poster: String?, link: String): String {
         val logo = poster?.trim()?.replace('"', '\'') ?: ""
         val cleanName = cleanField(name)
-        val group = cleanName.replace('"', '\'')
-        return "#EXTINF:-1 tvg-logo=\"$logo\" group-title=\"$group\",$cleanName\n$link\n"
+        // One group for all of them, not one each.
+        return "#EXTINF:-1 tvg-logo=\"$logo\" group-title=\"$AGGREGATE_NAME\",$cleanName\n$link\n"
     }
 
     /** A playable link for [episode] now: the [attempt]-th direct stream, resolving debrid ones if needed. */
@@ -390,7 +390,11 @@ object SeriesChannels {
         var links = playableLinks(groups, expected, attempt.coerceAtLeast(0), debridResolver, preferSubtitled, sources)
         if (links.isEmpty() && sources.own && !sources.skipWhenNone) {
             Log.i("SeriesChannels", "pick ${channel.name} ${episode.videoId}: nothing fits the channel's rules, picking automatically")
-            links = playableLinks(groups, expected, attempt.coerceAtLeast(0), debridResolver, preferSubtitled)
+            val automatic = ChannelSources(
+                audioLanguage = sources.audioLanguage,
+                titleAudioLanguages = sources.titleAudioLanguages
+            )
+            links = playableLinks(groups, expected, attempt.coerceAtLeast(0), debridResolver, preferSubtitled, automatic)
         }
         Log.i(
             "SeriesChannels",

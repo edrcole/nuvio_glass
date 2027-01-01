@@ -210,4 +210,33 @@
         <item quantity="many">%1$s تتضمن هذا الفيلم</item>
         <item quantity="other">%1$s تتضمن هذا الفيلم</item>
     </plurals>
+    <string name="community_all_languages">كل اللغات</string>
+    <string name="community_lang_first">%1$s أولاً، ثم بقية اللغات</string>
+    <string name="community_lang_only">%1$s فقط</string>
+    <string name="community_lang_none">لا يوجد شيء بهذه اللغة بعد.</string>
+    <string name="community_lang_yours">%1$s (لغتك)</string>
+    <string name="community_see_map">عرض خريطة الطريق</string>
+    <string name="community_see_channel">عرض القناة</string>
+    <string name="community_translated">مترجم من %1$s</string>
+    <string name="community_written">باللغة %1$s</string>
+    <string name="community_no_translation">باللغة %1$s. الترجمة غير متاحة الآن.</string>
+    <string name="community_show_original">عرض الأصل</string>
+    <string name="community_translate">ترجمة</string>
+    <string name="studio_day_at">%1$s في %2$s</string>
+    <string name="studio_no_slots_shuffled">لا توجد فترات زمنية، تشغيل عشوائي طوال اليوم</string>
+    <string name="studio_no_slots_in_order">لا توجد فترات زمنية، تشغيل بالترتيب طوال اليوم</string>
+    <string name="studio_set_time">شيء في وقت محدد</string>
+    <string name="studio_until_then">حتى ذلك الحين، يُعرض كل شيء طوال اليوم</string>
+    <string name="studio_all_seasons">كل المواسم</string>
+    <string name="studio_select_all">تحديد الكل</string>
+    <string name="studio_deselect_all">إلغاء تحديد الكل</string>
+    <string name="studio_release">الإصدار</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">فترة زمنية واحدة، ثم عشوائي بقية اليوم</item>
+        <item quantity="other">%1$d فترات زمنية، ثم عشوائي بقية اليوم</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">فترة زمنية واحدة، ثم بالترتيب بقية اليوم</item>
+        <item quantity="other">%1$d فترات زمنية، ثم بالترتيب بقية اليوم</item>
+    </plurals>
 </resources>

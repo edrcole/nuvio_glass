@@ -262,6 +262,8 @@ fun ThemeSettingsContent(
                 )
             }
 
+            ButtonSettingsCard()
+
             SectionScalingSettingsCard()
 
             SettingsGroupCard(

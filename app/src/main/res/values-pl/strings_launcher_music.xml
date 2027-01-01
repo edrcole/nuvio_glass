@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">Teraz odtwarzane</string>
+    <string name="launcher_song_help">Pokazuje u góry ekranu głównego utwór odtwarzany w Muzyce. Znika, gdy nic nie gra.</string>
+    <string name="launcher_song_previous">Poprzedni utwór</string>
+    <string name="launcher_song_play">Odtwórz</string>
+    <string name="launcher_song_pause">Pauza</string>
+    <string name="launcher_song_next">Następny utwór</string>
+    <string name="launcher_song_open">Otwórz Muzykę</string>
+    <string name="launcher_song_time">Ukryj utwór po</string>
+    <string name="launcher_song_time_help">Jak długo utwór pozostaje u góry ekranu głównego po zatrzymaniu muzyki. Wraca, gdy coś włączysz.</string>
+    <string name="launcher_song_always">Zawsze pokazuj</string>
+    <string name="launcher_minutes">%1$d min</string>
+</resources>

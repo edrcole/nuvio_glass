@@ -12,6 +12,12 @@ import java.util.concurrent.TimeUnit
 import com.nuvio.tv.livetv.data.ForkHttp
 import com.nuvio.tv.livetv.model.LiveTvLoadReport
 
+// Made once: making a pattern is slow, and these were made again on every call.
+private val NOT_FILE_SAFE = Regex("[^a-zA-Z0-9]+")
+private val SCORING_WORDS = Regex("(?i)goal|try|conversion|penalty")
+private val NOT_SCORED_OR_CARD = Regex("(?i)miss|disallow|saved|card")
+private val MISSED_OR_SAVED = Regex("(?i)miss|disallow|saved")
+
 /** A goal, touchdown or basket worth listing on the game page. */
 data class ScoringPlay(val clock: String, val teamAbbr: String?, val text: String, val awayScore: String?, val homeScore: String?)
 
@@ -34,6 +40,9 @@ internal class SportsFeeds(
 
     private val scoreboardRefusals = SportsScoreRefusals()
 
+    /** For networks ESPN refuses (see [SportsRelay]). */
+    val relay = SportsRelay(http)
+
     private fun get(url: String, scoreLeague: League? = null): String {
         val req = Request.Builder().url(url)
             .header("Accept", "application/json")
@@ -46,8 +55,14 @@ internal class SportsFeeds(
                 throw java.io.IOException("HTTP $code")
             }
         }
+        // ESPN's other pages (teams, tables, a game's page): our own service when ESPN refuses this network.
+        val otherPage = scoreLeague == null && req.url.host.endsWith(".espn.com")
+        if (otherPage && scoreboardRefusals.blocked(System.currentTimeMillis())) {
+            relay.page(req.url, System.currentTimeMillis())?.let { return it }
+        }
         http.newCall(req).execute().use { r ->
             if (espnLeague != null) scoreboardRefusals.record(espnLeague, r.code, System.currentTimeMillis())
+            if (otherPage && r.code in REFUSED) relay.page(req.url, System.currentTimeMillis())?.let { return it }
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             return r.body?.string() ?: throw java.io.IOException("empty answer")
         }
@@ -78,6 +93,9 @@ internal class SportsFeeds(
             OtherFeeds.scoreboardNow(league.espnPath!!, read)
         }
         else get("$ESPN${league.espnPath}/scoreboard?limit=1000${league.espnQuery}", league)
+
+    /** ESPN's rankings lists for a college league (Top 25 poll and seedings). */
+    fun rankingsRaw(league: League): String = get("$ESPN${league.espnPath}/rankings", league)
 
     private fun otherScoreboard(league: League, read: ((String) -> String) -> String): String {
         val raw = read { get(it, league) }
@@ -391,6 +409,7 @@ internal class SportsFeeds(
 
     companion object {
         private const val ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
+        private val REFUSED = setOf(401, 403, 451)
         /** Last time a failed ready-made index or shared file was reported (at most every 30 min). */
         @Volatile private var sharedFailureLoggedAt = 0L
         const val DATA_URL = "https://raw.githubusercontent.com/zoga2o3-ops/nuvioone-sports-data/data/"
@@ -399,7 +418,7 @@ internal class SportsFeeds(
         private const val DATE_ONLY_OVER_MS = 30 * 3_600_000L
 
         /** A league id as the shared ESPN cache file is named ("football/nfl" -> "football_nfl"). */
-        fun safeFileId(id: String): String = id.replace(Regex("[^a-zA-Z0-9]+"), "_")
+        fun safeFileId(id: String): String = id.replace(NOT_FILE_SAFE, "_")
 
         /**
          * A league from the nuvio-data files, with its teams (for Pick Your Teams). [tsdbId] is
@@ -593,8 +612,8 @@ internal class SportsFeeds(
                     val kind = m.str("kind").orEmpty()
                     val detail = m.str("detail").orEmpty()
                     // Goals and tries (not cards, not misses).
-                    if (!Regex("(?i)goal|try|conversion|penalty").containsMatchIn(kind + " " + detail)) continue
-                    if (Regex("(?i)miss|disallow|saved|card").containsMatchIn(kind + " " + detail)) continue
+                    if (!SCORING_WORDS.containsMatchIn(kind + " " + detail)) continue
+                    if (NOT_SCORED_OR_CARD.containsMatchIn(kind + " " + detail)) continue
                     val home = m.optBoolean("home")
                     if (home) hs++ else aS++
                     val who = m.str("player") ?: kind
@@ -621,7 +640,7 @@ internal class SportsFeeds(
                         words.contains("subst") -> "Substitution"
                         words.contains("red") && words.contains("card") -> "Red Card"
                         words.contains("card") -> "Yellow Card"
-                        Regex("(?i)miss|disallow|saved").containsMatchIn(words) -> continue
+                        MISSED_OR_SAVED.containsMatchIn(words) -> continue
                         words.contains("own goal") -> "Own Goal"
                         words.contains("penalty") && words.contains("goal") -> "Goal - Penalty"
                         words.contains("goal") || words.contains("try") -> "Goal"
@@ -1066,7 +1085,7 @@ internal class SportsFeeds(
                     score = score,
                     record = if (league.sport == Sport.AMERICAN_FOOTBALL) overallRecord(co.optJSONArray("records"))
                              else co.optJSONArray("records")?.optJSONObject(0)?.str("summary"),
-                    collegeRank = if (league.id == "football/college-football")
+                    collegeRank = if (SportsRankings.isRankedLeague(league.id))
                         co.optJSONObject("curatedRank")?.optInt("current", 0)?.takeIf { it in 1..25 } else null,
                     winner = co.optBoolean("winner", false),
                     home = co.str("homeAway") == "home",

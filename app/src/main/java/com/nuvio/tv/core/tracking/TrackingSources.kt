@@ -10,6 +10,7 @@ val WatchProgressSource.providerId: TrackingProviderId?
         WatchProgressSource.MDBLIST -> TrackingProviderId.MDBLIST
         WatchProgressSource.WETRAKR -> TrackingProviderId.WETRAKR
         WatchProgressSource.ANILIST -> TrackingProviderId.ANILIST
+        WatchProgressSource.FLOPPY -> TrackingProviderId.FLOPPY
         WatchProgressSource.NUVIO_SYNC -> null
     }
 
@@ -21,6 +22,7 @@ val LibrarySourceMode.providerId: TrackingProviderId?
         LibrarySourceMode.MDBLIST -> TrackingProviderId.MDBLIST
         LibrarySourceMode.WETRAKR -> TrackingProviderId.WETRAKR
         LibrarySourceMode.ANILIST -> TrackingProviderId.ANILIST
+        LibrarySourceMode.FLOPPY -> TrackingProviderId.FLOPPY
     }
 
 fun effectiveWatchProgressSource(
@@ -67,6 +69,7 @@ fun availableWatchProgressSources(
     if (TrackingProviderId.MDBLIST in connectedProviderIds) add(WatchProgressSource.MDBLIST)
     if (TrackingProviderId.WETRAKR in connectedProviderIds) add(WatchProgressSource.WETRAKR)
     if (TrackingProviderId.ANILIST in connectedProviderIds) add(WatchProgressSource.ANILIST)
+    if (TrackingProviderId.FLOPPY in connectedProviderIds) add(WatchProgressSource.FLOPPY)
 }
 
 fun availableLibrarySourceModes(
@@ -78,4 +81,5 @@ fun availableLibrarySourceModes(
     if (TrackingProviderId.MDBLIST in connectedProviderIds) add(LibrarySourceMode.MDBLIST)
     if (TrackingProviderId.WETRAKR in connectedProviderIds) add(LibrarySourceMode.WETRAKR)
     if (TrackingProviderId.ANILIST in connectedProviderIds) add(LibrarySourceMode.ANILIST)
+    if (TrackingProviderId.FLOPPY in connectedProviderIds) add(LibrarySourceMode.FLOPPY)
 }

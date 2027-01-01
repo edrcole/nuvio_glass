@@ -20,9 +20,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.tv.material3.ButtonDefaults
 import com.nuvio.tv.R
 import com.nuvio.tv.livetv.record.RecordingStorage
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @Composable
 internal fun VodDownloadDialog(
@@ -56,7 +62,15 @@ internal fun VodDownloadDialog(
                 Button(
                     onClick = { selectedId = choice.id },
                     enabled = enabled,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) {
                     Text(
                         text = buildString {
@@ -73,7 +87,15 @@ internal fun VodDownloadDialog(
             }
             Button(
                 onClick = { permissionConfirmed = !permissionConfirmed },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.colors(
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(
                     stringResource(
@@ -83,10 +105,27 @@ internal fun VodDownloadDialog(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-                Button(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                Button(onClick = onDismiss,
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
+                ) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = { onDownload(selectedId) },
-                    enabled = supported && permissionConfirmed && destinations.any { it.id == selectedId && (!it.isSmb || smbConfigured) }
+                    enabled = supported && permissionConfirmed && destinations.any { it.id == selectedId && (!it.isSmb || smbConfigured) },
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) { Text(stringResource(R.string.vod_download_action)) }
             }
         }

@@ -611,4 +611,8 @@
     <string name="music_settings_prefer_songs_detail">"Gdy pojawi się teledysk, odtwórz zamiast niego wersję albumową utworu. Teledysk pozostaje dostępny w odtwarzaczu."</string>
     <string name="music_settings_hide_kids">"Ukryj muzykę dla dzieci"</string>
     <string name="music_settings_hide_kids_detail">"Ukrywaj kołysanki i kanały dla dzieci na ekranie głównym, w miksach i propozycjach."</string>
+    <string name="music_video_own_sound">Użyj dźwięku z teledysku</string>
+    <string name="music_video_own_sound_detail">Zawsze zsynchronizowany z obrazem. Wyłącz, aby zachować dźwięk utworu.</string>
+    <string name="music_video_sound_video">Dźwięk z teledysku</string>
+    <string name="music_video_sound_song">Dźwięk z utworu</string>
 </resources>

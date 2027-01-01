@@ -51,6 +51,7 @@ object AddFromPhoneServer {
         val includeVod: String,
         val epgLabel: String,
         val epgFileLabel: String,
+        val m3uFileLabel: String,
         val uploading: String,
         val processing: String,
         val send: String,
@@ -77,6 +78,7 @@ object AddFromPhoneServer {
         val passwordOptional: String,
         val advanced: String,
         val advancedNote: String,
+        val boxTypeLabel: String,
         val serialLabel: String,
         val deviceIdLabel: String,
         val deviceId2Label: String,
@@ -120,6 +122,7 @@ object AddFromPhoneServer {
                     includeVod = resources.getString(R.string.iptv_phone_include_vod),
                     epgLabel = resources.getString(R.string.iptv_phone_epg_label),
                     epgFileLabel = resources.getString(R.string.iptv_phone_epg_file_label),
+                    m3uFileLabel = resources.getString(R.string.iptv_phone_m3u_file_label),
                     uploading = resources.getString(R.string.iptv_phone_uploading),
                     processing = resources.getString(R.string.iptv_phone_processing),
                     send = resources.getString(R.string.iptv_phone_send),
@@ -146,6 +149,7 @@ object AddFromPhoneServer {
                     passwordOptional = resources.getString(R.string.iptv_settings_password_optional),
                     advanced = resources.getString(R.string.iptv_settings_advanced_provider_settings),
                     advancedNote = resources.getString(R.string.iptv_settings_only_enter_values_supplied_by_your_provider),
+                    boxTypeLabel = resources.getString(R.string.stalker_box_type),
                     serialLabel = resources.getString(R.string.iptv_settings_serial_number_optional),
                     deviceIdLabel = resources.getString(R.string.iptv_settings_device_id_optional),
                     deviceId2Label = resources.getString(R.string.iptv_settings_device_id_2_optional),
@@ -192,8 +196,8 @@ object AddFromPhoneServer {
         accent: String,
         logo: () -> ByteArray?,
         onEntry: (Entry) -> String,
-        /** Receives an uploaded guide file as a stream, and returns the line shown on the phone. */
-        onFile: ((name: String, fileName: String?, bytes: InputStream) -> String)? = null
+        /** Receives a playlist or guide file as a stream, and returns whether it was added and the line shown on the phone. */
+        onFile: ((playlist: Boolean, name: String, fileName: String, bytes: InputStream, length: Long) -> Pair<Boolean, String>)? = null
     ): Handle? {
         val ip = localAddress() ?: return null
         val server = bind() ?: return null
@@ -247,7 +251,7 @@ object AddFromPhoneServer {
         accent: String,
         logo: () -> ByteArray?,
         onEntry: (Entry) -> String,
-        onFile: ((name: String, fileName: String?, bytes: InputStream) -> String)?
+        onFile: ((playlist: Boolean, name: String, fileName: String, bytes: InputStream, length: Long) -> Pair<Boolean, String>)?
     ) {
         runCatching {
             client.use { c ->
@@ -303,9 +307,11 @@ object AddFromPhoneServer {
                         if (fileName != null && onFile != null) {
                             val name = queryValue("n")
                             val part = LimitedStream(input, length.toLong())
-                            val message = runCatching { onFile(name, fileName, part) }
-                                .getOrElse { texts.couldNotAdd }
-                            send("200 OK", "application/json", json(true, message))
+                            val (added, message) = runCatching { onFile(queryValue("k") == "m3u", name, fileName, part, length.toLong()) }
+                                .getOrElse { false to texts.couldNotAdd }
+                            // An answer before everything was read would reach the phone as a broken connection.
+                            runCatching { val rest = ByteArray(64 * 1024); while (part.read(rest, 0, rest.size) > 0) Unit }
+                            send("200 OK", "application/json", json(added, message))
                             return@use
                         }
                         val bytes = ByteArray(length)
@@ -416,7 +422,8 @@ object AddFromPhoneServer {
                     else -> entry.copy(stalker = com.nuvio.stalker.StalkerConfig(
                         portal, mac, f["suser"].orEmpty(), f["spass"].orEmpty(), f["serial"].orEmpty(),
                         f["devid"].orEmpty(), f["devid2"].orEmpty(), f["sig"].orEmpty(),
-                        f["tz"].orEmpty().ifBlank { "UTC" }, f["lang"].orEmpty().ifBlank { "en" }
+                        f["tz"].orEmpty().ifBlank { "UTC" }, f["lang"].orEmpty().ifBlank { "en" },
+                        com.nuvio.stalker.StalkerBoxTypes.known(f["box"])
                     )) to null
                 }
             }
@@ -460,6 +467,10 @@ object AddFromPhoneServer {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
+    private fun boxTypeOptions() = com.nuvio.stalker.StalkerBoxTypes.ALL.joinToString("") {
+        "<option" + (if (it == com.nuvio.stalker.StalkerBoxTypes.DEFAULT) " selected" else "") + ">$it</option>"
+    }
+
     private fun page(token: String, texts: Texts, accent: String): String = """<!doctype html>
 <html lang="${esc(texts.languageTag)}" dir="${if (texts.isRtl) "rtl" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(texts.title)}</title>
@@ -481,8 +492,8 @@ form{display:flex;flex-direction:column;gap:16px}
 .field{display:flex;flex-direction:column;gap:6px}
 label{font-size:13px;font-weight:600;color:#C9C9D3}
 label span{font-weight:400;color:#8E8E9B}
-input[type=text],input[type=url],input[type=password]{height:48px;background:#17171D;border:1px solid #2E2E39;border-radius:10px;padding:0 14px;color:#F2F2F5;font-size:16px;font-family:inherit;width:100%}
-input:focus{outline:none;border-color:var(--accent)}
+input[type=text],input[type=url],input[type=password],select{height:48px;background:#17171D;border:1px solid #2E2E39;border-radius:10px;padding:0 14px;color:#F2F2F5;font-size:16px;font-family:inherit;width:100%}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
 .check{display:flex;align-items:center;gap:10px;font-size:15px;color:#C9C9D3;min-height:44px}
 .check input{width:22px;height:22px;accent-color:var(--accent)}
 summary{font-size:14px;font-weight:600;color:#C9C9D3;min-height:44px;display:flex;align-items:center;cursor:pointer}
@@ -511,6 +522,7 @@ details .field{margin-bottom:16px}
 <form id="f" autocomplete="off">
 <div class="field"><label for="name">${esc(texts.nameLabel)}</label><input id="name" name="name" type="text" dir="auto" placeholder="${esc(texts.providerPlaceholder)}"></div>
 <div class="field" data-for="m3u"><label for="url">${esc(texts.playlistLabel)}</label><input id="url" name="url" type="url" dir="ltr" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(texts.playlistPlaceholder)}"></div>
+<div class="field" data-for="m3u"><label for="mfile">${esc(texts.m3uFileLabel)}</label><input id="mfile" type="file" dir="ltr"></div>
 <div class="field" data-for="m3u"><label for="ua">${esc(texts.userAgentLabel)}</label><input id="ua" name="ua" type="text" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(texts.userAgentPlaceholder)}"></div>
 <div class="field" data-for="xtream" hidden><label for="server">${esc(texts.serverLabel)}</label><input id="server" name="server" type="url" dir="ltr" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(texts.serverPlaceholder)}"></div>
 <div class="field" data-for="xtream" hidden><label for="user">${esc(texts.usernameLabel)}</label><input id="user" name="user" type="text" dir="auto" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
@@ -520,6 +532,7 @@ details .field{margin-bottom:16px}
 <div class="field" data-for="stalker" hidden><label for="suser">${esc(texts.usernameOptional)}</label><input id="suser" type="text" dir="auto" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
 <div class="field" data-for="stalker" hidden><label for="spass">${esc(texts.passwordOptional)}</label><input id="spass" type="password" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
 <details data-for="stalker" hidden><summary>${esc(texts.advanced)}</summary><p class="hint">${esc(texts.advancedNote)}</p>
+<div class="field"><label for="box">${esc(texts.boxTypeLabel)}</label><select id="box" dir="ltr">${boxTypeOptions()}</select></div>
 <div class="field"><label for="serial">${esc(texts.serialLabel)}</label><input id="serial" type="text" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
 <div class="field"><label for="devid">${esc(texts.deviceIdLabel)}</label><input id="devid" type="text" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
 <div class="field"><label for="devid2">${esc(texts.deviceId2Label)}</label><input id="devid2" type="text" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
@@ -550,14 +563,16 @@ function msg(t,c){var m=document.getElementById('msg');m.textContent=t;m.classNa
 function v(id){return document.getElementById(id).value.trim()}
 document.getElementById('f').onsubmit=function(e){e.preventDefault();
 var p=new URLSearchParams();p.set('kind',kind);p.set('name',v('name'));
-if(kind==='m3u'){p.set('url',v('url'));p.set('epg',v('epg'));p.set('ua',v('ua'))}
+if(kind==='m3u'){var m=document.getElementById('mfile').files[0];
+if(m&&!v('url')){uploadFile(m);return}
+p.set('url',v('url'));p.set('epg',v('epg'));p.set('ua',v('ua'))}
 else if(kind==='xtream'){p.set('server',v('server'));p.set('user',v('user'));p.set('pass',document.getElementById('pass').value);
 p.set('live',document.getElementById('live').checked?'1':'0');p.set('vod',document.getElementById('vod').checked?'1':'0');p.set('epg',v('epg'))}
-else if(kind==='stalker'){['portal','mac','suser','serial','devid','devid2','sig','tz','lang'].forEach(function(id){p.set(id,v(id))});p.set('spass',document.getElementById('spass').value);
+else if(kind==='stalker'){['portal','mac','suser','box','serial','devid','devid2','sig','tz','lang'].forEach(function(id){p.set(id,v(id))});p.set('spass',document.getElementById('spass').value);
 p.set('live',document.getElementById('live').checked?'1':'0');p.set('vod',document.getElementById('vod').checked?'1':'0');p.set('epg',v('epg'))}
 else{p.set('url',v('eurl'));
 var f=document.getElementById('efile').files[0];
-if(f){uploadGuide(f);return}}
+if(f){uploadFile(f);return}}
 var b=document.getElementById('send');b.disabled=true;msg(labels.sending,'');
 fetch(location.pathname.replace(/\/$/,'')+'/add',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:p.toString()})
 .then(function(r){return r.json()}).then(function(j){
@@ -573,14 +588,14 @@ document.getElementById('efile').value=''}
 else msg(j.message,'bad')})
 .catch(function(){msg(labels.unreachable,'bad')})
 .finally(function(){b.disabled=false})}
-// A guide file goes up as the raw request body, so the phone can report real progress.
+// A playlist or guide file goes up as the raw request body, so the phone can report real progress.
 // XHR rather than fetch: only XHR reports upload progress.
-function uploadGuide(f){
+function uploadFile(f){
 var b=document.getElementById('send');b.disabled=true;
 var bar=document.getElementById('bar'),box=document.getElementById('progress');
 box.hidden=false;bar.style.width='0%';
 msg('', '');
-var q='?fname='+encodeURIComponent(f.name)+'&n='+encodeURIComponent(v('name'));
+var q='?fname='+encodeURIComponent(f.name)+'&n='+encodeURIComponent(v('name'))+'&k='+kind;
 var x=new XMLHttpRequest();
 x.open('POST', location.pathname.replace(/\/$/,'')+'/add'+q);
 x.setRequestHeader('Content-Type','application/octet-stream');
@@ -595,8 +610,9 @@ x.onload=function(){
 b.disabled=false;
 var j={};try{j=JSON.parse(x.responseText)}catch(e){}
 bar.style.width='100%';
-if(j.ok){msg(j.message,'ok');document.getElementById('efile').value='';box.hidden=true}
-else msg(j.message||labels.unreachable,'bad')};
+if(j.ok){msg(j.message,'ok');document.getElementById('efile').value='';document.getElementById('mfile').value='';document.getElementById('name').value=''}
+else msg(j.message||labels.unreachable,'bad');
+box.hidden=true};
 x.onerror=function(){b.disabled=false;box.hidden=true;msg(labels.unreachable,'bad')};
 x.send(f)}
 </script>

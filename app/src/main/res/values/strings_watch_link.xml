@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Phone and watch remotes</string>
+    <string name="watch_link_help">Lets a phone or watch on your home network control this TV. A new one has to enter a code shown on this screen first.</string>
+    <string name="watch_link_address">TV address</string>
+    <string name="watch_link_address_help">The phone or watch finds this TV by itself. If it doesn’t, type this address on it.</string>
+    <string name="watch_link_unavailable">Not available</string>
+    <string name="watch_link_taken_help">Another app on this TV is using the connection the phone or watch needs. Close that app, then turn this off and on.</string>
+    <string name="watch_link_connected">Connected phones and watches</string>
+    <string name="watch_link_none">Nothing is connected yet. Open Nuvio One on the phone or watch and choose this TV.</string>
+    <string name="watch_link_now">Connected now</string>
+    <string name="watch_link_last">Last used: %1$s</string>
+    <string name="watch_link_remove_help">Remove it and it can’t control this TV until it enters a new code.</string>
+    <string name="watch_link_remove_title">Remove %1$s?</string>
+    <string name="watch_link_remove_message">It can’t control this TV until it enters a new code.</string>
+    <string name="watch_link_remove">Remove</string>
+    <string name="watch_link_keep">Keep it</string>
+    <string name="watch_link_ask">Connect %1$s?</string>
+    <string name="watch_link_enter">Enter this code on the phone or watch.</string>
+    <string name="watch_link_wrong">That code didn’t match. Tries left: %1$d</string>
+    <string name="watch_link_refuse">Don’t connect</string>
+    <string name="watch_link_done">%1$s is connected</string>
+    <string name="watch_link_done_help">It can control this TV now.</string>
+    <string name="watch_web_row">Connect with a QR code</string>
+    <string name="watch_web_row_help">Opens the remote in a phone’s browser, with no app to install.</string>
+    <string name="watch_web_title">Connect a phone or tablet</string>
+    <string name="watch_web_steps">Scan this with the phone’s camera. The remote opens in its browser.</string>
+    <string name="watch_web_home">Scan this with your phone’s camera. The page takes you through it.</string>
+    <string name="watch_web_app">Is Nuvio One on the phone? Then open its TV remote instead.</string>
+    <string name="watch_web_wifi">The phone has to be on the same Wi-Fi. It works while Nuvio One is open on this TV.</string>
+    <string name="watch_web_address_help">For the TV remote on a phone. Press OK for a QR code.</string>
+    <string name="watch_web_show">Show a QR code</string>
+</resources>

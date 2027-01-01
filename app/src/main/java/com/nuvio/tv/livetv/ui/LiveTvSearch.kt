@@ -53,7 +53,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.livetv.calendar.SideMenuPages
 import com.nuvio.tv.ui.util.uiText
+
+// Made once: making a pattern is slow, and these were made again on every call.
+private val WHITE_SPACE_RUN = Regex("\\s+")
 
 data class LiveSearchHit(
     val channel: LiveChannel,
@@ -73,7 +77,9 @@ class LiveTvSearchResults(
     /** The channel playing behind the search (picked once with OK), or null. */
     val previewKey: String? = null,
     /** Plays [LiveSearchHit] behind the search (TiviMate style); OK again on it goes full screen. */
-    val preview: (LiveSearchHit) -> Unit = {}
+    val preview: (LiveSearchHit) -> Unit = {},
+    /** [hits] are still those of the search before. */
+    val searching: Boolean = false
 )
 
 private const val MAX_HITS = 200
@@ -178,6 +184,7 @@ private fun rememberLiveTvSearchResultsEnabled(
         value = q
     }
     val searchLive = true
+    var hitsFor by remember { mutableStateOf("") }
     val hits by produceState(initialValue = emptyList<LiveSearchHit>(), settled, ui.allVisibleChannels, programs, now, searchLive, preferredRegion) {
         val q = settled
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -219,6 +226,7 @@ private fun rememberLiveTvSearchResultsEnabled(
             }
             out
         }
+        hitsFor = q
     }
 
     return LiveTvSearchResults(
@@ -249,7 +257,8 @@ private fun rememberLiveTvSearchResultsEnabled(
                 viewModel.preview(hit.channel)
                 previewKey = hit.channel.key
             }
-        }
+        },
+        searching = q.length >= 2 && hitsFor != q
     )
 }
 
@@ -602,11 +611,11 @@ object LiveTvSearchBridge {
     /** [raw] without the small raised words in [words] ("ᴸᴵⱽᴱ" when [words] has "live"). */
     internal fun withoutSmallWords(raw: String, words: Set<String>): String =
         if (raw.none { it in SMALL }) raw
-        else raw.replace(smallRun) { m -> if (plainOf(m.value) in words) " " else m.value }.replace(Regex("\\s+"), " ").trim()
+        else raw.replace(smallRun) { m -> if (plainOf(m.value) in words) " " else m.value }.replace(WHITE_SPACE_RUN, " ").trim()
 
     /** [raw] without its small raised letters ("Monday Night Football ᴸᴵⱽᴱ" -> "Monday Night Football"). */
     internal fun withoutSmallMarks(raw: String): String =
-        if (raw.none { it in SMALL }) raw else raw.replace(smallRun, " ").replace(Regex("\\s+"), " ").trim()
+        if (raw.none { it in SMALL }) raw else raw.replace(smallRun, " ").replace(WHITE_SPACE_RUN, " ").trim()
 
     internal fun cleanTitle(raw: String): String {
         // Small raised "ᴸᴵⱽᴱ" / "ᴺᴱᵂ" / "ᴴᴰ" marks aren't part of the name: searching with them
@@ -616,7 +625,7 @@ object LiveTvSearchBridge {
         t = t.replace(bracketed, " ")
             .replace(episodeCode, " ")
             .replace(trailingEpisode, "")
-        return t.replace(Regex("""\s+"""), " ").trim().trimEnd(':', '-', '–').trim()
+        return t.replace(WHITE_SPACE_RUN, " ").trim().trimEnd(':', '-', '–').trim()
     }
 }
 
@@ -699,11 +708,13 @@ data class SearchScope(
     val catalog: Boolean,
     val onDemand: Boolean,
     /** The order the result sections appear in: "live", "ondemand" and "catalog". */
-    val order: List<String> = SEARCH_SECTIONS
+    val order: List<String> = SEARCH_SECTIONS,
+    val oneTube: Boolean = false,
+    val music: Boolean = false
 )
 
 /** Nuvio's search sections, in their default order. */
-val SEARCH_SECTIONS = listOf("live", "ondemand", "catalog")
+val SEARCH_SECTIONS = listOf("catalog", "live", "ondemand")
 
 /** A saved search order, with anything missing put back at the end (in the default order). */
 fun parseSearchOrder(raw: String?): List<String> {
@@ -739,10 +750,17 @@ fun rememberSearchScope(): SearchScope {
             catalog = s.onDemandSearchCatalog,
             onDemand = s.onDemandSearchOnDemand || s.onDemandEnabled
         )
-        else -> SearchScope(live = true, catalog = true, onDemand = true)
+        else -> SideMenuPages.hidden(s.sideMenuHidden).let { hidden ->
+            // On Demand is movies and shows too, so it stays when only those are searched.
+            SearchScope(
+                live = s.searchEverything, catalog = true, onDemand = true,
+                oneTube = s.searchEverything && SideMenuPages.YOUTUBE !in hidden, music = s.searchEverything && SideMenuPages.MUSIC !in hidden
+            )
+        }
     }.let { if (!it.live && !it.catalog && !it.onDemand) SearchScope(true, true, true) else it }
         // Live TV or On Demand switched off (Settings → Menu & Features): none of their results.
         .let { it.copy(live = it.live && s.showInSidebar, onDemand = it.onDemand && s.onDemandEnabled) }
         .let { if (!it.live && !it.catalog && !it.onDemand) it.copy(catalog = true) else it }
         .copy(order = parseSearchOrder(s.searchOrder))
+        .let { if (com.nuvio.tv.kids.KidsProfiles.on) it.copy(onDemand = false, oneTube = false, music = false) else it }
 }

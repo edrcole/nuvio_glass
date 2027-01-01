@@ -152,8 +152,9 @@ class DeviceLocalPlayerPreferences @Inject constructor(
         }
     }
 
+    /** On by itself where memory is short: the TV closes an app that holds on to a whole video while something else is open. */
     val releaseDecoderOnBackground: Flow<Boolean> = store.data.map { prefs ->
-        prefs[releaseDecoderOnBackgroundKey] ?: false
+        prefs[releaseDecoderOnBackgroundKey] ?: com.nuvio.tv.core.performance.DevicePerformance.state.value.smallBox
     }
 
     suspend fun setReleaseDecoderOnBackground(enabled: Boolean) {

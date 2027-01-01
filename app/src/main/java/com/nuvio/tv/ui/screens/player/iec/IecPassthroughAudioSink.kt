@@ -25,6 +25,9 @@ internal class IecPassthroughAudioSink(
     private val dtsKeepAliveEnabled: Boolean = true,
     private val trueHdSilenceEnabled: Boolean = true,
     private val audioOutputReady: () -> Boolean = { true },
+    private val systemLosslessMimes: () -> Set<String> = { emptySet() },
+    /** The repacked output failed with the sound system connected. True when it never opened. */
+    private val onRepackingFailed: ((mimeType: String?, whileOpening: Boolean) -> Unit)? = null,
     private val onIecBecameReady: (() -> Unit)? = null
 ) : ForwardingAudioSink(sink) {
 
@@ -159,6 +162,7 @@ internal class IecPassthroughAudioSink(
 
     private fun hbrIecRoute(format: Format): Boolean {
         if (iecFailedThisSession || !isHbrPassthrough(format)) return false
+        if (systemCarries(format)) return false
         if (iecAvailable(format)) return true
         if (hbrIecEnabled && !trackFactory.iec61937Ready()) hbrAnsweredBeforeProbe = true
         return false
@@ -181,10 +185,15 @@ internal class IecPassthroughAudioSink(
         LiveDirectAudioPlayback.setPassthroughLive(false)
         if (hbrIecEnabled) trackFactory.startProbe()
         val tunnelReady = !tunnelingRequested
-        val tryCustomHbr = hbrIecEnabled && !iecFailedThisSession && tunnelReady &&
+        val tryCustomHbr = hbrIecEnabled && !iecFailedThisSession && tunnelReady && !systemCarries(inputFormat) &&
             (isTrueHd(inputFormat) || (isHbrPassthrough(inputFormat) && trackFactory.iec61937Ready()))
         if (tryCustomHbr) {
+            // Before the first check is through, a refusal only means "not known yet".
+            val expectedToOpen = trackFactory.iec61937Ready()
             val opened = openIec(inputFormat)
+            if (!opened && expectedToOpen && onRepackingFailed != null && audioOutputReady()) {
+                onRepackingFailed.invoke(inputFormat.sampleMimeType, true)
+            }
             if (opened) {
                 mode = if (isTrueHd(inputFormat)) Mode.TRUEHD else Mode.DTS_HD
                 dtsChannelCount = inputFormat.channelCount.takeIf { it > 0 } ?: 8
@@ -507,6 +516,7 @@ internal class IecPassthroughAudioSink(
         val hbrWaitingOnIec = format != null &&
             isHbrPassthrough(format) &&
             hbrIecEnabled &&
+            !systemCarries(format) &&
             !isIecActive &&
             !iecFailedThisSession &&
             !trackFactory.iec61937Ready()
@@ -533,8 +543,13 @@ internal class IecPassthroughAudioSink(
         onIecBecameReady?.invoke()
     }
 
+    /** The device takes this lossless format as it is and is the better one to send it. */
+    private fun systemCarries(format: Format): Boolean =
+        format.sampleMimeType in systemLosslessMimes() &&
+            super.getFormatSupport(format) == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+
     private fun iecAvailable(format: Format): Boolean {
-        if (!hbrIecEnabled) return false
+        if (!hbrIecEnabled || systemCarries(format)) return false
         return if (isTrueHd(format)) {
             val channels = hbrIecChannelCount(format)
             val preferred = iecSampleRateFor(format)
@@ -1588,6 +1603,7 @@ internal class IecPassthroughAudioSink(
         } else {
             trackFactory.markIecUnusable()
             iecFailedThisSession = true
+            if (onRepackingFailed != null && audioOutputReady()) onRepackingFailed.invoke(format?.sampleMimeType, false)
         }
         mode = Mode.FORWARD
         dtsCore = false

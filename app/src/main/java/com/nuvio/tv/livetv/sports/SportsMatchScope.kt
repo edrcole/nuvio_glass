@@ -19,18 +19,19 @@ internal object SportsMatchScope {
         follows: SportsFollows,
         pinnedGames: Collection<String>,
         homeRows: Collection<String>,
-        now: Long
+        now: Long,
+        rankings: TeamRankings = emptyMap()
     ): Set<String> {
         val single = HashSet<String>(pinnedGames)
         follows.reminders.mapTo(single) { it.eventId }
         follows.alertGames.mapTo(single) { it.eventId }
         // Leagues pinned to the Sports bar count as followed, like leagues followed whole.
-        val leagues = follows.leagues + follows.pins
         val out = HashSet<String>()
         for (ev in events) {
             if (ev.id in out || ev.state == GameState.POST || !SportsMatchingEvents.inWindow(ev, now)) continue
             val needed = ev.id in single || (ev.leagueId !in settings.hiddenLeagues && (
-                ev.leagueId in leagues || ev.sides.any { follows.followsTeam(ev.leagueId, it.team.id) } ||
+                SportsRankings.followedLeagueGame(ev, follows, rankings) ||
+                    ev.sides.any { follows.followsTeam(ev.leagueId, it.team.id) } ||
                     (homeRows.any { rowLists(it, ev.leagueId) } &&
                         (SportsMatchingEvents.startMs(ev, now) ?: Long.MAX_VALUE) <= now + ROW_AHEAD_MS)))
             if (needed) out += ev.id

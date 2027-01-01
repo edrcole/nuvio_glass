@@ -74,6 +74,11 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val gson = Gson()
 
     private val layoutKey = stringPreferencesKey("selected_layout")
+    /**
+     * Nuvio One's own Home. It is on until another layout is picked, and kept apart from the layout
+     * chosen before, which is what Home goes back to and what older versions of the app still read.
+     */
+    private val nuvioOneHomeKey = booleanPreferencesKey("nuvio_one_home")
     private val hasChosenKey = booleanPreferencesKey("has_chosen_layout")
     private val heroCatalogKey = stringPreferencesKey("hero_catalog_key")
     private val heroCatalogKeysKey = stringPreferencesKey("hero_catalog_keys")
@@ -115,6 +120,11 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val homeTileWidthDpKey = intPreferencesKey("home_tile_width_dp")
     private val liveTvRowWidthDpKey = intPreferencesKey("live_tv_home_row_width_dp")
     private val upcomingRowWidthDpKey = intPreferencesKey("upcoming_home_row_width_dp")
+    // A row's own size and style; 0 and an unknown name mean as the other rows. The widths above are from before.
+    private val liveTvRowSizeKey = intPreferencesKey("live_tv_home_row_size")
+    private val upcomingRowSizeKey = intPreferencesKey("upcoming_home_row_size")
+    private val liveTvRowStyleKey = stringPreferencesKey("live_tv_home_row_style")
+    private val upcomingRowStyleKey = stringPreferencesKey("upcoming_home_row_style")
     private val upcomingRowEnabledKey = booleanPreferencesKey("upcoming_home_row_enabled")
     private val posterCardHeightDpKey = intPreferencesKey("poster_card_height_dp")
     private val posterCardCornerRadiusDpKey = intPreferencesKey("poster_card_corner_radius_dp")
@@ -161,6 +171,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val smoothBringIntoViewEnabledKey = booleanPreferencesKey("smooth_bring_into_view_enabled")
     private val fastHorizontalNavigationEnabledKey = booleanPreferencesKey("fast_horizontal_navigation_enabled")
     private val followAddonsOrderKey = booleanPreferencesKey("follow_addons_order")
+    /** The catalogs turned off on Home are listed on the reorder page too. */
+    private val showDisabledCatalogsKey = booleanPreferencesKey("catalog_order_show_disabled")
     private val composeHighlighterEnabledKey = booleanPreferencesKey("compose_highlighter_enabled")
 
     /** Navigation sound: off by default, so nothing changes for people who never asked for it. */
@@ -197,7 +209,11 @@ class LayoutPreferenceDataStore @Inject constructor(
     private fun positiveOrDefault(value: Int?, defaultValue: Int): Int =
         value?.takeIf { it > 0 } ?: defaultValue
 
+    val nuvioOneHome: Flow<Boolean> = profileFlow { prefs -> prefs[nuvioOneHomeKey] ?: false }
+
+    /** What Home is built from. Nuvio One's Home is drawn by the Modern layout. */
     val selectedLayout: Flow<HomeLayout> = profileFlow { prefs ->
+        if (prefs[nuvioOneHomeKey] ?: false) return@profileFlow HomeLayout.MODERN
         val layoutName = prefs[layoutKey] ?: HomeLayout.MODERN.name
         try {
             HomeLayout.valueOf(layoutName)
@@ -421,36 +437,37 @@ class LayoutPreferenceDataStore @Inject constructor(
         prefs[homeTileWidthDpKey]?.takeIf { it > 0 }
     }
 
-    val liveTvRowWidthDp: Flow<Int> = profileFlow { prefs ->
-        (prefs[liveTvRowWidthDpKey] ?: 126).coerceIn(88, 140)
+    private fun homeCardChoice(
+        prefs: Preferences, size: Preferences.Key<Int>, before: Preferences.Key<Int>, style: Preferences.Key<String>
+    ) = com.nuvio.tv.ui.components.HomeCardChoice(
+        style = prefs[style]?.let { name -> ContinueWatchingCardStyle.entries.firstOrNull { it.name == name } },
+        size = if (size in prefs) prefs[size]?.takeIf { it > 0 } else com.nuvio.tv.ui.components.HomeCardChoices.carriedOver(
+            prefs[before], prefs[homeTileWidthDpKey]?.takeIf { it > 0 } ?: positiveOrDefault(prefs[posterCardWidthDpKey], DEFAULT_POSTER_CARD_WIDTH_DP)
+        )
+    )
+
+    /** What the Live TV row on Home is set to. */
+    val liveTvRowCard: Flow<com.nuvio.tv.ui.components.HomeCardChoice> = profileFlow { prefs ->
+        homeCardChoice(prefs, liveTvRowSizeKey, liveTvRowWidthDpKey, liveTvRowStyleKey)
     }
 
-    val upcomingRowWidthDp: Flow<Int> = profileFlow { prefs ->
-        (prefs[upcomingRowWidthDpKey] ?: 126).coerceIn(88, 140)
+    /** What the Upcoming row on Home is set to. */
+    val upcomingRowCard: Flow<com.nuvio.tv.ui.components.HomeCardChoice> = profileFlow { prefs ->
+        homeCardChoice(prefs, upcomingRowSizeKey, upcomingRowWidthDpKey, upcomingRowStyleKey)
+    }
+
+    // Has to stay below everything it reads: on a slow device a value further down does not exist yet when this starts.
+    init {
+        // The Home layouts publish their cards; these say which of them a row uses and how big.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(continueWatchingCardStyle, posterCardWidthDp, homeTileWidthDp, liveTvRowCard, upcomingRowCard) { style, poster, tile, live, upcoming ->
+                com.nuvio.tv.ui.components.HomeCardChoices(style, poster, tile, live, upcoming)
+            }.collect { com.nuvio.tv.ui.components.HomeTiles.choose(it) }
+        }
     }
 
     val upcomingRowEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[upcomingRowEnabledKey] ?: true
-    }
-
-    init {
-        // The Home layouts publish their tile; this scales it against the poster width they
-        // already size their tiles from, so "follow poster Width" is exactly 1.
-        scope.launch {
-            kotlinx.coroutines.flow.combine(posterCardWidthDp, homeTileWidthDp) { poster, tile ->
-                if (tile == null) 1f else tile / poster.toFloat()
-            }.collect { com.nuvio.tv.ui.components.HomeTiles.setScale(it) }
-        }
-        scope.launch {
-            liveTvRowWidthDp.collect { width ->
-                com.nuvio.tv.ui.components.HomeTiles.setLiveTvScale(width / 126f)
-            }
-        }
-        scope.launch {
-            upcomingRowWidthDp.collect { width ->
-                com.nuvio.tv.ui.components.HomeTiles.setUpcomingScale(width / 126f)
-            }
-        }
     }
 
     val posterCardHeightDp: Flow<Int> = profileFlow { prefs ->
@@ -603,6 +620,10 @@ class LayoutPreferenceDataStore @Inject constructor(
         prefs[followAddonsOrderKey] ?: false
     }
 
+    val showDisabledCatalogs: Flow<Boolean> = profileFlow { prefs ->
+        prefs[showDisabledCatalogsKey] ?: false
+    }
+
     val composeHighlighterEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[composeHighlighterEnabledKey] ?: false
     }
@@ -658,6 +679,12 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
+    suspend fun setShowDisabledCatalogs(show: Boolean) {
+        store().edit { prefs ->
+            prefs[showDisabledCatalogsKey] = show
+        }
+    }
+
     suspend fun setComposeHighlighterEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[composeHighlighterEnabledKey] = enabled
@@ -692,10 +719,12 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
-    suspend fun setLayout(layout: HomeLayout) {
+    suspend fun setLayout(layout: HomeLayout, nuvioOne: Boolean = false) {
         store().edit { prefs ->
             val hadChosenLayout = prefs[hasChosenKey] ?: false
-            prefs[layoutKey] = layout.name
+            prefs[nuvioOneHomeKey] = nuvioOne
+            // The layout from before stays as it was, for going back to it.
+            if (!nuvioOne || prefs[layoutKey] == null) prefs[layoutKey] = layout.name
             if (
                 layout == HomeLayout.MODERN &&
                 !hadChosenLayout &&
@@ -706,6 +735,25 @@ class LayoutPreferenceDataStore @Inject constructor(
             }
             prefs[hasChosenKey] = true
         }
+    }
+
+    /** The layout of a profile that may not be the one in use. */
+    fun layoutOf(profileId: Int): Flow<HomeLayout> = store(profileId).data.map { prefs ->
+        if (prefs[nuvioOneHomeKey] ?: false) HomeLayout.MODERN
+        else HomeLayout.entries.firstOrNull { it.name == prefs[layoutKey] } ?: HomeLayout.MODERN
+    }
+
+    suspend fun setLayoutOf(profileId: Int, layout: HomeLayout) {
+        store(profileId).edit { prefs ->
+            prefs[nuvioOneHomeKey] = false
+            prefs[layoutKey] = layout.name
+            prefs[hasChosenKey] = true
+        }
+    }
+
+    /** Counts as chosen, so [profileId] isn't asked for a layout. One that was chosen stays. */
+    suspend fun chooseLayoutOf(profileId: Int) {
+        store(profileId).edit { it[hasChosenKey] = true }
     }
 
     suspend fun setHeroCatalogKeys(catalogKeys: List<String>) {
@@ -970,12 +1018,18 @@ class LayoutPreferenceDataStore @Inject constructor(
         }
     }
 
-    suspend fun setLiveTvRowWidthDp(widthDp: Int) {
-        store().edit { prefs -> prefs[liveTvRowWidthDpKey] = widthDp.coerceIn(88, 140) }
+    suspend fun setLiveTvRowCard(choice: com.nuvio.tv.ui.components.HomeCardChoice) {
+        store().edit { prefs ->
+            prefs[liveTvRowSizeKey] = choice.size ?: 0
+            prefs[liveTvRowStyleKey] = choice.style?.name.orEmpty()
+        }
     }
 
-    suspend fun setUpcomingRowWidthDp(widthDp: Int) {
-        store().edit { prefs -> prefs[upcomingRowWidthDpKey] = widthDp.coerceIn(88, 140) }
+    suspend fun setUpcomingRowCard(choice: com.nuvio.tv.ui.components.HomeCardChoice) {
+        store().edit { prefs ->
+            prefs[upcomingRowSizeKey] = choice.size ?: 0
+            prefs[upcomingRowStyleKey] = choice.style?.name.orEmpty()
+        }
     }
 
     suspend fun setUpcomingRowEnabled(enabled: Boolean) {

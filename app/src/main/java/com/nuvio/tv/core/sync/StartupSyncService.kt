@@ -58,6 +58,7 @@ class StartupSyncService @Inject constructor(
     private val addonSyncService: AddonSyncService,
     private val collectionSyncService: CollectionSyncService,
     private val homeCatalogSettingsSyncService: HomeCatalogSettingsSyncService,
+    private val kidsSync: com.nuvio.tv.kids.KidsSync,
     private val watchProgressSyncService: WatchProgressSyncService,
     private val librarySyncService: LibrarySyncService,
     private val watchedItemsSyncService: WatchedItemsSyncService,
@@ -104,6 +105,7 @@ class StartupSyncService @Inject constructor(
     private var pendingResyncIncludesProfileSettings: Boolean = false
 
     init {
+        kidsSync.start()
         scope.launch {
             authManager.authState.collect { state ->
                 when (state) {
@@ -319,6 +321,7 @@ class StartupSyncService @Inject constructor(
             if (pullKey(currentState.userId) != key || startupPullJob?.isActive == true) return@launch
             val profileId = profileManager.activeProfileId.value
             Log.d(TAG, "Activity sync started profile=$profileId reason=$reason")
+            if (reason == "foreground") launch { runCatching { kidsSync.sync() } }
             val succeeded = coroutineScope {
                 val watchState = async { pullPeriodicWatchState() }
                 val library = async { pullPeriodicLibrary() }
@@ -651,6 +654,9 @@ class StartupSyncService @Inject constructor(
                     Log.e(TAG, "Failed to pull collections from remote: ${sanitizeSyncError(e)}")
                 }
             }
+
+            // The profiles are here now: rules that Setup Sync read before them can be taken over.
+            launch { runCatching { kidsSync.sync(look = false) } }
 
             val homeCatalogJob = async {
                 try {

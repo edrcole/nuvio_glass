@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="small_window">Kleines Fenster</string>
+    <string name="small_window_hint">Zurück gedrückt halten für das Fenster</string>
+    <string name="small_window_play">Abspielen</string>
+    <string name="small_window_pause">Pause</string>
+    <string name="small_window_full">Vollbild</string>
+    <string name="small_window_move">Verschieben oder Größe ändern</string>
+    <string name="small_window_close">Schließen</string>
+    <string name="small_window_channels">Hoch und Runter wechseln den Sender</string>
+    <string name="small_window_move_help">OK: Größe %1$s · Zurück: fertig</string>
+    <string name="small_window_size_small">klein</string>
+    <string name="small_window_size_medium">mittel</string>
+    <string name="small_window_size_large">groß</string>
+    <string name="small_window_problem">Wird gerade nicht abgespielt</string>
+</resources>

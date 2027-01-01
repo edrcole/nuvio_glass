@@ -28,35 +28,35 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getAddToPlaylistQuery(playlistId, videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Add to playlist", wrapper);
     }
 
     public void removeFromPlaylist(String playlistId, String videoId) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getRemoveFromPlaylistsQuery(playlistId, videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Remove from playlist", wrapper);
     }
 
     public void renamePlaylist(String playlistId, String newName) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getRenamePlaylistsQuery(playlistId, newName));
 
-        RetrofitHelper.getWithErrors(wrapper);
+        requireResult("Rename playlist", wrapper);
     }
 
     public void setPlaylistOrder(String playlistId, int playlistOrder) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getPlaylistOrderQuery(playlistId, playlistOrder));
 
-        RetrofitHelper.getWithErrors(wrapper);
+        requireResult("Reorder playlist", wrapper);
     }
 
     public void savePlaylist(String playlistId) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.saveForeignPlaylist(PlaylistApiHelper.getSaveRemoveForeignPlaylistQuery(playlistId));
 
-        RetrofitHelper.getWithErrors(wrapper);
+        requireResult("Save album", wrapper);
     }
 
     public void removePlaylist(String playlistId) {
@@ -76,19 +76,35 @@ public class PlaylistService {
     private void removeForeignPlaylist(String playlistId) {
         Call<ActionResult> removeWrapper =
                 mPlaylistManager.removeForeignPlaylist(PlaylistApiHelper.getSaveRemoveForeignPlaylistQuery(playlistId));
-        RetrofitHelper.getWithErrors(removeWrapper);
+        requireResult("Remove saved album", removeWrapper);
     }
 
     private void removeUserPlaylist(String playlistId) {
         Call<ActionResult> deleteWrapper =
                 mPlaylistManager.removePlaylist(PlaylistApiHelper.getRemovePlaylistQuery(playlistId));
-        RetrofitHelper.getWithErrors(deleteWrapper);
+        requireResult("Delete playlist", deleteWrapper);
     }
 
     public void createPlaylist(String playlistName, String videoId) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.createPlaylist(PlaylistApiHelper.getCreatePlaylistQuery(playlistName, videoId));
 
-        RetrofitHelper.getWithErrors(wrapper); // ignore result
+        requireResult("Create playlist", wrapper);
+    }
+
+    /** Creates a playlist and returns its id when YouTube's answer carries it. */
+    public String createPlaylistWithId(String playlistName, String videoId) {
+        Call<ActionResult> wrapper =
+                mPlaylistManager.createPlaylist(PlaylistApiHelper.getCreatePlaylistQuery(playlistName, videoId));
+
+        return requireResult("Create playlist", wrapper).getPlaylistId();
+    }
+
+    private static ActionResult requireResult(String action, Call<ActionResult> wrapper) {
+        ActionResult result = RetrofitHelper.getWithErrors(wrapper);
+        if (result == null) {
+            throw new IllegalStateException(action + " did not complete");
+        }
+        return result;
     }
 }

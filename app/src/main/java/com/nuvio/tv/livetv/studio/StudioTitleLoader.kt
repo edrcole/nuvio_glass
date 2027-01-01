@@ -6,14 +6,14 @@ import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.livetv.data.toCustomEntry
 import com.nuvio.tv.livetv.ui.metaMovieEntry
 import com.nuvio.tv.livetv.ui.metaSeasonOptions
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
 
 /** Looks titles up through the add-ons, a few at a time, and remembers them while its page is open. */
 class StudioTitleLoader @Inject constructor(private val metaRepository: MetaRepository) {
@@ -27,7 +27,7 @@ class StudioTitleLoader @Inject constructor(private val metaRepository: MetaRepo
         val movie = metaMovieEntry(meta)
         val entries = (if (movie != null) listOf(movie) else metaSeasonOptions(meta).flatMap { it.episodes }).map { it.toCustomEntry() }
         val key = entries.firstOrNull()?.titleKey ?: return null
-        return StudioTitle(key, meta.name, meta.poster, entries).also {
+        return StudioTitle(key, meta.name, meta.poster, entries, meta.background, meta.logo).also {
             titles[key] = it
             titles["$type:$id"] = it
         }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">Aktuelle Wiedergabe</string>
+    <string name="launcher_song_help">Zeigt oben auf der Startseite den Song, der in Musik läuft. Ohne Wiedergabe ist nichts zu sehen.</string>
+    <string name="launcher_song_previous">Vorheriger Song</string>
+    <string name="launcher_song_play">Abspielen</string>
+    <string name="launcher_song_pause">Pause</string>
+    <string name="launcher_song_next">Nächster Song</string>
+    <string name="launcher_song_open">Musik öffnen</string>
+    <string name="launcher_song_time">Song ausblenden nach</string>
+    <string name="launcher_song_time_help">Wie lange der Song oben auf der Startseite bleibt, wenn die Musik stoppt. Er kommt zurück, sobald du etwas abspielst.</string>
+    <string name="launcher_song_always">Immer anzeigen</string>
+    <string name="launcher_minutes">%1$d Min.</string>
+</resources>

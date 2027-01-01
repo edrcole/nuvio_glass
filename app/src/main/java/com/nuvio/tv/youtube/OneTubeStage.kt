@@ -180,7 +180,7 @@ internal fun OtWashEffect(thumbnail: String?) {
  * bottom left, fading to the page colour below. The colours animate and are read while drawing, so a
  * focus change redraws the background and recomposes nothing.
  */
-internal fun Modifier.otWashBehind(state: OtWashState): Modifier = composed {
+internal fun Modifier.otWashBehind(state: OtWashState, mirrored: Boolean = false): Modifier = composed {
     val pageColor = OtBg
     val a = remember { Animatable(Color.Transparent) }
     val b = remember { Animatable(Color.Transparent) }
@@ -198,7 +198,7 @@ internal fun Modifier.otWashBehind(state: OtWashState): Modifier = composed {
             Brush.radialGradient(
                 0f to a.value,
                 0.72f to Color.Transparent,
-                center = Offset(size.width * 0.82f, size.height * 0.04f),
+                center = Offset(size.width * (if (mirrored) 0.18f else 0.82f), size.height * 0.04f),
                 radius = size.width * 0.60f
             )
         )
@@ -206,7 +206,7 @@ internal fun Modifier.otWashBehind(state: OtWashState): Modifier = composed {
             Brush.radialGradient(
                 0f to b.value,
                 0.74f to Color.Transparent,
-                center = Offset(size.width * 0.04f, size.height * 1.0f),
+                center = Offset(size.width * (if (mirrored) 0.96f else 0.04f), size.height * 1.0f),
                 radius = size.width * 0.47f
             )
         )

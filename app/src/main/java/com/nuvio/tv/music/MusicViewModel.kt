@@ -160,13 +160,21 @@ data class MusicExploreState(
     val extrasLoading: Boolean = false
 )
 
+data class MusicAccountSendOffer(
+    val likes: Int,
+    val playlists: Int,
+    val key: String
+)
+
 data class MusicAccountLibraryState(
     val signedIn: Boolean = false,
     val loading: Boolean = false,
     val liked: List<Song> = emptyList(),
     val playlists: List<MusicAccountPlaylist> = emptyList(),
     val artists: List<MusicAccountArtist> = emptyList(),
-    val error: String? = null
+    val albums: List<MusicAccountPlaylist> = emptyList(),
+    val error: String? = null,
+    val sendOffer: MusicAccountSendOffer? = null
 )
 
 data class MusicUiState(
@@ -210,6 +218,7 @@ class MusicViewModel @Inject constructor(
     private var accountJob: Job? = null
     private var aheadJob: Job? = null
     private var playlistReloadJob: Job? = null
+    private var queueRefreshJob: Job? = null
     /** The account the library on screen belongs to (see [MusicAccountRepository.accountKey]). */
     private var libraryAccount: String? = null
 
@@ -224,6 +233,7 @@ class MusicViewModel @Inject constructor(
                 .collect { (signedIn, playlists) -> MusicAccountPlaylists.show(signedIn, playlists) }
         }
         viewModelScope.launch { MusicAccountPlaylists.changes.collect(::onAccountPlaylistChange) }
+        viewModelScope.launch { MusicAccountQueue.completed.collect(::onQueuedWriteDone) }
         // Before the Library is opened, so an album saved from Home is kept too.
         viewModelScope.launch(Dispatchers.IO) { MusicSaved.init(context) }
         MusicAccountData.init(context)
@@ -504,7 +514,7 @@ class MusicViewModel @Inject constructor(
     }
 
     /** Reloads both halves after a sign-in, sign-out or account switch. */
-    fun reloadForAccount() {
+    fun reloadForAccount(forceLibraryRefresh: Boolean = true) {
         accountJob?.cancel()
         aheadJob?.cancel()
         playlistReloadJob?.cancel()
@@ -514,9 +524,10 @@ class MusicViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 MusicAccountRepository.invalidate()
                 MusicAccountRepository.noteAccount()
+                MusicAccountQueue.kick()
             }
             loadHome()
-            loadAccountLibrary()
+            loadAccountLibrary(force = forceLibraryRefresh)
         }
     }
 
@@ -527,10 +538,10 @@ class MusicViewModel @Inject constructor(
             return
         }
         MusicAccountRepository.invalidate()
-        loadAccountLibrary()
+        loadAccountLibrary(force = true)
     }
 
-    fun loadAccountLibrary() {
+    fun loadAccountLibrary(force: Boolean = true) {
         val signedIn = MusicAccountRepository.isSignedIn()
         if (!signedIn) {
             accountJob?.cancel()
@@ -560,6 +571,7 @@ class MusicViewModel @Inject constructor(
                     MusicAccountLibraryState(
                         liked = saved?.liked.orEmpty(),
                         playlists = saved?.playlists.orEmpty(),
+                        albums = saved?.albums.orEmpty(),
                         artists = saved?.artists.orEmpty()
                     )
                 } else {
@@ -567,39 +579,120 @@ class MusicViewModel @Inject constructor(
                 }
                 it.copy(accountLibrary = shown.copy(signedIn = true, loading = true, error = null))
             }
-            val result = withContext(Dispatchers.IO) {
-                MusicAccountRepository.library().onSuccess {
-                    if (MusicAccountData.slot.value == slot) MusicPageCache.saveLibrary(context, account, it)
-                }
+            // Opening Music again soon after a good load keeps the lists on screen without another round trip.
+            if (!force && MusicAccountRepository.libraryRefreshedRecently() && MusicAccountData.slot.value == slot) {
+                _state.update { it.copy(accountLibrary = it.accountLibrary.copy(loading = false)) }
+                updateSendOffer()
+                return@launch
             }
+            val result = withContext(Dispatchers.IO) { MusicAccountRepository.library() }
             // Read across an account switch: the lists may be the other account's, which has its own read coming.
             if (MusicAccountData.slot.value != slot) return@launch
             result.fold(
-                onSuccess = { library ->
+                onSuccess = { fresh ->
+                    val shown = _state.value.accountLibrary
+                    val previous = MusicAccountRepository.Library(
+                        liked = shown.liked,
+                        playlists = shown.playlists,
+                        artists = shown.artists,
+                        albums = shown.albums
+                    )
+                    // A failed section keeps what was already here; a successful empty one really clears it.
+                    val merged = MusicAccountRepository.mergeLibrary(previous, fresh)
+                    val error = if (merged.failed.isEmpty()) null else text(R.string.music_error_library)
+                    if (merged.failed.isEmpty()) MusicAccountRepository.markLibraryRefreshed()
+                    withContext(Dispatchers.IO) {
+                        if (MusicAccountData.slot.value == slot) MusicPageCache.saveLibrary(context, account, merged)
+                    }
                     _state.update {
                         it.copy(
-                            accountLibrary = MusicAccountLibraryState(
+                            accountLibrary = it.accountLibrary.copy(
                                 signedIn = true,
                                 loading = false,
-                                liked = library.liked,
-                                playlists = library.playlists,
-                                artists = library.artists
+                                liked = merged.liked,
+                                playlists = merged.playlists,
+                                albums = merged.albums,
+                                artists = merged.artists,
+                                error = error,
+                                sendOffer = null
                             )
                         )
                     }
-                    savePlaylistsAhead(account, library.playlists)
+                    savePlaylistsAhead(account, merged.playlists)
+                    updateSendOffer()
                 },
                 onFailure = { error ->
                     _state.update {
                         it.copy(
                             accountLibrary = it.accountLibrary.copy(
                                 loading = false,
-                                error = friendlyMusicError(error, text(R.string.music_error_library))
+                                error = friendlyMusicError(error, text(R.string.music_error_library)),
+                                sendOffer = null
                             )
                         )
                     }
                 }
             )
+        }
+    }
+
+    /** Keeps what is only on this device away from the account until the user agrees to send it. */
+    private fun updateSendOffer() {
+        val library = _state.value.accountLibrary
+        if (!library.signedIn || library.error != null) {
+            if (library.sendOffer != null) {
+                _state.update { it.copy(accountLibrary = it.accountLibrary.copy(sendOffer = null)) }
+            }
+            return
+        }
+        val pending = MusicAccountSend.pending(
+            localLiked = MusicLibrary.liked.value,
+            localPlaylists = MusicLibrary.playlists.value,
+            accountLiked = library.liked,
+            playlistMap = MusicAccountQueue.playlistMappings(),
+            queuedLikeIds = MusicAccountQueue.pendingLikeIds(),
+            queuedPlaylistLocalIds = MusicAccountQueue.pendingPlaylistLocalIds()
+        )
+        val offer = if (pending.isEmpty || MusicAccountQueue.offerHandled(pending.key)) {
+            null
+        } else {
+            MusicAccountSendOffer(pending.likeCount, pending.playlistCount, pending.key)
+        }
+        _state.update { it.copy(accountLibrary = it.accountLibrary.copy(sendOffer = offer)) }
+    }
+
+    fun acceptSendOffer() {
+        val offer = _state.value.accountLibrary.sendOffer ?: return
+        val library = _state.value.accountLibrary
+        val pending = MusicAccountSend.pending(
+            localLiked = MusicLibrary.liked.value,
+            localPlaylists = MusicLibrary.playlists.value,
+            accountLiked = library.liked,
+            playlistMap = MusicAccountQueue.playlistMappings(),
+            queuedLikeIds = MusicAccountQueue.pendingLikeIds(),
+            queuedPlaylistLocalIds = MusicAccountQueue.pendingPlaylistLocalIds()
+        )
+        MusicAccountQueue.markOfferHandled(offer.key)
+        if (!pending.isEmpty) {
+            MusicAccountSend.writesFor(pending).forEach { MusicAccountQueue.enqueue(context, it) }
+        }
+        _state.update { it.copy(accountLibrary = it.accountLibrary.copy(sendOffer = null)) }
+    }
+
+    fun dismissSendOffer() {
+        val offer = _state.value.accountLibrary.sendOffer ?: return
+        MusicAccountQueue.markOfferHandled(offer.key)
+        _state.update { it.copy(accountLibrary = it.accountLibrary.copy(sendOffer = null)) }
+    }
+
+    private fun onQueuedWriteDone(write: MusicWrite) {
+        if (MusicAccountPlaylists.owns(write.kind)) return
+        queueRefreshJob?.cancel()
+        queueRefreshJob = viewModelScope.launch {
+            delay(1_500L)
+            // A batch of likes refreshes once, when the last one has gone.
+            if (MusicAccountQueue.hasPending()) return@launch
+            if (MusicAccountRepository.isSignedIn()) refreshAccountLibrary()
         }
     }
 
@@ -625,7 +718,8 @@ class MusicViewModel @Inject constructor(
                 _state.update { state ->
                     state.copy(
                         accountLibrary = state.accountLibrary.copy(
-                            playlists = state.accountLibrary.playlists.filterNot { it.id == change.id }
+                            playlists = state.accountLibrary.playlists.filterNot { it.id == change.id },
+                            albums = state.accountLibrary.albums.filterNot { it.id == change.id }
                         )
                     )
                 }
@@ -648,7 +742,7 @@ class MusicViewModel @Inject constructor(
             val library = _state.value.accountLibrary
             MusicPageCache.saveLibrary(
                 context, account,
-                MusicAccountRepository.Library(library.liked, library.playlists, library.artists)
+                MusicAccountRepository.Library(library.liked, library.playlists, library.artists, library.albums)
             )
         }
         playlistReloadJob?.cancel()
@@ -869,12 +963,15 @@ class MusicViewModel @Inject constructor(
         MusicSaved.setFollowed(page.browseId, page.title, page.thumbnailUrl, following)
         if (channelId != page.browseId && !following) MusicSaved.setFollowed(channelId, page.title, null, false)
         _state.update { it.copy(detail = it.detail.copy(followed = following)) }
-        viewModelScope.launch {
-            val told = withContext(Dispatchers.IO) {
-                MusicAccountRepository.isSignedIn() && MusicAccountRepository.setFollowing(channelId, following).isSuccess
-            }
-            // The Library tab's followed artists change with it.
-            if (told) refreshAccountLibrary()
+        if (MusicAccountRepository.isSignedIn()) {
+            MusicAccountQueue.enqueue(
+                context,
+                MusicWrite(
+                    kind = if (following) MusicWriteKind.FOLLOW_ARTIST else MusicWriteKind.UNFOLLOW_ARTIST,
+                    channelId = channelId,
+                    name = page.title
+                )
+            )
         }
     }
 
@@ -1005,7 +1102,7 @@ class MusicViewModel @Inject constructor(
      * page really opens, so the caller can close Now Playing without leaving a dead screen
      * when no artist page exists.
      */
-    fun openArtist(song: Song, onOpened: () -> Unit = {}) {
+    fun openArtist(song: Song, onMissing: () -> Unit = {}, onOpened: () -> Unit = {}) {
         val name = song.artist.trim()
         if (name.isEmpty()) return
         val direct = song.artistId?.takeIf { it.isNotBlank() }
@@ -1036,12 +1133,14 @@ class MusicViewModel @Inject constructor(
                     type = BrowseType.ARTIST
                 )
                 onOpened()
+            } else {
+                onMissing()
             }
         }
     }
 
     /** Opens [song]'s album page, looking the link up when the row didn't carry one. */
-    fun openAlbum(song: Song, onOpened: () -> Unit = {}) {
+    fun openAlbum(song: Song, onMissing: () -> Unit = {}, onOpened: () -> Unit = {}) {
         if (song.localUri != null) return
         val direct = song.albumId?.takeIf { it.isNotBlank() }
         if (direct != null) {
@@ -1060,7 +1159,7 @@ class MusicViewModel @Inject constructor(
                 runCatching { YtMusicRepository.trackLinks(song.videoId) }
                     .getOrNull()?.getOrNull()
             }
-            val id = full?.albumId?.takeIf { it.isNotBlank() } ?: return@launch
+            val id = full?.albumId?.takeIf { it.isNotBlank() } ?: return@launch onMissing()
             openDetail(
                 browseId = id,
                 title = full.albumName?.takeIf { it.isNotBlank() } ?: text(R.string.music_p2_album),

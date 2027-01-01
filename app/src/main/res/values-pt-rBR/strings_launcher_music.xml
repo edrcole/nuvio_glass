@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">Tocando agora</string>
+    <string name="launcher_song_help">Mostra no topo do Início a música que está tocando em Música. Some quando nada está tocando.</string>
+    <string name="launcher_song_previous">Música anterior</string>
+    <string name="launcher_song_play">Reproduzir</string>
+    <string name="launcher_song_pause">Pausar</string>
+    <string name="launcher_song_next">Próxima música</string>
+    <string name="launcher_song_open">Abrir Música</string>
+    <string name="launcher_song_time">Ocultar a música após</string>
+    <string name="launcher_song_time_help">Por quanto tempo a música fica no topo do Início depois que para de tocar. Ela volta quando você toca algo.</string>
+    <string name="launcher_song_always">Sempre mostrar</string>
+    <string name="launcher_minutes">%1$d min</string>
+</resources>

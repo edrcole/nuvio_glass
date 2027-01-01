@@ -607,4 +607,8 @@
     <string name="music_settings_prefer_songs_detail">Cuando aparece un vídeo musical, reproduce en su lugar la versión de álbum de la canción. El vídeo sigue disponible en el reproductor.</string>
     <string name="music_settings_hide_kids">Ocultar música infantil</string>
     <string name="music_settings_hide_kids_detail">Mantén las canciones infantiles y los canales para niños fuera de Inicio, las mezclas y las sugerencias.</string>
+    <string name="music_video_own_sound">Usar el sonido del videoclip</string>
+    <string name="music_video_own_sound_detail">Siempre sincronizado con la imagen. Desactívalo para mantener el sonido de la canción.</string>
+    <string name="music_video_sound_video">Sonido del videoclip</string>
+    <string name="music_video_sound_song">Sonido de la canción</string>
 </resources>

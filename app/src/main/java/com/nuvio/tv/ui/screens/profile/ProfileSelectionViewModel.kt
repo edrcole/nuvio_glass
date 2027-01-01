@@ -210,7 +210,7 @@ class ProfileSelectionViewModel @Inject constructor(
                     avatarId = avatarId
                 )
                 if (profile != null) {
-                    profileSyncService.pushToRemote()
+                    profileSyncService.pushCreated(profile.id)
                     val liveTvResult = copyFromProfileId?.let { sourceProfileId ->
                         copyLiveTvChoices(sourceProfileId, profile.id, keepMatched)
                     }

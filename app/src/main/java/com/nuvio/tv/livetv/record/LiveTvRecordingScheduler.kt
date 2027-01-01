@@ -533,7 +533,9 @@ class LiveTvRecordingScheduler @Inject constructor(
      */
     private suspend fun forgetDeletedPlaylists() {
         var hadAny = false
-        prefs.playlists.map { list -> list.mapTo(HashSet()) { it.id } }.distinctUntilChanged().collect { ids ->
+        prefs.playlists.map { list -> list.mapTo(HashSet()) { it.id } }.distinctUntilChanged().collect {
+            // Every profile's playlists: switching to a profile without them must not take another profile's recordings out.
+            val ids = prefs.allProfilePlaylists().mapTo(HashSet()) { it.id }
             if (ids.isEmpty() && !hadAny) return@collect
             hadAny = ids.isNotEmpty()
             mutex.withLock {

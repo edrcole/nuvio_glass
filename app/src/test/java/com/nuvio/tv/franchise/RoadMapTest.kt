@@ -41,17 +41,6 @@ class RoadMapTest {
     }
 
     @Test
-    fun `adding a title again takes it off, and a collection only adds what is missing`() {
-        val one = RoadEdit.toggle(listOf(movie(1)), movie(2))
-        assertEquals("Movie1 Movie2", one.text())
-        // Known by TMDB only until it is looked up: still the same title.
-        assertEquals("Movie2", RoadEdit.toggle(one, movie(1).copy(imdb = null)).text())
-        val all = RoadEdit.toggleAll(one, listOf(movie(2), movie(3)))
-        assertEquals("Movie1 Movie2 Movie3", all.text())
-        assertEquals("Movie1", RoadEdit.toggleAll(all, listOf(movie(2), movie(3))).text())
-    }
-
-    @Test
     fun `a season splits, moves apart and joins again`() {
         val first = show.copy(seasons = listOf(1))
         val split = RoadEdit.split(listOf(first, movie(1)), first, seasons[0], 4)

@@ -2,27 +2,28 @@ package com.nuvio.tv.livetv.studio
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -36,15 +37,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.tv.R
+import com.nuvio.tv.livetv.community.PillFill
+import com.nuvio.tv.livetv.community.pillRing
+import com.nuvio.tv.livetv.community.ringColor
+import com.nuvio.tv.livetv.community.upTo
 import com.nuvio.tv.livetv.data.ChannelSources
 import com.nuvio.tv.livetv.data.CustomChannelDef
-import com.nuvio.tv.livetv.data.CustomChannelEntry
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.LiveTextField
-import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
@@ -57,12 +64,12 @@ internal fun StudioGrid(s: ChannelStudioState, ids: List<String>, columns: Int =
         if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem(index / columns * columns)
     }
     LazyVerticalGrid(
-        GridCells.Fixed(columns), Modifier.fillMaxSize(), state,
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+        GridCells.Fixed(columns), Modifier.fillMaxSize(), state, PaddingValues(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(13.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
     ) { items(ids.size, key = { ids[it] }) { tile(it) } }
 }
 
-private const val COLUMNS = 6
+private const val COLUMNS = 7
 
 @Composable
 internal fun TitlesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, actions: StudioActions, use24h: Boolean) {
@@ -71,18 +78,19 @@ internal fun TitlesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, action
     val def = s.def
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(bottom = 10.dp).upTo(s) { "tab-${s.tab}" },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StudioItem(s, "find", Modifier.weight(1f), idle = guideSurface(), idleText = NuvioTheme.colors.TextSecondary, edge = true,
-                onClick = { s.openSearch(forSlot = false) }) { _, text ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    StudioIcon(Icons.Default.Search, text)
-                    LiveText(uiText("Search for a show or movie to add"), color = text, size = 14.sp)
-                }
+            var focused by remember { mutableStateOf(false) }
+            Row(
+                Modifier.weight(1f).studioFocus(s, "find").pillRing(focused, ringColor()).background(PillFill, CircleShape).border(1.dp, Color.White.copy(alpha = .17f), CircleShape)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { s.openSearch(forSlot = false) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                StudioIcon(Icons.Default.Search, Color(0xFFE4E6E9))
+                LiveText(uiText("Search for a show or movie to add"), color = NuvioTheme.colors.TextSecondary, size = 14.sp)
             }
             StudioHint(uiText("Any time order"), maxLines = 1)
             StudioChoices(s, "order", listOf("Shuffle", "In order"), if (def.shuffle) "Shuffle" else "In order") {
@@ -199,8 +207,15 @@ internal fun ColumnScope.EpisodesPage(s: ChannelStudioState, actions: StudioActi
         StudioButton(s, "done", uiText("Done")) { s.back() }
     }
     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        StudioPanel(Modifier.width(if (s.watch.on) 190.dp else 230.dp).fillMaxHeight()) {
-            StudioList(s, seasons.keys.map { "s-$it" }, Modifier.fillMaxSize().entersOn(openSeason)) {
+        StudioPanel(Modifier.width(if (s.watch.on) 210.dp else 250.dp).fillMaxHeight()) {
+            StudioList(s, listOf("s-all") + seasons.keys.map { "s-$it" }, Modifier.fillMaxSize().entersOn(openSeason)) {
+                item("s-all") {
+                    val all = picked.size >= title.entries.size
+                    StudioRow(
+                        s, "s-all", stringResource(R.string.studio_all_seasons), value = stringResource(if (all) R.string.studio_deselect_all else R.string.studio_select_all),
+                        lead = { StudioTick(if (all) true else if (picked.isNotEmpty()) null else false, it) }
+                    ) { s.def = s.def.withVideos(title, title.entries, on = !all) }
+                }
                 items(seasons.keys.toList(), key = { it }) { season ->
                     val videos = seasons.getValue(season)
                     val count = videos.count { it.videoId in picked }
@@ -262,7 +277,7 @@ internal fun SourcesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
                 StudioRow(
                     s, "p-$key", if (whole) uiText("Whole channel") else studioTitleName(s, key),
                     if (whole) uiText(if (def.sources.own) "My rules" else "Automatic") else (def.sources.pins[key]?.label ?: uiText("Follows the channel")),
-                    modifier = if (open == key) Modifier.focusRequester(openRow) else Modifier,
+                    modifier = (if (open == key) Modifier.focusRequester(openRow) else Modifier).then(if (whole) Modifier.upTo(s) { "tab-${s.tab}" } else Modifier),
                     selected = open == key, onFocus = { s.sourceKey = key },
                     lead = if (whole) null else { _ ->
                         StudioPoster(s.titles[key]?.poster ?: posters[key], "", Modifier.width(24.dp), named = false)
@@ -280,6 +295,18 @@ internal fun SourcesTab(s: ChannelStudioState, vm: ChannelStudioViewModel, actio
                     else "If this isn't there, the channel's rule decides."),
                     Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
                 )
+                val audioOverride = def.sources.titleAudioLanguage(open)
+                val audioValue = when (audioOverride) {
+                    null -> stringResource(R.string.channel_studio_audio_use_channel)
+                    ChannelSources.AUDIO_ORIGINAL -> stringResource(R.string.channel_studio_audio_original)
+                    else -> channelStudioAudioLanguageLabel(audioOverride)
+                }
+                StudioRow(
+                    s, "src-lang", stringResource(R.string.channel_studio_audio_language),
+                    sub = stringResource(R.string.channel_studio_audio_title_help),
+                    value = audioValue, opens = true
+                ) { s.audioLanguagePicker = open }
+                StudioHint(stringResource(R.string.studio_release), Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp))
                 androidx.compose.runtime.key(open) {
                     ReleaseList(s, vm, StudioPick(open, studioTitleName(s, open), def.entries.first { it.titleKey == open }), "src") {}
                 }
@@ -301,7 +328,8 @@ private fun ColumnScope.ChannelRules(s: ChannelStudioState, vm: ChannelStudioVie
     }
     fun set(change: ChannelSources.() -> ChannelSources) { s.def = s.def.copy(sources = s.def.sources.change()) }
     StudioHeading(uiText("Where videos come from"), Modifier.padding(bottom = 6.dp))
-    val ids = listOf("r-auto", "r-own") + if (rules.own) listOf("lab") + order.map { "ao-$it" } + listOf("lab2", "r-q", "r-s", "r-n") else emptyList()
+    val ids = listOf("r-auto", "r-own", "r-lang") +
+        (if (rules.own) listOf("lab") + order.map { "ao-$it" } + listOf("lab2", "r-q", "r-s", "r-n") else emptyList())
     StudioList(s, ids, Modifier.fillMaxWidth().weight(1f)) {
         item("r-auto") {
             StudioRow(s, "r-auto", uiText("Automatic"), uiText("Finds the best working source"), lead = { StudioTick(!rules.own, it, round = true) }) {
@@ -312,6 +340,14 @@ private fun ColumnScope.ChannelRules(s: ChannelStudioState, vm: ChannelStudioVie
             StudioRow(s, "r-own", uiText("My rules"), uiText("Only sources you allow"), lead = { StudioTick(rules.own, it, round = true) }) {
                 set { copy(own = true, order = order) }
             }
+        }
+        item("r-lang") {
+            StudioRow(
+                s, "r-lang", stringResource(R.string.channel_studio_audio_language),
+                sub = stringResource(R.string.channel_studio_audio_help),
+                value = channelStudioAudioLanguageLabel(rules.audioLanguage),
+                opens = true
+            ) { s.audioLanguagePicker = ChannelStudioState.WHOLE_CHANNEL }
         }
         if (rules.own) {
             item("lab") { StudioHint(uiText("Add-ons, first to last. Hold OK to move one up."), Modifier.padding(start = 10.dp, top = 8.dp, bottom = 3.dp)) }

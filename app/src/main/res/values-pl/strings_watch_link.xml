@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Pilot w telefonie i zegarku</string>
+    <string name="watch_link_help">Pozwala telefonowi lub zegarkowi w sieci domowej sterować tym telewizorem. Nowe urządzenie musi najpierw podać kod widoczny na tym ekranie.</string>
+    <string name="watch_link_address">Adres telewizora</string>
+    <string name="watch_link_address_help">Telefon lub zegarek sam znajdzie ten telewizor. Jeśli nie, wpisz na nim ten adres.</string>
+    <string name="watch_link_unavailable">Niedostępny</string>
+    <string name="watch_link_taken_help">Inna aplikacja na tym telewizorze używa połączenia potrzebnego telefonowi lub zegarkowi. Zamknij ją, a potem wyłącz i włącz tę opcję.</string>
+    <string name="watch_link_connected">Połączone telefony i zegarki</string>
+    <string name="watch_link_none">Nic nie jest jeszcze połączone. Otwórz Nuvio One na telefonie lub zegarku i wybierz ten telewizor.</string>
+    <string name="watch_link_now">Połączono</string>
+    <string name="watch_link_last">Ostatnio używane: %1$s</string>
+    <string name="watch_link_remove_help">Po usunięciu nie będzie sterować tym telewizorem, dopóki nie poda nowego kodu.</string>
+    <string name="watch_link_remove_title">Usunąć %1$s?</string>
+    <string name="watch_link_remove_message">Nie będzie sterować tym telewizorem, dopóki nie poda nowego kodu.</string>
+    <string name="watch_link_remove">Usuń</string>
+    <string name="watch_link_keep">Zachowaj</string>
+    <string name="watch_link_ask">Połączyć %1$s?</string>
+    <string name="watch_link_enter">Wpisz ten kod na telefonie lub zegarku.</string>
+    <string name="watch_link_wrong">Kod się nie zgadza. Pozostałe próby: %1$d</string>
+    <string name="watch_link_refuse">Nie łącz</string>
+    <string name="watch_link_done">%1$s: połączono</string>
+    <string name="watch_link_done_help">Może teraz sterować tym telewizorem.</string>
+    <string name="watch_web_row">Połącz kodem QR</string>
+    <string name="watch_web_row_help">Otwiera pilota w przeglądarce telefonu, bez instalowania aplikacji.</string>
+    <string name="watch_web_title">Połącz telefon lub tablet</string>
+    <string name="watch_web_steps">Zeskanuj to aparatem telefonu. Pilot otworzy się w przeglądarce.</string>
+    <string name="watch_web_home">Zeskanuj to aparatem telefonu. Strona poprowadzi Cię dalej.</string>
+    <string name="watch_web_app">Masz Nuvio One w telefonie? Otwórz w nim pilota do telewizora.</string>
+    <string name="watch_web_wifi">Telefon musi być w tej samej sieci Wi-Fi. Działa, gdy Nuvio One jest otwarte na tym telewizorze.</string>
+    <string name="watch_web_address_help">Do pilota w telefonie. Naciśnij OK, aby zobaczyć kod QR.</string>
+    <string name="watch_web_show">Pokaż kod QR</string>
+</resources>

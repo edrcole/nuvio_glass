@@ -415,6 +415,13 @@ internal fun StageCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val self = focusRequester ?: remember { FocusRequester() }
+    val back = LocalStageReturn.current
+    val card = "$title|$subtitle|$artUrl"
+    remember(back, card, self) { back?.offer(card, self) }
+    val open = {
+        back?.pressed(card)
+        onClick()
+    }
     val menuHost = LocalStageCardMenu.current
     val onHold: (() -> Unit)? = if (menuHost != null && (menuItem != null || menuSong != null || menuSongs.isNotEmpty())) {
         {
@@ -424,7 +431,7 @@ internal fun StageCard(
                     subtitle = subtitle.withoutChannelHandles(),
                     shelfItem = menuItem,
                     song = menuSong,
-                    onOpen = onClick,
+                    onOpen = open,
                     restoreFocus = { runCatching { self.requestFocus() } },
                     songs = menuSongs,
                     opensPage = menuOpensPage
@@ -451,7 +458,7 @@ internal fun StageCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
             }
-            .musicHoldOk(onHold, onClick = onClick)
+            .musicHoldOk(onHold, onClick = open)
     ) {
         Box(
             Modifier
@@ -1344,45 +1351,6 @@ internal fun stagePanelColor(seed: String?): Color {
     val sv = if (v == 0f) 0f else 2f * (1f - light / v)
     return Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sv, v)))
 }
-
-/**
- * With "Combine Discover and Explore" on, both pages live under one tab: a small switch on top picks
- * between them. With it off the content is shown as it is.
- */
-@Composable
-internal fun StageCombinedPages(
-    enabled: Boolean,
-    onExplore: Boolean,
-    onPick: (explore: Boolean) -> Unit,
-    showSwitch: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    if (!enabled) {
-        content()
-        return
-    }
-    Column(Modifier.fillMaxSize()) {
-        if (showSwitch) {
-            Row(
-                Modifier.padding(start = StageFrameX, top = 6.mpx, bottom = 4.mpx),
-                horizontalArrangement = Arrangement.spacedBy(12.mpx)
-            ) {
-                StageButton(
-                    label = stringResource(R.string.music_tab_discover),
-                    primary = !onExplore,
-                    onClick = { onPick(false) }
-                )
-                StageButton(
-                    label = stringResource(R.string.music_tab_explore),
-                    primary = onExplore,
-                    onClick = { onPick(true) }
-                )
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-    }
-}
-
 
 /**
  * The raised look every Music button shares: a surface lit from above (a soft gradient), a thin lit

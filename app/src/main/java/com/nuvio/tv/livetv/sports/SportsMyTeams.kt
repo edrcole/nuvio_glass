@@ -53,12 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.tv.R
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.uiText
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -149,6 +151,8 @@ internal fun MyTeamsRows(
     /** The sport picked on the top bar (null: everything you follow). */
     sport: Sport?,
     follows: SportsFollows,
+    /** Top 25 only leagues with no saved poll yet. */
+    rankingsUnavailable: List<League> = emptyList(),
     settings: SportsSettings,
     matches: Map<String, List<ChannelMatch>>,
     now: Long,
@@ -185,6 +189,12 @@ internal fun MyTeamsRows(
     }
     fun playing(ev: SportsEvent) = ev.id == playingId
     fun channelOf(ev: SportsEvent) = matches[ev.id]?.firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull()
+    val unavailable = remember(rankingsUnavailable, sport) {
+        if (sport == null) rankingsUnavailable else rankingsUnavailable.filter { it.sport == sport }
+    }
+    val unavailableText = if (unavailable.isNotEmpty()) {
+        stringResource(R.string.iptv_sports_rankings_unavailable, unavailable.joinToString(", ") { it.name })
+    } else null
     val heroes = page.heroes
     var heroIndex by remember { mutableStateOf(0) }
     val heroAt = heroIndex.coerceIn(0, (heroes.size - 1).coerceAtLeast(0))
@@ -329,8 +339,8 @@ internal fun MyTeamsRows(
                     LiveText(
                         when {
                             follows.isEmpty -> uiText("Follow teams and leagues to see their games here.")
-                            sport != null -> uiText("Nothing coming up in %1\$s yet.", uiText(sport.label))
-                            else -> uiText("Nothing coming up yet.")
+                            sport != null && unavailableText == null -> uiText("Nothing coming up in %1\$s yet.", uiText(sport.label))
+                            else -> unavailableText ?: uiText("Nothing coming up yet.")
                         },
                         size = 18.sp, weight = FontWeight.Bold
                     )
@@ -350,6 +360,13 @@ internal fun MyTeamsRows(
                 modifier = Modifier.weight(1f).keepFocusWhileHeld(horizontal = false),
                 contentPadding = PaddingValues(bottom = 160.dp)
             ) {
+                if (unavailableText != null) item(key = "rankings_unavailable") {
+                    LiveText(
+                        unavailableText,
+                        color = Color(0xFFFFD166), size = 12.sp, weight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, bottom = 8.dp)
+                    )
+                }
                 items(page.rows, key = { it.key }) { row ->
                     Column {
                         RowHeader(row, follows, row.team?.let { places[it.key] })

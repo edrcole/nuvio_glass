@@ -1,6 +1,8 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.player
 
 import androidx.lifecycle.SavedStateHandle
+import com.nuvio.tv.domain.model.toStreamAudioUrl
 import com.nuvio.tv.domain.model.toStreamClearKeys
 import org.json.JSONArray
 import java.net.URLDecoder
@@ -48,7 +50,10 @@ internal data class PlayerNavigationArgs(
     /** The source was picked by auto source selection (or reused from the link cache). */
     val autoPlayNav: Boolean = false,
     val streamType: String? = null,
-    val clearKeys: String? = null
+    val clearKeys: String? = null,
+    val audioUrl: String? = null,
+    val audioHeadersJson: String? = null,
+    val audioSourceName: String? = null
 ) {
     val torrentTrackers: List<String>
         get() {
@@ -130,7 +135,10 @@ internal data class PlayerNavigationArgs(
                 autoPlayNav = savedStateHandle.get<String>("autoPlayNav")?.toBooleanStrictOrNull() == true,
                 streamType = decodedOrNull("streamType"),
                 // Re-normalized: the route is restored from saved state.
-                clearKeys = decodedOrNull("clearKeys").toStreamClearKeys()
+                clearKeys = decodedOrNull("clearKeys").toStreamClearKeys(),
+                audioUrl = decodedOrNull("audioUrl").toStreamAudioUrl(),
+                audioHeadersJson = decodedOrNull("audioHeaders"),
+                audioSourceName = decodedOrNull("audioSourceName")
             )
         }
     }

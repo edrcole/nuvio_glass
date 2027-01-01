@@ -103,9 +103,20 @@ object MusicPlayer {
     private val _stableState = MutableStateFlow(State())
     val stableState: StateFlow<State> = _stableState.asStateFlow()
 
+    /** Something has played since the app opened, so [State.song] isn't just the one remembered from last time. */
+    @Volatile var playedThisRun = false
+        private set
+
+    /** When the music last stopped (SystemClock.elapsedRealtime), or 0 while it plays. */
+    @Volatile var quietSinceMs = 0L
+        private set
+
     init {
         scope.launch {
             _state.collect { s ->
+                if (s.isPlaying) playedThisRun = true
+                if (s.isPlaying || s.isBuffering) quietSinceMs = 0L
+                else if (quietSinceMs == 0L) quietSinceMs = android.os.SystemClock.elapsedRealtime()
                 val stable = s.copy(positionMs = 0L, sleepTimerRemainingMs = null)
                 if (stable != _stableState.value) _stableState.value = stable
             }
@@ -1026,8 +1037,46 @@ object MusicPlayer {
     fun videoPositionNowMs(videoId: String): Long {
         val live = livePositionMs()
         val song = _state.value.song ?: return live
-        if (song.videoId == videoId) return live
+        if (song.videoId == videoId || videoSoundOf(song)?.videoId == videoId) return live
         return YtMusicRepository.versionTimeMap(song.videoId, videoId)?.map(live) ?: live
+    }
+
+    /** The song on now and the music video whose own sound plays for it, while that video is up. */
+    @Volatile private var videoSound: Pair<String, Song>? = null
+    private fun videoSoundOf(song: Song): Song? = videoSound?.takeIf { it.first == song.videoId }?.second
+
+    /**
+     * Plays the current song with [video]'s own sound, or with null goes back to the song's. It carries on from the
+     * matching place. The picture then follows the very recording it was made with, so the two can't drift apart.
+     */
+    fun useVideoSound(video: Song?) {
+        val song = _state.value.song ?: return
+        val now = videoSoundOf(song)
+        val wanted = video?.takeIf { it.videoId != song.videoId }
+        if (now?.videoId == wanted?.videoId) return
+        val p = player ?: return
+        val heard = livePositionMs()
+        val place = songPlaceMs(heard)
+        videoSound = wanted?.let { song.videoId to it }
+        resumeVideoId = song.videoId
+        resumePositionMs = if (wanted == null) place else YtMusicRepository.versionTimeMap(song.videoId, wanted.videoId)?.map(place) ?: place
+        startPaused = !p.playWhenReady
+        reloadingCurrent = true
+        playCurrent()
+    }
+
+    /** The place in the song itself for a place in what is heard: another one while the music video's sound plays. */
+    fun songPlaceMs(heardMs: Long): Long {
+        val song = _state.value.song ?: return heardMs
+        val video = videoSoundOf(song) ?: return heardMs
+        return YtMusicRepository.versionTimeMap(video.videoId, song.videoId)?.map(heardMs) ?: heardMs
+    }
+
+    /** Moves to a place in the song itself, such as a line of its lyrics. */
+    fun seekToSongPlace(placeMs: Long) {
+        val song = _state.value.song
+        val video = song?.let(::videoSoundOf)
+        seekTo(if (song == null || video == null) placeMs else YtMusicRepository.versionTimeMap(song.videoId, video.videoId)?.map(placeMs) ?: placeMs)
     }
 
     fun stop() {
@@ -1048,6 +1097,8 @@ object MusicPlayer {
 
     fun release() {
         persistQueue()
+        // Nothing is loaded from here on, and that must not be saved over the queue.
+        queueSlot = null
         resolutionJob?.cancel()
         streamRetryJob?.cancel()
         prefetchJob?.cancel()
@@ -1090,10 +1141,15 @@ object MusicPlayer {
         startPaused = false
         val reloading = reloadingCurrent
         reloadingCurrent = false
+        if (videoSound?.first != song.videoId) videoSound = null
+        // The same song again, only from another source: its video is still the right one.
+        val keepVideo = reloading && _state.value.song?.videoId == song.videoId
         resetListenTracking(song)
         MusicSongCache.songChanged(song.videoId)
-        videoJob?.cancel()
-        videoPreparedFor = null
+        if (!keepVideo) {
+            videoJob?.cancel()
+            videoPreparedFor = null
+        }
         if (resumeVideoId != null && resumeVideoId != song.videoId) {
             resumeVideoId = null
             resumePositionMs = 0L
@@ -1114,15 +1170,15 @@ object MusicPlayer {
                     positionMs = if (resumeVideoId == song.videoId) resumePositionMs else 0L,
                     durationMs = song.durationMillis(),
                     error = null,
-                    videoAvailable = false,
-                    videoLoading = false,
-                    videoSong = null
+                    videoAvailable = keepVideo && it.videoAvailable,
+                    videoLoading = keepVideo && it.videoLoading,
+                    videoSong = it.videoSong.takeIf { keepVideo }
                 )
             }
             persistQueue()
             topUpQueue()
             // Local files skip YouTube lookup entirely.
-            val localUri = song.localUri
+            val localUri = song.localUri.takeIf { videoSoundOf(song) == null }
             if (!localUri.isNullOrBlank()) {
                 currentHeaders = MusicWebDav.headersFor(localUri)
                 appContext?.let { MusicPlaybackService.start(it) }
@@ -1141,7 +1197,7 @@ object MusicPlayer {
                 return@launch
             }
             // A completed download is a cache-backed copy, so this also works with no network.
-            val downloaded = MusicDownloads.downloadedMediaItem(song)
+            val downloaded = if (videoSoundOf(song) == null) MusicDownloads.downloadedMediaItem(song) else null
             if (downloaded != null) {
                 currentHeaders = emptyMap()
                 appContext?.let { MusicPlaybackService.start(it) }
@@ -1165,7 +1221,7 @@ object MusicPlayer {
                     currentHeaders = stream.headers
                     appContext?.let { MusicPlaybackService.start(it) }
                     playingStream = stream
-                    p.setMediaItem(song.toMediaItem(stream.url, stream.mimeType, stream.cacheKey ?: MusicCachedSongs.fileKey(song.videoId, stream.sourceName, stream.mimeType)))
+                    p.setMediaItem(song.toMediaItem(stream.url, stream.mimeType, stream.cacheKey ?: MusicCachedSongs.fileKey(videoSoundOf(song)?.videoId ?: song.videoId, stream.sourceName, stream.mimeType)))
                     p.prepare()
                     applyResumePosition(p, song)
                     if (paused) p.playWhenReady = false else {
@@ -1232,6 +1288,13 @@ object MusicPlayer {
 
     /** The song's stream; without a connection, or when none can be had, its copy in the cache if that is whole. */
     private suspend fun resolveTrackStream(song: Song): Result<ResolvedMusicStream> {
+        videoSoundOf(song)?.let { video ->
+            val own = lookUpYouTube(video)
+            if (own.isSuccess) return own
+            // No sound to be had for the video: the song's own, from the same moment.
+            if (resumeVideoId == song.videoId) resumePositionMs = songPlaceMs(resumePositionMs)
+            videoSound = null
+        }
         if (!hasNetwork()) {
             withContext(Dispatchers.IO) { MusicCachedSongs.offlineStream(song.videoId) }?.let { return Result.success(it) }
         }
@@ -1517,6 +1580,8 @@ object MusicPlayer {
     private fun retryEndedEarly(): Boolean {
         val p = player ?: return false
         val song = _state.value.song ?: return false
+        // A video is often shorter than its song.
+        if (videoSoundOf(song) != null) return false
         if (song.localUri != null || song.videoId.isBlank() || MusicAddonRegistry.isAddonTrack(song.videoId)) return false
         val at = p.currentPosition
         if (!endedTooEarly(at, song.durationMillis())) {
@@ -1596,7 +1661,7 @@ object MusicPlayer {
         val p = player ?: return
         val song = _state.value.queue.getOrNull(_state.value.index) ?: return
         val at = p.currentPosition.takeIf { it > 0L } ?: _state.value.positionMs
-        MusicStreamResolver.forget(song.videoId)
+        MusicStreamResolver.forget(videoSoundOf(song)?.videoId ?: song.videoId)
         MusicSourceProbe.forget(song.videoId)
         resumeVideoId = song.videoId
         resumePositionMs = at.coerceAtLeast(0L)
@@ -1823,10 +1888,37 @@ object MusicPlayer {
         }
     }
 
+    /** The Music page is what is on screen. */
+    private var onScreen = false
+    private var usedAtMs = 0L
+
+    /** The Music page came on screen. What was put away meanwhile is back, paused at the same place. */
+    fun onMusicShown(context: Context) {
+        onScreen = true
+        if (player == null && appContext != null) init(context)
+    }
+
+    fun onMusicHidden() { onScreen = false }
+
+    /**
+     * Music is on screen, is heard, or stopped only for a moment (another app's sound, a party between songs). A
+     * forgotten song leaves the system's controls and the phone's remote; its queue is saved for the next visit.
+     */
+    private fun inUse(): Boolean {
+        val p = player
+        val home = com.nuvio.tv.launcher.LauncherSettings.state.value
+        return onScreen || _state.value.isPlaying || _state.value.isBuffering ||
+            (p != null && p.playWhenReady && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)) ||
+            MusicPartyManager.state.value.running ||
+            // Asked to stay on Home for as long as it is there.
+            (home.newHome && home.nowPlaying && home.songMinutes == 0)
+    }
+
     private fun ensureTicker() {
         if (tickerJob?.isActive == true) return
         tickerJob = scope.launch {
             var lastPersistMs = 0L
+            usedAtMs = SystemClock.elapsedRealtime()
             while (isActive) {
                 val p = player
                 if (p != null && p.isPlaying) {
@@ -1867,6 +1959,12 @@ object MusicPlayer {
                         }
                         _state.update { it.copy(sleepTimerRemainingMs = remaining) }
                     }
+                }
+                if (inUse()) usedAtMs = SystemClock.elapsedRealtime()
+                else if (musicIsForgotten(usedAtMs, SystemClock.elapsedRealtime())) {
+                    val app = appContext
+                    if (app == null || !MusicPlaybackService.putAway(app)) release()
+                    return@launch
                 }
                 delay(if (fastProgress) 200L else 500L)
             }

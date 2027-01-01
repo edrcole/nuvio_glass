@@ -911,7 +911,7 @@
     <string name="trakt_description">Synchronisieren Sie Ihre Merkliste, Ihren Fortschritt, Fortsetzen, Scrobbles und persönliche Listen mit Trakt.</string>
     <string name="trakt_connected_as">Verbunden als %1$s</string>
     <string name="trakt_account_login">Kontoanmeldung</string>
-    <string name="trakt_awaiting_instruction">Gehen Sie zu trakt.tv/activate und geben Sie diesen Code ein:</string>
+    <string name="trakt_awaiting_instruction">Gehen Sie zu auth.trakt.tv/activate und geben Sie diesen Code ein:</string>
     <string name="trakt_waiting_approval">Warten auf Genehmigung…</string>
     <string name="qr_login_approved">Anmeldung genehmigt. Anmeldung wird abgeschlossen…</string>
     <string name="qr_login_pending">Warten auf Genehmigung auf Ihrem Smartphone…</string>
@@ -1269,7 +1269,7 @@
     <string name="audio_dialog_tab_mix">Mix</string>
     <string name="audio_delay_label">Audio-Verzögerung</string>
     <string name="audio_delay_range">Bereich: %1$.2fs bis %2$.2fs</string>
-    <string name="audio_mix_label">Verstärkung (PCM)</string>
+    <string name="audio_mix_label">Lautstärke verstärken</string>
     <string name="audio_mix_value_db">%1$d dB</string>
     <string name="audio_mix_persist_on">Zwischen Sitzungen speichern: EIN</string>
     <string name="audio_mix_persist_off">Zwischen Sitzungen speichern: AUS</string>
@@ -1686,7 +1686,7 @@
     <string name="trakt_error_public_request_failed">Trakt-Anfrage fehlgeschlagen</string>
     <string name="trakt_error_list_not_found_or_private">Trakt-Liste nicht gefunden oder nicht öffentlich</string>
     <string name="trakt_error_rate_limit_reached">Trakt-Anfragelimit erreicht</string>
-    <string name="trakt_status_enter_activation_code">Code auf trakt.tv/activate eingeben</string>
+    <string name="trakt_status_enter_activation_code">Code auf auth.trakt.tv/activate eingeben</string>
     <string name="trakt_status_syncing">Syncing...</string>
     <string name="trakt_status_sync_completed">Synchronisierung abgeschlossen</string>
     <string name="trakt_status_disconnected">Von Trakt getrennt</string>
@@ -2722,10 +2722,9 @@
     <string name="play_best_addon_order_title">Immer der Add-on-Reihenfolge folgen</string>
     <string name="play_best_addon_order_subtitle">Ein: „Beste abspielen“ wählt immer aus deinem ersten Add-on mit Links. Aus: Ein deutlich besserer Link aus einem späteren Add-on gewinnt.</string>
     <string name="play_best_waiting">Warte auf die letzten Add-ons. Erneut drücken, um jetzt abzuspielen.</string>
-    <string name="lighter_link_title">Dieser Link puffert ständig</string>
-    <string name="lighter_link_body">Es gibt einen kleineren, der flüssiger laufen sollte. Er startet an derselben Stelle.</string>
-    <string name="lighter_link_body_detail">Ein kleinerer sollte flüssiger laufen, ab derselben Stelle: %1$s</string>
-    <string name="lighter_link_switch">Link wechseln</string>
+    <string name="play_best_moved_on">Diese Quelle war nicht bereit. Die nächstbeste wird abgespielt.</string>
+    <string name="play_best_lighter">Diese Quelle hat ständig gepuffert. Zu einer kleineren gewechselt.</string>
+    <string name="play_best_lighter_in_sources">Diese Quelle puffert ständig. Unter Quellen gibt es eine kleinere.</string>
     <string name="detail_best_searching">Beste Quelle wird gesucht\u2026</string>
     <string name="detail_best_none">Noch keine Quellen gefunden</string>
     <string name="detail_best_found">Beste Quelle: %1$s</string>
@@ -2798,8 +2797,6 @@
     <string name="autoplay_reuse_binge_group">Binge-Gruppe wiederverwenden</string>
     <string name="autoplay_reuse_binge_group_sub">Die letzte Binge-Gruppe sitzungsübergreifend merken und wiederverwenden (Weiter ansehen, Details usw.).</string>
     <string name="layout_tile_size">Kachelgröße</string>
-    <string name="layout_live_tv_row_width">Breite der Live-TV-Zeile</string>
-    <string name="layout_upcoming_row_width">Breite der Zeile „Demnächst“</string>
     <string name="layout_upcoming_row_enabled">Zeile „Demnächst“ anzeigen</string>
     <string name="layout_upcoming_row_enabled_sub">Die gesamte Zeile „Demnächst“ auf dem Startbildschirm ein- oder ausblenden.</string>
     <string name="appearance_section_scaling">Bereichsskalierung</string>
@@ -3378,10 +3375,6 @@
     <string name="player_post_play_trailer_countdown">Trailer in %1$d</string>
     <string name="player_post_play_trailer_playing">Trailer läuft</string>
     <string name="player_post_play_trailer">Trailer</string>
-    <string name="dead_link_title">Dieser Link funktioniert nicht</string>
-    <string name="dead_link_body">Er brach nach ein paar Minuten ab, daher wirkt er wie ein Platzhalter. Er wird nicht erneut ausgewählt.</string>
-    <string name="dead_link_play_next_best">Nächstbesten Treffer abspielen</string>
-    <string name="dead_link_keep_watching">Weiterschauen</string>
     <string name="cd_remove_recent_search">%1$s aus dem Suchverlauf entfernen</string>
     <string name="library_filter_watched">Gesehen</string>
     <string name="library_watched_filter_all">Alle</string>
@@ -4122,4 +4115,26 @@
     <string name="performance_offer_text">Performance-Modus für flüssigeres Browsen einschalten? Die Optik wird schlichter und lange Startseiten-Reihen enden mit Alle anzeigen. Alles funktioniert weiterhin. Du kannst das jederzeit in den Einstellungen unter Erweitert ändern.</string>
     <string name="performance_offer_yes">Einschalten</string>
     <string name="performance_offer_no">Nicht jetzt</string>
+    <string name="watch_no_channel">Kein Sender hier zeigt dieses Spiel.</string>
+    <string name="watch_no_highlights">Noch keine Highlights.</string>
+    <string name="watch_multi_full">Multiview ist voll.</string>
+    <string name="music_menu_go_album">Zum Album</string>
+    <string name="music_menu_go_artist">Zum Künstler</string>
+    <string name="music_menu_no_page">Zu diesem Titel gibt es keine Seite.</string>
+    <string name="music_liked_sort_button">Sortieren: %1$s</string>
+    <string name="music_liked_sort_heading">Lieblingssongs sortieren</string>
+    <string name="music_liked_sort_hint">Drücke OK auf der aktiven Auswahl, um sie umzukehren.</string>
+    <string name="music_liked_sort_recent">Zuletzt hinzugefügt</string>
+    <string name="music_liked_sort_title">Titel</string>
+    <string name="music_liked_sort_artist">Künstler</string>
+    <string name="music_liked_sort_album">Album</string>
+    <string name="music_liked_sort_asc">A bis Z</string>
+    <string name="music_liked_sort_desc">Z bis A</string>
+    <string name="music_liked_sort_newest">Neueste zuerst</string>
+    <string name="music_liked_sort_oldest">Älteste zuerst</string>
+    <string name="music_liked_filter_button">Anzeigen: %1$s</string>
+    <string name="music_liked_filter_heading">Anzeigen</string>
+    <string name="music_liked_filter_all">Alle Songs</string>
+    <string name="music_liked_filter_downloaded">Heruntergeladen</string>
+    <string name="music_liked_filter_none">Keine Lieblingssongs passen zu diesem Filter.</string>
 </resources>

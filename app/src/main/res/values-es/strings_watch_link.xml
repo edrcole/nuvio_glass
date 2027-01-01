@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Mandos en el teléfono y el reloj</string>
+    <string name="watch_link_help">Permite que un teléfono o un reloj de tu red doméstica controle esta TV. Uno nuevo tiene que introducir antes un código que aparece en esta pantalla.</string>
+    <string name="watch_link_address">Dirección de la TV</string>
+    <string name="watch_link_address_help">El teléfono o el reloj encuentra esta TV por sí solo. Si no lo hace, escribe esta dirección en él.</string>
+    <string name="watch_link_unavailable">No disponible</string>
+    <string name="watch_link_taken_help">Otra aplicación de esta TV usa la conexión que necesita el teléfono o el reloj. Ciérrala y luego desactiva y activa esta opción.</string>
+    <string name="watch_link_connected">Teléfonos y relojes conectados</string>
+    <string name="watch_link_none">Aún no hay nada conectado. Abre Nuvio One en el teléfono o el reloj y elige esta TV.</string>
+    <string name="watch_link_now">Conectado ahora</string>
+    <string name="watch_link_last">Último uso: %1$s</string>
+    <string name="watch_link_remove_help">Si lo quitas, no podrá controlar esta TV hasta que introduzca un código nuevo.</string>
+    <string name="watch_link_remove_title">¿Quitar %1$s?</string>
+    <string name="watch_link_remove_message">No podrá controlar esta TV hasta que introduzca un código nuevo.</string>
+    <string name="watch_link_remove">Quitar</string>
+    <string name="watch_link_keep">Conservar</string>
+    <string name="watch_link_ask">¿Conectar %1$s?</string>
+    <string name="watch_link_enter">Introduce este código en el teléfono o el reloj.</string>
+    <string name="watch_link_wrong">El código no coincide. Intentos restantes: %1$d</string>
+    <string name="watch_link_refuse">No conectar</string>
+    <string name="watch_link_done">%1$s está conectado</string>
+    <string name="watch_link_done_help">Ya puede controlar esta TV.</string>
+    <string name="watch_web_row">Conectar con un código QR</string>
+    <string name="watch_web_row_help">Abre el mando en el navegador del teléfono, sin instalar ninguna aplicación.</string>
+    <string name="watch_web_title">Conectar un teléfono o una tableta</string>
+    <string name="watch_web_steps">Escanea esto con la cámara del teléfono. El mando se abre en su navegador.</string>
+    <string name="watch_web_home">Escanea esto con la cámara del teléfono. La página te guía paso a paso.</string>
+    <string name="watch_web_app">¿Tienes Nuvio One en el teléfono? Entonces abre su mando para la TV.</string>
+    <string name="watch_web_wifi">El teléfono tiene que estar en la misma red Wi-Fi. Funciona mientras Nuvio One esté abierto en esta TV.</string>
+    <string name="watch_web_address_help">Para el mando de la TV en un teléfono. Pulsa OK para ver un código QR.</string>
+    <string name="watch_web_show">Mostrar un código QR</string>
+</resources>

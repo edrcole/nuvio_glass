@@ -56,3 +56,8 @@ internal fun streamRetryBudgetResets(lastReadyAtMs: Long, nowMs: Long): Boolean 
 /** Whether a stream that ended at [atMs] stopped well short of a song of [expectedMs]; 0 means the length is unknown. */
 internal fun endedTooEarly(atMs: Long, expectedMs: Long): Boolean =
     expectedMs >= 45_000L && atMs < expectedMs - 15_000L
+
+/** How long a paused song stays in the system's controls and on the phone's remote after Music was left. */
+internal const val ForgottenMusicMs = 10L * 60L * 1000L
+
+internal fun musicIsForgotten(usedAtMs: Long, nowMs: Long): Boolean = nowMs - usedAtMs > ForgottenMusicMs

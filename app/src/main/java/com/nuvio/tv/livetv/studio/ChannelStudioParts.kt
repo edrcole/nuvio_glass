@@ -3,6 +3,7 @@ package com.nuvio.tv.livetv.studio
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,11 +49,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
+import com.nuvio.tv.livetv.community.ChannelPack
+import com.nuvio.tv.livetv.community.PillFill
+import com.nuvio.tv.livetv.community.artOf
+import com.nuvio.tv.livetv.community.pillRing
+import com.nuvio.tv.livetv.community.ringColor
 import com.nuvio.tv.livetv.data.ChannelSlot
 import com.nuvio.tv.livetv.ui.GuideGlassEdge
 import com.nuvio.tv.livetv.ui.LiveFocusRow
@@ -62,7 +70,6 @@ import com.nuvio.tv.livetv.ui.LocalLiveSolidHighlight
 import com.nuvio.tv.livetv.ui.focusedSecondaryTextColor
 import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.formatClock
-import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -163,41 +170,44 @@ internal fun StudioItem(
     ) { content(focused, colors.text) }
 }
 
+/** The round buttons. The picked one ([on]) is white, and the highlight is a ring around either. */
 @Composable
 internal fun StudioButton(
     s: StudioFocus,
     id: String,
     label: String,
     modifier: Modifier = Modifier,
-    idle: Color = guideSurfaceVariant(),
-    idleText: Color = NuvioTheme.colors.TextPrimary,
-    edge: Boolean = true,
+    on: Boolean = false,
+    /** Only its label until it is picked or highlighted. */
+    bare: Boolean = false,
+    /** For a row of them in little room. */
+    compact: Boolean = false,
     enabled: Boolean = true,
     onFocus: (() -> Unit)? = null,
     onClick: () -> Unit
-) = StudioItem(s, id, modifier, idle, idleText, edge, enabled = enabled, onFocus = onFocus, onClick = onClick) { _, text ->
-    LiveText(
-        label, color = text, size = 14.sp, weight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-    )
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier.studioFocus(s, id, onFocus).pillRing(focused, ringColor())
+            .background(if (on) Color.White else if (bare && !focused) Color.Transparent else PillFill, CircleShape)
+            .then(if (on || bare) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = .17f), CircleShape))
+            .onFocusChanged { focused = it.isFocused }
+            .focusProperties { canFocus = enabled }
+            .semantics { if (on) selected = true }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = if (compact) 4.dp else 13.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) { LiveText(label, color = if (on) Color(0xFF0A0A0A) else Color(0xFFE4E6E9), size = if (compact) 12.sp else 13.sp, weight = FontWeight.SemiBold) }
 }
 
 /** A few choices side by side, the picked one filled in. */
 @Composable
 internal fun StudioChoices(s: StudioFocus, prefix: String, options: List<String>, picked: String, onPick: (String) -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(17.dp)).background(guideSurface()).padding(3.dp),
+        Modifier.background(PillFill, CircleShape).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        options.forEach { option ->
-            val on = option == picked
-            StudioButton(
-                s, "$prefix-$option", uiText(option),
-                idle = if (on) guideSurfaceVariant() else Color.Transparent,
-                idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                edge = on, onClick = { onPick(option) }
-            )
-        }
+        options.forEach { option -> StudioButton(s, "$prefix-$option", uiText(option), on = option == picked, bare = true) { onPick(option) } }
     }
 }
 
@@ -287,6 +297,35 @@ internal fun StudioTick(on: Boolean?, focused: Boolean, round: Boolean = false) 
     }
 }
 
+/** Which picture stands for a title ([ChannelSlot.MOVIES]: one of the channel's movies). */
+internal fun ChannelStudioState.faceOf(what: String): String? =
+    if (what == ChannelSlot.MOVIES) def.titleKeys.firstOrNull { it.startsWith("movie:") } else what.ifBlank { null }
+
+/** The wide picture or the logo of a title: the one its details came with, or the usual one for its id. */
+internal fun ChannelStudioState.pictureOf(key: String?, logo: Boolean = false): String? {
+    if (key == null) return null
+    val known = titles[key]
+    return (if (logo) known?.logo else known?.background)?.ifBlank { null }
+        ?: key.substringAfter(':').takeIf(ChannelPack::isImdb)?.let { artOf(it, if (logo) "logo" else "background") }
+}
+
+/** What the page's picture shows: the slot or title that is highlighted or open, else something on that day. */
+internal fun ChannelStudioState.artKey(): String? {
+    val at = focused.orEmpty()
+    fun slotOf(id: String) = def.plan.slots.firstOrNull { it.id == id }
+    val now = when {
+        menu != null -> menu?.key
+        screen == StudioScreen.EPISODES -> episodesOf?.key
+        slot != null -> slot?.let { faceOf(it.what) }
+        tab == StudioTab.SOURCES && sourceKey in def.titleKeys -> sourceKey
+        tab == StudioTab.PREVIEW && at.startsWith("pv-") -> previewed
+        at.startsWith("sl-") -> slotOf(at.removePrefix("sl-"))?.let { faceOf(it.what) }
+        at.startsWith("t-") -> at.removePrefix("t-")
+        else -> null
+    }
+    return now ?: def.plan.slots.filter { day in it.days }.maxByOrNull { it.atMinute }?.let { faceOf(it.what) } ?: def.titleKeys.firstOrNull()
+}
+
 /** A list that brings the item the page wants highlighted on screen. [ids] are its rows in order. */
 @Composable
 internal fun StudioList(s: StudioFocus, ids: List<String>, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
@@ -303,7 +342,7 @@ internal fun StudioList(s: StudioFocus, ids: List<String>, modifier: Modifier = 
 @Composable
 internal fun StudioPanel(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Column(modifier.clip(shape).background(guideSurface()).border(1.dp, GuideGlassEdge, shape).padding(12.dp), content = content)
+    Column(modifier.clip(shape).background(Color(0xDB101012)).border(1.dp, Color.White.copy(alpha = .12f), shape).padding(12.dp), content = content)
 }
 
 @Composable
@@ -317,7 +356,7 @@ internal fun StudioHeading(text: String, modifier: Modifier = Modifier) =
 /** A title's poster, with its name in its place until the picture is there. */
 @Composable
 internal fun StudioPoster(url: String?, name: String, modifier: Modifier = Modifier, named: Boolean = true) {
-    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(guideSurfaceVariant()), contentAlignment = Alignment.Center) {
+    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)).background(guideSurfaceVariant()), contentAlignment = Alignment.Center) {
         val label: @Composable () -> Unit = {
             if (named) LiveText(name, Modifier.padding(8.dp), size = 14.sp, weight = FontWeight.SemiBold, maxLines = 4)
         }
@@ -325,14 +364,26 @@ internal fun StudioPoster(url: String?, name: String, modifier: Modifier = Modif
     }
 }
 
+/** A poster with its name under it. Only the poster shows the highlight. */
 @Composable
 internal fun StudioTile(
     s: StudioFocus, id: String, name: String, sub: String, poster: String?, onClick: () -> Unit
-) = StudioItem(s, id, Modifier.fillMaxWidth(), shape = StudioButtonShape, onClick = onClick) { focused, text ->
-    Column(Modifier.padding(6.dp)) {
-        StudioPoster(poster, name, Modifier.fillMaxWidth())
-        LiveText(name, Modifier.padding(top = 5.dp), color = text, size = 14.sp, weight = FontWeight.SemiBold, marquee = focused)
-        LiveText(sub, color = focusedSecondaryTextColor(focused), size = 12.sp)
+) = StudioPicture(s, id, Modifier.fillMaxWidth(), name, sub, onClick) { focused ->
+    StudioPoster(poster, name, Modifier.fillMaxWidth().pillRing(focused, ringColor(), 5.dp))
+}
+
+@Composable
+internal fun StudioPicture(
+    s: StudioFocus, id: String, modifier: Modifier, name: String, sub: String, onClick: () -> Unit, picture: @Composable (focused: Boolean) -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier.studioFocus(s, id).onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    ) {
+        picture(focused)
+        LiveText(name, Modifier.padding(top = 7.dp), color = Color.White, size = 13.5.sp, weight = FontWeight.SemiBold, marquee = focused)
+        LiveText(sub, color = Color(0xFFA9ADB3), size = 11.sp)
     }
 }
 

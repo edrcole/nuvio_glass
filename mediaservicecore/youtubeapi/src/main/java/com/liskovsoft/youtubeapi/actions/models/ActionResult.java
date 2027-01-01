@@ -14,4 +14,12 @@ public class ActionResult {
      */
     @JsonPath("$.responseContext.visitorData")
     private String mVisitorData;
+
+    /** Set by playlist/create when YouTube returns the new playlist. */
+    @JsonPath("$.playlistId")
+    private String mPlaylistId;
+
+    public String getPlaylistId() {
+        return mPlaylistId;
+    }
 }

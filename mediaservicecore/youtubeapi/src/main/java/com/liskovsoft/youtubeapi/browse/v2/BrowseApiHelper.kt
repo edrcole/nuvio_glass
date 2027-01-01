@@ -42,6 +42,10 @@ internal object BrowseApiHelper {
     private const val MUSIC: String = "\"browseId\":\"FEtopics_music\""
     private const val LIKED_MUSIC = "\"browseId\":\"VLLM\""
     private const val LIKED_MUSIC_CONTINUATION = "4qmFsgIWEhRGRW11c2ljX2xpa2VkX3ZpZGVvcw%3D%3D"
+    private const val MUSIC_LIKED_PLAYLISTS = "FEmusic_liked_playlists"
+    private const val MUSIC_LIKED_ALBUMS = "FEmusic_liked_albums"
+    private const val MUSIC_LIBRARY_TRACK_ARTISTS = "FEmusic_library_corpus_track_artists"
+    private const val MUSIC_LIBRARY_ARTISTS = "FEmusic_library_corpus_artists"
     private const val NEW_MUSIC_VIDEOS = "\"browseId\":\"FEmusic_new_releases_videos\""
     private const val NEW_MUSIC_ALBUMS = "\"browseId\":\"FEmusic_new_releases_albums\""
     private const val MY_PLAYLISTS = "\"browseId\":\"FEplaylist_aggregation\""
@@ -133,6 +137,50 @@ internal object BrowseApiHelper {
 
     fun getLikedMusicContinuation(client: AppClient): String {
         return getContinuationQuery(client, LIKED_MUSIC_CONTINUATION)
+    }
+
+    fun getMusicLikedPlaylistsContinuation(client: AppClient): String {
+        return getContinuationQuery(client, musicLibraryContinuation(MUSIC_LIKED_PLAYLISTS))
+    }
+
+    fun getMusicLikedAlbumsContinuation(client: AppClient): String {
+        return getContinuationQuery(client, musicLibraryContinuation(MUSIC_LIKED_ALBUMS))
+    }
+
+    fun getMusicLibraryTrackArtistsContinuation(client: AppClient): String {
+        return getContinuationQuery(client, musicLibraryContinuation(MUSIC_LIBRARY_TRACK_ARTISTS))
+    }
+
+    fun getMusicLibraryArtistsContinuation(client: AppClient): String {
+        return getContinuationQuery(client, musicLibraryContinuation(MUSIC_LIBRARY_ARTISTS))
+    }
+
+    /**
+     * The TV client addresses YouTube Music's own library feeds through continuation tokens. The token
+     * holds the feed's browse id with the same envelope as [LIKED_MUSIC_CONTINUATION].
+     */
+    fun musicLibraryContinuation(browseId: String): String {
+        val inner = java.io.ByteArrayOutputStream()
+        val name = browseId.toByteArray(Charsets.UTF_8)
+        inner.write(0x12)
+        writeVarint(inner, name.size)
+        inner.write(name)
+
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf(0xE2.toByte(), 0xA9.toByte(), 0x85.toByte(), 0xB2.toByte(), 0x02))
+        writeVarint(out, inner.size())
+        out.write(inner.toByteArray())
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+            .replace("=", "%3D")
+    }
+
+    private fun writeVarint(out: java.io.ByteArrayOutputStream, value: Int) {
+        var left = value
+        while (left >= 0x80) {
+            out.write((left and 0x7F) or 0x80)
+            left = left ushr 7
+        }
+        out.write(left)
     }
 
     fun getNewMusicAlbumsQuery(): String {

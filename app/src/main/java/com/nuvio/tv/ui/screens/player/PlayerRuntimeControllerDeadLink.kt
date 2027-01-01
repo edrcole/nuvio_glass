@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.R
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import android.util.Log
 import com.nuvio.tv.core.player.LinkProbe
@@ -22,22 +23,22 @@ private const val DEAD_LINK_TRY_BUDGET_MS = 60_000L
 
 private const val DEAD_LINK_TAG = "DeadLinkNextBest"
 
-/** The link that is playing stopped like a placeholder: offer the next best source instead of playing it on. */
-internal fun PlayerRuntimeController.showDeadLinkCard() {
-    com.nuvio.tv.core.player.StreamTroubleStore.addonResult(currentAddonName, played = false)
-    // Play best chose it, so Play best moves on by itself. A link picked by hand asks first.
-    if (playBestQueue.isNotEmpty() && currentStreamUrl == autoSelectedSourceUrl &&
-        sourceFallbackAttempts < com.nuvio.tv.core.player.PlayBest.MAX_FURTHER_LINKS
-    ) {
-        sourceFallbackAttempts++
-        playNextBestMatchAfterDeadLink(movedOnAlone = true)
+/**
+ * The link that is playing is only a placeholder. The next best source plays in its place, also when the
+ * link was picked by hand: the clip is never what was asked for.
+ */
+internal fun PlayerRuntimeController.leaveDeadLink() {
+    StreamTroubleStore.addonResult(currentAddonName, played = false)
+    // A link picked by hand starts its own count of tries.
+    if (currentStreamUrl != autoSelectedSourceUrl) sourceFallbackAttempts = 0
+    if (sourceFallbackAttempts >= PlayBest.MAX_FURTHER_LINKS) {
+        setPlaybackPaused(true)
+        showSourcesPanel()
         return
     }
-    _uiState.update { it.copy(deadLinkCardVisible = true) }
-}
-
-internal fun PlayerRuntimeController.dismissDeadLinkCard() {
-    _uiState.update { it.copy(deadLinkCardVisible = false) }
+    sourceFallbackAttempts++
+    showPlayerTransientNotice(context.getString(R.string.play_best_moved_on))
+    playNextBestMatchAfterDeadLink()
 }
 
 /**
@@ -46,8 +47,7 @@ internal fun PlayerRuntimeController.dismissDeadLinkCard() {
  * Each link is asked for its first bytes before it plays, so one dead link isn't swapped for another.
  * When none of the first few plays, the sources panel opens so the user can choose.
  */
-internal fun PlayerRuntimeController.playNextBestMatchAfterDeadLink(movedOnAlone: Boolean = false) {
-    dismissDeadLinkCard()
+internal fun PlayerRuntimeController.playNextBestMatchAfterDeadLink() {
     val failedUrl = currentStreamUrl
     val failedAddonName = currentAddonName
     val failedFilename = currentFilename
@@ -61,7 +61,6 @@ internal fun PlayerRuntimeController.playNextBestMatchAfterDeadLink(movedOnAlone
     val episode = currentEpisode
 
     sourceFallbackJob?.cancel()
-    if (!movedOnAlone) sourceFallbackAttempts = 0
     sourceFallbackJob = scope.launch {
         // The clip stops and the loading screen shows while the next link is looked for.
         setPlaybackPaused(true)
@@ -130,13 +129,11 @@ internal fun PlayerRuntimeController.playNextBestMatchAfterDeadLink(movedOnAlone
             Log.i(DEAD_LINK_TAG, "dead link: try $index plays ${candidate.addonName}")
             // Keyed by the candidate as the list has it, so Mark link and Play best keep matching the list.
             switchToSourceStream(playable, listedKey = BadStreamLinks.keyOf(candidate))
-            // Should this one turn out dead as well, the player goes on from here without asking again.
-            if (settings.playBestEnabled || movedOnAlone) {
-                sourceFallbackTriedKeys += candidate.sourceFallbackKey()
-                playBestQueue = candidates.asSequence().drop(index + 1).filter(PlayBest::canFollow)
-                    .take(PlayBest.MAX_FURTHER_LINKS).toList()
-                autoSelectedSourceUrl = currentStreamUrl
-            }
+            // Should this one turn out dead as well, the player goes on from here.
+            sourceFallbackTriedKeys += candidate.sourceFallbackKey()
+            playBestQueue = candidates.asSequence().drop(index + 1).filter(PlayBest::canFollow)
+                .take(PlayBest.MAX_FURTHER_LINKS).toList()
+            autoSelectedSourceUrl = currentStreamUrl
             return@launch
         }
         _uiState.update { it.copy(isBuffering = false, showLoadingOverlay = false) }

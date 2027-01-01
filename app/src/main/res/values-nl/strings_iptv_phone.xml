@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Toevoegen aan je tv"</string>
     <string name="iptv_phone_instructions">"Vul dit in en tik op Naar tv sturen. Het verschijnt meteen op je tv."</string>
     <string name="iptv_phone_what_to_add">"Wat toevoegen"</string>
-    <string name="iptv_phone_m3u_tab">"M3U-link"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Alleen EPG"</string>
     <string name="iptv_phone_name_label">"Naam (optioneel)"</string>
     <string name="iptv_phone_provider_placeholder">"Mijn provider"</string>

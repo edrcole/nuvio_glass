@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discord_help">Montrez à vos amis sur Discord ce que vous regardez ou écoutez sur cette TV. Seulement pour ce profil.</string>
+    <string name="discord_connect">Connecter Discord</string>
+    <string name="discord_connect_help">Scannez un code avec votre téléphone. Vous ne tapez pas votre mot de passe sur la TV.</string>
+    <string name="discord_connected">Connecté</string>
+    <string name="discord_connected_as">Connecté en tant que %1$s</string>
+    <string name="discord_disconnect_help">Appuyez sur OK pour déconnecter</string>
+    <string name="discord_show">Afficher la lecture en cours</string>
+    <string name="discord_show_help">Active ou désactive tout ce qui suit.</string>
+    <string name="discord_movies">Films et séries</string>
+    <string name="discord_onetube">OneTube</string>
+    <string name="discord_browsing">Parcourt Nuvio One</string>
+    <string name="discord_browsing_title">Pendant la navigation</string>
+    <string name="discord_browsing_help">Affiche « Parcourt Nuvio One » quand l’application est ouverte et que rien n’est en lecture.</string>
+    <string name="discord_picture">Image</string>
+    <string name="discord_picture_help">L’affiche, la chaîne ou l’album. Désactivé, le logo Nuvio One est affiché.</string>
+    <string name="discord_logo">Couleur du logo</string>
+    <string name="discord_logo_help">Le petit logo Nuvio One sur votre carte Discord.</string>
+    <string name="discord_logo_match">Comme l’icône de l’app</string>
+    <string name="discord_logo_match_help">Change quand vous choisissez une autre icône.</string>
+    <string name="discord_time">Temps restant</string>
+    <string name="discord_hide_paused">Masquer en pause</string>
+    <string name="discord_button">Bouton « Get Nuvio One »</string>
+    <string name="discord_button_help">Vos amis peuvent appuyer dessus. Vous ne le verrez peut-être pas sur votre propre profil.</string>
+    <string name="discord_scan">Scannez ceci avec votre téléphone et autorisez Nuvio One.</string>
+    <string name="discord_type_code">Ou allez sur %1$s et tapez le code</string>
+    <string name="discord_getting_code">Obtention d’un code…</string>
+    <string name="discord_waiting">En attente de votre accord…</string>
+    <string name="discord_failed">Discord n’a pas pu être connecté. Le code a peut-être expiré. Réessayez.</string>
+    <string name="discord_leave_title">Déconnecter Discord ?</string>
+    <string name="discord_leave_text">Discord n’affichera plus ce que vous lisez. Vous pourrez le reconnecter à tout moment.</string>
+    <string name="discord_paused">En pause</string>
+    <string name="discord_live">En direct</string>
+</resources>

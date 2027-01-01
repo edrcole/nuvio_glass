@@ -80,6 +80,8 @@ data class LastPlaybackDiagnostics(
     val displayMode: String? = null,
     /** Selected audio format summary: mime, channels, sample rate, codecs. */
     val audioFormat: String? = null,
+    /** What the sound output was asked and what it did, in order. */
+    val soundTrail: String? = null,
     /** Surface size changes after the first: repeated HDMI renegotiation is a count above 0. */
     val surfaceChangeCount: Int = 0,
 
@@ -132,6 +134,7 @@ data class LastPlaybackDiagnostics(
         put("decoderErrorDiagnostic", decoderErrorDiagnostic ?: JSONObject.NULL)
         put("displayMode", displayMode ?: JSONObject.NULL)
         put("audioFormat", audioFormat ?: JSONObject.NULL)
+        put("soundTrail", soundTrail ?: JSONObject.NULL)
         put("surfaceChangeCount", surfaceChangeCount)
         put("result", if (isStalkerPlayback && result !in setOf("Pending", "Played")) "Stalker playback failed" else result)
     }.toString()
@@ -190,6 +193,7 @@ data class LastPlaybackDiagnostics(
                 decoderErrorDiagnostic = o.optString("decoderErrorDiagnostic", "").let { if (it.isBlank() || it == "null") null else it },
                 displayMode = o.optString("displayMode", "").let { if (it.isBlank() || it == "null") null else it },
                 audioFormat = o.optString("audioFormat", "").let { if (it.isBlank() || it == "null") null else it },
+                soundTrail = o.optString("soundTrail", "").let { if (it.isBlank() || it == "null") null else it },
                 surfaceChangeCount = o.optInt("surfaceChangeCount", 0),
                 result = o.optString("result", "Pending")
             ).let { value ->

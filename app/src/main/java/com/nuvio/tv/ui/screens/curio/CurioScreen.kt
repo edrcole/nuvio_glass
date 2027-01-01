@@ -1621,8 +1621,9 @@ private fun StateMessage(
 }
 
 @Composable
-internal fun moodLabel(mood: CurioMoodId): String = stringResource(
-    when (mood) {
+internal fun moodLabel(mood: CurioMoodId): String = stringResource(moodLabelRes(mood))
+
+internal fun moodLabelRes(mood: CurioMoodId): Int = when (mood) {
         CurioMoodId.ForYou -> R.string.curio_mood_for_you
         CurioMoodId.FeelGood -> R.string.curio_mood_feel_good
         CurioMoodId.Cozy -> R.string.curio_mood_cozy
@@ -1638,8 +1639,7 @@ internal fun moodLabel(mood: CurioMoodId): String = stringResource(
         CurioMoodId.Family -> R.string.curio_mood_family
         CurioMoodId.International -> R.string.curio_mood_international
         CurioMoodId.Quick -> R.string.curio_mood_quick
-    },
-)
+}
 
 /** One plain line about each mood, shown under the picker. */
 private fun moodDescription(mood: CurioMoodId): Int = when (mood) {

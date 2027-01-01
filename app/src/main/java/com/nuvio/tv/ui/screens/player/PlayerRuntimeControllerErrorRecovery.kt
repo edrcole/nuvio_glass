@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
+import com.nuvio.tv.core.player.AudioPassthroughPolicy
 import com.nuvio.tv.R
 import com.nuvio.tv.core.player.usenetFailureExplanation
 import com.nuvio.tv.core.player.usenetFailureKind
@@ -524,8 +525,22 @@ internal fun PlayerRuntimeController.scheduleStableProgressReset() {
             // Seconds of steady playback confirm a tunneled stream really decodes.
             tunneledFirstFrameAssumed = false
             resetErrorRetryState()
+            saveDeviceLosslessRouteIfItWorks()
         }
     }
+}
+
+/** The app's own way failed and the device has been sending the sound for a while: start that way next time. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun PlayerRuntimeController.saveDeviceLosslessRouteIfItWorks() {
+    val sink = playbackSpeedAwareAudioSink ?: return
+    val group = AudioPassthroughPolicy.groupOf(sink.activeInputFormat?.sampleMimeType) ?: return
+    val routeKey = currentAudioOutputRoute?.key ?: return
+    if (sink.isIecHbrActive()) return
+    val entry = losslessRoutes.confirmDevice(routeKey, group, com.nuvio.tv.BuildConfig.VERSION_CODE) ?: return
+    Log.i(PlayerRuntimeController.TAG, "LOSSLESS_ROUTE: device sends ${group.name} on $routeKey, saved")
+    queuePlaybackRawEventLine("lossless_route saved=device group=${group.name}")
+    scope.launch { playerSettingsDataStore.saveLosslessDeviceRoute(entry) }
 }
 
 internal fun PlayerRuntimeController.cancelStableProgressReset() {
@@ -654,6 +669,64 @@ internal fun PlayerRuntimeController.tryPassthroughOpenRetry(error: PlaybackExce
         initializePlayer(currentStreamUrl, currentHeaders, startPaused = paused)
     }
 
+    return true
+}
+
+/**
+ * TrueHD or DTS-HD failed on its way out: let the device send it, and if that fails as well, decode it here.
+ * "Device decoders only" ends in the same place, because a film with decoded sound beats an error screen.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun PlayerRuntimeController.tryOtherLosslessRoute(error: PlaybackException): Boolean {
+    val noDecoder = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+    if (!noDecoder &&
+        error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED &&
+        error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+    ) return false
+    if (hasTriedAudioPcmFallback) return false
+    val mime = failedAudioTrackInputFormat(error)?.sampleMimeType
+        ?: (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat?.sampleMimeType
+    val group = AudioPassthroughPolicy.groupOf(mime) ?: return false
+    // A format the app chose to decode has its own way back, unless only device decoders are allowed.
+    if (currentAudioPassthroughPolicy?.deniesPassthrough(mime) == true) return false
+    val streamUrl = currentStreamUrl
+    val routeKey = currentAudioOutputRoute?.key
+    val settings = currentPlayerSettingsForReport
+    val step = losslessRoutes.nextStep(
+        streamUrl = streamUrl,
+        group = group,
+        canPassThrough = routeKey != null && currentAudioOutputRoute?.isBluetooth != true &&
+            !isLivePcmProcessingActive() && _uiState.value.playbackSpeed == 1f,
+        deviceSends = settings.useSystemPassthrough ||
+            mime in lastAppliedSurroundResolve?.systemLosslessMimes.orEmpty(),
+        noDecoder = noDecoder
+    ) ?: return false
+
+    val savedPosition = _exoPlayer?.currentPosition?.takeIf { it > 0L } ?: 0L
+    val paused = userPausedManually
+    if (step == LosslessRouteMemory.Step.DEVICE) {
+        losslessRoutes.repackingFailed(routeKey!!, group, whileOpening = !hasRenderedFirstFrame)
+        AudioChainProbe.invalidate()
+    } else {
+        preferFfmpegAudioStreamUrls.add(streamUrl)
+    }
+    Log.w(
+        PlayerRuntimeController.TAG,
+        "LOSSLESS_ROUTE: $mime failed code=${error.errorCode}, next=$step position=${savedPosition}ms"
+    )
+    queuePlaybackRawEventLine("lossless_route next=$step mime=$mime code=${error.errorCode} positionMs=$savedPosition")
+    showRecoveryOverlay()
+
+    errorRetryJob?.cancel()
+    errorRetryJob = scope.launch {
+        releasePlayer(flushPlaybackState = false)
+        if (step == LosslessRouteMemory.Step.DEVICE && !awaitOutputForOpenRetry(streamUrl)) return@launch
+        if (currentStreamUrl != streamUrl) return@launch
+        if (savedPosition > 0L) {
+            _uiState.update { it.copy(pendingSeekPosition = savedPosition) }
+        }
+        initializePlayer(currentStreamUrl, currentHeaders, startPaused = paused)
+    }
     return true
 }
 

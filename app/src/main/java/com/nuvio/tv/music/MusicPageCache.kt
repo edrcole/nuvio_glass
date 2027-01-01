@@ -25,7 +25,8 @@ private data class SavedAccountArtist(val browseId: String, val name: String, va
 private data class SavedAccountLibrary(
     val liked: List<StoredSong> = emptyList(),
     val playlists: List<SavedAccountPlaylist> = emptyList(),
-    val artists: List<SavedAccountArtist> = emptyList()
+    val artists: List<SavedAccountArtist> = emptyList(),
+    val albums: List<SavedAccountPlaylist> = emptyList()
 )
 
 @Serializable
@@ -58,12 +59,14 @@ internal object MusicPageCache {
 
     fun loadLibrary(context: Context, account: String): MusicAccountRepository.Library? {
         val saved = read<SavedAccountLibrary>(file(context, LIBRARY, account)) ?: return null
-        if (saved.liked.isEmpty() && saved.playlists.isEmpty() && saved.artists.isEmpty()) return null
+        if (saved.liked.isEmpty() && saved.playlists.isEmpty() && saved.artists.isEmpty() && saved.albums.isEmpty()) return null
         return MusicAccountRepository.Library(
             liked = saved.liked.map { it.toSong() },
             playlists = saved.playlists.filterNot { MusicAccountRepository.isWatchLater(it.id, it.title) }
                 .map { MusicAccountPlaylist(it.id, it.title, it.thumbnailUrl, it.count) },
-            artists = saved.artists.map { MusicAccountArtist(it.browseId, it.name, it.thumbnailUrl) }
+            artists = saved.artists.map { MusicAccountArtist(it.browseId, it.name, it.thumbnailUrl) },
+            albums = saved.albums.filterNot { MusicAccountRepository.isWatchLater(it.id, it.title) }
+                .map { MusicAccountPlaylist(it.id, it.title, it.thumbnailUrl, it.count) }
         )
     }
 
@@ -73,7 +76,8 @@ internal object MusicPageCache {
             SavedAccountLibrary(
                 liked = library.liked.take(MAX_SONGS).map(MusicLibrary::toStoredSong),
                 playlists = library.playlists.map { SavedAccountPlaylist(it.id, it.title, it.thumbnailUrl, it.count) },
-                artists = library.artists.map { SavedAccountArtist(it.browseId, it.name, it.thumbnailUrl) }
+                artists = library.artists.map { SavedAccountArtist(it.browseId, it.name, it.thumbnailUrl) },
+                albums = library.albums.map { SavedAccountPlaylist(it.id, it.title, it.thumbnailUrl, it.count) }
             )
         )
     }

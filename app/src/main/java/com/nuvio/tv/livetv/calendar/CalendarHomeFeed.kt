@@ -30,14 +30,10 @@ object CalendarHomeFeed {
      */
     @Volatile var newUpcomingRow: Boolean = true
         private set
-    private val _newUpcomingRow = MutableStateFlow(true)
-    /** Observable copy of [newUpcomingRow], so Home switches cards immediately when it changes. */
-    val newUpcomingRowFlow: StateFlow<Boolean> = _newUpcomingRow
 
     fun setNewUpcomingRow(enabled: Boolean) {
-        if (newUpcomingRow == enabled && _newUpcomingRow.value == enabled) return
+        if (newUpcomingRow == enabled) return
         newUpcomingRow = enabled
-        _newUpcomingRow.value = enabled
         _version.value++
     }
 

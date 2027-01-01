@@ -498,7 +498,7 @@ internal fun HomeViewModel.findCatalogItemById(itemId: String): MetaPreview? = s
     val focusedRow = liveFocusedRowKey?.let { key -> rows.firstOrNull { it.stableKey() == key } }
     (listOfNotNull(focusedRow) + rows).firstNotNullOfOrNull { row ->
         row.items.firstOrNull { it.id == itemId }
-    }
+    } ?: curioHomeRowsCache.firstNotNullOfOrNull { row -> row.items.firstOrNull { it.id == itemId } }
 }
 
 internal inline fun HomeViewModel.updateIndexedCatalogItem(
@@ -521,6 +521,17 @@ internal inline fun HomeViewModel.updateIndexedCatalogItem(
             mutableItems[itemIndex] = updatedItem
             catalogsMap[key] = row.copy(items = mutableItems)
             truncatedRowCache.remove(key)
+            changed = true
+        }
+
+        // Curio's rows are kept apart from the add-ons' catalogs, so they are filled in here.
+        curioHomeRowsCache.forEachIndexed { rowIndex, row ->
+            val itemIndex = row.items.indexOfFirst { it.id == itemId }
+            if (itemIndex < 0) return@forEachIndexed
+            val updatedItem = transform(row.items[itemIndex])
+            if (updatedItem == row.items[itemIndex]) return@forEachIndexed
+            val items = row.items.toMutableList().also { it[itemIndex] = updatedItem }
+            curioHomeRowsCache = curioHomeRowsCache.toMutableList().also { it[rowIndex] = row.copy(items = items) }
             changed = true
         }
 

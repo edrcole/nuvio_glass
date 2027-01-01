@@ -167,4 +167,33 @@
         <item quantity="one">%1$s with this movie</item>
         <item quantity="other">%1$s with this movie</item>
     </plurals>
+    <string name="community_all_languages">All languages</string>
+    <string name="community_lang_first">%1$s first, then every other language</string>
+    <string name="community_lang_only">Only %1$s</string>
+    <string name="community_lang_none">Nothing in this language yet.</string>
+    <string name="community_lang_yours">%1$s (yours)</string>
+    <string name="community_see_map">See road map</string>
+    <string name="community_see_channel">See channel</string>
+    <string name="community_translated">Translated from %1$s</string>
+    <string name="community_written">In %1$s</string>
+    <string name="community_no_translation">In %1$s. Translation isn’t available right now.</string>
+    <string name="community_show_original">Show original</string>
+    <string name="community_translate">Translate</string>
+    <string name="studio_day_at">%1$s at %2$s</string>
+    <string name="studio_no_slots_shuffled">No time slots, shuffled all day</string>
+    <string name="studio_no_slots_in_order">No time slots, in order all day</string>
+    <string name="studio_set_time">Something at a set time</string>
+    <string name="studio_until_then">Until then, everything plays all day</string>
+    <string name="studio_all_seasons">All seasons</string>
+    <string name="studio_select_all">Select all</string>
+    <string name="studio_deselect_all">Deselect all</string>
+    <string name="studio_release">Release</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">%1$d time slot, then shuffled the rest of the day</item>
+        <item quantity="other">%1$d time slots, then shuffled the rest of the day</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">%1$d time slot, then in order the rest of the day</item>
+        <item quantity="other">%1$d time slots, then in order the rest of the day</item>
+    </plurals>
 </resources>

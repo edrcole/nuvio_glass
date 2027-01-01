@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"TV’ne ekle"</string>
     <string name="iptv_phone_instructions">"Bunu doldur ve TV’ye gönder’e dokun. Hemen TV’nde görünür."</string>
     <string name="iptv_phone_what_to_add">"Ne eklenecek"</string>
-    <string name="iptv_phone_m3u_tab">"M3U bağlantısı"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Yalnızca EPG"</string>
     <string name="iptv_phone_name_label">"Ad (isteğe bağlı)"</string>
     <string name="iptv_phone_provider_placeholder">"Sağlayıcım"</string>

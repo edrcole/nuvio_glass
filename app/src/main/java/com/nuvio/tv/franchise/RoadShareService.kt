@@ -5,6 +5,7 @@ import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.domain.model.AuthState
 import com.nuvio.tv.domain.model.ServerConfiguration
+import com.nuvio.tv.livetv.community.objects
 import com.nuvio.tv.livetv.data.ForkHttp
 import io.github.jan.supabase.auth.Auth
 import kotlinx.coroutines.Dispatchers
@@ -30,12 +31,38 @@ data class SharedCard(val id: String, val name: String, val by: String, val acce
     val logo: String? = null,
     val likes: Int = 0,
     /** Why it is in the spotlight: 0 is new, 1 worth finding, 2 popular. */
-    val why: Int? = null
+    val why: Int? = null,
+    /** The language it is written in, when it is known. */
+    val lang: String? = null,
+    /** Its name in the viewer's language, when the service has made one. */
+    val local: String? = null,
+    /** The IMDb id of its first title. */
+    val first: String? = null
 )
 
 /** A shared road map with everything on it. */
 @Immutable
-data class SharedRoad(val card: SharedCard, val pack: FranchisePack, val packJson: String) {
+data class SharedRoad(
+    val card: SharedCard, val pack: FranchisePack, val packJson: String,
+    /** Its name, chapters and own order in the viewer's language, by what they are now. */
+    val words: Map<String, String> = emptyMap(),
+    /** They were asked for, but can't be had right now. */
+    val noWords: Boolean = false
+) {
+    /** The same road map in the viewer's language, as far as that is known. A title's official name in [names] goes before a translation of it. */
+    fun translated(names: RoadNames = RoadNames()): SharedRoad {
+        if (this.words.isEmpty()) return this
+        val words = this.words.mapValues { (k, v) -> names.official(k, pack.nodes) ?: v }
+        val json = JSONObject(packJson)
+        words[pack.name]?.let { json.put("name", it) }
+        json.getJSONObject("routes").optJSONObject(OrderKind.OWN.id)?.let { r -> words[r.optString("name")]?.let { r.put("name", it) } }
+        json.getJSONArray("nodes").objects().forEach { n -> words[n.optString("group")]?.let { n.put("group", it) } }
+        json.getJSONObject("routes").let { l -> l.keys().asSequence().mapNotNull { l.optJSONObject(it)?.optJSONObject("chapters") }.toList() }
+            .forEach { c -> c.keys().asSequence().toList().forEach { k -> words[c.optString(k)]?.let { c.put(k, it) } } }
+        val routes = pack.routes.map { r -> r.copy(name = if (r.id == OrderKind.OWN.id) words[r.name] ?: r.name else r.name, chapters = r.chapters?.mapValues { words[it.value] ?: it.value }) }
+        return copy(pack = pack.copy(name = words[pack.name] ?: pack.name, shortName = words[pack.shortName] ?: pack.shortName, routes = routes, nodes = pack.nodes.map { n -> words[n.group]?.let { n.copy(group = it) } ?: n }), packJson = json.toString())
+    }
+
     fun added() = AddedRoad(card.id, card.by, card.at, packJson)
 }
 
@@ -46,6 +73,7 @@ class RoadShareException(val code: Int, val reason: String?) : Exception("HTTP $
 internal object RoadShareJson {
     private val shareId = Regex("[0-9a-f]{16}")
     private val hex = Regex("#[0-9a-fA-F]{6}")
+    private val imdb = Regex("tt\\d{7,10}")
 
     fun card(o: JSONObject): SharedCard? = runCatching {
         SharedCard(
@@ -55,7 +83,8 @@ internal object RoadShareJson {
             accent = 0xFF000000.toInt() or o.getString("accent").also { require(hex.matches(it)) }.drop(1).toInt(16),
             emblem = o.getString("emblem").also { require(FranchisePackParser.slug.matches(it)) },
             count = o.getInt("count"), adds = o.optInt("adds"), at = o.getLong("at"), logo = if (o.isNull("logo")) null else RoadLogo.parse(o.optString("logo")),
-            likes = o.optInt("likes"), why = if (o.has("why")) o.getInt("why") else null
+            likes = o.optInt("likes"), why = if (o.has("why")) o.getInt("why") else null, lang = RoadLanguage.parse(o.opt("lang")),
+            local = o.optString("title").ifBlank { null }?.take(80), first = o.optString("first").takeIf(imdb::matches)
         )
     }.getOrNull()
 
@@ -63,7 +92,10 @@ internal object RoadShareJson {
         val card = card(o) ?: return null
         val json = o.optJSONObject("pack") ?: return null
         val pack = FranchisePackParser.parse(json) ?: return null
-        return SharedRoad(card, pack.copy(id = AddedRoad.packId(card.id), origin = RoadOrigin.COMMUNITY, by = card.by), json.toString())
+        return SharedRoad(
+            card, pack.copy(id = AddedRoad.packId(card.id), origin = RoadOrigin.COMMUNITY, by = card.by), json.toString(),
+            words = o.optJSONObject("words")?.let { w -> w.keys().asSequence().associateWith(w::optString).filterValues { it.isNotBlank() } }.orEmpty(), noWords = o.opt("words") == false
+        )
     }
 
     fun mine(o: JSONObject): Map<String, RoadShare> = o.getJSONArray("maps").let { a ->
@@ -105,17 +137,17 @@ class RoadShareService @Inject constructor(
         }
 
     suspend fun list(top: Boolean, page: Int = 0): Pair<List<SharedCard>, Boolean> {
-        val o = call("GET", "/v1/maps?sort=${if (top) "top" else "new"}&page=$page")
+        val o = call("GET", "/v1/maps?sort=${if (top) "top" else "new"}&page=$page&lang=${RoadLanguage.current}")
         val a = o.optJSONArray("maps") ?: JSONArray()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(RoadShareJson::card) } to o.optBoolean("more")
     }
 
-    suspend fun get(id: String): SharedRoad = RoadShareJson.road(call("GET", "/v1/maps/$id")) ?: throw RoadShareException(0, null)
+    suspend fun get(id: String): SharedRoad = RoadShareJson.road(call("GET", "/v1/maps/$id?to=${RoadLanguage.current}")) ?: throw RoadShareException(0, null)
 
     /** Sends [map], with the names each chapter introduces for whoever approves it. It keeps its place on the server when this account shared it before. */
     suspend fun send(map: RoadMap, by: String, introducing: List<List<String>> = emptyList()): RoadShare {
         val me = account ?: throw RoadShareException(401, null)
-        val body = JSONObject().put("pack", map.packJson()).put("by", by)
+        val body = JSONObject().put("pack", map.packJson()).put("by", by).put("lang", RoadLanguage.current)
         if (introducing.any { it.isNotEmpty() }) body.put("introducing", JSONArray(introducing.map { JSONArray(it) }))
         val old = map.share?.takeIf { it.account == me }
         if (old != null) try {
@@ -130,6 +162,17 @@ class RoadShareService @Inject constructor(
     suspend fun stop(id: String) { call("DELETE", "/v1/maps/$id", signed = true) }
     suspend fun mine(): Map<String, RoadShare> = RoadShareJson.mine(call("GET", "/v1/mine", signed = true))
     suspend fun count(id: String, added: Boolean) { call(if (added) "POST" else "DELETE", "/v1/maps/$id/add", if (added) JSONObject() else null, signed = true) }
+    /** What this account liked and shared itself. */
+    suspend fun likes(): Pair<Set<String>, Set<String>> = call("GET", "/v1/me", signed = true).let { o ->
+        o.getJSONArray("liked").let { a -> (0 until a.length()).map(a::getString) }.toSet() to o.getJSONArray("maps").objects().map { it.getString("id") }.toSet()
+    }
+    /** The number of likes it has now. */
+    suspend fun like(id: String, on: Boolean): Int = call(if (on) "POST" else "DELETE", "/v1/maps/$id/like", if (on) JSONObject() else null, signed = true).optInt("likes")
+    /** This profile's own road maps, as the account has them. */
+    internal suspend fun kept(profile: Int): List<RoadKept> = call("GET", "/v1/own/$profile", signed = true).getJSONArray("maps").objects().map { RoadKept(it.getString("id"), it.getLong("at"), it.optJSONObject("data")) }
+    /** Keeps [data] on the account, or deletes it there without one. Gives back when it counts as changed. */
+    internal suspend fun keep(profile: Int, id: String, at: Long, data: JSONObject?): Long =
+        call("PUT", "/v1/own/$profile/$id", JSONObject().put("at", at).put("data", data ?: JSONObject.NULL), signed = true).getLong("at")
     suspend fun report(id: String, reason: Int) { call("POST", "/v1/maps/$id/report", JSONObject().put("reason", reason), signed = true) }
 
     /** Also how shared channels are asked for. */
@@ -156,7 +199,8 @@ class RoadShareService @Inject constructor(
 
     private companion object {
         val json = "application/json; charset=utf-8".toMediaType()
-        const val MAX_ANSWER = 1L shl 20
+        /** All of a profile's own road maps can come in one answer. */
+        const val MAX_ANSWER = 8L shl 20
         /** Answers whose explanation is meant for the person: not allowed, too many, not valid. */
         val REASONS = setOf(400, 409, 413, 429)
     }

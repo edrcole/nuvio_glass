@@ -341,8 +341,10 @@ internal fun ItemWrapper.getPublishedTime() = getVideoItem()?.getPublishedTimeTe
 internal fun ItemWrapper.getViewCountText() = getVideoItem()?.getViewCount() ?: getMusicItem()?.getViewsCountText() ?: getTileItem()?.getViewCountText()
 internal fun ItemWrapper.getUpcomingEventText() = getVideoItem()?.getUpcomingEventText() ?: getMusicItem()?.getUpcomingEventText()
     ?: getTileItem()?.getUpcomingEventText()
-internal fun ItemWrapper.getPlaylistId() = getVideoItem()?.getPlaylistId() ?: getMusicItem()?.getPlaylistId() ?: getTileItem()?.getPlaylistId() ?: getLockupItem()?.getPlaylistId()
+internal fun ItemWrapper.getPlaylistId() = getVideoItem()?.getPlaylistId() ?: getMusicItem()?.getPlaylistId() ?: getTileItem()?.getPlaylistId() ?: getLockupPlaylistId()
     ?: getPlaylistItem()?.getPlaylistId() ?: getRadioItem()?.getPlaylistId()
+private fun ItemWrapper.getLockupPlaylistId(): String? = getLockupItem()?.getPlaylistId()
+    ?: getLockupItem()?.takeIf { it.contentType == LOCKUP_CONTENT_TYPE_PLAYLIST }?.contentId?.takeIf { it.isNotBlank() }
 internal fun ItemWrapper.getChannelId() = getVideoItem()?.getChannelId() ?: getMusicItem()?.getChannelId() ?: getTileItem()?.getChannelId()
     ?: getChannelItem()?.getChannelId() ?: getRadioItem()?.getChannelId() ?: getLockupItem()?.getChannelId()
 internal fun ItemWrapper.getChannelParams() = getTileItem()?.getChannelParams()

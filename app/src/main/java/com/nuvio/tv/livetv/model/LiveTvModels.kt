@@ -25,6 +25,8 @@ data class PlaylistSource(
     val xtreamServer: String = "",
     val xtreamUsername: String = "",
     val xtreamPassword: String = "",
+    /** Other addresses of this same Xtream login, tried in order when its server doesn't answer. */
+    val xtreamBackupHosts: List<String> = emptyList(),
     val lastUpdatedMs: Long = 0L,
     val lastError: String? = null,
     val channelCount: Int = 0,
@@ -839,8 +841,10 @@ data class LiveTvSettings(
     val onDemandAutoPlay: Boolean = false,
     /** Play on a title opened from On Demand goes straight to your provider's copy (no source list). */
     val onDemandPlayDirect: Boolean = false,
-    /** The order of Nuvio's search results: "live", "ondemand" and "catalog", comma separated. */
-    val searchOrder: String = "live,ondemand,catalog",
+    /** The order of Nuvio's search results: "catalog", "live" and "ondemand", comma separated. */
+    val searchOrder: String = "catalog,live,ondemand",
+    /** Search from Home and the menu finds channels, OneTube videos and songs too, not only movies and shows. */
+    val searchEverything: Boolean = true,
     /** OK on a channel in search plays it behind the results first (OK again: full screen). */
     val searchPreview: Boolean = true,
     /** How Live TV results look in search: "posters" (the original row), "cards" (wide cards in a grid) or "list". */
@@ -913,7 +917,6 @@ data class LiveTvSettings(
     /** A "Next: 9:00 The News" line on each card. */
     val homeRowShowNext: Boolean = false,
     /** Compact cards: logo and show name only. */
-    val homeRowCompact: Boolean = false,
     /** Live TV buffer: "none" (the least the player can run on), "small" (fast channel changes), "normal", "large", "xlarge". */
     val bufferSize: String = "normal",
     /** Build a local live-playback cushion with gentle, pitch-preserving speed adjustment. */
@@ -1159,10 +1162,15 @@ data class ChannelGroup(
     /** Needs the parental PIN (and its channels are kept out of other lists). */
     val locked: Boolean = false,
     /** Starred as a favorite group: listed first, above the playlist headings. */
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    /** The category it's listed under ([GroupCategory.key]) while groups are sorted by category. */
+    val category: String? = null
 ) {
-    /** The playlist heading it's listed under (null: at the top, with your own and favorite groups). */
-    val section: String? get() = if (favorite) null else sourceId
+    /** The heading it's listed under: its playlist or category (null: at the top, with your own and favorite groups). */
+    val section: String? get() = if (favorite) null else category ?: sourceId
+
+    /** The entry with all of a category's channels. */
+    val isCategory: Boolean get() = GroupCategory.isKey(id)
 
     companion object {
         const val ALL = "__all__"

@@ -431,6 +431,7 @@ class AddonRepositoryImpl(
         if (finalList != currentCanonical) {
             preferences.setAddonOrder(finalList)
         }
+        addonSyncService.onAccountListApplied()
     }
 
     private fun placeholderAddon(

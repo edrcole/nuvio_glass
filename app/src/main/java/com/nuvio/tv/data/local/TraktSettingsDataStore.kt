@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.tracking.TrackingProviderId
+import com.nuvio.tv.data.floppy.FLOPPY_DEFAULT_WATCHED_THRESHOLD_PERCENT
+import com.nuvio.tv.data.floppy.coerceFloppyWatchedThresholdPercent
 import com.nuvio.tv.data.simkl.SimklAnimeIdPreference
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,7 @@ enum class WatchProgressSource {
     MDBLIST,
     WETRAKR,
     ANILIST,
+    FLOPPY,
     NUVIO_SYNC;
 
     companion object {
@@ -61,6 +64,8 @@ class TraktSettingsDataStore @Inject constructor(
         val DEFAULT_MORE_LIKE_THIS_SOURCE = MoreLikeThisSourcePreference.TRAKT
         const val MIN_CONTINUE_WATCHING_DAYS_CAP = 7
         const val MAX_CONTINUE_WATCHING_DAYS_CAP = 365
+        const val DEFAULT_FLOPPY_WATCHED_THRESHOLD_PERCENT =
+            FLOPPY_DEFAULT_WATCHED_THRESHOLD_PERCENT
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -80,6 +85,7 @@ class TraktSettingsDataStore @Inject constructor(
     private val rememberedLibrarySourceModeKey = stringPreferencesKey("remembered_library_source_mode")
     private val moreLikeThisSourceKey = stringPreferencesKey("more_like_this_source")
     private val simklAnimeIdPreferenceKey = stringPreferencesKey("simkl_anime_id_preference")
+    private val floppyWatchedThresholdPercentKey = intPreferencesKey("floppy_watched_threshold_percent")
     private val ratingSourceKey = stringPreferencesKey("rating_source")
 
     val continueWatchingDaysCap: Flow<Int> = profileManager.activeProfileId.flatMapLatest { pid ->
@@ -276,6 +282,20 @@ class TraktSettingsDataStore @Inject constructor(
     suspend fun setSimklAnimeIdPreference(preference: SimklAnimeIdPreference) {
         store().edit { prefs ->
             prefs[simklAnimeIdPreferenceKey] = preference.name
+        }
+    }
+
+    val floppyWatchedThresholdPercent: Flow<Int> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { prefs ->
+            coerceFloppyWatchedThresholdPercent(
+                prefs[floppyWatchedThresholdPercentKey] ?: DEFAULT_FLOPPY_WATCHED_THRESHOLD_PERCENT
+            )
+        }
+    }
+
+    suspend fun setFloppyWatchedThresholdPercent(percent: Int) {
+        store().edit { prefs ->
+            prefs[floppyWatchedThresholdPercentKey] = coerceFloppyWatchedThresholdPercent(percent)
         }
     }
 

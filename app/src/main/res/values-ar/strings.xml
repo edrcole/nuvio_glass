@@ -1262,7 +1262,7 @@
     <string name="trakt_description">مزامنة قائمة المشاهدة وتقدّم المشاهدة ومتابعة المشاهدة وتسجيلات المشاهدة وقوائمك الشخصية مع Trakt.</string>
     <string name="trakt_connected_as">متصل باسم %1$s</string>
     <string name="trakt_account_login">تسجيل دخول الحساب</string>
-    <string name="trakt_awaiting_instruction">اذهب إلى trakt.tv/activate وأدخل هذا الرمز:</string>
+    <string name="trakt_awaiting_instruction">اذهب إلى auth.trakt.tv/activate وأدخل هذا الرمز:</string>
     <string name="trakt_waiting_approval">بانتظار الموافقة…</string>
     <string name="qr_login_approved">تمت الموافقة على الدخول. جارٍ إنهاء تسجيل الدخول…</string>
     <string name="qr_login_pending">بانتظار الموافقة على هاتفك…</string>
@@ -1667,7 +1667,7 @@
     <string name="audio_dialog_tab_mix">المزج</string>
     <string name="audio_delay_label">تأخير الصوت</string>
     <string name="audio_delay_range">النطاق: من %1$.2fs إلى %2$.2fs</string>
-    <string name="audio_mix_label">تضخيم (PCM)</string>
+    <string name="audio_mix_label">تعزيز الصوت</string>
     <string name="audio_mix_value_db">%1$d ديسيبل</string>
     <string name="audio_mix_persist_on">الحفظ بين الجلسات: مفعّل</string>
     <string name="audio_mix_persist_off">الحفظ بين الجلسات: معطّل</string>
@@ -2136,7 +2136,7 @@
     <string name="trakt_error_public_request_failed">فشل طلب Trakt</string>
     <string name="trakt_error_list_not_found_or_private">قائمة Trakt غير موجودة أو خاصة</string>
     <string name="trakt_error_rate_limit_reached">تم الوصول إلى الحد الأقصى لطلبات Trakt</string>
-    <string name="trakt_status_enter_activation_code">أدخل الرمز في: trakt.tv/activate</string>
+    <string name="trakt_status_enter_activation_code">أدخل الرمز في: auth.trakt.tv/activate</string>
     <string name="trakt_status_syncing">جارٍ المزامنة…</string>
     <string name="trakt_status_sync_completed">تمت المزامنة</string>
     <string name="trakt_status_disconnected">مفصول عن Trakt</string>
@@ -3702,10 +3702,9 @@
     <string name="play_best_addon_order_title">اتباع ترتيب الإضافات دائمًا</string>
     <string name="play_best_addon_order_subtitle">تشغيل: يأتي الاختيار دائمًا من أول إضافة لديها روابط. إيقاف: يفوز الرابط الأفضل بوضوح من إضافة أخرى.</string>
     <string name="play_best_waiting">في انتظار آخر الإضافات. اضغط مرة أخرى للتشغيل الآن.</string>
-    <string name="lighter_link_title">هذا الرابط يتوقف للتحميل باستمرار</string>
-    <string name="lighter_link_body">يوجد رابط أصغر يُفترض أن يعمل بسلاسة أكبر. يبدأ من الموضع نفسه.</string>
-    <string name="lighter_link_body_detail">رابط أصغر يُفترض أن يعمل بسلاسة أكبر من الموضع نفسه: %1$s</string>
-    <string name="lighter_link_switch">تبديل الرابط</string>
+    <string name="play_best_moved_on">لم يكن هذا المصدر جاهزًا. يتم تشغيل أفضل مصدر تالٍ.</string>
+    <string name="play_best_lighter">كان هذا المصدر يتوقف للتحميل باستمرار. تم التبديل إلى مصدر أخف.</string>
+    <string name="play_best_lighter_in_sources">هذا المصدر يتوقف للتحميل باستمرار. يوجد مصدر أخف في المصادر.</string>
     <string name="detail_best_searching">جارٍ البحث عن أفضل مصدر\u2026</string>
     <string name="detail_best_none">لم يتم العثور على مصادر بعد</string>
     <string name="detail_best_found">أفضل مصدر: %1$s</string>
@@ -3729,8 +3728,6 @@
     <string name="audio_mpv_anime_line_sharpen_title">شحذ خطوط الأنمي بدقة 4K (MPV فقط)</string>
     <string name="audio_mpv_anime_line_sharpen_subtitle">تمريرات Anime4K لاستعادة الخطوط وتغميقها وترقيقها في مشغّل MPV. تتجاهلها المشغّلات الأخرى. يتطلب جهازًا قويًا؛ أوقفه إذا تعثّر التشغيل.</string>
     <string name="layout_tile_size">حجم البلاطات</string>
-    <string name="layout_live_tv_row_width">عرض صف البث المباشر</string>
-    <string name="layout_upcoming_row_width">عرض صف القادم</string>
     <string name="layout_upcoming_row_enabled">إظهار صف القادم</string>
     <string name="layout_upcoming_row_enabled_sub">إظهار أو إخفاء صف القادم بالكامل في الرئيسية.</string>
     <string name="appearance_section_scaling">تحجيم الأقسام</string>
@@ -3864,10 +3861,6 @@
     <string name="curio_level_title_7">عاشق السينما</string>
     <string name="curio_level_title_8">ذوّاقة Curio</string>
     <string name="curio_level_title_9">أسطورة الأريكة</string>
-    <string name="dead_link_title">هذا الرابط لا يعمل</string>
-    <string name="dead_link_body">توقف بعد بضع دقائق، لذا يبدو أنه رابط مؤقت. لن يتم اختياره مرة أخرى.</string>
-    <string name="dead_link_play_next_best">تشغيل أفضل نتيجة تالية</string>
-    <string name="dead_link_keep_watching">متابعة المشاهدة</string>
     <string name="playback_buffer_adaptive">حد ذاكرة التخزين المؤقت التكيفي (تجريبي)</string>
     <string name="playback_buffer_adaptive_sub">تقليل ما ينزّله ExoPlayer مسبقًا أثناء الأفلام والحلقات عند انخفاض الذاكرة. يُطبَّق في المرة التالية التي تفتح فيها التشغيل.</string>
     <string name="player_finding_next_stream">جارٍ البحث عن البث التالي…</string>
@@ -4137,4 +4130,26 @@
     <string name="performance_offer_text">هل تريد تشغيل وضع الأداء لتصفح أكثر سلاسة؟ تصبح الواجهة أبسط وتنتهي صفوف الرئيسية الطويلة بزر «عرض الكل». كل شيء لا يزال يعمل. يمكنك تغيير هذا في أي وقت من الإعدادات، ضمن متقدم.</string>
     <string name="performance_offer_yes">تشغيل</string>
     <string name="performance_offer_no">ليس الآن</string>
+    <string name="watch_no_channel">لا توجد قناة هنا تعرض هذه المباراة.</string>
+    <string name="watch_no_highlights">لا توجد ملخصات بعد.</string>
+    <string name="watch_multi_full">العرض المتعدد ممتلئ.</string>
+    <string name="music_menu_go_album">الانتقال إلى الألبوم</string>
+    <string name="music_menu_go_artist">الانتقال إلى الفنان</string>
+    <string name="music_menu_no_page">لا توجد صفحة لهذه الأغنية.</string>
+    <string name="music_liked_sort_button">الترتيب: %1$s</string>
+    <string name="music_liked_sort_heading">ترتيب الأغاني المفضلة</string>
+    <string name="music_liked_sort_hint">اضغط على OK على الخيار الحالي لعكس الترتيب.</string>
+    <string name="music_liked_sort_recent">المضافة حديثًا</string>
+    <string name="music_liked_sort_title">اسم الأغنية</string>
+    <string name="music_liked_sort_artist">الفنان</string>
+    <string name="music_liked_sort_album">الألبوم</string>
+    <string name="music_liked_sort_asc">من أ إلى ي</string>
+    <string name="music_liked_sort_desc">من ي إلى أ</string>
+    <string name="music_liked_sort_newest">الأحدث أولاً</string>
+    <string name="music_liked_sort_oldest">الأقدم أولاً</string>
+    <string name="music_liked_filter_button">عرض: %1$s</string>
+    <string name="music_liked_filter_heading">عرض</string>
+    <string name="music_liked_filter_all">كل الأغاني</string>
+    <string name="music_liked_filter_downloaded">التي تم تنزيلها</string>
+    <string name="music_liked_filter_none">لا توجد أغانٍ مفضلة تطابق هذا الفلتر.</string>
 </resources>

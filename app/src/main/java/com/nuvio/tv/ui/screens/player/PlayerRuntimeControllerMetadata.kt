@@ -22,6 +22,11 @@ import kotlinx.coroutines.launch
 
 internal fun PlayerRuntimeController.fetchMetaDetails(id: String?, type: String?) {
     if (id.isNullOrBlank() || type.isNullOrBlank()) return
+    // Home videos are never looked up anywhere.
+    if (com.nuvio.tv.myfiles.HomeVideos.isHome(id)) {
+        _uiState.update { it.copy(isNextEpisodeMetadataResolved = true) }
+        return
+    }
     // Provider-only On Demand IDs are not catalog-addon IDs. Looking them up here returns the
     // addon's raw validation error instead of useful player metadata, so use the provider's own
     // episodes for series and mark movies resolved without waiting for any addon.
@@ -460,8 +465,8 @@ internal fun PlayerRuntimeController.resetPostPlayOverlayState(clearEpisode: Boo
 internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionMs: Long, durationMs: Long) {
     if (_playbackTimeline.value.isLive) return
     // A link far shorter than its title is a placeholder: mark it so Play best skips it next time.
-    // The card offers the next best source; the link stays marked, so Play best skips it too.
-    if (com.nuvio.tv.core.player.PlaybackLinkCheck.onDuration(durationMs)) showDeadLinkCard()
+    // The next best source plays in its place.
+    if (com.nuvio.tv.core.player.PlaybackLinkCheck.onDuration(durationMs)) return leaveDeadLink()
     sampleThroughput()
     if (!hasRenderedFirstFrame) return
     // Short debrid/error clips must never arm next-episode auto-play (see #2819).

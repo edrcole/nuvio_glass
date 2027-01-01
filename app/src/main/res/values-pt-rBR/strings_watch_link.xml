@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Controle pelo celular e relógio</string>
+    <string name="watch_link_help">Permite que um celular ou relógio na sua rede doméstica controle esta TV. Um novo precisa digitar antes um código mostrado nesta tela.</string>
+    <string name="watch_link_address">Endereço da TV</string>
+    <string name="watch_link_address_help">O celular ou relógio encontra esta TV sozinho. Se não encontrar, digite este endereço nele.</string>
+    <string name="watch_link_unavailable">Indisponível</string>
+    <string name="watch_link_taken_help">Outro app nesta TV está usando a conexão de que o celular ou relógio precisa. Feche esse app e depois desative e ative esta opção.</string>
+    <string name="watch_link_connected">Celulares e relógios conectados</string>
+    <string name="watch_link_none">Nada conectado ainda. Abra o Nuvio One no celular ou relógio e escolha esta TV.</string>
+    <string name="watch_link_now">Conectado agora</string>
+    <string name="watch_link_last">Último uso: %1$s</string>
+    <string name="watch_link_remove_help">Depois de removido, ele só controla esta TV se digitar um novo código.</string>
+    <string name="watch_link_remove_title">Remover %1$s?</string>
+    <string name="watch_link_remove_message">Ele só poderá controlar esta TV se digitar um novo código.</string>
+    <string name="watch_link_remove">Remover</string>
+    <string name="watch_link_keep">Manter</string>
+    <string name="watch_link_ask">Conectar %1$s?</string>
+    <string name="watch_link_enter">Digite este código no celular ou relógio.</string>
+    <string name="watch_link_wrong">O código não confere. Tentativas restantes: %1$d</string>
+    <string name="watch_link_refuse">Não conectar</string>
+    <string name="watch_link_done">%1$s está conectado</string>
+    <string name="watch_link_done_help">Agora ele pode controlar esta TV.</string>
+    <string name="watch_web_row">Conectar com um código QR</string>
+    <string name="watch_web_row_help">Abre o controle no navegador do celular, sem instalar nenhum app.</string>
+    <string name="watch_web_title">Conectar um celular ou tablet</string>
+    <string name="watch_web_steps">Escaneie com a câmera do celular. O controle abre no navegador.</string>
+    <string name="watch_web_home">Escaneie com a câmera do celular. A página mostra cada passo.</string>
+    <string name="watch_web_app">Tem o Nuvio One no celular? Então abra o controle de TV dele.</string>
+    <string name="watch_web_wifi">O celular precisa estar no mesmo Wi-Fi. Funciona enquanto o Nuvio One estiver aberto nesta TV.</string>
+    <string name="watch_web_address_help">Para o controle de TV no celular. Aperte OK para ver um código QR.</string>
+    <string name="watch_web_show">Mostrar um código QR</string>
+</resources>

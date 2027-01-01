@@ -132,7 +132,6 @@ internal fun titleInfoCredits(detail: PersonDetail, limit: Int = 30): List<MetaP
 /** Whether there is anything to show. OneTube videos and live streams have their own pages. */
 internal val PlayerUiState.titleInfoAvailable: Boolean
     get() = !isLive && error == null && !showLoadingOverlay && postPlayMode == null && !playbackEnded &&
-        !deadLinkCardVisible &&
         !contentType.equals("youtube", ignoreCase = true) &&
         (castMembers.isNotEmpty() || titleInfoCrew.isNotEmpty() || titleInfoTmdbCast.isNotEmpty() ||
             !description.isNullOrBlank())

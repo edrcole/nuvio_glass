@@ -104,6 +104,8 @@ internal class SettingsPageSection(
     val title: String,
     val help: String? = null,
     val focus: FocusRequester = FocusRequester(),
+    /** The mark of the service it is about. */
+    val logo: SettingsLogo? = null,
     jump: suspend () -> Unit
 ) {
     /** Brings it into view in the middle. */

@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -163,6 +164,22 @@ fun AddToChannelDialog(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                if (seasons.size > 1) item(key = "all") {
+                    val all = selectedSeasons.size == seasons.size
+                    LiveFocusRow(
+                        modifier = Modifier.fillMaxWidth(), selected = all,
+                        onClick = { selectedSeasons = if (all) emptySet() else seasons.map { it.season }.toSet() },
+                    ) { focused ->
+                        LiveText(
+                            "${if (all) "\u2713" else if (selectedSeasons.isEmpty()) "\u25CB" else "\u2013"}  " + stringResource(com.nuvio.tv.R.string.studio_all_seasons),
+                            Modifier.weight(1f), color = focusedTextColor(focused), size = 16.sp,
+                        )
+                        LiveText(
+                            stringResource(if (all) com.nuvio.tv.R.string.studio_deselect_all else com.nuvio.tv.R.string.studio_select_all),
+                            color = focusedSecondaryTextColor(focused), size = 13.sp,
+                        )
+                    }
+                }
                 items(seasons, key = { it.season }) { option ->
                     val checked = option.season in selectedSeasons
                     val first = option.season == seasons.firstOrNull()?.season

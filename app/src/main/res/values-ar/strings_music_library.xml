@@ -142,4 +142,9 @@
     <string name="music_sync_copy_body">حُفظت %1$d أغنية هنا دون حساب YouTube. يمكنك إضافتها إلى هذا الحساب أيضًا.</string>
     <string name="music_sync_copy_yes">إضافتها</string>
     <string name="music_sync_copy_no">إبقاؤها منفصلة</string>
+    <string name="music_account_send_title">إرسال مكتبة هذا التلفاز إلى YouTube Music؟</string>
+    <string name="music_account_send_counts">الأغاني التي أعجبتك: %1$d، قوائم التشغيل: %2$d</string>
+    <string name="music_account_not_now">ليس الآن</string>
+    <string name="music_account_send">إرسال</string>
+    <string name="music_account_sync_failed">تعذر الحفظ في YouTube Music. تحقق من الاتصال وحاول مرة أخرى.</string>
 </resources>

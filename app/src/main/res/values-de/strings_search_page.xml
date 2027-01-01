@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_box_keyboard">Mit der Tastatur des Fernsehers schreiben</string>
+    <string name="search_key_space">Leerzeichen</string>
+    <string name="search_key_delete">Löschen</string>
+    <string name="search_key_clear">Leeren</string>
+    <string name="search_recent_clear_short">Leeren</string>
+    <string name="search_all_genres">Alle Genres</string>
+    <string name="search_anything_title">Suche nach allem</string>
+    <string name="search_anything_text">Filme, Serien, Sender, Videos und Musik erscheinen hier, während du tippst.</string>
+    <string name="search_anything_titles">Filme und Serien erscheinen hier, während du tippst.</string>
+    <string name="search_looking">Suche läuft noch…</string>
+    <string name="search_nothing_title">Nichts gefunden für „%1$s“</string>
+    <string name="search_nothing_text">Prüfe die Schreibweise und versuche es noch einmal.</string>
+    <string name="search_nothing_text_discover">Prüfe die Schreibweise oder leere die Suche, um zu Entdecken zurückzukehren.</string>
+    <string name="search_listening">Sag einen Titel, eine Person oder einen Sender</string>
+    <string name="search_everything">Auch Sender, OneTube und Musik durchsuchen</string>
+    <string name="search_everything_sub">Die Suche von der Startseite und aus dem Menü zeigt neben Filmen und Serien auch Sender, Videos und Songs. Aus: nur Filme und Serien.</string>
+</resources>

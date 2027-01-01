@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.player
 
 import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
+import com.nuvio.tv.domain.model.DebridStreamLanguage
 import com.nuvio.tv.domain.model.DebridStreamPreferences
 import com.nuvio.tv.domain.model.DebridStreamResolution
 import com.nuvio.tv.domain.model.DebridStreamVisualTag
@@ -45,10 +46,13 @@ object StreamQualityRank {
         streams: List<Stream>,
         rules: DebridStreamPreferences? = null,
         lowQuality: LowQualityGroups = LowQualityGroups.PUSH_DOWN,
-        runtimeMinutes: Int? = null
+        runtimeMinutes: Int? = null,
+        audioLanguages: Set<DebridStreamLanguage> = emptySet()
     ): Order {
         val effective = rules ?: QualityRules.DEFAULT
         val facts = streams.map { DirectDebridStreamFilter.factsFor(it, effective) }
+        // A language named in the rules is the one that counts.
+        val listened = if (effective.preferredLanguages.isEmpty()) audioLanguages else emptySet()
         val lq = BooleanArray(streams.size) { QualityRules.isLowQualityGroup(facts[it].releaseGroup) }
         val passNever = streams.indices.filter {
             DirectDebridStreamFilter.passesExclusionFilters(facts[it], effective) &&
@@ -64,7 +68,7 @@ object StreamQualityRank {
             if (lowQuality == LowQualityGroups.PUSH_DOWN && lq[i]) s += 1
             s
         }
-        val scores = DoubleArray(streams.size) { DeviceMatchScore.score(streams[it], facts[it], runtimeMinutes) }
+        val scores = DoubleArray(streams.size) { DeviceMatchScore.score(streams[it], facts[it], runtimeMinutes, listened) }
         val mkv = IntArray(streams.size) { if (isMkv(streams[it])) 1 else 0 }
         val sorted = streams.indices.sortedWith(
             compareBy<Int> { sinks[it] }

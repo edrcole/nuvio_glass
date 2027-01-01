@@ -43,11 +43,11 @@ sealed interface RoadScreen {
     /** One from the community. */
     data class Shared(val id: String) : RoadScreen
     data object Builder : RoadScreen
-    data class Preview(val pack: FranchisePack) : RoadScreen
+    data class Preview(val pack: FranchisePack, val route: String? = null) : RoadScreen
 }
 
 /** What the builder's right side shows. [NONE] is about the highlighted line. */
-enum class RoadSide { NONE, ADD, LOOK, CHAPTER_NAME, SEASONS, SPLIT, ICONS, LOGOS, CAST }
+enum class RoadSide { NONE, ADD, LOOK, CHAPTER_NAME, SEASONS, SPLIT, ICONS, LOGOS, CAST, SETUP, ORDERS, PICKS, ORDER_NAME, ORDER_REMOVE }
 
 /** A question on a road map's own page. */
 enum class RoadAsk { NONE, DELETE, STOP, REPORT }
@@ -132,14 +132,27 @@ class RoadBuilderViewModel @Inject constructor(
     /** The community road map that is open, once it is here. */
     var road by mutableStateOf<SharedRoad?>(null)
         private set
+    /** Its chapters are read as they were written, not translated. */
+    var original by mutableStateOf(false)
+    /** What titles are called in the viewer's language, as far as that is known. */
+    var names by mutableStateOf(RoadNames())
+        private set
+    val roadShown: SharedRoad? by derivedStateOf { road?.let { r -> if (original) r else r.translated(names).let { it.copy(pack = names.of(it.pack)) } } }
+    /** Whether this account likes it. Null when that isn't known, or it is its own. */
+    var roadLiked by mutableStateOf<Boolean?>(null)
+        private set
+    var roadLikes by mutableStateOf(0)
+        private set
     var roadFailed by mutableStateOf(false)
         private set
     var ask by mutableStateOf(RoadAsk.NONE)
         private set
 
     init {
+        viewModelScope.launch { repository.names.collect { names = it } }
         loadCommunity(top = true)
         refreshShares()
+        repository.syncSoon()
     }
 
     fun loadCommunity(top: Boolean) {
@@ -148,6 +161,7 @@ class RoadBuilderViewModel @Inject constructor(
         set(now.copy(loading = true, failed = false))
         viewModelScope.launch {
             val r = attempt { share.list(top) }
+            r?.let { repository.wantNames(it.first) }
             set(if (r == null) now.copy(loading = false, failed = now.cards.isEmpty()) else Community(r.first, loading = false, more = r.second))
         }
     }
@@ -161,6 +175,7 @@ class RoadBuilderViewModel @Inject constructor(
         set(now.copy(loading = true))
         viewModelScope.launch {
             val r = attempt { share.list(sort, now.cards.size / PAGE) }
+            r?.let { repository.wantNames(it.first) }
             set(if (r == null) now.copy(loading = false, more = false) else Community((now.cards + r.first).distinctBy { it.id }, loading = false, more = r.second && r.first.isNotEmpty()))
         }
     }
@@ -179,15 +194,22 @@ class RoadBuilderViewModel @Inject constructor(
         topSort = top
         if ((if (top) this.top else newest).cards.isEmpty()) loadCommunity(top)
     }
-    fun openMine(id: String) { ask = RoadAsk.NONE; go(RoadScreen.Mine(id), "road"); refreshShares() }
+    /** The order shown on a road map's own page. */
+    var shownOrder by mutableStateOf(0)
+    fun isKept(m: RoadMap): Boolean = repository.isKept(m)
+    fun openMine(id: String) { ask = RoadAsk.NONE; shownOrder = 0; go(RoadScreen.Mine(id), "road"); refreshShares() }
 
     fun openShared(id: String) {
         ask = RoadAsk.NONE
+        shownOrder = 0
         roadFailed = false
+        original = false
+        roadLiked = null
         val kept = added.value.orEmpty().firstOrNull { it.id == id }
         val card = (top.cards + newest.cards).firstOrNull { it.id == id }
         // The copy on this TV shows right away, and offline.
         road = kept?.pack()?.let { p -> SharedRoad(card ?: SharedCard(id, p.name, kept.by, p.accent, p.emblem, p.nodes.size, 0, kept.at), p, kept.packJson) }
+        roadLikes = road?.card?.likes ?: 0
         go(RoadScreen.Shared(id), if (kept != null) "road" else "add")
         loadShared(id)
     }
@@ -209,16 +231,35 @@ class RoadBuilderViewModel @Inject constructor(
             if (r == null) { roadFailed = road == null; return@launch }
             val first = road == null
             road = r
+            repository.wantNames(r.pack)
+            roadLikes = r.card.likes
             if (first) want = "add"
-            if (added.value.orEmpty().any { it.id == id && it.at != r.card.at }) repository.addRoad(r.added())
+            if (added.value.orEmpty().any { it.id == id && it.at != r.card.at }) repository.addRoad(r.translated(names).added())
+        }
+        if (canReport) viewModelScope.launch {
+            val (liked, own) = attempt { share.likes() } ?: return@launch
+            if (road?.card?.id == id || road == null) roadLiked = if (id in own) null else id in liked
         }
     }
 
-    fun openRoad(pack: FranchisePack) = go(RoadScreen.Preview(pack), "")
+    fun likeShared() {
+        val id = (screen as? RoadScreen.Shared)?.id ?: return
+        val like = !(roadLiked ?: return)
+        val before = roadLikes
+        roadLiked = like
+        roadLikes = (before + if (like) 1 else -1).coerceAtLeast(0)
+        viewModelScope.launch {
+            val n = attempt { share.like(id, like) }
+            if (road?.card?.id != id) return@launch
+            if (n != null) roadLikes = n else { roadLiked = !like; roadLikes = before; say(R.string.road_share_failed) }
+        }
+    }
+
+    fun openRoad(pack: FranchisePack, order: Int = 0) = go(RoadScreen.Preview(pack, pack.routes.getOrNull(order)?.id), "")
     fun askFor(what: RoadAsk) { ask = what; want = if (what == RoadAsk.REPORT) "report:0" else "ask-back" }
 
     fun addShared() {
-        val r = road ?: return
+        val r = roadShown ?: return
         val id = r.card.id
         viewModelScope.launch {
             repository.addRoad(r.added())
@@ -312,7 +353,7 @@ class RoadBuilderViewModel @Inject constructor(
         private set
     var held by mutableStateOf<Int?>(null)
         private set
-    private var heldFrom: List<RoadItem> = emptyList()
+    private var heldFrom: RoadMap? = null
     var needName by mutableStateOf(false)
         private set
     var saving by mutableStateOf(false)
@@ -328,8 +369,15 @@ class RoadBuilderViewModel @Inject constructor(
     private var seasonsOf: Int? = null
     private var seasonsJob: Job? = null
 
-    fun startEmpty() = edit(RoadMap(RoadMap.newId(), "", COLORS[0], ICONS[0], emptyList()))
+    fun startEmpty() {
+        edit(RoadMap(RoadMap.newId(), "", COLORS[0], ICONS[0], emptyList()))
+        side = RoadSide.SETUP
+        inSide = true
+        want = "su:RELEASE"
+    }
     fun copyOf(pack: FranchisePack, route: FranchiseRoute, name: String) = edit(RoadMap.of(pack, RoadMap.newId(), name, route))
+    /** Your own version of one somebody made, with all its orders. */
+    fun copyOf(pack: FranchisePack) = edit(RoadMap.every(pack, RoadMap.newId(), ""))
 
     /** The franchise's own logo, for a road map copied from one of the app's. */
     var ownLogo by mutableStateOf<String?>(null)
@@ -337,8 +385,8 @@ class RoadBuilderViewModel @Inject constructor(
     fun packName(id: String): String? = repository.state.value?.pack(id)?.name
 
     fun edit(map: RoadMap) {
-        draft = map
-        before = map
+        draft = map.opened(0)
+        before = draft
         side = RoadSide.NONE
         row = ADD
         inSide = false
@@ -354,9 +402,115 @@ class RoadBuilderViewModel @Inject constructor(
         go(RoadScreen.Builder, ADD)
     }
 
-    private fun items(l: List<RoadItem>) {
-        draft = draft.copy(items = l)
+    private fun items(l: List<RoadItem>) = change(RoadOrders.settle(draft.copy(items = l), repository.story))
+    private fun change(m: RoadMap) {
+        draft = m
         findCast()
+    }
+
+    // ------------------------------------------------------------------ its orders
+
+    val order: RoadOrder get() = draft.orders[draft.open]
+    /** The order the right side is about. */
+    val orderRow: Int? get() = row.takeIf { it.startsWith(ORDER) }?.removePrefix(ORDER)?.toIntOrNull()?.takeIf { it in draft.orders.indices }
+    val ordersLeft: List<OrderKind> get() = RoadOrders.left(draft)
+    /** The titles at the end of Chronological that nothing is known about. */
+    val lost: Set<Int> by derivedStateOf { if (order.kind == OrderKind.STORY && order.auto) repository.story.unknown(draft.stops) else emptySet() }
+    /** The titles to choose the essentials from, and the ones chosen. */
+    var pool by mutableStateOf<List<RoadItem.Stop>>(emptyList())
+        private set
+    var picked by mutableStateOf<Set<Int>>(emptySet())
+        private set
+
+    /** The first watch order of an empty road. */
+    fun setup(kind: OrderKind) {
+        draft = draft.copy(orders = listOf(RoadOrder(kind)))
+        before = draft
+        if (kind == OrderKind.OWN) { row = ORDER + 0; openOrderName() } else { row = ADD; openAdd() }
+    }
+
+    /** OK on an order: the first one opens it, the next goes to what can be done with it. */
+    fun openOrder(at: Int) {
+        if (at != draft.open) {
+            draft = draft.opened(at)
+            return
+        }
+        val first = when {
+            order.kind == OrderKind.OWN -> "og:name"
+            order.kind == OrderKind.SHORT -> "og:tick"
+            at > 0 -> "og:first"
+            draft.orders.size > 1 -> "og:remove"
+            else -> return
+        }
+        inSide = true
+        want = first
+    }
+
+    fun openOrders() {
+        side = RoadSide.ORDERS
+        inSide = true
+        want = "no:${ordersLeft.first()}"
+    }
+
+    fun addOrder(kind: OrderKind) {
+        if (kind == OrderKind.SHORT) return openPicks()
+        change(RoadOrders.make(draft, kind, repository.story))
+        added()
+    }
+
+    private fun added() {
+        row = ORDER + draft.open
+        if (order.kind == OrderKind.OWN) return openOrderName()
+        toList(row)
+        if (order.kind == OrderKind.SHORT) say(R.string.road_order_added) else lost.size.let { n ->
+            if (n == 0) say(R.string.road_order_sorted) else say(context.withAppLocale().resources.getQuantityString(R.plurals.road_order_sorted_except, n, n))
+        }
+    }
+
+    fun openPicks() {
+        pool = RoadOrders.full(draft).stops
+        val now = draft.all().firstOrNull { it.kind == OrderKind.SHORT }?.stops.orEmpty().mapTo(HashSet()) { it.part }
+        picked = pool.filter { it.part in now }.mapTo(HashSet()) { it.uid }
+        side = RoadSide.PICKS
+        inSide = true
+        want = "so:0"
+    }
+    fun pick(s: RoadItem.Stop) { picked = if (s.uid in picked) picked - s.uid else picked + s.uid }
+    fun picksDone() {
+        if (picked.isEmpty()) return
+        val l = pool.filter { it.uid in picked }
+        val at = draft.orders.indexOfFirst { it.kind == OrderKind.SHORT }
+        if (at < 0) {
+            change(RoadOrders.make(draft, OrderKind.SHORT, repository.story, l))
+            added()
+        } else {
+            // What was chosen before stays where it was put; the rest goes to the end.
+            val parts = l.mapTo(HashSet()) { it.part }
+            val open = draft.opened(at)
+            val stay = open.items.filter { it !is RoadItem.Stop || it.part in parts }
+            val has = stay.filterIsInstance<RoadItem.Stop>().mapTo(HashSet()) { it.part }
+            change(open.copy(items = stay + RoadOrders.fresh(l.filter { it.part !in has })))
+            toList(ORDER + at)
+        }
+    }
+
+    fun openOrderName() { side = RoadSide.ORDER_NAME; inSide = true; want = "on" }
+    fun renameOrder(s: String) { draft = RoadOrders.set(draft) { it.copy(name = s.replace('\n', ' ').take(RoadOrder.MAX_NAME)) } }
+    fun orderNameDone() {
+        if (order.name.isBlank()) renameOrder(text(R.string.road_order_mine))
+        if (draft.items.isEmpty()) { row = ADD; openAdd() } else toList(ORDER + draft.open)
+    }
+    fun openFirst() {
+        change(RoadOrders.first(draft, draft.open))
+        toList(ORDER + 0)
+        say(R.string.road_order_first_done)
+    }
+    fun askRemoveOrder() { side = RoadSide.ORDER_REMOVE; want = "og:no" }
+    fun removeOrder() {
+        if (draft.orders.size < 2) return
+        change(RoadOrders.remove(draft, draft.open))
+        toList(ORDER + draft.open)
+        say(R.string.road_order_removed)
     }
     private fun put(s: RoadItem) = items(draft.items.map { if (it.uid == s.uid) s else it })
 
@@ -386,7 +540,7 @@ class RoadBuilderViewModel @Inject constructor(
     fun enterSide() {
         val x = item ?: return
         inSide = true
-        want = if (x is RoadItem.Chapter) "o:rename" else "o:move"
+        want = if (x is RoadItem.Chapter) "o:rename" else if (order.kind == OrderKind.RELEASE) "o:chap" else "o:move"
     }
 
     private fun toList(code: String) {
@@ -414,8 +568,17 @@ class RoadBuilderViewModel @Inject constructor(
     }
 
     fun openLook() { side = RoadSide.LOOK; inSide = true; want = "name" }
-    fun sortByYear() { items(RoadEdit.byYear(draft.items)); say(R.string.road_sorted) }
-    fun preview() { tidied().pack()?.let(::openRoad) }
+    /** Chronological goes back to sorting itself; the others are put in release order once. */
+    fun sort() {
+        val story = order.kind == OrderKind.STORY
+        if (story) draft = RoadOrders.set(draft) { it.copy(auto = true) }
+        items(RoadEdit.byYear(draft.items))
+        say(if (story) R.string.road_sorted_story else R.string.road_sorted)
+    }
+    fun preview() {
+        val open = order.kind
+        tidied().let { m -> m.pack()?.let { openRoad(it, m.orders.indexOfFirst { o -> o.kind == open }.coerceAtLeast(0)) } }
+    }
 
     // Adding titles
     var query by mutableStateOf("")
@@ -442,12 +605,13 @@ class RoadBuilderViewModel @Inject constructor(
         }
     }
 
-    fun toggle(s: RoadItem.Stop) = addTo(RoadEdit.toggle(draft.items, s.copy(uid = RoadItem.nextUid())))
-    fun toggleAll(c: FranchiseRepository.Collection) = addTo(RoadEdit.toggleAll(draft.items, c.movies.map { it.copy(uid = RoadItem.nextUid()) }))
+    fun toggle(s: RoadItem.Stop) = addTo(listOf(s))
+    fun toggleAll(c: FranchiseRepository.Collection) = addTo(c.movies)
 
-    private fun addTo(l: List<RoadItem>) {
-        if (l.count { it is RoadItem.Stop } > RoadMap.MAX_STOPS) return say(R.string.road_full, RoadMap.MAX_STOPS)
-        items(l)
+    private fun addTo(l: List<RoadItem.Stop>) {
+        val m = RoadOrders.toggle(draft, l, repository.story)
+        if (m.size > RoadMap.MAX_STOPS && m.size > draft.size) return say(R.string.road_full, RoadMap.MAX_STOPS)
+        change(m)
         // Posters and add-ons go by the IMDb id, so it is looked up while the person carries on.
         viewModelScope.launch { identify() }
     }
@@ -457,11 +621,13 @@ class RoadBuilderViewModel @Inject constructor(
         identifying?.join()
         coroutineScope {
             identifying = launch {
-                draft.stops.filter { it.imdb == null }.distinctBy { it.tv to it.tmdb }.chunked(6).forEach { group ->
+                draft.all().flatMap { it.stops }.filter { it.imdb == null }.distinctBy { it.tv to it.tmdb }.chunked(6).forEach { group ->
                     val found = group.map { s -> async { s to repository.imdbOf(s) } }.awaitAll().filter { it.second != null }
-                    if (found.isNotEmpty()) items(draft.items.map { x ->
-                        if (x is RoadItem.Stop && x.imdb == null) found.firstOrNull { it.first.tv == x.tv && it.first.tmdb == x.tmdb }?.let { x.copy(imdb = it.second) } ?: x else x
-                    })
+                    if (found.isNotEmpty()) change(draft.with(draft.all().map { o ->
+                        o.copy(items = o.items.map { x ->
+                            if (x is RoadItem.Stop && x.imdb == null) found.firstOrNull { it.first.tv == x.tv && it.first.tmdb == x.tmdb }?.let { x.copy(imdb = it.second) } ?: x else x
+                        })
+                    }))
                 }
             }
         }
@@ -484,8 +650,8 @@ class RoadBuilderViewModel @Inject constructor(
     private var casts by mutableStateOf<Map<String, TitleCast>>(emptyMap())
     private var castJob: Job? = null
     private val unnamed by lazy { text(R.string.road_chapter) }
-    private val castItems by derivedStateOf { RoadEdit.tidy(draft.items, unnamed) }
-    private val castNodes by derivedStateOf { draft.copy(items = castItems).nodes() }
+    private val castItems by derivedStateOf { RoadEdit.tidy(draft.first, unnamed) }
+    private val castNodes by derivedStateOf { draft.opened(0).copy(items = castItems).nodes() }
     /** Each chapter with the people it can introduce, as far as their casts are here. */
     val intros: List<RoadIntro> by derivedStateOf { RoadCasting.intros(castNodes, casts, draft.cast) }
     val hasCast: Boolean by derivedStateOf { intros.any { it.faces.isNotEmpty() } }
@@ -615,9 +781,21 @@ class RoadBuilderViewModel @Inject constructor(
         toList(l.getOrNull(at.coerceAtMost(l.lastIndex))?.let { code(it.uid) } ?: ADD)
     }
 
+    /** Takes the title off every order, not only this one. */
+    fun removeEverywhere() {
+        val s = item as? RoadItem.Stop ?: return
+        val at = draft.items.indexOf(s)
+        change(RoadOrders.drop(draft, listOf(s), repository.story))
+        toList(draft.items.getOrNull(at.coerceAtMost(draft.items.lastIndex))?.let { code(it.uid) } ?: ADD)
+    }
+
     fun pickUp() {
         val x = item ?: return
-        heldFrom = draft.items
+        heldFrom = draft
+        // From here on it is theirs to arrange.
+        if (x is RoadItem.Stop && order.kind == OrderKind.STORY && order.auto) {
+            draft = RoadOrders.set(draft) { it.copy(auto = false) }
+        }
         held = x.uid
         inSide = false
         side = RoadSide.NONE
@@ -628,7 +806,15 @@ class RoadBuilderViewModel @Inject constructor(
         items(RoadEdit.move(draft.items, at, by))
         want = row
     }
-    fun putDown() { held = null; want = row }
+    fun putDown() {
+        val before = heldFrom
+        if (before != null && before.open == draft.open && before.orders[before.open].auto && !order.auto) {
+            // Put back where it was: nothing was arranged after all.
+            if (before.items.map { it.uid } == draft.items.map { it.uid }) draft = before else say(R.string.road_order_yours)
+        }
+        held = null
+        want = row
+    }
 
     fun openSeasons() { side = RoadSide.SEASONS; want = "s:${(item as? RoadItem.Stop)?.seasons?.firstOrNull() ?: seasons?.firstOrNull()?.number}" }
     fun toggleSeason(n: Int) {
@@ -672,10 +858,12 @@ class RoadBuilderViewModel @Inject constructor(
         say(R.string.road_joined)
     }
 
-    private fun tidied() = draft.copy(name = draft.name.trim().ifEmpty { text(R.string.road_no_name) }, items = RoadEdit.tidy(draft.items, text(R.string.road_chapter)))
+    private fun tidied() = RoadOrders.tidy(draft, text(R.string.road_chapter), text(R.string.road_order_mine)).copy(name = draft.name.trim().ifEmpty { text(R.string.road_no_name) })
 
     fun save() {
-        if (saving || draft.stops.isEmpty()) return
+        if (saving || draft.size == 0) return
+        // Splitting a season in one order and not in another can make it too long for the format.
+        if (draft.size > RoadMap.MAX_STOPS) return say(R.string.road_full, RoadMap.MAX_STOPS)
         if (draft.name.isBlank()) {
             needName = true
             openLook()
@@ -694,7 +882,7 @@ class RoadBuilderViewModel @Inject constructor(
                         return@launch
                     }
                 }
-                val map = tidied()
+                val map = tidied().copy(castChecked = draft.castChecked)
                 val s = map.share?.takeIf { it.account == share.account || !share.isSignedIn }
                 // A shared one is asked about when it changed; any other only the first time.
                 val asks = share.canShare && if (s != null && s.status != ShareStatus.DENIED) s.sent != map.content() else !map.asked
@@ -708,10 +896,11 @@ class RoadBuilderViewModel @Inject constructor(
                 needName = false
                 ask = RoadAsk.NONE
                 justSaved = saved
+                shownOrder = 0
                 screen = RoadScreen.Mine(map.id)
                 if (asks) openShare(map.id) else {
                     want = "road"
-                    say(R.string.road_saved)
+                    say(if (repository.synced.value) R.string.road_saved_account else R.string.road_saved)
                 }
             } finally {
                 saving = false
@@ -795,7 +984,7 @@ class RoadBuilderViewModel @Inject constructor(
         if (screen == RoadScreen.Builder) {
             if (saving) return true
             if (held != null) {
-                items(heldFrom)
+                heldFrom?.let(::change)
                 putDown()
                 return true
             }
@@ -807,13 +996,18 @@ class RoadBuilderViewModel @Inject constructor(
                     RoadSide.LOGOS -> { side = RoadSide.LOOK; want = LOGO }
                     RoadSide.CAST -> { castSaving = false; toList(row) }
                     RoadSide.SPLIT -> { side = RoadSide.NONE; want = "o:split" }
+                    RoadSide.SETUP -> return leave()
+                    RoadSide.ORDERS -> toList(NEW_ORDER)
+                    RoadSide.PICKS -> if (draft.orders.any { it.kind == OrderKind.SHORT }) { side = RoadSide.NONE; want = "og:tick" } else { side = RoadSide.ORDERS; want = "no:${OrderKind.SHORT}" }
+                    RoadSide.ORDER_NAME -> orderNameDone()
+                    RoadSide.ORDER_REMOVE -> { side = RoadSide.NONE; want = "og:remove" }
                     else -> toList(row)
                 }
                 return true
             }
             val b = before
             val changed = b == null || draft.content() != b.content()
-            if (changed && draft.items.isNotEmpty() && !leaving) {
+            if (changed && draft.size > 0 && !leaving) {
                 leaving = true
                 viewModelScope.launch { delay(3_000); leaving = false }
                 say(R.string.road_not_saved)
@@ -840,6 +1034,9 @@ class RoadBuilderViewModel @Inject constructor(
         const val MORE = "more-icons"
         const val LOGO = "choose-logo"
         const val CAST = "t:cast"
+        /** An order, by its place. */
+        const val ORDER = "or:"
+        const val NEW_ORDER = "t:order"
         fun logoCode(choice: String?) = if (choice == null) "l:auto" else "l:$choice"
         fun logoOf(code: String): String? = code.removePrefix("l:").takeIf { it != "auto" }
         fun groupCode(g: RoadIconGroup) = "g:${g.name}"

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_order_show_disabled">Pokaż wyłączone katalogi</string>
+    <plurals name="catalog_order_disabled_hidden">
+        <item quantity="one">%d katalog jest wyłączony. Włącz to, aby go przywrócić.</item>
+        <item quantity="few">%d katalogi są wyłączone. Włącz to, aby przywrócić któryś z nich.</item>
+        <item quantity="many">%d katalogów jest wyłączonych. Włącz to, aby przywrócić któryś z nich.</item>
+        <item quantity="other">%d katalogu jest wyłączone. Włącz to, aby przywrócić któryś z nich.</item>
+    </plurals>
+    <plurals name="catalog_order_disabled_shown">
+        <item quantity="one">%d katalog jest wyłączony. Jest na liście poniżej.</item>
+        <item quantity="few">%d katalogi są wyłączone. Są na liście poniżej.</item>
+        <item quantity="many">%d katalogów jest wyłączonych. Są na liście poniżej.</item>
+        <item quantity="other">%d katalogu jest wyłączone. Są na liście poniżej.</item>
+    </plurals>
+</resources>

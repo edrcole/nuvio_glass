@@ -36,6 +36,8 @@ private const val PREVIEW_LIMIT_MS = 120_000L
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun YouTubeThumbnailPreview(item: YtItem, viewModel: YouTubeViewModel) {
+    // Something is playing in the small window already.
+    if (com.nuvio.tv.smallwindow.SmallWindow.open) return
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var resumed by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -81,6 +83,7 @@ internal fun YouTubeThumbnailPreview(item: YtItem, viewModel: YouTubeViewModel) 
                 playWhenReady = true
             }
     }
+    var shown by remember(player) { mutableStateOf<PlayerView?>(null) }
     // A preview that is left in view should not keep streaming (or playing sound) forever.
     LaunchedEffect(player) {
         delay(PREVIEW_LIMIT_MS)
@@ -110,9 +113,17 @@ internal fun YouTubeThumbnailPreview(item: YtItem, viewModel: YouTubeViewModel) 
             }
             override fun onRenderedFirstFrame() { ready = true }
         }
+        val handoff = OneTubePreviewHandoff.Live(
+            videoId = video.videoId,
+            // A live stream has no spot to go on from.
+            spot = { if (video.isLive) 0L to 0L else player.currentPosition to player.duration.coerceAtLeast(0L) },
+            texture = { shown?.videoSurfaceView as? android.view.TextureView }
+        )
+        OneTubePreviewHandoff.showing(handoff)
         player.addListener(listener)
         listener.onTracksChanged(player.currentTracks)
         onDispose {
+            OneTubePreviewHandoff.gone(handoff)
             player.removeListener(listener)
             runCatching { player.stop() }
             player.release()
@@ -127,6 +138,7 @@ internal fun YouTubeThumbnailPreview(item: YtItem, viewModel: YouTubeViewModel) 
                 isFocusableInTouchMode = false
                 descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 this.player = player
+                shown = this
             }
         },
         update = { it.player = player },

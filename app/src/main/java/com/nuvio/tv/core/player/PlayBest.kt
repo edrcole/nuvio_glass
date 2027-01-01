@@ -1,12 +1,15 @@
 package com.nuvio.tv.core.player
 
 import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
+import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.data.local.BadStreamLinks
 import com.nuvio.tv.data.local.PlayerSettings
+import com.nuvio.tv.domain.model.DebridStreamLanguage
 import com.nuvio.tv.domain.model.DebridStreamPreferences
 import com.nuvio.tv.domain.model.DebridStreamQuality
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamDebridCacheState
+import java.util.Locale
 
 /**
  * The one place that decides what Play best plays, so the button, the Best match row and the details page
@@ -33,7 +36,9 @@ internal object PlayBest {
         val addonOrder: List<String> = emptyList(),
         /** The add-on order always decides, however much better a lower add-on's link is. */
         val strictAddonOrder: Boolean = false,
-        val runtimeMinutes: Int? = null
+        val runtimeMinutes: Int? = null,
+        /** What the viewer listens to (Settings, Audio); only used when the rules name no language. */
+        val audioLanguages: Set<DebridStreamLanguage> = emptySet()
     ) {
         companion object {
             fun of(settings: PlayerSettings, addonOrder: List<String>, runtimeMinutes: Int?) = Choices(
@@ -43,10 +48,25 @@ internal object PlayBest {
                 instantOnly = settings.streamInstantOnly,
                 addonOrder = addonOrder,
                 strictAddonOrder = settings.playBestStrictAddonOrder,
-                runtimeMinutes = runtimeMinutes
+                runtimeMinutes = runtimeMinutes,
+                audioLanguages = audioLanguages(settings.preferredAudioLanguage, settings.secondaryPreferredAudioLanguage)
             )
         }
     }
+
+    /** The languages behind the audio settings. Empty when they name none this can tell from a link's text. */
+    fun audioLanguages(first: String, second: String?, device: String = Locale.getDefault().language): Set<DebridStreamLanguage> {
+        val own = if (first == AudioLanguageOption.DEVICE) device else first
+        // The title's own language isn't known here, and the file's default says nothing.
+        if (own == AudioLanguageOption.DEFAULT || own == AudioLanguageOption.ORIGINAL) return emptySet()
+        val main = languageOf(own) ?: return emptySet()
+        val all = setOfNotNull(main, languageOf(second))
+        val spanish = setOf(DebridStreamLanguage.ES, DebridStreamLanguage.LA)
+        return if (all.any { it in spanish }) all + spanish else all
+    }
+
+    private fun languageOf(code: String?): DebridStreamLanguage? =
+        DirectDebridStreamFilter.normalizedLanguageCode(code)?.let { found -> DebridStreamLanguage.entries.firstOrNull { it.code == found } }
 
     /** The length to judge file sizes by: the title's own, else a usual one for an episode; null means a film's. */
     fun runtimeFor(minutes: Int?, isEpisode: Boolean): Int? = minutes?.takeIf { it > 0 } ?: if (isEpisode) EPISODE_MINUTES else null
@@ -65,13 +85,29 @@ internal object PlayBest {
         val playable = usable.filterNot { it.isExternal() }.ifEmpty { usable }
         // One that didn't start lately is only for when nothing else is left, whatever its picture or add-on.
         val fresh = playable.filterNot(StreamTroubleStore::failedLately).ifEmpty { playable }
-        // The same goes for one its add-on lists as still to be downloaded: it plays a short clip, not the title.
+        if (fresh.isEmpty()) return emptyList()
         val rules = choices.rules ?: QualityRules.DEFAULT
-        val pool = fresh.filterNot { DirectDebridStreamFilter.factsFor(it, rules).notReady }.ifEmpty { fresh }
-        if (pool.isEmpty()) return emptyList()
-        val ranking = order?.takeIf { it.covers(pool) }
-            ?: StreamListOrder.of(pool, choices.rules, choices.lowQuality, choices.runtimeMinutes) { it.badgeMergeKey() }
-        val left = ranking.apply(pool).toMutableList()
+        val ranking = order?.takeIf { it.covers(fresh) }
+            ?: StreamListOrder.of(fresh, choices.rules, choices.lowQuality, choices.runtimeMinutes, choices.audioLanguages) { it.badgeMergeKey() }
+        // The same goes for one that still has to be downloaded, by its add-on's text or our own check: it plays a
+        // short clip, not the title. Looked at after the rules, so they never bring back a link the viewer ruled out.
+        val allowed = ranking.apply(fresh)
+        val ranked = allowed.filterNot { DirectDebridStreamFilter.factsFor(it, rules).notReady || DeviceMatchScore.isCached(it) == false }
+            .ifEmpty { allowed }
+        // One that needs more speed than there is comes after all that fit, as long as one of those is worth watching.
+        val (heavy, fits) = ranked.partition {
+            DeviceMatchScore.isTooHeavy(it, DirectDebridStreamFilter.factsFor(it, rules), choices.runtimeMinutes)
+        }
+        if (heavy.isEmpty() || fits.none { isDecent(it, rules) }) return inOrder(ranked, choices, ranking, limit)
+        val light = inOrder(fits, choices, ranking, limit)
+        return light + inOrder(heavy, choices, ranking, limit - light.size)
+    }
+
+    private fun isDecent(stream: Stream, rules: DebridStreamPreferences): Boolean =
+        DirectDebridStreamFilter.factsFor(stream, rules).let { it.quality !in ROUGH_SOURCES && (it.resolution.value == 0 || it.resolution.value >= 720) }
+
+    private fun inOrder(bestFirst: List<Stream>, choices: Choices, ranking: StreamListOrder, limit: Int): List<Stream> {
+        val left = bestFirst.toMutableList()
         val addonRank = choices.addonOrder.withIndex().associate { it.value to it.index }
         fun rankOf(stream: Stream) = addonRank[stream.addonName] ?: Int.MAX_VALUE
         val picked = ArrayList<Stream>()
@@ -104,10 +140,11 @@ internal object PlayBest {
         val rules = choices.rules ?: QualityRules.DEFAULT
         val facts = DirectDebridStreamFilter.factsFor(stream, rules)
         if (rules.preferredLanguages.isNotEmpty() && facts.languageRank != 0) return false
+        if (rules.preferredLanguages.isEmpty() && DeviceMatchScore.isOtherLanguage(facts.languages, choices.audioLanguages)) return false
         if (facts.resolution.value < DeviceMatchScore.maxComfortableLines()) return false
         if (facts.quality in ROUGH_SOURCES) return false
         val needed = DeviceMatchScore.neededMbps(facts.size, choices.runtimeMinutes) ?: return false
-        val measured = StreamThroughputStore.mbpsFor(stream.addonName) ?: StreamThroughputStore.baselineMbps() ?: return true
+        val measured = DeviceMatchScore.measuredMbps(stream) ?: return true
         return needed <= measured * 0.7
     }
 

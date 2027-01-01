@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_pin_not_checked">Die PIN konnte nicht geprüft werden. Ist der Fernseher online?</string>
+    <string name="remote_video_not_played">Dieses Video kann gerade nicht abgespielt werden</string>
+</resources>

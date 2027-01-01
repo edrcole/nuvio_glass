@@ -2,7 +2,12 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -93,6 +98,7 @@ internal fun NewSettingsPage(
         SettingsCategory.LIBRARY -> LibrarySettingsContent()
         SettingsCategory.YOUTUBE -> YouTubeSettingsContent()
         SettingsCategory.SIDE_MENU -> SideMenuSettingsContent()
+        SettingsCategory.LAUNCHER -> LauncherSettingsContent()
         SettingsCategory.CALENDAR -> CalendarSettingsContent()
         SettingsCategory.CURIO -> CurioSettingsContent()
         SettingsCategory.REMOTE_BUTTONS -> com.nuvio.tv.remote.ui.RemoteButtonsSettingsContent()
@@ -178,21 +184,34 @@ private fun IntegrationsPage(host: SettingsHostState) {
         IntegrationSettingsSection.Usenet to SettingsPart(stringResource(R.string.usenet_title), stringResource(R.string.settings_usenet_subtitle)),
         IntegrationSettingsSection.Tmdb to SettingsPart(stringResource(R.string.tmdb_title), stringResource(R.string.tmdb_subtitle)),
         IntegrationSettingsSection.MdbList to SettingsPart(stringResource(R.string.mdblist_title), stringResource(R.string.mdblist_subtitle)),
-        IntegrationSettingsSection.AnimeSkip to SettingsPart(stringResource(R.string.animeskip_title), stringResource(R.string.animeskip_subtitle))
+        IntegrationSettingsSection.AnimeSkip to SettingsPart(stringResource(R.string.animeskip_title), stringResource(R.string.animeskip_subtitle)),
+        IntegrationSettingsSection.Discord to SettingsPart("Discord", stringResource(R.string.discord_help))
     )
+    val logos = remember {
+        mapOf(
+            IntegrationSettingsSection.Debrid to SettingsLogo(icon = Icons.Default.Link),
+            IntegrationSettingsSection.Usenet to SettingsLogo(icon = Icons.AutoMirrored.Filled.Article),
+            IntegrationSettingsSection.Tmdb to SettingsLogo(svg = R.raw.mdblist_tmdb),
+            IntegrationSettingsSection.MdbList to SettingsLogo(svg = R.raw.mdblist_logo),
+            IntegrationSettingsSection.AnimeSkip to SettingsLogo(icon = Icons.Default.SkipNext),
+            IntegrationSettingsSection.Discord to SettingsLogo(drawable = R.drawable.discord_logo)
+        )
+    }
     SideEffect {
         host.updateSections(names.map { (section, part) ->
-            SettingsPageSection(section.name, part.title, part.help, focus) { current = section }
+            SettingsPageSection(section.name, part.title, part.help, focus, logos[section]) { current = section }
         })
     }
     CompositionLocalProvider(LocalSettingsFixedSections provides true, LocalSettingsSection provides current.name) {
         key(current) {
-            Box(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
+            Column(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
+                SettingsLogoHeading(names.first { it.first == current }.second.title, logos.getValue(current))
                 when (current) {
                     IntegrationSettingsSection.Usenet -> UsenetSettingsContent(remember { FocusRequester() })
                     IntegrationSettingsSection.Tmdb -> TmdbSettingsContent()
                     IntegrationSettingsSection.MdbList -> MDBListSettingsContent()
                     IntegrationSettingsSection.AnimeSkip -> AnimeSkipSettingsContent()
+                    IntegrationSettingsSection.Discord -> DiscordSettingsContent()
                     else -> DebridSettingsContent()
                 }
             }
@@ -211,6 +230,7 @@ internal fun settingsPageHelp(page: SettingsCategory): String = stringResource(
         SettingsCategory.LIQUID_GLASS -> R.string.settings_about_appearance
         SettingsCategory.LAYOUT -> R.string.settings_about_layout
         SettingsCategory.SIDE_MENU -> R.string.settings_about_side_menu
+        SettingsCategory.LAUNCHER -> R.string.settings_about_launcher
         SettingsCategory.CONTENT_DISCOVERY -> R.string.settings_about_content_discovery
         SettingsCategory.PLAYBACK -> R.string.settings_about_playback
         SettingsCategory.REMOTE_BUTTONS -> R.string.settings_about_remote_buttons

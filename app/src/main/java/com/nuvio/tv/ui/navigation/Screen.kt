@@ -92,7 +92,8 @@ sealed class Screen(val route: String) {
             return "stream/$encodedVideoId/$encodedContentTypePath/$encodedTitle?poster=$encodedPoster&backdrop=$encodedBackdrop&logo=$encodedLogo&season=${season ?: ""}&episode=${episode ?: ""}&episodeName=$encodedEpisodeName&genres=$encodedGenres&year=$encodedYear&contentId=$encodedContentId&contentName=$encodedContentName&runtime=${runtime ?: ""}&manualSelection=$manualSelection&returnToDetailOnBack=$returnToDetailOnBack&returnToHomeOnBack=$returnToHomeOnBack&startFromBeginning=$startFromBeginning&contentLanguage=$encodedContentLanguage&profileId=${profileId ?: ""}&downloadMode=$downloadMode&downloadSource=$encodedDownloadSource"
         }
     }
-    data object Player : Screen("player/{streamUrl}/{title}?streamName={streamName}&year={year}&headers={headers}&contentId={contentId}&contentType={contentType}&contentName={contentName}&poster={poster}&backdrop={backdrop}&logo={logo}&videoId={videoId}&season={season}&episode={episode}&episodeTitle={episodeTitle}&bingeGroup={bingeGroup}&autoPlayNav={autoPlayNav}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&filename={filename}&videoHash={videoHash}&videoSize={videoSize}&startFromBeginning={startFromBeginning}&addonName={addonName}&addonLogo={addonLogo}&streamDescription={streamDescription}&infoHash={infoHash}&fileIdx={fileIdx}&sources={sources}&contentLanguage={contentLanguage}&cloudSessionToken={cloudSessionToken}&launchStartedAtMs={launchStartedAtMs}&profileId={profileId}&audioDelayMs={audioDelayMs}&audioDelayLanguage={audioDelayLanguage}&audioSlaveUrl={audioSlaveUrl}&youtubeLive={youtubeLive}&fromLinkCache={fromLinkCache}&localDownload={localDownload}&fileLocal={fileLocal}&streamType={streamType}&clearKeys={clearKeys}") {
+    // Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
+    data object Player : Screen("player/{streamUrl}/{title}?streamName={streamName}&year={year}&headers={headers}&contentId={contentId}&contentType={contentType}&contentName={contentName}&poster={poster}&backdrop={backdrop}&logo={logo}&videoId={videoId}&season={season}&episode={episode}&episodeTitle={episodeTitle}&bingeGroup={bingeGroup}&autoPlayNav={autoPlayNav}&returnToDetailOnBack={returnToDetailOnBack}&returnToHomeOnBack={returnToHomeOnBack}&filename={filename}&videoHash={videoHash}&videoSize={videoSize}&startFromBeginning={startFromBeginning}&addonName={addonName}&addonLogo={addonLogo}&streamDescription={streamDescription}&infoHash={infoHash}&fileIdx={fileIdx}&sources={sources}&contentLanguage={contentLanguage}&cloudSessionToken={cloudSessionToken}&launchStartedAtMs={launchStartedAtMs}&profileId={profileId}&audioDelayMs={audioDelayMs}&audioDelayLanguage={audioDelayLanguage}&audioSlaveUrl={audioSlaveUrl}&youtubeLive={youtubeLive}&fromLinkCache={fromLinkCache}&localDownload={localDownload}&fileLocal={fileLocal}&streamType={streamType}&clearKeys={clearKeys}&audioUrl={audioUrl}&audioHeaders={audioHeaders}&audioSourceName={audioSourceName}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
@@ -142,7 +143,10 @@ sealed class Screen(val route: String) {
              */
             localDownload: Boolean = false,
             streamType: String? = null,
-            clearKeys: String? = null
+            clearKeys: String? = null,
+            audioUrl: String? = null,
+            audioHeaders: String? = null,
+            audioSourceName: String? = null
         ): String {
             // A local file is passed as a plain path with fileLocal=1. A file:// URI cannot go
             // through a nav argument: the router percent-decodes it, turning %20 in a saved
@@ -179,7 +183,10 @@ sealed class Screen(val route: String) {
             val encodedAudioSlaveUrl = audioSlaveUrl?.let { encode(it) } ?: ""
             val encodedStreamType = streamType?.let { encode(it) } ?: ""
             val encodedClearKeys = clearKeys?.let { encode(it) } ?: ""
-            return "player/$encodedUrl/$encodedTitle?streamName=$encodedStreamName&year=$encodedYear&headers=$encodedHeaders&contentId=$encodedContentId&contentType=$encodedContentType&contentName=$encodedContentName&poster=$encodedPoster&backdrop=$encodedBackdrop&logo=$encodedLogo&videoId=$encodedVideoId&season=${season ?: ""}&episode=${episode ?: ""}&episodeTitle=$encodedEpisodeTitle&bingeGroup=$encodedBingeGroup&autoPlayNav=$autoPlayNav&returnToDetailOnBack=$returnToDetailOnBack&returnToHomeOnBack=$returnToHomeOnBack&filename=$encodedFilename&videoHash=$encodedVideoHash&videoSize=${videoSize ?: ""}&startFromBeginning=$startFromBeginning&addonName=$encodedAddonName&addonLogo=$encodedAddonLogo&streamDescription=$encodedStreamDescription&infoHash=$encodedInfoHash&fileIdx=${fileIdx ?: ""}&sources=$encodedSources&contentLanguage=$encodedContentLanguage&cloudSessionToken=$encodedCloudSessionToken&launchStartedAtMs=$launchStartedAtMs&profileId=${profileId ?: ""}&audioDelayMs=${audioDelayMs ?: ""}&audioDelayLanguage=$encodedAudioDelayLanguage&audioSlaveUrl=$encodedAudioSlaveUrl&youtubeLive=$youtubeLive&fromLinkCache=$fromLinkCache&localDownload=$localDownload&fileLocal=$isLocalFile&streamType=$encodedStreamType&clearKeys=$encodedClearKeys"
+            val encodedAudioUrl = audioUrl?.let { encode(it) } ?: ""
+            val encodedAudioHeaders = audioHeaders?.let { encode(it) } ?: ""
+            val encodedAudioSourceName = audioSourceName?.let { encode(it) } ?: ""
+            return "player/$encodedUrl/$encodedTitle?streamName=$encodedStreamName&year=$encodedYear&headers=$encodedHeaders&contentId=$encodedContentId&contentType=$encodedContentType&contentName=$encodedContentName&poster=$encodedPoster&backdrop=$encodedBackdrop&logo=$encodedLogo&videoId=$encodedVideoId&season=${season ?: ""}&episode=${episode ?: ""}&episodeTitle=$encodedEpisodeTitle&bingeGroup=$encodedBingeGroup&autoPlayNav=$autoPlayNav&returnToDetailOnBack=$returnToDetailOnBack&returnToHomeOnBack=$returnToHomeOnBack&filename=$encodedFilename&videoHash=$encodedVideoHash&videoSize=${videoSize ?: ""}&startFromBeginning=$startFromBeginning&addonName=$encodedAddonName&addonLogo=$encodedAddonLogo&streamDescription=$encodedStreamDescription&infoHash=$encodedInfoHash&fileIdx=${fileIdx ?: ""}&sources=$encodedSources&contentLanguage=$encodedContentLanguage&cloudSessionToken=$encodedCloudSessionToken&launchStartedAtMs=$launchStartedAtMs&profileId=${profileId ?: ""}&audioDelayMs=${audioDelayMs ?: ""}&audioDelayLanguage=$encodedAudioDelayLanguage&audioSlaveUrl=$encodedAudioSlaveUrl&youtubeLive=$youtubeLive&fromLinkCache=$fromLinkCache&localDownload=$localDownload&fileLocal=$isLocalFile&streamType=$encodedStreamType&clearKeys=$encodedClearKeys&audioUrl=$encodedAudioUrl&audioHeaders=$encodedAudioHeaders&audioSourceName=$encodedAudioSourceName"
         }
     }
     data object Search : Screen("search")
@@ -205,6 +212,8 @@ sealed class Screen(val route: String) {
     data object Music : Screen("music")
     /** Curio: local discovery, ranked from this profile's own watch history. */
     data object Curio : Screen("curio")
+    /** Every app on this TV. */
+    data object AllApps : Screen("tv-apps")
     /** Curio: watch time, Taste DNA and the viewing level, opened from Curio's header. */
     data object WatchStats : Screen("watch_stats")
     /** General profile watch stats and level, opened from Settings > Profiles. */

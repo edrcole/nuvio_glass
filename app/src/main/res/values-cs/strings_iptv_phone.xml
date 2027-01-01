@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Přidat do TV"</string>
     <string name="iptv_phone_instructions">"Vyplňte a klepněte na Odeslat do TV. Hned se objeví na televizi."</string>
     <string name="iptv_phone_what_to_add">"Co přidat"</string>
-    <string name="iptv_phone_m3u_tab">"Odkaz M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Jen EPG"</string>
     <string name="iptv_phone_name_label">"Název (volitelné)"</string>
     <string name="iptv_phone_provider_placeholder">"Můj poskytovatel"</string>

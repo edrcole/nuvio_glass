@@ -69,6 +69,7 @@ fun SharedTrailerOverlay(
     onDismiss: () -> Unit,
     onRetry: () -> Unit
 ) {
+    com.nuvio.tv.smallwindow.CoverSmallWindow(true)
     var isPaused by remember { mutableStateOf(false) }
     var seekOverlayVisible by remember { mutableStateOf(false) }
     val seekOverlayState = remember { TrailerSeekOverlayState() }

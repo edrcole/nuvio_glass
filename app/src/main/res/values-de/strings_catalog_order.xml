@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_order_show_disabled">Deaktivierte Kataloge anzeigen</string>
+    <plurals name="catalog_order_disabled_hidden">
+        <item quantity="one">%d Katalog ist deaktiviert. Schalte dies ein, um ihn zurückzuholen.</item>
+        <item quantity="other">%d Kataloge sind deaktiviert. Schalte dies ein, um einen zurückzuholen.</item>
+    </plurals>
+    <plurals name="catalog_order_disabled_shown">
+        <item quantity="one">%d Katalog ist deaktiviert. Er steht in der Liste unten.</item>
+        <item quantity="other">%d Kataloge sind deaktiviert. Sie stehen in der Liste unten.</item>
+    </plurals>
+</resources>

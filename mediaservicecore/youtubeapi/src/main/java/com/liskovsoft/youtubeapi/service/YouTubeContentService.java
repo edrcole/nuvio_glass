@@ -648,6 +648,38 @@ class YouTubeContentService implements ContentService {
         return RxHelper.fromCallable(this::getPlaylists);
     }
 
+    @Override
+    public Observable<MediaGroup> getMusicLikedPlaylistsObserve() {
+        return RxHelper.fromCallable(() -> {
+            checkSigned();
+            return getBrowseService2().getMusicLikedPlaylists();
+        });
+    }
+
+    @Override
+    public Observable<MediaGroup> getMusicLikedAlbumsObserve() {
+        return RxHelper.fromCallable(() -> {
+            checkSigned();
+            return getBrowseService2().getMusicLikedAlbums();
+        });
+    }
+
+    @Override
+    public Observable<MediaGroup> getMusicLibraryTrackArtistsObserve() {
+        return RxHelper.fromCallable(() -> {
+            checkSigned();
+            return getBrowseService2().getMusicLibraryTrackArtists();
+        });
+    }
+
+    @Override
+    public Observable<MediaGroup> getMusicLibraryArtistsObserve() {
+        return RxHelper.fromCallable(() -> {
+            checkSigned();
+            return getBrowseService2().getMusicLibraryArtists();
+        });
+    }
+
     private MediaGroup getPlaylists() {
         checkSigned();
 

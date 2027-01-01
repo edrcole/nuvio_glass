@@ -121,7 +121,7 @@ internal fun PlayerRuntimeController.askForRatingAtCredits(positionMs: Long, bef
     val due = beforeSuggestions || if (creditsStartMs != null) positionMs >= creditsStartMs else suggestionsDue(positionMs, timeline.duration)
     if (!due) return false
     val state = _uiState.value
-    if (!hasRenderedFirstFrame || state.error != null || state.deadLinkCardVisible || state.postPlayMode != null ||
+    if (!hasRenderedFirstFrame || state.error != null || state.postPlayMode != null ||
         isShortPlaceholderStream()
     ) return false
     if (!contentType.equals("movie", ignoreCase = true) && (!state.isNextEpisodeMetadataResolved || hasMoreEpisodes())) return false

@@ -21,6 +21,7 @@ enum class OneTubeControl(val label: String) {
     HIDE_CHANNEL("Hide this channel"),
     SAVE_PLAYLIST("Save to playlist"),
     CHAPTERS("Chapters"),
+    SMALL_WINDOW("Small window"),
 }
 
 /** Your YouTube choices, kept on this device. */
@@ -116,6 +117,19 @@ object YouTubeSettings {
     /** Home keeps the focused video's info and preview pinned at the top while the rows scroll below. */
     fun homeStage(context: Context) = prefs(context).getBoolean("home_stage", true)
     fun setHomeStage(context: Context, on: Boolean) = prefs(context).edit().putBoolean("home_stage", on).apply()
+
+    /** The Home preview sits on the right unless this is on; then the title moves to the right. */
+    fun previewOnLeft(context: Context) = prefs(context).getBoolean("preview_on_left", false)
+    fun setPreviewOnLeft(context: Context, on: Boolean) = prefs(context).edit().putBoolean("preview_on_left", on).apply()
+
+    /** Shorts fill the screen as soon as you move into them, instead of opening in the page. */
+    fun shortsFullScreen(context: Context) = prefs(context).getBoolean("shorts_full_screen", false)
+    fun setShortsFullScreen(context: Context, on: Boolean) = prefs(context).edit().putBoolean("shorts_full_screen", on).apply()
+
+    /** The viewer chose to go on without signing in: Home then follows what is watched on this TV. */
+    fun withoutAccount(context: Context) = com.nuvio.tv.kids.KidsProfiles.on || prefs(context).getBoolean("without_account", false)
+    fun setWithoutAccount(context: Context, on: Boolean) = prefs(context).edit().putBoolean("without_account", on).apply()
+
     fun videoPreviews(context: Context) = prefs(context).getBoolean(KEY_VIDEO_PREVIEWS, true)
     fun setVideoPreviews(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_VIDEO_PREVIEWS, on).apply()
 
@@ -233,6 +247,7 @@ object YouTubeSettings {
 
     /** The tabs to show, in your order. There is always at least one. */
     fun visibleTabs(context: Context): List<YtTab> {
+        if (com.nuvio.tv.kids.KidsProfiles.on) return listOf(YtTab.HOME, YtTab.CHANNELS, YtTab.HISTORY)
         val hidden = hiddenTabs(context)
         return tabOrder(context).filter { it.name !in hidden }.ifEmpty { listOf(YtTab.HOME) }
     }

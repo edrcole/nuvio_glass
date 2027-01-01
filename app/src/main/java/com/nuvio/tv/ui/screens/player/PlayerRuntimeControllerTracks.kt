@@ -207,16 +207,18 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                     val suffix = listOfNotNull(codecName, channelLayout).joinToString(" ")
                     val displayName = if (suffix.isNotEmpty()) "$baseName ($suffix)" else baseName
 
+                    val wireTrackId = format.id
                     audioTracks.add(
                         TrackInfo(
                             index = audioTracks.size,
                             name = displayName,
                             language = format.language,
-                            trackId = format.id,
+                            trackId = ExternalAudioTrackTagging.untag(wireTrackId),
                             codec = codecName,
                             channelCount = format.channelCount.takeIf { it > 0 },
                             isSelected = isSelected,
-                            sampleRate = format.sampleRate.takeIf { it > 0 }
+                            sampleRate = format.sampleRate.takeIf { it > 0 },
+                            isExternalAudio = ExternalAudioTrackTagging.isTagged(wireTrackId)
                         )
                     )
                 }
@@ -455,6 +457,8 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
         audioTracks = audioTracks,
         subtitleTracks = subtitleTracks
     )
+    selectExternalAudioTrackIfNeeded(audioTracks)
+    refreshExternalAudioLengthWarning()
     if (currentStreamHasVideoTrack) {
         maybeScheduleFirstFrameWatchdog()
         maybeScheduleTunnelAvSyncWatchdog()

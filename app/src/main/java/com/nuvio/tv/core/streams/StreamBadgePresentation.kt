@@ -27,6 +27,14 @@ class StreamBadgePresentation @Inject constructor(
         }
     }
 
+    /** One source's own badges and those from the badge packs in use. */
+    suspend fun badgesOf(stream: Stream): List<StreamBadge> = withContext(Dispatchers.Default) {
+        val filters = getBadgeFilters(dataStore.settings.first().rules)
+        if (filters.isEmpty()) return@withContext stream.badges
+        val pool = badgeInstancePool.get()
+        mergeBadges(stream.badges, StreamBadgeMatcher.matchedBadgesPooled(stream, filters, pool), pool)
+    }
+
     suspend fun hasActiveFilters(): Boolean =
         withContext(Dispatchers.Default) {
             getBadgeFilters(dataStore.settings.first().rules).isNotEmpty()

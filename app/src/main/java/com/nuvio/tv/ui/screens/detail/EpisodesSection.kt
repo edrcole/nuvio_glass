@@ -48,6 +48,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -121,6 +122,11 @@ import androidx.compose.ui.draw.shadow
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.SmoothDownscaleTransformation
@@ -128,6 +134,7 @@ import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.ui.util.uiText
 
 private const val EPISODE_CARD_CONTENT_TYPE = "episode_card"
+private val episodeDateFormatters = java.util.concurrent.ConcurrentHashMap<Locale, java.time.format.DateTimeFormatter>()
 private const val EPISODE_SCROLL_REPEAT_THROTTLE_MS = 80L
 private const val EPISODE_RESTORE_FALLBACK_MS = 250L
 private const val EPISODE_RESTORE_FOCUS_ATTEMPTS = 24
@@ -293,7 +300,7 @@ fun SeasonTabs(
                     posterUrl = posterStyle?.posters?.get(season),
                     focusRequester = seasonFocusRequester,
                     upFocusRequester = upFocusRequester,
-                    downFocusRequester = downFocusRequester,
+                    downFocusRequester = downFocusRequester.takeIf { isSelected },
                     onClick = onTabClick,
                     onLongPress = onTabLongPress,
                     onFocused = onTabFocused
@@ -599,6 +606,10 @@ fun EpisodesRow(
     val isOverlayOpen = optionsEpisode != null
     val cardMetrics = rememberEpisodeCardMetrics(posterCardCornerRadiusDp)
     val density = LocalDensity.current
+    val currentOnEpisodeClick by rememberUpdatedState(onEpisodeClick)
+    val cardScrim = remember(cardMetrics.cardHeight, density) {
+        createEpisodeCardScrim(with(density) { cardMetrics.cardHeight.roundToPx() })
+    }
     val rowPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
     val initialEpisodeIndex = remember(dedupedEpisodes, restoreEpisodeId, scrollToEpisodeId, anchorEpisodeId) {
         val initialEpisodeId = restoreEpisodeId ?: scrollToEpisodeId ?: anchorEpisodeId
@@ -726,7 +737,7 @@ fun EpisodesRow(
             val imdbRating = remember(seasonEp, episodeRatings) { seasonEp?.let { episodeRatings[it] } }
             val isMarkedWatched = remember(seasonEp, watchedEpisodes) { seasonEp?.let { watchedEpisodes.contains(it) } ?: false }
             val episodeFocusRequester = remember(episode.id) { episodeFocusRequesters.getOrPut(episode.id) { FocusRequester() } }
-            val episodeOnClick = remember(episode, onEpisodeClick) { { onEpisodeClick(episode) } }
+            val episodeOnClick = remember(episode) { { currentOnEpisodeClick(episode) } }
             val episodeOnLongPress = remember(episode.id) { { optionsEpisode = episode } }
             val episodeOnFocused = remember(episode.id) { { onEpisodeFocused(episode.id) } }
             val isRestoreTarget = episode.id == restoreEpisodeId
@@ -741,6 +752,7 @@ fun EpisodesRow(
                 blurUnwatched = blurUnwatchedEpisodes,
                 suppressMarquee = isOverlayOpen,
                 cardMetrics = cardMetrics,
+                scrim = cardScrim,
                 onClick = episodeOnClick,
                 onLongPress = episodeOnLongPress,
                 upFocusRequester = upFocusRequester,
@@ -829,6 +841,23 @@ fun EpisodesRow(
     }
 }
 
+/** The episode cards' shading, drawn once for a whole row and stretched over each card. */
+private fun createEpisodeCardScrim(heightPx: Int): androidx.compose.ui.graphics.ImageBitmap {
+    // Fully transparent over the artwork up top, easing in gradually (an abrupt start showed as a line
+    // over smooth pictures), up to 95% black in the bottom strip where the text sits.
+    val scrim = androidx.compose.ui.graphics.ImageBitmap(1, heightPx.coerceAtLeast(1))
+    val gradient = androidx.compose.ui.graphics.Paint().apply {
+        shader = androidx.compose.ui.graphics.LinearGradientShader(
+            from = Offset.Zero,
+            to = Offset(0f, heightPx.toFloat()),
+            colors = listOf(0f, 0.04f, 0.26f, 0.56f, 0.76f, 0.88f, 0.95f).map { Color.Black.copy(alpha = it) },
+            colorStops = listOf(0.0f, 0.20f, 0.38f, 0.54f, 0.70f, 0.86f, 1.0f)
+        )
+    }
+    androidx.compose.ui.graphics.Canvas(scrim).drawRect(0f, 0f, 1f, heightPx.toFloat(), gradient)
+    return scrim
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun EpisodeCard(
@@ -839,6 +868,7 @@ private fun EpisodeCard(
     blurUnwatched: Boolean = false,
     suppressMarquee: Boolean = false,
     cardMetrics: EpisodeCardMetrics,
+    scrim: androidx.compose.ui.graphics.ImageBitmap,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
     upFocusRequester: FocusRequester,
@@ -1112,32 +1142,14 @@ private fun EpisodeCard(
                     .clipToBounds()
 
                     //Gradient for text legibility
-                    .drawWithCache {
-                        // Floor-fade text-protection scrim across the whole card: fully transparent
-                        // over the artwork up top, easing in gradually (no abrupt onset, which banded
-                        // into a visible "line" over smooth/blurred thumbnails) and ramping to ~95%
-                        // black in the bottom strip where the text sits. The scrim — not the shadow —
-                        // carries legibility (WCAG 3:1 title / ~4.5:1 description).
-                        val localBrush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.20f to Color.Black.copy(alpha = 0.04f),
-                                0.38f to Color.Black.copy(alpha = 0.26f),
-                                0.54f to Color.Black.copy(alpha = 0.56f),
-                                0.70f to Color.Black.copy(alpha = 0.76f),
-                                0.86f to Color.Black.copy(alpha = 0.88f),
-                                1.0f to Color.Black.copy(alpha = 0.95f)
-                            ),
-                            startY = 0f,
-                            endY = size.height
+                    .drawWithContent {
+                        drawContent()
+                        drawImage(
+                            image = scrim,
+                            dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.ceil(size.width).toInt(), kotlin.math.ceil(size.height).toInt()),
+                            alpha = if (isFocusedState.value) 1f else 0.94f,
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.None
                         )
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = localBrush,
-                                alpha = if (isFocusedState.value) 1f else 0.94f
-                            )
-                        }
                     },
                 contentScale = ContentScale.Crop,
                 placeholder = bgPainter,
@@ -1367,9 +1379,13 @@ fun SeasonOptionsDialog(
                 .fillMaxWidth()
                 .focusRequester(primaryFocusRequester),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(if (isFullyWatched) stringResource(R.string.episodes_mark_season_unwatched) else stringResource(R.string.episodes_mark_season_watched))
         }
@@ -1378,10 +1394,14 @@ fun SeasonOptionsDialog(
             Button(
                 onClick = onMarkPreviousSeasonsWatched,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(stringResource(R.string.episodes_mark_previous_seasons_watched))
             }
@@ -1537,8 +1557,9 @@ private fun formatEpisodeRuntime(runtimeMinutes: Int, context: Context): String 
 
 private fun formatEpisodeCardDate(isoDate: String, context: Context): String {
     val locale = Locale.getDefault()
-    val bestPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMy")
-    val formatter = java.time.format.DateTimeFormatter.ofPattern(bestPattern, locale)
+    val formatter = episodeDateFormatters.getOrPut(locale) {
+        java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMy"), locale)
+    }
     val localDate = parseEpisodeReleaseLocalDate(isoDate) ?: return ""
     // Live TV fork: episodes not out yet say when they air (instead of looking like they're missing).
     if (localDate.isAfter(java.time.LocalDate.now())) return uiText(context, "Airs %1\$s", formatter.format(localDate))

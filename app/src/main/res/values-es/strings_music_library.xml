@@ -139,4 +139,9 @@
     <string name="music_sync_copy_body">Se guardaron %1$d canciones aquí sin una cuenta de YouTube. También puedes añadirlas a esta cuenta.</string>
     <string name="music_sync_copy_yes">Añadirlas</string>
     <string name="music_sync_copy_no">Mantenerlas separadas</string>
+    <string name="music_account_send_title">¿Enviar la biblioteca de este TV a YouTube Music?</string>
+    <string name="music_account_send_counts">Canciones que te gustan: %1$d, listas: %2$d</string>
+    <string name="music_account_not_now">Ahora no</string>
+    <string name="music_account_send">Enviar</string>
+    <string name="music_account_sync_failed">No se pudo guardar en YouTube Music. Comprueba la conexión e inténtalo de nuevo.</string>
 </resources>

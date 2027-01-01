@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onetube_row_continue">Reprendre la lecture</string>
+    <string name="onetube_row_suggested">Suggestions pour vous</string>
+    <string name="onetube_row_because">Parce que vous avez regardé %1$s</string>
+    <string name="onetube_row_more_from">Plus de %1$s</string>
+    <string name="onetube_without_account">Utiliser sans compte</string>
+    <string name="onetube_without_account_sub">L’accueil suivra ce que vous regardez sur cette TV. Les abonnements et playlists y sont aussi conservés.</string>
+    <string name="onetube_new_code">Obtenir un nouveau code</string>
+    <string name="onetube_preview_side">Côté de l’aperçu</string>
+    <string name="onetube_preview_side_sub">Où se trouve l’aperçu sur l’accueil. Le titre prend l’autre côté.</string>
+    <string name="onetube_side_left">Gauche</string>
+    <string name="onetube_side_right">Droite</string>
+    <string name="onetube_shorts_view">Affichage des Shorts</string>
+    <string name="onetube_shorts_view_sub">Plein écran remplit toute la hauteur de la TV. Fenêtre garde les onglets visibles.</string>
+    <string name="onetube_shorts_window">Fenêtre</string>
+    <string name="onetube_full_screen">Plein écran</string>
+    <string name="onetube_exit_full_screen">Quitter</string>
+    <string name="onetube_clear_history">Effacer l’historique sur cette TV</string>
+    <string name="onetube_clear_history_sub">Oublie ce que ce profil a regardé ici dans OneTube. Votre compte ne change pas.</string>
+    <string name="onetube_watch_later">À regarder plus tard</string>
+    <string name="onetube_local_channels_empty">Abonnez-vous à une chaîne et ses nouvelles vidéos apparaîtront ici. Aucun compte nécessaire. Vous pouvez aussi vous connecter pour voir vos abonnements YouTube.</string>
+    <string name="onetube_local_playlists_empty">Enregistrez une vidéo dans une playlist et elle apparaîtra ici. Aucun compte nécessaire. Vous pouvez aussi vous connecter pour voir vos playlists YouTube.</string>
+</resources>

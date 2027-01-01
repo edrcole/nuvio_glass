@@ -6,7 +6,7 @@
     <string name="iptv_phone_heading">Add to your TV</string>
     <string name="iptv_phone_instructions">Fill this in and tap Send to TV. It shows up on your TV right away.</string>
     <string name="iptv_phone_what_to_add">What to add</string>
-    <string name="iptv_phone_m3u_tab">M3U link</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_xtream_tab" translatable="false">Xtream</string>
     <string name="iptv_phone_stalker_tab" translatable="false">Stalker</string>
     <string name="iptv_phone_epg_tab">EPG only</string>
@@ -37,7 +37,7 @@
     <string name="iptv_phone_nothing_to_send">Nothing to send.</string>
     <string name="iptv_phone_missing">Something is missing.</string>
     <string name="iptv_phone_could_not_add">The TV couldn\'t add that. Try again.</string>
-    <string name="iptv_phone_playlist_missing">Paste the playlist link.</string>
+    <string name="iptv_phone_playlist_missing">Paste the playlist link or pick a file.</string>
     <string name="iptv_phone_playlist_scheme">The playlist link should start with http:// or https://.</string>
     <string name="iptv_phone_epg_scheme">The EPG link should start with http:// or https://.</string>
     <string name="iptv_phone_server_missing">Enter the server address.</string>
@@ -46,4 +46,7 @@
     <string name="iptv_phone_inclusion_missing">Turn on TV channels or movies &amp; series.</string>
     <string name="iptv_phone_epg_missing">Paste the EPG link.</string>
     <string name="iptv_phone_kind_missing">Pick what to add.</string>
+    <string name="iptv_phone_m3u_file_label">Or pick an M3U file</string>
+    <string name="iptv_phone_m3u_file_wrong">That file has no channels in it. Pick an M3U playlist file.</string>
+    <string name="iptv_playlist_file_other_device">This playlist file was sent to another device. Send it to this TV too from the add-from-phone page</string>
 </resources>

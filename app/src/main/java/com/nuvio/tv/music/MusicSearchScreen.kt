@@ -105,6 +105,13 @@ internal fun MusicSearchScreen(
     val phone by MusicSearchPhone.state.collectAsState()
     var phoneOpen by remember { mutableStateOf(false) }
     var numbers by remember { mutableStateOf(false) }
+    // Coming back to an earlier search: its words are selected, so the first key starts a new one. The results stay until then.
+    var oldQuery by remember { mutableStateOf(state.query) }
+    val selected = oldQuery.isNotEmpty() && oldQuery == state.query
+    val type: (String) -> Unit = { text ->
+        oldQuery = ""
+        onQueryChange(text)
+    }
     var voiceMessage by remember { mutableStateOf<String?>(null) }
     var listening by remember { mutableStateOf(false) }
     var dictating by remember { mutableStateOf(false) }
@@ -275,9 +282,10 @@ internal fun MusicSearchScreen(
         Column(Modifier.width(900.mpx)) {
             SearchQueryBox(
                 query = state.query,
+                selected = selected,
                 listening = listening,
                 dictating = dictating,
-                onQueryChange = onQueryChange,
+                onQueryChange = type,
                 onDictationDone = {
                     dictating = false
                     keyboard?.hide()
@@ -316,9 +324,9 @@ internal fun MusicSearchScreen(
                 SearchKeyboard(
                     numbers = numbers,
                     firstFocus = firstKeyFocus,
-                    onKey = { ch -> onQueryChange(state.query + ch) },
-                    onBackspace = { onQueryChange(state.query.dropLast(1)) },
-                    onClear = { onQueryChange("") },
+                    onKey = { ch -> type(if (selected) ch.trimStart() else state.query + ch) },
+                    onBackspace = { type(if (selected) "" else state.query.dropLast(1)) },
+                    onClear = { type("") },
                     onToggleNumbers = { numbers = !numbers }
                 )
             }
@@ -415,6 +423,7 @@ internal fun MusicSearchScreen(
 @Composable
 private fun SearchQueryBox(
     query: String,
+    selected: Boolean,
     listening: Boolean,
     dictating: Boolean,
     onQueryChange: (String) -> Unit,
@@ -492,9 +501,12 @@ private fun SearchQueryBox(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .background(if (selected) MusicPalette.accent.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(8.mpx))
+                    .padding(horizontal = if (selected) 8.mpx else 0.mpx)
             )
-            Box(
+            if (!selected) Box(
                 Modifier
                     .width(3.dp)
                     .height(44.mpx)

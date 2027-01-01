@@ -166,4 +166,33 @@
         <item quantity="one">%1$s mit diesem Film</item>
         <item quantity="other">%1$s mit diesem Film</item>
     </plurals>
+    <string name="community_all_languages">Alle Sprachen</string>
+    <string name="community_lang_first">Zuerst %1$s, dann alle anderen Sprachen</string>
+    <string name="community_lang_only">Nur %1$s</string>
+    <string name="community_lang_none">In dieser Sprache gibt es noch nichts.</string>
+    <string name="community_lang_yours">%1$s (deine)</string>
+    <string name="community_see_map">Road Map ansehen</string>
+    <string name="community_see_channel">Kanal ansehen</string>
+    <string name="community_translated">Übersetzt aus: %1$s</string>
+    <string name="community_written">Sprache: %1$s</string>
+    <string name="community_no_translation">Sprache: %1$s. Eine Übersetzung ist gerade nicht verfügbar.</string>
+    <string name="community_show_original">Original anzeigen</string>
+    <string name="community_translate">Übersetzen</string>
+    <string name="studio_day_at">%1$s um %2$s</string>
+    <string name="studio_no_slots_shuffled">Keine festen Zeiten, den ganzen Tag gemischt</string>
+    <string name="studio_no_slots_in_order">Keine festen Zeiten, den ganzen Tag der Reihe nach</string>
+    <string name="studio_set_time">Etwas zu einer festen Zeit</string>
+    <string name="studio_until_then">Bis dahin läuft alles den ganzen Tag</string>
+    <string name="studio_all_seasons">Alle Staffeln</string>
+    <string name="studio_select_all">Alle auswählen</string>
+    <string name="studio_deselect_all">Alle abwählen</string>
+    <string name="studio_release">Version</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">%1$d feste Zeit, den Rest des Tages gemischt</item>
+        <item quantity="other">%1$d feste Zeiten, den Rest des Tages gemischt</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">%1$d feste Zeit, den Rest des Tages der Reihe nach</item>
+        <item quantity="other">%1$d feste Zeiten, den Rest des Tages der Reihe nach</item>
+    </plurals>
 </resources>

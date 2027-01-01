@@ -5,6 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -133,7 +138,7 @@ fun MusicScreen(
     val account by accountViewModel.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showNowPlaying by remember { mutableStateOf(false) }
+    var showNowPlaying by remember { mutableStateOf(com.nuvio.tv.launcher.MusicOpening.take() && playback.song != null) }
     var musicVideo by remember { mutableStateOf<MusicVideoRequest?>(null) }
     var musicVideoMinimized by remember { mutableStateOf(false) }
     var nowPlayingHadSong by remember { mutableStateOf(false) }
@@ -166,9 +171,12 @@ fun MusicScreen(
     val integrationsInSettings by MusicSettings.integrationsInSettings.collectAsState()
     val partyButton by MusicSettings.partyButton.collectAsState()
     val backActionIndex by MusicSettings.backActionIndex.collectAsState()
+    val playerBarOnTop by MusicSettings.playerBarOnTop.collectAsState()
     val visibleTabs = remember(connectedServers.isEmpty(), tabOrder, tabsHidden, combinePages) {
         tabOrder.filter {
-            (it !in tabsHidden || it == MusicTab.HOME) &&
+            // One page for both: there as long as either of the two is.
+            val hidden = it in tabsHidden && !(combinePages && it == MusicTab.DISCOVER && MusicTab.EXPLORE !in tabsHidden)
+            (!hidden || it == MusicTab.HOME) &&
                 (it != MusicTab.SERVERS || connectedServers.isNotEmpty()) &&
                 !(combinePages && it == MusicTab.EXPLORE)
         }
@@ -240,6 +248,7 @@ fun MusicScreen(
     // Leaving the Music section stops the audio unless "Keep music playing" is on.
     DisposableEffect(Unit) {
         onDispose {
+            MusicPlayer.onMusicHidden()
             MusicPlayer.onLeaveMusicScreen()
         }
     }
@@ -249,7 +258,9 @@ fun MusicScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) MusicPlayer.onMusicShown(context)
             if (event == Lifecycle.Event.ON_STOP) {
+                MusicPlayer.onMusicHidden()
                 // The side sheets do not wait for you in the screensaver.
                 showParty = false
                 showIntegrations = false
@@ -313,8 +324,10 @@ fun MusicScreen(
             }
         }
         if (key != lastAccountKey) {
+            val firstCheck = lastAccountKey == null
             lastAccountKey = key
-            viewModel.reloadForAccount()
+            // Entering Music keeps a recent library load; signing in, out or switching account always refreshes.
+            viewModel.reloadForAccount(forceLibraryRefresh = !firstCheck)
         }
     }
 
@@ -405,6 +418,16 @@ fun MusicScreen(
         else if (musicVideo != null) musicVideo = MusicVideoRequest(song.videoId, video)
     }
 
+    val videoAsked by com.nuvio.tv.launcher.MusicOpening.video.collectAsState()
+    LaunchedEffect(videoAsked) {
+        if (!videoAsked) return@LaunchedEffect
+        com.nuvio.tv.launcher.MusicOpening.video.value = false
+        if (MusicPlayer.state.value.song == null) return@LaunchedEffect
+        showNowPlaying = false
+        musicVideoMinimized = false
+        if (musicVideo == null) musicVideo = MusicVideoRequest(null, null)
+    }
+
     fun selectTab(tab: MusicTab) {
         openPlaylistId = null
         showIntegrations = false
@@ -428,9 +451,10 @@ fun MusicScreen(
         if (!showSettings && shownAs !in visibleTabs) selectTab(MusicTab.HOME)
     }
 
-    // Home's mood chips and Charts row come from the Explore feed, so fetch it once from Home too.
-    LaunchedEffect(state.tab, state.explore.sections.isEmpty(), state.explore.error) {
-        if (state.tab == MusicTab.HOME && state.explore.sections.isEmpty() &&
+    // Home's mood chips and Charts row come from the Explore feed, and so do rows of the page Discover and
+    // Explore share, so fetch it once from there too.
+    LaunchedEffect(state.tab, combinePages, state.explore.sections.isEmpty(), state.explore.error) {
+        if ((state.tab == MusicTab.HOME || combinePages && state.tab == MusicTab.DISCOVER) && state.explore.sections.isEmpty() &&
             state.explore.error == null
         ) {
             viewModel.loadExplore()
@@ -467,11 +491,16 @@ fun MusicScreen(
     // Re-anchor focus to the selected top tab whenever the tab changes or an overlay closes.
     // Without this, tapping a tab (which does not move focus) or closing Integrations leaves
     // the remote with no focused control, and the next D-pad press lands somewhere random.
+    // Back from a playlist, an album or an artist: the remote goes to the card that opened it.
+    val stageReturn = remember { StageReturn() }
+    val pageOpen = state.detail.open || state.explore.selected != null || openPlaylistId != null
+    LaunchedEffect(pageOpen) { if (pageOpen) stageReturn.leaving() }
     val shownTab = if (combinePages && state.tab == MusicTab.EXPLORE) MusicTab.DISCOVER else state.tab
     LaunchedEffect(shownTab, musicOverlayOpen, musicVideoMinimized) {
         if (!musicOverlayOpen && !musicVideoMinimized) {
             kotlinx.coroutines.delay(250)
-            if (!dockOnClose) {
+            if (dockOnClose) stageReturn.clear()
+            else if (!stageReturn.goBack()) {
                 // A hidden Party button goes away when its party ends, so there is nothing to return to.
                 val target = lastTopTarget.takeIf { it != StageTopTarget.PARTY || partyButton || party.running }
                 runCatching { (target?.let { topTargetFocus[it] } ?: topNavFocus).requestFocus() }
@@ -495,32 +524,63 @@ fun MusicScreen(
     // instead of letting the navigation stack pop back to Home. Overlays and the open menu
     // keep their own Back handling.
     BackHandler(enabled = !musicOverlayOpen && !sidebarExpanded) {
-        when (MusicBackAction.entries.getOrElse(backActionIndex) { MusicBackAction.NUVIO_MENU }) {
-            MusicBackAction.NUVIO_MENU -> openNuvioSidebar()
-            // First Back goes to Home and its tab; Back again from there opens the menu.
-            MusicBackAction.HOME -> when {
-                state.tab != MusicTab.HOME -> selectTab(MusicTab.HOME)
-                !topBarFocused -> {
-                    homeResetKey++
-                    runCatching { topNavFocus.requestFocus() }
-                }
-                else -> openNuvioSidebar()
+        val action = MusicBackAction.entries.getOrElse(backActionIndex) { MusicBackAction.NUVIO_MENU }
+        when (action.next(playback.song != null, dockFocused, state.tab == MusicTab.HOME, topBarFocused)) {
+            MusicBackStep.PLAYER_BAR -> runCatching { dockFocus.requestFocus() }
+            MusicBackStep.HOME_TAB -> {
+                lastTopTarget = null
+                selectTab(MusicTab.HOME)
             }
-            MusicBackAction.PLAYER -> {
-                if (playback.song != null && !dockFocused) {
-                    runCatching { dockFocus.requestFocus() }
-                } else {
-                    openNuvioSidebar()
-                }
+            MusicBackStep.HOME_TOP -> {
+                homeResetKey++
+                runCatching { topNavFocus.requestFocus() }
             }
+            MusicBackStep.MENU -> openNuvioSidebar()
         }
     }
 
     val stageWash = remember { StageWashState() }
     var backHoldActive by remember { mutableStateOf(false) }
+    val noPage = stringResource(R.string.music_menu_no_page)
+    val detailType = state.detail.type.takeIf { state.detail.open }
+    val songPages = remember(detailType, noPage) {
+        val missing = { android.widget.Toast.makeText(context, noPage, android.widget.Toast.LENGTH_SHORT).show() }
+        SongPages(
+            album = if (detailType == BrowseType.ALBUM) null else { song -> viewModel.openAlbum(song, onMissing = missing) },
+            artist = if (detailType == BrowseType.ARTIST) null else { song -> viewModel.openArtist(song, onMissing = missing) }
+        )
+    }
+    val playerBar: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .onFocusChanged { dockFocused = it.hasFocus }
+                // Between the tabs and the page: Up or Down into it lands on Play, and Up out of it on the current tab.
+                .then(
+                    if (!playerBarOnTop) Modifier else Modifier
+                        .focusProperties {
+                            onEnter = {
+                                if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                                    dockFocus.requestFocus()
+                                }
+                            }
+                            onExit = { if (requestedFocusDirection == FocusDirection.Up) topNavFocus.requestFocus() }
+                        }
+                        .focusGroup()
+                )
+        ) {
+            StageDock(
+                playback = playback,
+                onOpenNowPlaying = { showNowPlaying = true },
+                onStopAndClear = { MusicPlaybackService.stopAndClear(context) },
+                playFocus = dockFocus,
+                onTop = playerBarOnTop
+            )
+        }
+    }
     MusicTextTheme {
         CompositionLocalProvider(
             LocalStageWash provides stageWash,
+            LocalSongPages provides songPages,
             LocalStageCardMenu provides { request: StageCardMenuRequest -> cardMenu = request }
         ) {
         Box(
@@ -621,6 +681,7 @@ fun MusicScreen(
                 initialFocus = topNavFocus,
                 targetFocus = topTargetFocus
             )
+            if (playerBarOnTop) playerBar()
             if (playback.error != null && playback.song == null) {
                 Row(
                     Modifier
@@ -638,6 +699,15 @@ fun MusicScreen(
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Each page keeps its place in its list while another one is open on top of it.
+                val pagePath = listOfNotNull(
+                    state.tab.name,
+                    "mood".takeIf { state.explore.selected != null },
+                    "playlist".takeIf { state.tab == MusicTab.LIBRARY && openPlaylist != null },
+                    "detail".takeIf { state.detail.open },
+                    "over".takeIf { showSettings || showWebDav || showNavidrome || showEmby || showSources },
+                )
+                CompositionLocalProvider(LocalStageReturn provides stageReturn) { KeptPages(pagePath) {
                 when {
                     showSettings -> MusicSettingsScreen(
                         onClose = { showSettings = false },
@@ -768,15 +838,9 @@ fun MusicScreen(
                         onChartClick = ::openShelfItem,
                         pinned = visiblePins
                     ) }
-                    state.tab == MusicTab.DISCOVER || state.tab == MusicTab.EXPLORE -> StageCombinedPages(
-                        enabled = combinePages,
-                        onExplore = state.tab == MusicTab.EXPLORE,
-                        // A mood that is open has its own Back, so the switch stays out of its way.
-                        showSwitch = state.explore.selected == null,
-                        onPick = { explore -> selectTab(if (explore) MusicTab.EXPLORE else MusicTab.DISCOVER) }
-                    ) {
-                        if (state.tab == MusicTab.EXPLORE) {
-                            MusicExploreScreen(
+                    // Sharing one page, Explore is Discover's page, except for a mood that is open.
+                    state.tab == MusicTab.EXPLORE && !combinePages ||
+                        state.tab in listOf(MusicTab.EXPLORE, MusicTab.DISCOVER) && state.explore.selected != null -> MusicExploreScreen(
                         state = state.explore,
                         onMoodClick = viewModel::openMood,
                         onMoodBack = viewModel::closeMood,
@@ -787,10 +851,12 @@ fun MusicScreen(
                         },
                         onRetry = viewModel::loadExplore
                     )
-                        } else {
-                            MusicDiscoverScreen(
+                    state.tab == MusicTab.DISCOVER || state.tab == MusicTab.EXPLORE -> MusicDiscoverScreen(
                         curation = state.home.curation,
                         loading = state.home.curationLoading,
+                        explore = state.explore.takeIf { combinePages },
+                        onMoodClick = viewModel::openMood,
+                        onShelfItemClick = ::openShelfItem,
                         onPlaySongs = { songs, index -> play(songs, index) },
                         onOpenRelease = { release ->
                             viewModel.openDetail(
@@ -811,8 +877,6 @@ fun MusicScreen(
                             )
                         }
                     )
-                        }
-                    }
                     state.tab == MusicTab.LIBRARY && openPlaylist != null ->
                         MusicLocalPlaylistScreen(
                             playlist = openPlaylist,
@@ -831,11 +895,13 @@ fun MusicScreen(
                         playlists = visiblePlaylists,
                         accountName = account.accountName,
                         accountLiked = emptyList(),
-                        accountLists = state.accountLibrary.playlists,
+                        accountPlaylists = state.accountLibrary.playlists,
+                        accountAlbums = state.accountLibrary.albums,
                         accountArtists = remember(followedArtists, state.accountLibrary.artists) {
                             MusicAccountRepository.allFollowed(followedArtists, state.accountLibrary.artists)
                         },
                         accountLoading = state.accountLibrary.loading,
+                        accountError = state.accountLibrary.error,
                         onRefreshAccount = viewModel::refreshAccountLibrary,
                         onSignIn = {
                             showAccount = true
@@ -873,8 +939,8 @@ fun MusicScreen(
                             )
                         },
                         onCreatePlaylist = { namingPlaylist = true },
-                        onPlayLiked = { index ->
-                            play(allLikedSongs, index)
+                        onPlayLiked = { songs, index ->
+                            play(songs, index)
                         },
                         onPlayRecents = { index ->
                             play(recentSongs, index)
@@ -906,8 +972,7 @@ fun MusicScreen(
                         },
                         onFilterChange = viewModel::setSearchFilter,
                         onTrackClick = { song ->
-                            // the results list one song once for every source that has it; it should play once
-                            val songs = state.search.songs.withoutRepeats(keep = song)
+                            val songs = MusicFilters.searchQueue(state.search.songs, song)
                             val index = songs.indexOfFirst { it.videoId == song.videoId }
                                 .coerceAtLeast(0)
                             play(songs, index)
@@ -927,6 +992,7 @@ fun MusicScreen(
                             .take(6).map { it.title }
                     )
                 }
+                } }
                 if (spotifySync.busy) {
                     Row(
                         Modifier
@@ -955,14 +1021,7 @@ fun MusicScreen(
                     }
                 }
             }
-            Box(Modifier.onFocusChanged { dockFocused = it.hasFocus }) {
-                StageDock(
-                    playback = playback,
-                    onOpenNowPlaying = { showNowPlaying = true },
-                    onStopAndClear = { MusicPlaybackService.stopAndClear(context) },
-                    playFocus = dockFocus
-                )
-            }
+            if (!playerBarOnTop) playerBar()
         }
         cardMenu?.let { request ->
             // Back inside the menu closes only the menu, then focus returns to the card.
@@ -1094,6 +1153,28 @@ fun MusicScreen(
     if (showParty) {
         MusicOverlayDialog(onDismiss = { showParty = false }, onMenu = if (menuJumpsToDock) jumpToDock else null) {
             MusicPartyScreen(onClose = { showParty = false })
+        }
+    }
+
+    state.accountLibrary.sendOffer?.let { offer ->
+        MusicOverlayDialog(onDismiss = viewModel::dismissSendOffer) {
+            MusicChoiceOverlay(
+                title = stringResource(R.string.music_account_send_title),
+                subtitle = stringResource(R.string.music_account_send_counts, offer.likes, offer.playlists),
+                choices = listOf(
+                    MusicChoice(
+                        label = stringResource(R.string.music_account_not_now),
+                        icon = Icons.Default.Close,
+                        onPick = viewModel::dismissSendOffer
+                    ),
+                    MusicChoice(
+                        label = stringResource(R.string.music_account_send),
+                        icon = Icons.Default.CloudUpload,
+                        onPick = viewModel::acceptSendOffer
+                    )
+                ),
+                onDismiss = viewModel::dismissSendOffer
+            )
         }
     }
 

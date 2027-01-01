@@ -3,6 +3,7 @@ package com.nuvio.tv.youtube
 import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
+import com.nuvio.tv.kids.KidsProfiles
 import com.nuvio.tv.core.util.withAppLocale
 import androidx.lifecycle.ViewModel
 import com.nuvio.tv.R
@@ -142,7 +143,8 @@ data class YtPlayable(
     /** Whether this is a live stream; live uses VLC when it is the selected engine. */
     val isLive: Boolean = false,
     /** When this was looked up. YouTube's stream links stop working after a few hours. */
-    val lookedUpAt: Long = android.os.SystemClock.elapsedRealtime()
+    val lookedUpAt: Long = android.os.SystemClock.elapsedRealtime(),
+    val channelId: String? = null
 ) {
     /** Still safe to play from, without asking YouTube again. */
     val isFresh: Boolean get() = android.os.SystemClock.elapsedRealtime() - lookedUpAt < 20 * 60 * 1000L
@@ -162,6 +164,10 @@ internal fun YtItem.uniqueKey(): String = cardKey(
     reloadPageKey = source.reloadPageKey,
     title = title
 )
+
+/** The first of each list, then the second of each, and so on. */
+internal fun <T> interleave(lists: List<List<T>>): List<T> =
+    (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
 
 /** [YtItem.uniqueKey] without needing a whole engine item to work it out. */
 internal fun cardKey(
@@ -203,6 +209,12 @@ class YouTubeViewModel @Inject constructor(
         const val WATCHED_PERCENT = 90
         /** A feed older than this is reloaded when the app comes back to OneTube. */
         const val FEED_MAX_AGE_MS = 60 * 60 * 1000L
+        const val SHORTS_RETRY_MS = 3_000L
+        /** How many videos Subscriptions shows without an account. */
+        const val LOCAL_FEED_MAX = 300
+        /** How many recently watched videos the suggestions of a signed-out Home come from. */
+        const val LOCAL_SEEDS = 4
+        const val LOCAL_ROW_MAX = 24
 
         /**
          * Clients the engine marks as needing a proof-of-origin token. Their plain stream URLs come
@@ -259,6 +271,8 @@ class YouTubeViewModel @Inject constructor(
     private data class CachedTab(val state: YtUiState, val group: MediaGroup?, val loadedAt: Long)
     private val tabCache = mutableMapOf<YtTab, CachedTab>()
     @Volatile private var feedGeneration = 0
+    /** Which state of the lists kept on this TV the page on screen shows. */
+    @Volatile private var libraryShown = 0
     private var pendingTabRefresh: Job? = null
 
     // Declared before init, which registers it: new links when YouTube refuses the playing ones.
@@ -356,7 +370,9 @@ class YouTubeViewModel @Inject constructor(
         feedGeneration++
         // Remember the tab and its continuation together. A subpage must never replace its tab.
         val leaving = _state.value
-        if (leaving.tab != tab && leaving.subTitle == null && !leaving.loading && !leaving.isEmpty) {
+        // Without an account these two follow what was just watched here, so they are read again each time.
+        val followsThisTv = !leaving.signedIn && (leaving.tab == YtTab.HOME || leaving.tab.needsSignIn)
+        if (leaving.tab != tab && leaving.subTitle == null && !leaving.loading && !leaving.isEmpty && !followsThisTv) {
             tabCache[leaving.tab] = CachedTab(
                 leaving.copy(loadingMore = false),
                 currentGroup,
@@ -366,6 +382,7 @@ class YouTubeViewModel @Inject constructor(
         currentGroup = null
         backStack.clear()
         filtersOn = tab != YtTab.HISTORY && tab != YtTab.SHORTS
+        kidsChannelPage = false
         channelBlockOn = true
         if (remember) YouTubeSettings.setLastTab(context, tab)
         val cached = tabCache[tab]?.takeIf {
@@ -392,11 +409,24 @@ class YouTubeViewModel @Inject constructor(
             loadRows(tab.title, rowsSource)
             return
         }
+        if (tab == YtTab.SHORTS) {
+            loadShorts()
+            return
+        }
         load(tab.title) {
-            val signed = runCatching { service.signInService.isSigned }.getOrDefault(false)
+            libraryShown = OneTubeLibrary.changes.value
+            val signed = signedInNow()
             _state.update { current -> if (current.tab == tab && current.subTitle == null) current.copy(signedIn = signed) else current }
             if (signed && tab != YtTab.CHANNELS) loadChannelAvatars()
-            if (tab.needsSignIn && !signed) return@load Feed.Nothing
+            if (tab.needsSignIn && !signed) {
+                return@load when (tab) {
+                    YtTab.HISTORY -> if (YouTubeSettings.withoutAccount(context)) localHistory() else Feed.Nothing
+                    YtTab.SUBSCRIPTIONS -> localSubscriptions()
+                    YtTab.CHANNELS -> Feed.Items(ownChannels().sortedBy { it.name.lowercase() }.map(::localChannel))
+                    YtTab.PLAYLISTS -> Feed.Items(OneTubeLibrary.library(context).playlists.map(::localPlaylist))
+                    else -> Feed.Nothing
+                }
+            }
             withRetry {
             when (tab) {
                 YtTab.HOME -> rows(content.homeObserve.blockingFirst())
@@ -421,6 +451,7 @@ class YouTubeViewModel @Inject constructor(
      * keep the rows it loaded days ago. Channel, playlist and search pages are left alone.
      */
     fun refreshIfStale(maxAgeMs: Long = FEED_MAX_AGE_MS) {
+        refreshLocalRows()
         if (!YouTubeSettings.autoRefreshTabs(context)) return
         val current = _state.value
         if (current.subTitle != null || backStack.isNotEmpty() || current.loading) return
@@ -446,6 +477,7 @@ class YouTubeViewModel @Inject constructor(
      */
     fun refreshTab(tab: YtTab) {
         tabCache.remove(tab)
+        if (tab == YtTab.SUBSCRIPTIONS) OneTubeChannelFeeds.forget()
         lastFeedLoadedAt = 0L
         val generation = feedGeneration
         pendingTabRefresh?.cancel()
@@ -502,6 +534,10 @@ class YouTubeViewModel @Inject constructor(
             _error.value = text(R.string.onetube_error_channel)
             return
         }
+        if (item.kind == YtKind.CHANNEL && !KidsProfiles.tubeChannel(item.channelId)) {
+            _error.value = text(R.string.kids_tube_blocked)
+            return
+        }
         // Cards from the feeds often carry only a playlist id, with no continuation key.
         // Open those by id instead.
         if (item.kind == YtKind.PLAYLIST && item.source.reloadPageKey == null) {
@@ -519,6 +555,7 @@ class YouTubeViewModel @Inject constructor(
                     subTitle = item.title)
             }
             load(item.title) {
+                if (OneTubeLibrary.isLocal(playlistId)) return@load localPlaylistVideos(playlistId)
                 val byId = runCatching { content.getPlaylist(playlistId) }.getOrNull()
                 if (byId != null) {
                     grid(byId)
@@ -533,6 +570,7 @@ class YouTubeViewModel @Inject constructor(
         filtersOn = true
         channelBlockOn = item.kind != YtKind.CHANNEL
         pushPage()
+        kidsChannelPage = item.kind == YtKind.CHANNEL
         if (item.kind == YtKind.PLAYLIST) openedPlaylistId = item.source.playlistId
         _state.update {
             it.copy(loading = true, error = null, rows = emptyList(), grid = emptyList(), canLoadMore = false,
@@ -551,7 +589,12 @@ class YouTubeViewModel @Inject constructor(
 
     /** Opens a channel by its id, on top of the current page. Used from the player's YouTube panel. */
     fun openChannel(channelId: String, name: String) {
+        if (!KidsProfiles.tubeChannel(channelId)) {
+            _error.value = text(R.string.kids_tube_blocked)
+            return
+        }
         pushPage()
+        kidsChannelPage = true
         filtersOn = true
         channelBlockOn = false
         _state.update {
@@ -570,7 +613,7 @@ class YouTubeViewModel @Inject constructor(
         _state.update {
             it.copy(loading = true, error = null, rows = emptyList(), grid = emptyList(), canLoadMore = false, subTitle = title)
         }
-        load(title) { grid(content.getPlaylist(playlistId)) }
+        load(title) { if (OneTubeLibrary.isLocal(playlistId)) localPlaylistVideos(playlistId) else grid(content.getPlaylist(playlistId)) }
     }
 
     /** The playlist shown on the current page, or null when the page is not a playlist. */
@@ -579,6 +622,7 @@ class YouTubeViewModel @Inject constructor(
     private fun pushPage() {
         // A new page is not a playlist until the open call says so.
         openedPlaylistId = null
+        kidsChannelPage = false
         // A page that's still loading has nothing to come back to.
         if (!_state.value.loading) backStack.addLast(Page(_state.value, currentGroup, channelBlockOn))
     }
@@ -644,6 +688,17 @@ class YouTubeViewModel @Inject constructor(
         _preview.value = ChannelPreview(title = channel.title, channelKey = key, loading = true)
         previewJob = viewModelScope.launch {
             delay(350)
+            // A channel followed on this TV: the videos of its public feed.
+            if (channel.source.reloadPageKey == null && channel.channelId != null) {
+                val videos = withContext(Dispatchers.IO) {
+                    runCatching { OneTubeChannelFeeds.of(OwnChannel(channel.channelId, channel.title), other = ::uploadsOf) }.getOrDefault(emptyList())
+                }
+                val result = ChannelPreview(title = channel.title, channelKey = key, items = videos.mapNotNull(::feedItem))
+                if (videos.isNotEmpty()) previews[key] = result
+                _preview.value = result
+                fetchDeArrow()
+                return@launch
+            }
             val group = withContext(Dispatchers.IO) {
                 runCatching { content.getGroupObserve(channel.source).blockingFirst() }.getOrNull()
             }
@@ -690,17 +745,26 @@ class YouTubeViewModel @Inject constructor(
         val generation = feedGeneration
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
+            val shorts = s.tab == YtTab.SHORTS && s.subTitle == null
             val next = withContext(Dispatchers.IO) {
-                runCatching { content.continueGroupObserve(group).blockingFirst() }.getOrNull()
+                if (shorts) moreShorts(group)
+                else runCatching { content.continueGroupObserve(group).blockingFirst() }.getOrNull()
             }
             if (generation != feedGeneration || currentGroup !== group) return@launch
             val more = next?.let(::toItems).orEmpty()
+            if (shorts) {
+                val known = _state.value.grid.mapTo(HashSet()) { it.uniqueKey() }
+                // Nothing new this time: wait a little before the viewer asks again.
+                if (more.none { it.uniqueKey() !in known }) delay(SHORTS_RETRY_MS)
+                if (generation != feedGeneration || currentGroup !== group) return@launch
+            }
             currentGroup = next ?: group
             _state.update {
                 it.copy(
                     grid = (it.grid + more).distinctBy { item -> item.uniqueKey() },
                     loadingMore = false,
-                    canLoadMore = next?.nextPageKey != null && more.isNotEmpty()
+                    // Shorts have no end: a feed that runs out is started afresh.
+                    canLoadMore = shorts || (next?.nextPageKey != null && more.isNotEmpty())
                 )
             }
             fetchDeArrow()
@@ -740,11 +804,16 @@ class YouTubeViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val signed = runCatching { service.signInService.isSigned }.getOrDefault(false)
+                    val signed = signedInNow()
                     _state.update { if (generation == feedGeneration) it.copy(signedIn = signed) else it }
                     if (generation != feedGeneration) return@runCatching
                     val tab = _state.value.tab
                     if (_state.value.subTitle == null && tab.needsSignIn && !signed) return@runCatching
+                    if (_state.value.subTitle == null && tab == YtTab.HOME && !signed) {
+                        // Signed out, Home is the sign-in page until you choose to go on without an account.
+                        if (YouTubeSettings.withoutAccount(context)) loadLocalHome(generation)
+                        return@runCatching
+                    }
                     var got = false
                     var lastError: Throwable? = null
                     for (attempt in 0 until 3) {
@@ -807,6 +876,271 @@ class YouTubeViewModel @Inject constructor(
         }
     }
 
+    // ---- Shorts ----
+
+    /**
+     * YouTube answers twice: first a short list from your subscriptions, which has no next page, then
+     * the endless feed. Both are kept, in that order, and scrolling goes on in the second.
+     */
+    private fun loadShorts() {
+        refreshHidden()
+        loadJob?.cancel()
+        currentGroup = null
+        val generation = ++feedGeneration
+        loadJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val signed = signedInNow()
+                    _state.update { if (generation == feedGeneration) it.copy(signedIn = signed) else it }
+                    var got = false
+                    withRetry {
+                        try {
+                            content.shortsObserve.blockingForEach { group ->
+                                if (generation != feedGeneration) return@blockingForEach
+                                val items = toItems(group)
+                                if (items.isEmpty()) return@blockingForEach
+                                got = true
+                                currentGroup = group
+                                _state.update {
+                                    if (generation != feedGeneration) it
+                                    else it.copy(
+                                        loading = false,
+                                        rows = emptyList(),
+                                        grid = (it.grid + items).distinctBy { item -> item.uniqueKey() },
+                                        canLoadMore = group.nextPageKey != null
+                                    )
+                                }
+                            }
+                        } catch (e: Throwable) {
+                            if (!got) throw e // what's already shown stays
+                        }
+                    }
+                }
+            }
+            if (generation != feedGeneration) return@launch
+            if (result.isSuccess) lastFeedLoadedAt = android.os.SystemClock.elapsedRealtime()
+            result.onFailure { e ->
+                Log.e(TAG, "couldn't load Shorts", e)
+                if (e !is NoSuchElementException) _state.update { it.copy(error = friendlyLoadError(e)) }
+            }
+            _state.update { it.copy(loading = false, canLoadMore = it.grid.isNotEmpty()) }
+            fetchDeArrow()
+        }
+    }
+
+    /** The next Shorts after [group], or a new feed when it has no more. */
+    private fun moreShorts(group: MediaGroup): MediaGroup? =
+        group.takeIf { it.nextPageKey != null }
+            ?.let { runCatching { content.continueGroupObserve(it).blockingFirst() }.getOrNull() }
+            ?.takeIf { !it.mediaItems.isNullOrEmpty() }
+            ?: runCatching { content.shortsObserve.blockingLast() }.getOrNull()
+
+    // ---- without an account ----
+
+    /** "Use without an account" on the sign-in page. */
+    fun useWithoutAccount() {
+        YouTubeSettings.setWithoutAccount(context, true)
+        selectTab(YtTab.HOME)
+    }
+
+    private fun localItem(saved: YouTubeHistoryItem): YtItem? = toItem(
+        com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem.fromIds(saved.videoId, null).apply {
+            setTitle(saved.title)
+            setAuthor(saved.channel)
+            setCardImageUrl(saved.posterOrStill)
+            setPercentWatched(saved.percent)
+            if (saved.durationMs > 0) setBadgeText(android.text.format.DateUtils.formatElapsedTime(saved.durationMs / 1000))
+        }
+    )
+
+    private fun localContinueRow(): YtRow =
+        YtRow(text(R.string.onetube_row_continue), YouTubeProgress.continueWatching(context).filter { it.title.isNotBlank() }.mapNotNull(::localItem))
+
+    private fun localHistory(): Feed =
+        Feed.Items(YouTubeProgress.history(context, YouTubeProgress.MAX_SAVED).filter { it.title.isNotBlank() }.mapNotNull(::localItem))
+
+    // Subscriptions, channels and playlists kept on this TV.
+
+    private fun ownChannels(): List<OwnChannel> =
+        if (KidsProfiles.on) KidsProfiles.now.tube.map { OwnChannel(it.id, it.name, it.image) } else OneTubeLibrary.library(context).channels
+
+    /** The page open now is one approved channel's, whose videos don't always say whose they are. */
+    private var kidsChannelPage = false
+
+    private fun kidsAllowed(i: MediaItem): Boolean {
+        if (i.isShorts) return false
+        i.channelId?.let { return KidsProfiles.tubeChannel(it) }
+        return kidsChannelPage || KidsProfiles.now.tube.any { it.name.equals(i.author?.trim(), true) }
+    }
+
+    private fun localSubscriptions(): Feed {
+        val channels = ownChannels()
+        if (channels.isEmpty()) return Feed.Nothing
+        channels.forEach { rememberAvatar(it.name, it.image) }
+        val videos = kotlinx.coroutines.runBlocking { OneTubeChannelFeeds.newest(channels, other = ::uploadsOf) }
+        return Feed.Items(videos.asSequence().mapNotNull(::feedItem).take(LOCAL_FEED_MAX).toList().also(::enrichChannelAvatars))
+    }
+
+    /** A channel's uploads from its uploads playlist, for when its public feed doesn't answer. */
+    private fun uploadsOf(c: OwnChannel): List<FeedVideo> =
+        content.getPlaylist("UU" + c.id.removePrefix("UC"))?.mediaItems.orEmpty().filter { it.videoId != null }.take(15)
+            .map { FeedVideo(it.videoId, c.id, it.title.orEmpty(), c.name, 0L, it.isShorts) }
+
+    private fun feedItem(v: FeedVideo): YtItem? {
+        if (v.isShort && (KidsProfiles.on || filtersOn && YouTubeSettings.hideShorts(context))) return null
+        val source = com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem.fromIds(v.id, v.channelId).apply {
+            setTitle(v.title)
+            setAuthor(v.channel)
+            setCardImageUrl("https://i.ytimg.com/vi/${v.id}/hqdefault.jpg")
+            setPercentWatched(YouTubeProgress.localPercent(context, v.id))
+        }
+        if (!allowed(source)) return null
+        val at = v.published.takeIf { it > 0 }?.let {
+            android.text.format.DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
+        }
+        return toItem(source)?.copy(isShorts = v.isShort, postTime = at)
+    }
+
+    private fun localChannel(c: OwnChannel): YtItem {
+        rememberAvatar(c.name, c.image)
+        val image = c.image ?: _avatars.value[c.name.trim().lowercase()]
+        return YtItem(
+            kind = YtKind.CHANNEL, videoId = null, title = c.name, author = null, thumbnail = image, badge = null, isLive = false,
+            channelId = c.id, percentWatched = 0,
+            source = com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem.fromIds(null, c.id).apply { setTitle(c.name); setCardImageUrl(image) }
+        )
+    }
+
+    private fun localPlaylist(p: OwnPlaylist): YtItem {
+        val image = p.videos.firstOrNull()?.let { it.image ?: "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" }
+        return YtItem(
+            kind = YtKind.PLAYLIST, videoId = null, title = p.title, author = null, thumbnail = image,
+            badge = p.videos.size.toString(), isLive = false, channelId = null, percentWatched = 0,
+            source = com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem.fromIds(null, null).apply { setTitle(p.title); setPlaylistId(p.id); setCardImageUrl(image) }
+        )
+    }
+
+    private fun localPlaylistVideos(id: String): Feed = Feed.Items(OneTubeLibrary.playlist(context, id)?.videos.orEmpty().mapNotNull { v ->
+        toItem(com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem.fromIds(v.id, null).apply {
+            setTitle(v.title)
+            setAuthor(v.channel)
+            setCardImageUrl(v.image ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg")
+            setPercentWatched(YouTubeProgress.localPercent(context, v.id))
+            v.length?.let { setBadgeText(it) }
+        })
+    })
+
+    /** A kids profile never uses the account: only the channels a parent approved. */
+    private fun signedInNow(): Boolean = !KidsProfiles.on && runCatching { service.signInService.isSigned }.getOrDefault(false)
+
+    private fun YtItem.toOwnVideo() = OwnVideo(videoId.orEmpty(), title, youtubeChannelName(author, meta) ?: author, thumbnail, badge?.takeIf { !isLive })
+
+    /** Back from a video: put it in Continue watching (or History) without reloading the page. */
+    private fun refreshLocalRows() {
+        val now = _state.value
+        if (now.signedIn || now.subTitle != null || now.loading) return
+        // Something was followed or saved in the player.
+        if (now.tab != YtTab.HISTORY && now.tab.needsSignIn) {
+            if (OneTubeLibrary.changes.value != libraryShown) selectTab(now.tab)
+            return
+        }
+        if (now.isEmpty || !YouTubeSettings.withoutAccount(context)) return
+        if (now.tab != YtTab.HOME && now.tab != YtTab.HISTORY) return
+        val generation = feedGeneration
+        viewModelScope.launch {
+            if (now.tab == YtTab.HISTORY) {
+                val items = withContext(Dispatchers.IO) { (localHistory() as Feed.Items).items }
+                _state.update { if (generation == feedGeneration) it.copy(grid = items) else it }
+                return@launch
+            }
+            if ("continue watching" in YouTubeSettings.hiddenHomeRows(context)) return@launch
+            val row = withContext(Dispatchers.IO) { localContinueRow() }
+            _state.update { s ->
+                if (generation != feedGeneration) return@update s
+                val others = s.rows.filter { it.title != row.title }
+                s.copy(rows = if (row.items.isEmpty()) others else listOf(row) + others)
+            }
+        }
+    }
+
+    /**
+     * Home without an account: what was started here, YouTube's related videos for what was watched
+     * last, and what is popular. Before anything has been watched it is only the last part.
+     */
+    private suspend fun loadLocalHome(generation: Int) {
+        val hidden = YouTubeSettings.hiddenHomeRows(context)
+        val shown = HashSet<String>()
+        var got = false
+        var lastError: Throwable? = null
+        fun show(key: String, title: String, items: List<YtItem>, group: MediaGroup? = null) {
+            if (generation != feedGeneration || items.isEmpty() || key in hidden) return
+            got = true
+            items.forEach { shown += it.uniqueKey() }
+            _state.update {
+                if (generation != feedGeneration) it
+                else it.copy(loading = false, grid = emptyList(), canLoadMore = false,
+                    rows = it.rows + YtRow(title, items, group, group?.nextPageKey != null))
+            }
+        }
+        localContinueRow().let { show("continue watching", it.title, it.items) }
+        if (KidsProfiles.on) {
+            val channels = ownChannels()
+            val videos = OneTubeChannelFeeds.newest(channels, other = ::uploadsOf)
+            show("kids", text(R.string.kids_tube_newest), videos.asSequence().mapNotNull(::feedItem).take(LOCAL_ROW_MAX).toList())
+            channels.forEach { c -> show("kids", c.name, videos.filter { it.channelId == c.id }.mapNotNull(::feedItem)) }
+            return
+        }
+
+        val watched = YouTubeProgress.history(context, 60).filter { it.title.isNotBlank() }
+        val seeds = watched.take(LOCAL_SEEDS)
+        val answers = kotlinx.coroutines.coroutineScope {
+            seeds.map { seed ->
+                async(Dispatchers.IO) {
+                    seed to runCatching { service.mediaItemService.getMetadata(seed.videoId) }.getOrNull()
+                }
+            }.awaitAll()
+        }
+        val seen = watched.mapTo(HashSet()) { "v:" + it.videoId }
+        val related = answers.map { (seed, meta) ->
+            seed to meta?.suggestions.orEmpty().flatMap(::toItems)
+                .filter { it.kind == YtKind.VIDEO && it.uniqueKey() !in seen }
+        }
+        show("recommended", text(R.string.onetube_row_suggested),
+            interleave(related.map { it.second }).distinctBy { it.uniqueKey() }.take(LOCAL_ROW_MAX))
+        related.take(2).forEach { (seed, items) ->
+            val rest = items.filter { it.uniqueKey() !in shown }.distinctBy { it.uniqueKey() }
+            if (rest.size >= 4) show("recommended", text(R.string.onetube_row_because, seed.title), rest)
+        }
+        // More from the channel watched most among the last few.
+        val favourite = watched.mapNotNull { it.channel }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        val channelId = answers.firstOrNull { it.first.channel == favourite }?.second?.channelId
+        if (favourite != null && channelId != null && generation == feedGeneration) {
+            val group = runCatching {
+                content.getChannelObserve(channelId).blockingFirst()
+                    .firstOrNull { g -> g.mediaItems.orEmpty().any { it.videoId != null } }
+            }.getOrNull()
+            if (group != null) show("recommended", text(R.string.onetube_row_more_from, favourite), toItems(group), group)
+        }
+        val topics: List<Triple<String, YtTab, () -> io.reactivex.Observable<List<MediaGroup>>>> = listOf(
+            Triple("music", YtTab.MUSIC) { content.musicObserve },
+            Triple("live", YtTab.LIVE) { content.liveObserve },
+            Triple("gaming", YtTab.GAMING) { content.gamingObserve },
+            Triple("news", YtTab.NEWS) { content.newsObserve },
+        )
+        for ((key, tab, source) in topics) {
+            if (generation != feedGeneration) return
+            // Once there is something to go on, only what is live now is added.
+            if (watched.isNotEmpty() && got && tab != YtTab.LIVE) continue
+            if (key in hidden) continue
+            runCatching {
+                source().blockingFirst().flatMap(::toItems)
+                    .filter { it.kind == YtKind.VIDEO && it.uniqueKey() !in shown }
+                    .distinctBy { it.uniqueKey() }.take(LOCAL_ROW_MAX)
+            }.onSuccess { show(key, text(tab.titleRes), it) }.onFailure { lastError = it }
+        }
+        lastError?.let { if (!got) throw it }
+    }
+
     private fun <T> withRetry(block: () -> T): T {
         var last: Throwable? = null
         for (attempt in 0 until 3) {
@@ -825,6 +1159,7 @@ class YouTubeViewModel @Inject constructor(
         data object Nothing : Feed
         class Rows(val rows: List<YtRow>) : Feed
         class Grid(val group: MediaGroup) : Feed
+        class Items(val items: List<YtItem>) : Feed
     }
 
     private fun rows(groups: List<MediaGroup>?): Feed =
@@ -900,6 +1235,9 @@ class YouTubeViewModel @Inject constructor(
                     lastFeedLoadedAt = android.os.SystemClock.elapsedRealtime()
                     when (feed) {
                         Feed.Nothing -> _state.update { it.copy(loading = false) }
+                        is Feed.Items -> _state.update {
+                            it.copy(loading = false, rows = emptyList(), grid = feed.items, canLoadMore = false)
+                        }
                         is Feed.Rows -> {
                             _state.update { it.copy(loading = false, rows = feed.rows, grid = emptyList(), canLoadMore = false) }
                             // The first lookup after the app starts is slow (YouTube's player scripts
@@ -997,11 +1335,12 @@ class YouTubeViewModel @Inject constructor(
         if (item.kind == YtKind.CHANNEL) {
             val channelId = item.channelId ?: return
             viewModelScope.launch {
-                val meta = withContext(Dispatchers.IO) {
-                    runCatching { service.mediaItemService.getMetadata(item.source) }.getOrNull()
+                val subscribed = withContext(Dispatchers.IO) {
+                    if (!signedInNow()) OneTubeLibrary.isSubscribed(context, channelId)
+                    else runCatching { service.mediaItemService.getMetadata(item.source) }.getOrNull()?.isSubscribed
                 }
                 _menu.update { menu ->
-                    if (menu?.item?.channelId == channelId) menu.copy(subscribed = meta?.isSubscribed) else menu
+                    if (menu?.item?.channelId == channelId) menu.copy(subscribed = subscribed) else menu
                 }
             }
             return
@@ -1013,10 +1352,12 @@ class YouTubeViewModel @Inject constructor(
         // metadata call fills it in so Open channel / Subscribe / Block can appear.
         if (item.channelId == null) _menu.update { it?.copy(loadingChannel = true) }
         viewModelScope.launch {
-            val meta = withContext(Dispatchers.IO) {
-                runCatching { service.mediaItemService.getMetadata(videoId) }.getOrNull()
+            val (meta, local) = withContext(Dispatchers.IO) {
+                runCatching { service.mediaItemService.getMetadata(videoId) }.getOrNull() to !signedInNow()
             }
-            Log.i(TAG, "menu video=$videoId channel=${meta?.channelId} subscribed=${meta?.isSubscribed}")
+            if (local) rememberAvatar(meta?.author, meta?.authorImageUrl)
+            val subscribed = if (local) (item.channelId ?: meta?.channelId)?.let { OneTubeLibrary.isSubscribed(context, it) } else meta?.isSubscribed
+            Log.i(TAG, "menu video=$videoId channel=${meta?.channelId} subscribed=$subscribed")
             _menu.update { menu ->
                 if (menu?.item?.videoId != videoId) {
                     menu
@@ -1027,21 +1368,24 @@ class YouTubeViewModel @Inject constructor(
                         } else {
                             menu.item
                         },
-                        subscribed = meta?.isSubscribed ?: menu.subscribed,
+                        subscribed = subscribed ?: menu.subscribed,
                         loadingChannel = false
                     )
                 }
             }
         }
 
-        if (!_state.value.signedIn) return
         loadMenuPlaylists(videoId)
     }
 
     private fun loadMenuPlaylists(videoId: String) {
-        if (!_state.value.signedIn) return
         _menu.update { it?.copy(loadingPlaylists = true) }
         viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { !signedInNow() }) {
+                val rows = OneTubeLibrary.choices(context, videoId, text(R.string.onetube_watch_later))
+                _menu.update { if (it?.item?.videoId == videoId) it.copy(loadingPlaylists = false, playlists = rows) else it }
+                return@launch
+            }
             val result = withContext(Dispatchers.IO) {
                 runCatching { service.mediaItemService.getPlaylistsInfoObserve(videoId).blockingFirst() }
             }
@@ -1073,7 +1417,8 @@ class YouTubeViewModel @Inject constructor(
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    service.mediaItemService.createPlaylistObserve(trimmed, videoId)
+                    if (!signedInNow()) OneTubeLibrary.create(context, trimmed, menu.item.toOwnVideo())
+                    else service.mediaItemService.createPlaylistObserve(trimmed, videoId)
                         .ignoreElements().blockingAwait()
                 }.isSuccess
             }
@@ -1098,6 +1443,13 @@ class YouTubeViewModel @Inject constructor(
         val playlistId = menu.item.source.playlistId
         if (playlistId.isNullOrBlank()) {
             _menu.update { it?.copy(message = text(R.string.onetube_playlist_no_delete)) }
+            return
+        }
+        if (OneTubeLibrary.isLocal(playlistId)) {
+            OneTubeLibrary.delete(context, playlistId)
+            YouTubeSettings.unpinPlaylist(context, playlistId)
+            _menu.value = null
+            selectTab(_state.value.tab)
             return
         }
         if (!_state.value.signedIn) {
@@ -1135,6 +1487,14 @@ class YouTubeViewModel @Inject constructor(
         _menu.update { it?.copy(busy = true) }
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
+                if (!signedInNow()) return@withContext runCatching {
+                    if (wasSubscribed) OneTubeLibrary.unsubscribe(context, channelId)
+                    else {
+                        val name = if (menu.item.kind == YtKind.CHANNEL) menu.item.title else youtubeChannelName(menu.item.author, menu.item.meta) ?: menu.item.author.orEmpty()
+                        val image = if (menu.item.kind == YtKind.CHANNEL) menu.item.thumbnail else _avatars.value[name.trim().lowercase()]
+                        OneTubeLibrary.subscribe(context, OwnChannel(channelId, name, image))
+                    }
+                }.isSuccess
                 runCatching {
                     val call = if (wasSubscribed) {
                         service.mediaItemService.unsubscribeObserve(channelId)
@@ -1169,6 +1529,10 @@ class YouTubeViewModel @Inject constructor(
         _menu.update { it?.copy(busy = true) }
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
+                if (OneTubeLibrary.isLocal(row.id)) return@withContext runCatching {
+                    if (row.contains) OneTubeLibrary.take(context, row.id, videoId)
+                    else OneTubeLibrary.add(context, row.id, row.title, menu.item.toOwnVideo())
+                }.isSuccess
                 runCatching {
                     val call = if (row.contains) {
                         service.mediaItemService.removeFromPlaylistObserve(row.id, videoId)
@@ -1211,7 +1575,8 @@ class YouTubeViewModel @Inject constructor(
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    service.mediaItemService.removeFromPlaylistObserve(playlistId, videoId)
+                    if (OneTubeLibrary.isLocal(playlistId)) OneTubeLibrary.take(context, playlistId, videoId)
+                    else service.mediaItemService.removeFromPlaylistObserve(playlistId, videoId)
                         .ignoreElements().blockingAwait()
                 }.isSuccess
             }
@@ -1303,6 +1668,7 @@ class YouTubeViewModel @Inject constructor(
 
     /** Whether your filters in Settings let [i] through. Channels and playlists always do. */
     private fun allowed(i: MediaItem): Boolean {
+        if (KidsProfiles.on && !kidsAllowed(i)) return false
         if (!filtersOn) return true
         if (i.type == MediaItem.TYPE_CHANNEL || i.type == MediaItem.TYPE_PLAYLIST) return true
         if (i.isShorts && YouTubeSettings.hideShorts(context)) return false
@@ -1540,7 +1906,8 @@ class YouTubeViewModel @Inject constructor(
             thumbnail,
             videoId,
             headers,
-            isLive = info.isLive
+            isLive = info.isLive,
+            channelId = info.channelId
         )
     }
 
@@ -1560,14 +1927,21 @@ class YouTubeViewModel @Inject constructor(
         return lookupById(id, video.title, video.thumbnail)
     }
 
+    /** A kids profile only plays videos of the channels a parent approved. */
+    private fun forKids(video: YtPlayable): YtPlayable {
+        if (!KidsProfiles.on) return video
+        val channel = video.channelId ?: runCatching { service.mediaItemService.getMetadata(video.videoId)?.channelId }.getOrNull()
+        return if (KidsProfiles.tubeChannel(channel)) video.copy(channelId = channel) else error(text(R.string.kids_tube_blocked))
+    }
+
     private fun lookupById(id: String, title: String, thumbnail: String?): Deferred<Result<YtPlayable>> {
         prepareEngine()
         return synchronized(inflight) {
-            resolved[id]?.takeIf { it.isFresh }?.let { return@synchronized CompletableDeferred(Result.success(it)) }
+            resolved[id]?.takeIf { it.isFresh && KidsProfiles.tubeChannel(it.channelId) }?.let { return@synchronized CompletableDeferred(Result.success(it)) }
             inflight[id]?.takeUnless { it.isCancelled }?.let { return@synchronized it }
             val lookup = viewModelScope.async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 val owner = kotlinx.coroutines.currentCoroutineContext()[Job]
-                val result = runCatching { resolveBlocking(id, title, thumbnail) }
+                val result = runCatching { forKids(resolveBlocking(id, title, thumbnail)) }
                 synchronized(inflight) {
                     // Blocking resolution may return after cancellation. Only the registered
                     // lookup may publish its result for this video.
@@ -1692,6 +2066,7 @@ class YouTubeViewModel @Inject constructor(
         // A video is already loading: this click is the same request, so ignore it.
         if (!YouTubePlayGate.begin(contentId)) return
         OneTubeStartTiming.pressed(videoId, "continue")
+        OneTubePreviewHandoff.done()
         if (durationMs > 0 && !startFromBeginning && positionMs > 0) {
             com.nuvio.tv.livetv.record.RecordingResume.save(context, contentId, positionMs, durationMs)
         } else if (startFromBeginning && durationMs > 0) {
@@ -1935,6 +2310,7 @@ class YouTubeViewModel @Inject constructor(
         // Checking the marker rather than the cache also covers the gap before the lookup is launched.
         if (_resolving.value == id) return
         OneTubeStartTiming.pressed(id, "page")
+        OneTubePreviewHandoff.opened(id)
         // Drop a lookahead started for another card so this video isn't stuck behind it.
         if (prefetchLookupId != id) cancelPrefetchLookup()
         seedResume(item)
@@ -2029,6 +2405,7 @@ class YouTubeViewModel @Inject constructor(
     /** What to offer under the search box for [text]; with nothing typed, your recent searches. */
     fun suggest(text: String) {
         suggestJob?.cancel()
+        if (KidsProfiles.on) return
         suggestJob = viewModelScope.launch {
             delay(250)
             val found = withContext(Dispatchers.IO) {

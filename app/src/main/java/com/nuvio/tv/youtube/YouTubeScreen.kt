@@ -211,6 +211,13 @@ fun YouTubeScreen(
     var headerHideSuppressedUntil by remember { mutableLongStateOf(0L) }
     var focusHeaderAfterBack by remember { mutableStateOf(false) }
     var showDebugReport by remember { mutableStateOf(false) }
+    // The sign-in code is on Home itself, not on the card at the edge.
+    var codeOnHome by remember { mutableStateOf(false) }
+    var shortsFullWanted by remember { mutableStateOf(false) }
+    val shortsFull = shortsFullWanted && state.tab == YtTab.SHORTS && state.subTitle == null &&
+        state.grid.isNotEmpty() && !searchPageOpen && !settingsPageOpen
+    LaunchedEffect(shortsFull) { OneTubeFullscreen.active.value = shortsFull }
+    DisposableEffect(Unit) { onDispose { OneTubeFullscreen.active.value = false } }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     var tabs by remember { mutableStateOf(YouTubeSettings.visibleTabs(appContext)) }
     val tabFocusRequesters = remember(tabs) { tabs.associateWith { FocusRequester() } }
@@ -257,6 +264,8 @@ fun YouTubeScreen(
     val tabsDownKey: (() -> Unit)? = when {
         searchPageOpen -> { { runCatching { searchKeyboardFocus.requestFocus() } } }
         settingsPageOpen -> null
+        // A message or the sign-in page has no feed to jump to; Down goes to its button.
+        state.rows.isEmpty() && state.grid.isEmpty() -> null
         else -> focusFeedFromTabs
     }
     // Kept outside the collapsing band so the tab strip doesn't jump back to the start when the
@@ -317,6 +326,8 @@ fun YouTubeScreen(
         }
     }
     LaunchedEffect(account.signedIn) {
+        // Signing out later brings the sign-in page back, whatever was chosen before.
+        if (account.signedIn) YouTubeSettings.setWithoutAccount(appContext, false)
         if (signInStarted && account.signedIn) {
             signInStarted = false
             viewModel.reloadAfterAccountChange()
@@ -347,8 +358,8 @@ fun YouTubeScreen(
     val openNuvioSidebar = com.nuvio.tv.LocalOpenSidebar.current
     // Room for the side menu only while it is showing, plus a small edge margin. This keeps
     // the first poster clear of the rail without leaving black bands when the menu is hidden.
-    val pageStartInset = com.nuvio.tv.LocalForkPageInset.current + YouTubeEdgeInset
-    val pageEndInset = YouTubeEdgeInset
+    val pageStartInset = if (shortsFull) 0.dp else com.nuvio.tv.LocalForkPageInset.current + YouTubeEdgeInset
+    val pageEndInset = if (shortsFull) 0.dp else YouTubeEdgeInset
 
     // Leaving the search behind (another tab, a card, settings) should put the magnifier back,
     // not leave a text box sitting in the header of the next page.
@@ -388,7 +399,7 @@ fun YouTubeScreen(
         focusHeaderAfterBack = true
     }
     BackHandler(enabled = showAccounts) { showAccounts = false }
-    BackHandler(enabled = account.code != null) {
+    BackHandler(enabled = account.code != null && !codeOnHome) {
         signInStarted = false
         accountViewModel.cancelSignIn()
     }
@@ -438,7 +449,7 @@ fun YouTubeScreen(
         Modifier
             .fillMaxSize()
             .background(OtBg)
-            .otWashBehind(otWash)
+            .otWashBehind(otWash, mirrored = YouTubeSettings.previewOnLeft(appContext))
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key != Key.DirectionDown) {
                     feedFocusRequested = false
@@ -453,6 +464,7 @@ fun YouTubeScreen(
                                 backHoldHandled = true
                                 // Only highlight the magnifier; OK then opens Search.
                                 settingsPageOpen = false
+                                shortsFullWanted = false
                                 headerHidden = false
                                 headerHideSuppressedUntil = android.os.SystemClock.elapsedRealtime() + 700L
                                 collapseToSearchIcon = true
@@ -481,12 +493,12 @@ fun YouTubeScreen(
                     false
                 }
             }
-            .padding(start = pageStartInset, end = pageEndInset, top = 16.dp)
+            .padding(start = pageStartInset, end = pageEndInset, top = if (shortsFull) 0.dp else 16.dp)
     ) {
         // The header and tab strip share one collapsing band, so the cards get the full screen
         // height while browsing and the whole header comes back on one press.
         AnimatedVisibility(
-            visible = !headerHidden,
+            visible = !headerHidden && !shortsFull,
             enter = expandVertically(tween(220)) + fadeIn(tween(160)),
             exit = shrinkVertically(tween(200)) + fadeOut(tween(120))
         ) {
@@ -516,78 +528,60 @@ fun YouTubeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    // The tab strip takes the room between the logo and the controls and scrolls when
-                    // the enabled tabs are wider than that.
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                // Tabs fade out at both ends of the strip instead of showing arrows.
-                                val w = size.width.coerceAtLeast(1f)
-                                drawRect(
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        (14.mpx.toPx() / w).coerceIn(0f, 0.2f) to Color.Black,
-                                        (1f - 46.mpx.toPx() / w).coerceIn(0.5f, 1f) to Color.Black,
-                                        1f to Color.Transparent
-                                    ),
-                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
-                                )
-                            }
-                    ) {
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides tabBringIntoViewSpec) {
-                            Row(
-                                Modifier
-                                    .horizontalScroll(tabScrollState)
-                                    .padding(horizontal = 8.mpx, vertical = 8.mpx),
-                                horizontalArrangement = Arrangement.spacedBy(8.mpx),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                tabs.forEach { tab ->
-                                    TabChip(
-                                        stringResource(tab.titleRes),
-                                        selected = state.tab == tab && state.subTitle == null,
-                                        focusRequester = tabFocusRequesters[tab],
-                                        downFocusRequester = tabsDownFocus,
-                                        onDownKey = tabsDownKey,
-                                        onFocusChange = { focused ->
-                                            if (focused) {
-                                                focusedTab = tab
-                                                tabStripUsed = true
-                                                feedFocusRequested = false
-                                                if (YouTubeSettings.switchTabsOnFocus(appContext) &&
-                                                    state.subTitle == null && state.tab != tab
-                                                ) {
-                                                    pendingFocusTab = tab
-                                                    focusSwitchToken++
-                                                } else if (state.tab == tab) {
-                                                    pendingFocusTab = null
-                                                }
-                                            } else {
-                                                if (focusedTab == tab) focusedTab = null
-                                                if (pendingFocusTab == tab) pendingFocusTab = null
-                                            }
-                                        }
-                                    ) {
-                                        pendingFocusTab = null
-                                        focusSwitchToken++
-                                        query = ""
-                                        collapseSearch()
-                                        // OK on a tab reloads that tab from YouTube, instead of showing the saved copy.
-                                        if (state.tab == tab) viewModel.refreshTab(tab) else viewModel.selectTab(tab)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // Search, clock, settings and the account, together at the end.
+                    // The account, settings, multiview and search, on the way left from the tabs. Search is the nearest.
                     Row(
                         Modifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.mpx)
                     ) {
+                        // While the search box is open it takes the room the account chip would use.
+                        if (!searchExpanded && !com.nuvio.tv.kids.KidsProfiles.on) {
+                            AccountChip(
+                                label = when {
+                                    account.signedIn -> account.accountName ?: stringResource(R.string.onetube_account)
+                                    !account.checked -> stringResource(R.string.onetube_account)
+                                    else -> stringResource(R.string.onetube_sign_in)
+                                },
+                                signedIn = account.signedIn,
+                                downFocusRequester = headerDownFocus
+                            ) {
+                                if (account.signedIn) showAccounts = !showAccounts
+                                else {
+                                    codeOnHome = false
+                                    signInStarted = true
+                                    accountViewModel.startSignIn()
+                                }
+                            }
+                        }
+                        IconChip(
+                            Icons.Default.Settings,
+                            stringResource(R.string.onetube_settings_title),
+                            downFocusRequester = headerDownFocus
+                        ) {
+                            collapseSearch()
+                            settingsPageOpen = true
+                        }
+                        // Multiview, with how many videos and channels are already set aside for it.
+                        val setAside by com.nuvio.tv.livetv.multiview.MultiviewQueue.count.collectAsState()
+                        Box {
+                            IconChip(
+                                Icons.Default.GridView,
+                                stringResource(R.string.onetube_multiview),
+                                downFocusRequester = headerDownFocus
+                            ) {
+                                collapseSearch()
+                                com.nuvio.tv.livetv.multiview.MultiviewQueue.startOnOneTube()
+                                onOpenMultiview()
+                            }
+                            if (setAside > 0) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).size(24.mpx).clip(CircleShape).background(YtRed),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("$setAside", color = Color.White, fontSize = 15.msp, lineHeight = 15.msp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                         if (!searchExpanded) {
                             IconChip(
                                 Icons.Default.Search,
@@ -755,65 +749,81 @@ fun YouTubeScreen(
                                 }
                             }
                         }
-                        // The clock sits with the search and settings, when it is on in Settings.
-                        if (YouTubeSettings.showClock(appContext)) {
-                            HeaderClock()
-                        }
-                        IconChip(
-                            Icons.Default.Settings,
-                            stringResource(R.string.onetube_settings_title),
-                            downFocusRequester = headerDownFocus
-                        ) {
-                            collapseSearch()
-                            settingsPageOpen = true
-                        }
-                        // Multiview, with how many videos and channels are already set aside for it.
-                        val setAside by com.nuvio.tv.livetv.multiview.MultiviewQueue.count.collectAsState()
-                        Box {
-                            IconChip(
-                                Icons.Default.GridView,
-                                stringResource(R.string.onetube_multiview),
-                                downFocusRequester = headerDownFocus
-                            ) {
-                                collapseSearch()
-                                com.nuvio.tv.livetv.multiview.MultiviewQueue.startOnOneTube()
-                                onOpenMultiview()
+                    }
+                    // The tab strip takes the room between the logo and the controls and scrolls when
+                    // the enabled tabs are wider than that.
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                // Tabs fade out at both ends of the strip instead of showing arrows.
+                                val w = size.width.coerceAtLeast(1f)
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        (14.mpx.toPx() / w).coerceIn(0f, 0.2f) to Color.Black,
+                                        (1f - 46.mpx.toPx() / w).coerceIn(0.5f, 1f) to Color.Black,
+                                        1f to Color.Transparent
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
                             }
-                            if (setAside > 0) {
-                                Box(
-                                    Modifier.align(Alignment.TopEnd).size(24.mpx).clip(CircleShape).background(YtRed),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("$setAside", color = Color.White, fontSize = 15.msp, lineHeight = 15.msp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                        // While the search box is open it takes the room the account chip would
-                        // use, so the centred title never collides with the controls.
-                        if (!searchExpanded) {
-                            AccountChip(
-                                label = when {
-                                    account.signedIn -> account.accountName ?: stringResource(R.string.onetube_account)
-                                    !account.checked -> stringResource(R.string.onetube_account)
-                                    else -> stringResource(R.string.onetube_sign_in)
-                                },
-                                signedIn = account.signedIn,
-                                downFocusRequester = headerDownFocus
+                    ) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides tabBringIntoViewSpec) {
+                            Row(
+                                Modifier
+                                    .horizontalScroll(tabScrollState)
+                                    .padding(horizontal = 8.mpx, vertical = 8.mpx),
+                                horizontalArrangement = Arrangement.spacedBy(8.mpx),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (account.signedIn) showAccounts = !showAccounts
-                                else {
-                                    signInStarted = true
-                                    accountViewModel.startSignIn()
+                                tabs.forEach { tab ->
+                                    TabChip(
+                                        stringResource(tab.titleRes),
+                                        selected = state.tab == tab && state.subTitle == null,
+                                        focusRequester = tabFocusRequesters[tab],
+                                        downFocusRequester = tabsDownFocus,
+                                        onDownKey = tabsDownKey,
+                                        onFocusChange = { focused ->
+                                            if (focused) {
+                                                focusedTab = tab
+                                                tabStripUsed = true
+                                                feedFocusRequested = false
+                                                if (YouTubeSettings.switchTabsOnFocus(appContext) &&
+                                                    state.subTitle == null && state.tab != tab
+                                                ) {
+                                                    pendingFocusTab = tab
+                                                    focusSwitchToken++
+                                                } else if (state.tab == tab) {
+                                                    pendingFocusTab = null
+                                                }
+                                            } else {
+                                                if (focusedTab == tab) focusedTab = null
+                                                if (pendingFocusTab == tab) pendingFocusTab = null
+                                            }
+                                        }
+                                    ) {
+                                        pendingFocusTab = null
+                                        focusSwitchToken++
+                                        query = ""
+                                        collapseSearch()
+                                        // OK on a tab reloads that tab from YouTube, instead of showing the saved copy.
+                                        if (state.tab == tab) viewModel.refreshTab(tab) else viewModel.selectTab(tab)
+                                    }
                                 }
                             }
                         }
                     }
+                    // The clock is alone at the end, when it is on in Settings.
+                    if (YouTubeSettings.showClock(appContext)) HeaderClock()
                 }
             }
         }
 
         // Playlists pinned from their card menu, so they're one press away from the top of the page.
-        if (pinnedPlaylists.isNotEmpty() && state.subTitle == null) {
+        if (pinnedPlaylists.isNotEmpty() && state.subTitle == null && !shortsFull) {
             LazyRow(
                 Modifier.padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -905,8 +915,23 @@ fun YouTubeScreen(
                 onPlay(playable)
             },
             onSignIn = {
+                codeOnHome = false
                 signInStarted = true
                 accountViewModel.startSignIn()
+            },
+            onHomeCode = { show ->
+                codeOnHome = show
+                signInStarted = show
+                if (show) accountViewModel.startSignIn() else accountViewModel.cancelSignIn()
+            },
+            shortsFull = shortsFull,
+            onShortsFull = { full ->
+                shortsFullWanted = full
+                // Always full screen: leaving it goes back to the tabs, not to the small video.
+                if (!full && YouTubeSettings.shortsFullScreen(appContext)) {
+                    headerHidden = false
+                    focusHeaderAfterBack = true
+                }
             },
             onCancelSignIn = {
                 signInStarted = false
@@ -949,7 +974,7 @@ fun YouTubeScreen(
         )
     }
     // Signing in and the account list are a card on the right edge over the dimmed page.
-    if (account.code != null) {
+    if (account.code != null && !codeOnHome) {
         OtSignInSheet(account) {
             signInStarted = false
             accountViewModel.cancelSignIn()
@@ -1052,6 +1077,9 @@ private fun Content(
     viewModel: YouTubeViewModel,
     onPlay: (YtPlayable) -> Unit,
     onSignIn: () -> Unit,
+    onHomeCode: (Boolean) -> Unit,
+    shortsFull: Boolean,
+    onShortsFull: (Boolean) -> Unit,
     onCancelSignIn: () -> Unit,
     showAccounts: Boolean,
     onSelectAccount: (Int) -> Unit,
@@ -1111,7 +1139,28 @@ private fun Content(
         !account.checked && !state.signedIn && state.subTitle == null && (state.tab.needsSignIn || state.tab == YtTab.HOME) ->
             Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = YtRed) }
 
-        state.tab.needsSignIn && !state.signedIn && state.subTitle == null -> Message(
+        state.tab == YtTab.HOME && !state.signedIn && !account.signedIn && state.subTitle == null &&
+            !YouTubeSettings.withoutAccount(context) -> SignInPage(
+            account = account,
+            requestInitialFocus = canRequestInitialFocus,
+            upFocusRequester = tabsFocus,
+            onCode = onHomeCode,
+            onWithoutAccount = {
+                needsInitialFocus = true
+                viewModel.useWithoutAccount()
+            }
+        )
+
+        // Subscriptions, channels and playlists are kept on this TV without an account.
+        state.tab.needsSignIn && state.tab != YtTab.HISTORY && !state.signedIn && state.subTitle == null && state.error == null && state.isEmpty -> Message(
+            stringResource(R.string.onetube_nothing_here),
+            stringResource(if (state.tab == YtTab.PLAYLISTS) R.string.onetube_local_playlists_empty else R.string.onetube_local_channels_empty),
+            stringResource(R.string.onetube_sign_in),
+            upFocusRequester = tabsFocus,
+            onAction = onSignIn
+        )
+
+        state.tab == YtTab.HISTORY && !state.signedIn && state.subTitle == null && !YouTubeSettings.withoutAccount(context) -> Message(
             stringResource(R.string.onetube_sign_in_to_see, stringResource(state.tab.titleRes)),
             account.error ?: stringResource(R.string.onetube_code_hint, account.url),
             stringResource(R.string.onetube_sign_in),
@@ -1130,14 +1179,6 @@ private fun Content(
             needsInitialFocus = true
             viewModel.selectTab(state.tab)
         }
-
-        state.isEmpty && !state.signedIn && state.tab == YtTab.HOME && state.subTitle == null -> Message(
-            stringResource(R.string.onetube_home_picked),
-            stringResource(R.string.onetube_home_picked_sub),
-            stringResource(R.string.onetube_sign_in),
-            upFocusRequester = tabsFocus,
-            onAction = onSignIn
-        )
 
         state.isEmpty -> Message(
             stringResource(R.string.onetube_nothing_here),
@@ -1261,7 +1302,7 @@ private fun Content(
         }
 
         state.tab == YtTab.SHORTS && state.subTitle == null && state.grid.isNotEmpty() ->
-            ShortsViewer(state.grid, viewModel, onPlay, canRequestInitialFocus, firstCardFocus, feedFocusRequested, onFeedFocusHandled) { needsInitialFocus = false }
+            ShortsViewer(state.grid, viewModel, onPlay, canRequestInitialFocus, firstCardFocus, feedFocusRequested, onFeedFocusHandled, shortsFull, onShortsFull) { needsInitialFocus = false }
 
         state.tab == YtTab.CHANNELS && state.subTitle == null -> ChannelsSplit(state, viewModel, onPlay, canRequestInitialFocus, firstCardFocus, feedFocusRequested, onFeedFocusHandled) { needsInitialFocus = false }
 
@@ -1502,6 +1543,93 @@ private fun ChannelsSplit(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Home while signed out: the code to scan, ready without pressing anything, and a way to go on
+ * without an account. The code is asked for when the page opens and dropped when you leave it.
+ */
+@Composable
+internal fun SignInPage(
+    account: YouTubeAccountState,
+    requestInitialFocus: Boolean,
+    upFocusRequester: FocusRequester?,
+    onCode: (Boolean) -> Unit,
+    onWithoutAccount: () -> Unit
+) {
+    val ask by rememberUpdatedState(onCode)
+    DisposableEffect(Unit) {
+        ask(true)
+        onDispose { ask(false) }
+    }
+    val withoutFocus = remember { FocusRequester() }
+    LaunchedEffect(requestInitialFocus) {
+        if (requestInitialFocus) {
+            delay(80)
+            runCatching { withoutFocus.requestFocus() }
+        }
+    }
+    // A code runs out after a while, and asking for one can fail; then offer a new one.
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(account.code) {
+        late = false
+        if (account.code == null) {
+            delay(8_000)
+            late = true
+        }
+    }
+    val qr = remember(account.activateLink) {
+        account.activateLink?.let { link ->
+            runCatching { QrCodeGenerator.generate(link, 480, margin = 1).asImageBitmap() }.getOrNull()
+        }
+    }
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        Row(horizontalArrangement = Arrangement.spacedBy(72.mpx), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(400.mpx).clip(RoundedCornerShape(28.mpx)).background(OtSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                if (qr != null) {
+                    Image(qr, contentDescription = stringResource(R.string.onetube_qr_sign_in), modifier = Modifier.fillMaxSize())
+                } else if (account.error == null && !late) {
+                    CircularProgressIndicator(color = YtRed)
+                }
+            }
+            Column(Modifier.width(820.mpx)) {
+                Text(stringResource(R.string.onetube_sign_in_title), color = OtInk, fontSize = 54.msp, lineHeight = 58.msp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    stringResource(R.string.onetube_scan_code_hint, account.url),
+                    color = OtInk2,
+                    fontSize = 27.msp,
+                    lineHeight = 36.msp,
+                    modifier = Modifier.padding(top = 14.mpx)
+                )
+                Text(
+                    account.code ?: "\u2026",
+                    color = OtInk,
+                    fontSize = 62.msp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(top = 18.mpx, bottom = 6.mpx)
+                )
+                if (account.code != null) {
+                    Text(stringResource(R.string.onetube_waiting_approval), color = OtInk3, fontSize = 23.msp)
+                }
+                Row(Modifier.padding(top = 30.mpx), horizontalArrangement = Arrangement.spacedBy(14.mpx)) {
+                    TabChip(stringResource(R.string.onetube_without_account), selected = false, focusRequester = withoutFocus, upFocusRequester = upFocusRequester, onClick = onWithoutAccount)
+                    if (account.code == null && (late || account.error != null)) {
+                        TabChip(stringResource(R.string.onetube_new_code), selected = false, upFocusRequester = upFocusRequester) { onCode(true) }
+                    }
+                }
+                Text(
+                    stringResource(R.string.onetube_without_account_sub),
+                    color = OtInk3,
+                    fontSize = 23.msp,
+                    lineHeight = 31.msp,
+                    modifier = Modifier.padding(top = 18.mpx)
+                )
             }
         }
     }
@@ -2021,7 +2149,7 @@ private fun YouTubeItemMenuDialog(
                 if ((isVideo || isChannel) && hasChannel) {
                     MenuRow(stringResource(R.string.onetube_block_channel), enabled = !menu.busy, onClick = onBlockChannel)
                 }
-                if (isVideo && menu.playlistId != null && menu.signedIn) {
+                if (isVideo && menu.playlistId != null && (menu.signedIn || OneTubeLibrary.isLocal(menu.playlistId))) {
                     MenuRow(stringResource(R.string.onetube_remove_from_this_playlist), enabled = !menu.busy, onClick = onRemoveFromPlaylist)
                 }
                 if (isVideo) {
@@ -2197,13 +2325,15 @@ private fun HomeStageHero(item: YtItem, viewModel: YouTubeViewModel) {
         youtubePostedTime(item.postTime, item.meta, item.author),
     ).distinct().joinToString(" · ")
     val previewsOn = YouTubeSettings.videoPreviews(context)
+    val previewOnLeft = YouTubeSettings.previewOnLeft(context)
     Box(Modifier.fillMaxWidth().height(410.mpx)) {
         // A clean, raised picture on the right (no fades); the muted video preview plays over it
         // after a pause on a card.
         val previewShape = RoundedCornerShape(28.mpx)
         Box(
             Modifier
-                .align(Alignment.CenterEnd)
+                .align(if (previewOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(start = if (previewOnLeft) 24.mpx else 0.mpx)
                 .width(730.mpx)
                 .aspectRatio(16f / 9f)
                 .otDepth(previewShape, elevation = 28.dp)
@@ -2237,6 +2367,7 @@ private fun HomeStageHero(item: YtItem, viewModel: YouTubeViewModel) {
         Column(
             Modifier
                 .align(Alignment.CenterStart)
+                .padding(start = if (previewOnLeft) 814.mpx else 0.mpx)
                 .width(880.mpx)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.mpx)) {

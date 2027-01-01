@@ -344,6 +344,55 @@ private fun DrawScope.drawModernLayoutPreview(
     }
 }
 
+/** Preview of Nuvio One's own layout: icons at the top, a picture with a banner on it, and slim rows. */
+@Composable
+fun NuvioOneLayoutPreview(
+    modifier: Modifier = Modifier,
+    accentColor: Color = NuvioTheme.colors.Primary,
+    animated: Boolean = true
+) {
+    val offset = if (!animated) null else rememberInfiniteTransition(label = "nuvioOnePreview").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(animation = tween(5700, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "nuvioOneScroll"
+    )
+    val back = NuvioTheme.colors.Background
+    LayoutPreviewFrame(modifier = modifier, background = back) {
+        val w = size.width
+        val h = size.height
+        val side = w * 0.06f
+        val picture = accentColor.copy(alpha = 0.42f)
+        drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, picture), startX = w * 0.2f, endX = w * 0.7f),
+            topLeft = Offset(w * 0.2f, 0f), size = Size(w * 0.8f, h * 0.62f)
+        )
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, back), startY = h * 0.3f, endY = h * 0.62f),
+            topLeft = Offset(0f, h * 0.3f), size = Size(w, h * 0.33f)
+        )
+        repeat(6) { i ->
+            drawCircle(if (i == 0) accentColor else accentColor.copy(alpha = 0.5f), h * 0.025f, Offset(side + h * 0.025f + i * h * 0.085f, h * 0.09f))
+        }
+        val round = CornerRadius(h * 0.03f)
+        drawRoundRect(accentColor.copy(alpha = 0.85f), Offset(side, h * 0.25f), Size(w * 0.3f, h * 0.09f), round)
+        drawRoundRect(accentColor.copy(alpha = 0.35f), Offset(side, h * 0.38f), Size(w * 0.36f, h * 0.025f), round)
+        drawRoundRect(accentColor.copy(alpha = 0.6f), Offset(side, h * 0.45f), Size(w * 0.13f, h * 0.08f), CornerRadius(h * 0.04f))
+        val shift = offset?.value ?: 0f
+        fun row(top: Float, width: Float, height: Float, by: Float) {
+            val step = width + w * 0.02f
+            for (i in 0..(w / step).toInt() + 4) {
+                val x = side + i * step - shift * step * by
+                if (x + width > 0f && x < w) drawRoundRect(
+                    accentColor.copy(alpha = if (i % 3 == 1) 0.46f else 0.28f), Offset(x, top), Size(width, height), round
+                )
+            }
+        }
+        row(h * 0.61f, w * 0.12f, h * 0.1f, 3f)
+        row(h * 0.76f, w * 0.23f, h * 0.2f, 3f)
+    }
+}
+
 /** Static landscape Continue Watching style placeholder (single card, text on art). */
 @Composable
 fun CardCwStylePreview(

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_box_keyboard">Écrire avec le clavier du téléviseur</string>
+    <string name="search_key_space">Espace</string>
+    <string name="search_key_delete">Supprimer</string>
+    <string name="search_key_clear">Effacer</string>
+    <string name="search_recent_clear_short">Effacer</string>
+    <string name="search_all_genres">Tous les genres</string>
+    <string name="search_anything_title">Cherchez ce que vous voulez</string>
+    <string name="search_anything_text">Les films, séries, chaînes, vidéos et musiques s’affichent ici pendant la saisie.</string>
+    <string name="search_anything_titles">Les films et séries s’affichent ici pendant la saisie.</string>
+    <string name="search_looking">Recherche en cours…</string>
+    <string name="search_nothing_title">Aucun résultat pour « %1$s »</string>
+    <string name="search_nothing_text">Vérifiez l’orthographe et réessayez.</string>
+    <string name="search_nothing_text_discover">Vérifiez l’orthographe, ou effacez la recherche pour revenir à Découvrir.</string>
+    <string name="search_listening">Dites un titre, une personne ou une chaîne</string>
+    <string name="search_everything">Chercher aussi les chaînes, OneTube et la musique</string>
+    <string name="search_everything_sub">La recherche depuis l’accueil et le menu montre aussi les chaînes, vidéos et chansons avec les films et séries. Désactivé : films et séries seulement.</string>
+</resources>

@@ -100,6 +100,7 @@ class SportsViewModel @Inject constructor(
             BackupOrder.groupNames(repo.channelsForPicker(), playlistId)
         }
     val follows = repo.follows
+    val rankings = repo.rankings
     val events = repo.events
     private val _now = MutableStateFlow(System.currentTimeMillis())
     val now: StateFlow<Long> = _now
@@ -150,19 +151,25 @@ class SportsViewModel @Inject constructor(
         kotlinx.coroutines.flow.combine(pageQuery.filterNotNull(), events, known, matches) { q, ev, kn, m ->
             PageInputs(q, ev, kn, m)
         },
-        kotlinx.coroutines.flow.combine(follows, settings, hasChannels) { f, s, h -> Triple(f, s, h) },
+        kotlinx.coroutines.flow.combine(follows, rankings, settings, hasChannels) { f, r, s, h -> PageRules(f, r, s, h) },
         profile,
         _now.map { it / 60_000L }.distinctUntilChanged()
     ) { a, b, id, _ ->
-        SportsPageInputs(a.q, a.events, a.known, a.matches, b.first, b.second, b.third, id, System.currentTimeMillis())
+        SportsPageInputs(a.q, a.events, a.known, a.matches, b.follows, b.settings, b.hasChannels, id, System.currentTimeMillis(), b.rankings)
     }.prepareHubPages(rowSnapshot) { input, query, rows ->
         SportsPageLists.build(repo, query, input.events, input.known, input.matches, input.follows,
-            input.settings, input.hasChannels, input.now, rows)
+            input.settings, input.hasChannels, input.now, rows, input.rankings)
     }
         // Only while the page is on screen.
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private class PageInputs(val q: SportsPageQuery, val events: List<SportsEvent>, val known: List<SportsEvent>, val matches: Map<String, List<ChannelMatch>>)
+    private class PageRules(
+        val follows: SportsFollows,
+        val rankings: TeamRankings,
+        val settings: SportsSettings,
+        val hasChannels: Boolean
+    )
 
     /** Live TV's "record early" and "record late" minutes (Settings → Live TV → Recordings). */
     val recordPadding: StateFlow<Pair<Int, Int>> = livePrefs.settings.map { it.recordPreMinutes to it.recordPostMinutes }

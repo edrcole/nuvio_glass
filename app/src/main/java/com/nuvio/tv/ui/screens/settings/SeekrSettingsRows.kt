@@ -58,6 +58,11 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.seekr.previews.android.Seekr
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 /** Settings > Playback > Seek Thumbnails: the Seekr rows. */
 @Composable
@@ -212,6 +217,13 @@ private fun KeyButton(label: Int, modifier: Modifier = Modifier, onClick: () -> 
     Button(
         onClick = onClick,
         modifier = modifier,
-        colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundElevated, contentColor = NuvioTheme.colors.TextPrimary)
+        colors = ButtonDefaults.colors(
+            containerColor = buttonGray(),
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
+        ),
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder()
     ) { Text(stringResource(label)) }
 }

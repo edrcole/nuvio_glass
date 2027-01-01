@@ -1,9 +1,11 @@
 package com.nuvio.tv.ui.screens.curio
 
+import com.nuvio.tv.ui.theme.pillControl
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -189,8 +190,9 @@ private fun RateDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .height(NuvioTheme.spacing.xxxl)
-                        .clip(RoundedCornerShape(NuvioTheme.radii.md))
-                        .background(NuvioTheme.colors.BackgroundCard)
+                        // Laid over other buttons, so nothing may show through.
+                        .clip(CircleShape)
+                        .background(NuvioTheme.colors.BackgroundElevated)
                         .padding(horizontal = NuvioTheme.spacing.xs),
                 ) {
                     DrawerOption(
@@ -222,9 +224,9 @@ private fun RateDrawer(
 /** The text and icons of the details page's Rate button and its ratings. */
 @Composable
 private fun rateContentColor(focused: Boolean): Color =
-    if (focused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
+    com.nuvio.tv.ui.theme.pillContent(focused)
 
-/** Rate on the details page: solid, with the theme color when focused, like the buttons beside it. */
+/** Rate on the details page, the same button as the ones beside it. */
 @Composable
 private fun RateChip(
     label: String,
@@ -238,7 +240,6 @@ private fun RateChip(
     onFocusChange: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
     val content = rateContentColor(focused)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -251,11 +252,7 @@ private fun RateChip(
             }
             .onFocusChanged { onFocusChange(it.isFocused) }
             .height(NuvioTheme.spacing.xxxl)
-            .clip(shape)
-            .background(if (focused) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard)
-            .then(
-                if (focused) Modifier.border(NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape) else Modifier,
-            )
+            .pillControl(focused)
             .clickable(onClick = onSelect)
             .padding(horizontal = NuvioTheme.spacing.lg),
     ) {
@@ -285,8 +282,8 @@ private fun DrawerOption(
                 focused = it.isFocused
                 onFocusChange(it.isFocused)
             }
-            .clip(RoundedCornerShape(NuvioTheme.radii.sm))
-            .background(if (focused) NuvioTheme.colors.Secondary else Color.Transparent)
+            .clip(CircleShape)
+            .background(if (focused) buttonFocusFill(NuvioTheme.colors.TextPrimary.copy(alpha = 0.18f)) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = NuvioTheme.spacing.md, vertical = 10.dp),
     ) {

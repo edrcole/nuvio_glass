@@ -61,6 +61,13 @@ internal object MusicAccountData {
         return slot
     }
 
+    /** The slot already kept for the account going by [names], or null when it has none yet. */
+    @Synchronized
+    fun knownSlot(names: Collection<String>): String? {
+        val best = names.firstOrNull() ?: return null
+        return (accounts.firstOrNull { best in it.names } ?: accounts.firstOrNull { names.containsAll(it.names) })?.slot
+    }
+
     @Synchronized
     fun use(slot: String) {
         if (slot == _slot.value) return

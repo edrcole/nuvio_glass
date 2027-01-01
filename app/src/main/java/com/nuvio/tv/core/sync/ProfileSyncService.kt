@@ -25,6 +25,10 @@ import javax.inject.Singleton
 private const val TAG = "ProfileSyncService"
 private const val PROFILE_PULL_MIN_INTERVAL_MS = 10_000L
 
+/** Of the profiles [here], those still [unsent] that the [account] has no profile for. */
+internal fun unsentProfiles(unsent: Set<Int>, here: List<UserProfile>, account: List<UserProfile>): List<UserProfile> =
+    here.filter { p -> p.id in unsent && account.none { it.id == p.id } }
+
 internal data class ProfilePullFreshness(
     val userId: String? = null,
     val pulledAtMs: Long = 0L
@@ -49,8 +53,21 @@ class ProfileSyncService @Inject constructor(
     private val postgrest: Postgrest,
     private val profileManager: ProfileManager,
     private val liveTvPreferences: LiveTvPreferences,
-    private val syncClientIdentity: SyncClientIdentity
+    private val syncClientIdentity: SyncClientIdentity,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
 ) {
+    /** Profiles made on this TV that the account doesn't have yet, by account. */
+    private val unsent by lazy { context.getSharedPreferences("profiles_unsent", android.content.Context.MODE_PRIVATE) }
+
+    private fun unsentIds(userId: String): Set<Int> = unsent.getStringSet(userId, null).orEmpty().mapNotNullTo(HashSet()) { it.toIntOrNull() }
+
+    /** Sends the list with the new profile [id]. If that fails, it is sent again before the account's list is next taken over. */
+    suspend fun pushCreated(id: Int): Result<Unit> {
+        val userId = (authManager.authState.value as? AuthState.FullAccount)?.userId
+        if (userId != null) unsent.edit().putStringSet(userId, (unsentIds(userId) + id).mapTo(HashSet()) { "$it" }).apply()
+        return pushToRemote().onSuccess { if (userId != null) unsent.edit().remove(userId).apply() }
+    }
+
     private val pullMutex = Mutex()
     private var pullFreshness = ProfilePullFreshness()
     private var lastPulledProfiles = emptyList<UserProfile>()
@@ -64,9 +81,10 @@ class ProfileSyncService @Inject constructor(
         }
     }
 
-    suspend fun pushToRemote(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun pushToRemote(): Result<Unit> = push(profileManager.profiles.value)
+
+    private suspend fun push(profiles: List<UserProfile>): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val profiles = profileManager.profiles.value
 
             val params = buildJsonObject {
                 put("p_client_max_profiles", ProfileManager.MAX_PROFILES)
@@ -114,7 +132,7 @@ class ProfileSyncService @Inject constructor(
 
                 Log.d(TAG, "pullFromRemote: fetched ${remote.size} profiles from Supabase")
 
-                val profiles = remote.map { entry ->
+                val account = remote.map { entry ->
                     UserProfile(
                         id = entry.profileIndex,
                         name = entry.name,
@@ -127,6 +145,12 @@ class ProfileSyncService @Inject constructor(
                         profileBackgroundUrl = entry.profileBackgroundUrl
                     )
                 }
+
+                // Not deleted elsewhere: made here, and never arrived. Taking the list over would delete them.
+                val missing = if (account.isEmpty() || userId == null) emptyList() else unsentProfiles(unsentIds(userId), profileManager.profiles.value, account)
+                val profiles = account + missing
+                if (userId != null && missing.isEmpty() && account.isNotEmpty()) unsent.edit().remove(userId).apply()
+                else if (userId != null && missing.isNotEmpty()) push(profiles).onSuccess { unsent.edit().remove(userId).apply() }
 
                 if (profiles.isNotEmpty()) {
                     val previousIds = profileManager.knownProfileIds().toSet()

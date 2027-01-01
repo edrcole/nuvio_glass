@@ -2,28 +2,28 @@ package com.nuvio.tv.livetv.studio
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,73 +31,131 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.nuvio.tv.R
+import com.nuvio.tv.livetv.community.pillRing
+import com.nuvio.tv.livetv.community.ringColor
+import com.nuvio.tv.livetv.community.upTo
 import com.nuvio.tv.livetv.data.ChannelSlot
 import com.nuvio.tv.livetv.data.CustomChannelDef
-import com.nuvio.tv.livetv.ui.GuideGlassEdge
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.focusedSecondaryTextColor
 import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.formatClock
-import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.uiText
 
 @Composable
-private fun DayButtons(s: ChannelStudioState, enabled: Boolean) {
+private fun DayButtons(s: ChannelStudioState) {
     val picked = remember { FocusRequester() }
     Row(
-        Modifier.padding(bottom = 10.dp).entersOn(picked),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Modifier.padding(bottom = 10.dp).upTo(s) { "tab-${s.tab}" }.entersOn(picked),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         DAY_SHORT.forEachIndexed { i, label ->
             val on = s.day == i
             StudioButton(
-                s, "day-$i", uiText(label),
-                Modifier.widthIn(min = 54.dp).then(if (on) Modifier.focusRequester(picked) else Modifier),
-                idle = if (on) slotColor() else guideSurface(),
-                idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary,
-                enabled = enabled, onFocus = { s.day = i }, onClick = { s.day = i }
+                s, "day-$i", uiText(label), Modifier.widthIn(min = 52.dp).then(if (on) Modifier.focusRequester(picked) else Modifier),
+                on = on, onFocus = { s.day = i }, onClick = { s.day = i }
             )
         }
     }
 }
 
 @Composable
-internal fun SlotsTab(s: ChannelStudioState, vm: ChannelStudioViewModel, use24h: Boolean) {
+internal fun SlotsTab(s: ChannelStudioState, vm: ChannelStudioViewModel, actions: StudioActions, use24h: Boolean) {
     val def = s.working()
     val editing = s.slot != null
     val plan by produceState<StudioDay?>(null, def, s.day) { value = vm.day(def, s.day) }
     val selected = s.slot?.id ?: s.focused?.takeIf { it.startsWith("sl-") }?.removePrefix("sl-")
     Column(Modifier.fillMaxSize()) {
-        DayButtons(s, enabled = !editing)
+        if (!editing) {
+            DayHero(s, vm, plan, def.plan.slots.firstOrNull { it.id == selected }, use24h, Modifier.fillMaxWidth().weight(1f))
+            DayButtons(s)
+        }
         DayBar(s, def, plan, selected, use24h)
         when {
             s.choosingTitle -> StudioPanel(Modifier.fillMaxWidth().weight(1f)) { TitleChooser(s) }
             editing -> StudioPanel(Modifier.fillMaxWidth().weight(1f)) { SlotEditor(s, def, use24h) }
-            else -> Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                SlotList(s, use24h, Modifier.weight(1f))
-                // With a video open, the day is told under it instead.
-                if (!s.watch.on) StudioPanel(Modifier.width(270.dp).fillMaxHeight()) {
-                    DaySummary(s, vm, plan, def.plan.slots.firstOrNull { it.id == selected }, use24h)
+            else -> SlotCards(s, actions, use24h)
+        }
+    }
+}
+
+/** Over the picture: the highlighted time slot and what is next in it, or the day. */
+@Composable
+private fun DayHero(s: ChannelStudioState, vm: ChannelStudioViewModel, plan: StudioDay?, slot: ChannelSlot?, use24h: Boolean, modifier: Modifier) {
+    val def = s.def
+    val day = if (slot != null && s.day !in slot.days && slot.days.isNotEmpty()) slot.days.min() else s.day
+    val other by produceState<StudioDay?>(null, def, day, s.day) { value = if (day == s.day) null else vm.day(def, day) }
+    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.BottomStart) {
+        val roomy = maxHeight >= 150.dp * LocalDensity.current.fontScale
+        val across = (maxWidth / 150.dp).toInt().coerceIn(1, 4)
+        Column(Modifier.padding(bottom = 15.dp)) {
+            if (slot == null) {
+                val count = def.plan.slots.count { s.day in it.days }
+                LiveText(uiText(DAY_LONG[s.day]), color = Color.White, size = 33.sp, weight = FontWeight.Bold, lineHeight = 36.sp)
+                LiveText(
+                    when {
+                        count == 0 -> stringResource(if (def.shuffle) R.string.studio_no_slots_shuffled else R.string.studio_no_slots_in_order)
+                        else -> pluralStringResource(if (def.shuffle) R.plurals.studio_slots_then_shuffled else R.plurals.studio_slots_then_in_order, count, count)
+                    }, Modifier.padding(top = 5.dp), color = Color.White, size = 13.sp, weight = FontWeight.Medium
+                )
+                val titles = def.titleKeys.size
+                LiveText(if (titles == 1) uiText("%1\$d title, %2\$d videos", titles, def.entries.size) else uiText("%1\$d titles, %2\$d videos", titles, def.entries.size), Modifier.padding(top = 2.dp), color = Color(0xFFC9CCD1), size = 13.sp)
+                return@Column
+            }
+            val name = studioTitleName(s, slot.what)
+            LiveText(stringResource(R.string.studio_day_at, uiText(DAY_LONG[day]), minuteText(slot.atMinute, use24h)), Modifier.padding(bottom = 6.dp), color = Color.White, size = 12.5.sp, weight = FontWeight.SemiBold)
+            val logo = if (slot.what == ChannelSlot.MOVIES) null else s.pictureOf(slot.what, logo = true)
+            var missing by remember(logo) { mutableStateOf(logo == null) }
+            if (missing) LiveText(name, color = Color.White, size = 33.sp, weight = FontWeight.Bold, lineHeight = 36.sp)
+            else AsyncImage(logo, name, Modifier.widthIn(max = 280.dp).height(55.dp), contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onError = { missing = true })
+            LiveText(slotLine(def, slot) + ", " + studioLengthText(def.slotLengthMs(slot)), Modifier.padding(top = 6.dp), color = Color.White, size = 13.sp, weight = FontWeight.Medium)
+            val current = (if (day == s.day) plan else other) ?: return@Column
+            val next = current.shows.filter { it.slotId == slot.id && it.startMs >= current.startMs }
+            if (roomy && next.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+                next.take(across).forEach { show ->
+                    val entry = def.entries.getOrNull(show.index) ?: return@forEach
+                    Column(Modifier.widthIn(max = 130.dp)) {
+                        LiveText(formatClock(show.startMs, use24h), color = Color.White, size = 11.5.sp, weight = FontWeight.SemiBold)
+                        LiveText(if (entry.season != null) entry.title.ifBlank { "S${entry.season} E${entry.episode}" } else entry.parentTitle.ifBlank { entry.title }, color = Color(0xFFD6D9DD), size = 11.5.sp)
+                    }
                 }
+                if (next.size > across) LiveText("+${next.size - across}", color = Color.White, size = 11.5.sp, weight = FontWeight.SemiBold)
             }
         }
     }
+}
+
+/** When it plays and how much, such as "Every day, 4 episodes". */
+@Composable
+private fun slotLine(def: CustomChannelDef, slot: ChannelSlot): String = daysDisplay(slot.days) + ", " + when {
+    !slot.what.startsWith("series:") -> uiText("Movie")
+    slot.episodes == 1 -> uiText("%1\$d episode", slot.episodes)
+    else -> uiText("%1\$d episodes", slot.episodes)
 }
 
 /** The whole day on one bar: set times in the theme color, the any time mix in between. */
@@ -105,9 +163,8 @@ internal fun SlotsTab(s: ChannelStudioState, vm: ChannelStudioViewModel, use24h:
 private fun DayBar(s: ChannelStudioState, def: CustomChannelDef, plan: StudioDay?, selected: String?, use24h: Boolean) {
     val fontScale = LocalDensity.current.fontScale
     val late = def.plan.slots.filter { s.day in it.days }.mapNotNull { def.clashOf(it)?.second?.id }.toSet()
-    val resting = slotColor()
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).background(guideSurface())
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(6.dp))
     ) {
         val day = plan ?: return@BoxWithConstraints
         val length = (day.endMs - day.startMs).toFloat()
@@ -115,18 +172,15 @@ private fun DayBar(s: ChannelStudioState, def: CustomChannelDef, plan: StudioDay
             val width = maxWidth * ((block.endMs - block.startMs) / length)
             val slotted = block.slotId != null
             val on = slotted && block.slotId == selected
-            val shape = RoundedCornerShape(10.dp)
+            val shape = RoundedCornerShape(6.dp)
             val fromBefore = block.shows.first().startMs < day.startMs
             Box(
                 Modifier.offset(x = maxWidth * ((block.startMs - day.startMs) / length))
                     .width((width - 2.dp).coerceAtLeast(1.dp)).fillMaxHeight()
                     .alpha(if (slotted && fromBefore) 0.6f else 1f)
                     .clip(shape)
-                    .background(if (on) NuvioTheme.colors.Secondary else if (slotted) resting else Color.Transparent)
-                    .border(
-                        if (block.slotId in late) 2.dp else 1.dp,
-                        if (block.slotId in late) NuvioTheme.colors.Warning else GuideGlassEdge, shape
-                    ),
+                    .background(if (on) NuvioTheme.colors.Secondary else if (slotted) Color(0xFF3A3B40) else Color(0xFF121214))
+                    .then(if (block.slotId in late) Modifier.border(2.dp, NuvioTheme.colors.Warning, shape) else Modifier),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (width >= 48.dp * fontScale) LiveText(
@@ -153,43 +207,52 @@ private fun DayBar(s: ChannelStudioState, def: CustomChannelDef, plan: StudioDay
 private fun TimeLead(text: String, focused: Boolean) =
     LiveText(text, Modifier.widthIn(min = 66.dp), color = focusedSecondaryTextColor(focused), size = 14.sp)
 
+/** The time slots side by side, the ones on this day first. */
 @Composable
-private fun SlotList(s: ChannelStudioState, use24h: Boolean, modifier: Modifier) {
+private fun SlotCards(s: ChannelStudioState, actions: StudioActions, use24h: Boolean) {
     val def = s.def
     val slots = def.plan.slots.sortedWith(compareBy({ s.day !in it.days }, { it.atMinute }))
-    StudioList(s, slots.map { "sl-${it.id}" } + "newslot", modifier.fillMaxHeight()) {
+    val ids = slots.map { "sl-${it.id}" } + "newslot"
+    val state = rememberLazyListState((ids.indexOf(s.want) - 1).coerceAtLeast(0))
+    LaunchedEffect(s.want, ids) {
+        val index = ids.indexOf(s.want)
+        if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem((index - 1).coerceAtLeast(0))
+    }
+    // The room at the ends is for the highlight's ring.
+    LazyRow(
+        Modifier.offset(x = (-7).dp).fillMaxWidth(), state, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
         items(slots, key = { it.id }) { slot ->
-            val movie = !slot.what.startsWith("series:")
-            val clash = def.clashOf(slot)
-            val daysLabel = daysDisplay(slot.days)
-            val lengthLabel = studioLengthText(def.slotLengthMs(slot))
-            val subText = if (movie) uiText("%1\$s, one movie, about %2\$s", daysLabel, lengthLabel)
-                else if (slot.episodes == 1) uiText("%1\$s, %2\$d episode, about %3\$s", daysLabel, slot.episodes, lengthLabel)
-                else uiText("%1\$s, %2\$d episodes, about %3\$s", daysLabel, slot.episodes, lengthLabel)
-            StudioRow(
-                s, "sl-${slot.id}", studioTitleName(s, slot.what),
-                sub = subText,
-                value = when {
-                    s.day !in slot.days -> uiText("Not on %1\$s", uiText(DAY_LONG[s.day]))
-                    clash?.second?.id == slot.id -> uiText("Starts late")
-                    else -> null
-                },
-                lead = { TimeLead(minuteText(slot.atMinute, use24h), it) }
-            ) { s.editSlot(slot) }
-        }
-        if (slots.isEmpty()) item("empty") {
-            StudioHint(
-                uiText("No time slots yet, so your shows and movies play all day. Add one to put something on at a set time."),
-                Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            )
+            val face = s.faceOf(slot.what)
+            val picture = s.pictureOf(face)
+            if (picture == null && face != null) LaunchedEffect(face) { actions.load(face) }
+            val here = s.day in slot.days
+            val late = def.clashOf(slot)?.second?.id == slot.id
+            StudioPicture(s, "sl-${slot.id}", Modifier.width(164.dp), studioTitleName(s, slot.what), slotLine(def, slot), { s.editSlot(slot) }) { focused ->
+                Box(Modifier.fillMaxWidth().height(88.dp).pillRing(focused, ringColor(), 7.dp).clip(CardShape).background(Color(0xFF17171A))) {
+                    if (picture != null) AsyncImage(picture, null, Modifier.fillMaxSize().alpha(if (here) 1f else .4f), contentScale = ContentScale.Crop)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.42f to Color.Transparent, 1f to Color.Black.copy(alpha = .78f))))
+                    LiveText(minuteText(slot.atMinute, use24h), Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 4.dp), color = Color.White, size = 15.sp, weight = FontWeight.Bold)
+                    if (!here || late) Box(Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = .76f), RoundedCornerShape(bottomStart = 6.dp)).padding(horizontal = 7.dp, vertical = 3.dp)) {
+                        LiveText(if (!here) uiText("Not on %1\$s", uiText(DAY_SHORT[s.day])) else uiText("Starts late"), color = if (here) NuvioTheme.colors.Warning else Color.White, size = 10.sp, weight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
         item("newslot") {
-            StudioRow(s, "newslot", uiText("Add a time slot"), lead = {
-                Box(Modifier.widthIn(min = 66.dp)) { StudioIcon(Icons.Default.Add, focusedTextColor(it), 20.dp) }
-            }) { s.newSlot() }
+            StudioPicture(
+                s, "newslot", Modifier.width(164.dp), uiText("Add a time slot"), stringResource(if (slots.isEmpty()) R.string.studio_until_then else R.string.studio_set_time), { s.newSlot() }
+            ) { focused ->
+                Box(
+                    Modifier.fillMaxWidth().height(88.dp).pillRing(focused, ringColor(), 7.dp).background(Color(0xFF17171A), CardShape).border(1.dp, Color.White.copy(alpha = .16f), CardShape),
+                    contentAlignment = Alignment.Center
+                ) { StudioIcon(Icons.Default.Add, Color.White, 28.dp) }
+            }
         }
     }
 }
+
+private val CardShape = RoundedCornerShape(7.dp)
 
 /** Beside the list: what plays in the highlighted slot, or the day at a glance. */
 @Composable
@@ -282,19 +345,12 @@ private fun ColumnScope.SlotEditor(s: ChannelStudioState, def: CustomChannelDef,
                 onClick = wait
             )
         }
-        Column(Modifier.width(if (s.watch.on) 292.dp else 390.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.width(if (s.watch.on) 292.dp else 390.dp).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp)) {
             StudioHint(uiText("Days"), Modifier.padding(bottom = 4.dp))
-            Row(Modifier.fillMaxWidth().focusGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DAY_SHORT.forEachIndexed { i, label ->
                     val on = i in slot.days
-                    StudioItem(
-                        s, "xd-$i", Modifier.weight(1f),
-                        idle = if (on) slotColor() else guideSurface(),
-                        idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary, edge = true,
-                        onClick = { s.toggleSlotDay(i) }
-                    ) { _, text ->
-                        LiveText(uiText(label), Modifier.padding(vertical = 8.dp), color = text, size = 12.sp, weight = FontWeight.SemiBold, align = TextAlign.Center)
-                    }
+                    StudioButton(s, "xd-$i", uiText(label), Modifier.weight(1f), on = on, compact = true) { s.toggleSlotDay(i) }
                 }
             }
             if (clash != null) Row(
@@ -315,7 +371,7 @@ private fun ColumnScope.SlotEditor(s: ChannelStudioState, def: CustomChannelDef,
                 },
                 Modifier.padding(top = 8.dp)
             )
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 StudioButton(s, "x-save", uiText(if (s.slotIsNew) "Add" else "Done"), Modifier.weight(1f), onClick = s::keepSlot)
                 if (!s.slotIsNew) StudioButton(s, "x-del", uiText("Remove"), onClick = s::removeSlot)
                 StudioButton(s, "x-no", uiText("Cancel"), onClick = { s.back() })
@@ -357,7 +413,7 @@ internal fun PreviewTab(s: ChannelStudioState, vm: ChannelStudioViewModel, use24
     val def = s.def
     val plan by produceState<StudioDay?>(null, def, s.day) { value = vm.day(def, s.day) }
     Column(Modifier.fillMaxSize()) {
-        DayButtons(s, enabled = true)
+        DayButtons(s)
         val day = plan ?: return@Column
         if (day.shows.isEmpty()) StudioHint(uiText("Nothing plays yet. Add a show or movie first."), Modifier.padding(10.dp))
         StudioList(s, day.shows.indices.map { "pv-$it" }, Modifier.fillMaxWidth().weight(1f)) {
@@ -371,14 +427,12 @@ internal fun PreviewTab(s: ChannelStudioState, vm: ChannelStudioViewModel, use24
                 StudioRow(
                     s, "pv-$i", entry.parentTitle.ifBlank { def.name }, sub,
                     value = if (show.slotId != null) uiText("Time slot") else studioLengthText(show.durationMs),
+                    selected = show.slotId != null, onFocus = { s.previewed = entry.titleKey },
                     lead = { focused ->
                         TimeLead(formatClock(show.startMs, use24h), focused)
-                        Box(
-                            Modifier.size(7.dp).clip(CircleShape).background(
-                                if (show.slotId == null) Color.Transparent
-                                else if (focused) focusedTextColor(true) else NuvioTheme.colors.Secondary
-                            )
-                        )
+                        Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1D1D20))) {
+                            s.pictureOf(entry.titleKey)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        }
                     }
                 ) {
                     if (show.slotId != null) { s.tab = StudioTab.SLOTS; s.focusOn("sl-${show.slotId}") }

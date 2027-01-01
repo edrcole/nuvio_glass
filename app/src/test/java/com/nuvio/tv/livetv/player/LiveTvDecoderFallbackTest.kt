@@ -69,6 +69,34 @@ class LiveTvDecoderFallbackTest {
         assertFalse(policy.retryAfterBackgroundStop("c", "video/hevc"))
     }
 
+    @Test fun `a choppy software decoder gives the hardware one more chance per channel`() {
+        val policy = LiveTvDecoderFallback()
+        assertTrue(policy.fallBack("c", "video/avc", false))
+        assertTrue(policy.retryBecauseChoppy("c"))
+        assertFalse(policy.usesSoftware("c", "video/avc"))
+        assertTrue(policy.fallBack("c", "video/avc", false))
+        assertFalse(policy.retryBecauseChoppy("c"))
+        assertTrue(policy.usesSoftware("c", "video/avc"))
+        policy.reset()
+        assertTrue(policy.retryBecauseChoppy("c"))
+        assertFalse(policy.retryBecauseChoppy(null))
+    }
+
+    @Test fun `only video that keeps losing many frames counts as choppy`() {
+        val video = ChoppySoftwareVideo()
+        // As in the report: 50 frames lost every two to three seconds.
+        assertFalse(video.dropped(50, 2_500))
+        assertFalse(video.dropped(50, 2_500))
+        assertFalse(video.dropped(50, 2_500))
+        assertTrue(video.dropped(50, 2_500))
+        video.reset()
+        repeat(20) { assertFalse(video.dropped(50, 60_000)) }
+        assertFalse(video.dropped(50, 6_000))
+        assertFalse(video.dropped(1, 30_000))
+        assertFalse(video.dropped(50, 6_000))
+        assertFalse(video.dropped(50, 0))
+    }
+
     @Test fun `unknown failure following a known format gets one conservative software attempt`() {
         val policy = LiveTvDecoderFallback()
         assertTrue(policy.fallBack("c", "video/hevc", false))

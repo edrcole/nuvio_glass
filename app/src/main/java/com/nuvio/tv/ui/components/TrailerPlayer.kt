@@ -104,6 +104,9 @@ fun TrailerPlayer(
     exit: ExitTransition = fadeOut(animationSpec = tween(250)),
     trailerPlayerPool: TrailerPlayerPool? = null
 ) {
+    // The small window plays already: only a trailer that was asked for plays, and that one covers it.
+    @Suppress("NAME_SHADOWING")
+    val isPlaying = isPlaying && !com.nuvio.tv.smallwindow.SmallWindow.quietsPreviews
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val activityLifecycleOwner = remember(context) { context as? androidx.lifecycle.LifecycleOwner ?: lifecycleOwner }
@@ -133,6 +136,7 @@ fun TrailerPlayer(
     var letterboxZoom by remember(trailerUrl) { mutableFloatStateOf(incomingHandoff?.letterboxZoom ?: 1f) }
     var letterboxZoomLocked by remember(trailerUrl) { mutableStateOf(incomingHandoff?.letterboxZoom != null) }
     val letterboxDetectionEnabled = autoCropLetterbox || detectLetterbox
+    val idleController = com.nuvio.tv.ui.screens.ambient.LocalAmbientIdleController.current
     // The trailer fades in already at its locked framing: holding the fade until the
     // letterbox zoom locks (or ~1s elapses) removes the visible mid-intro zoom jump.
     // The poster/backdrop underneath stays put meanwhile, so nothing flashes black.
@@ -259,6 +263,8 @@ fun TrailerPlayer(
                 delay(LetterboxDetector.SAMPLE_INTERVAL_MS)
                 if (LetterboxDetector.isSampleWindowOver(player.currentPosition, player.duration)) break
                 if (!player.isPlaying) continue
+                // A grab holds up the drawing thread: not while the remote is being used.
+                if (idleController?.isIdleFor(LETTERBOX_SAMPLE_IDLE_MS) == false) continue
                 val textureView = playerViewRef.value?.videoSurfaceView as? TextureView ?: continue
                 val bar = sampler.sample(textureView) ?: continue
                 letterboxZoom = tracker.onSample(bar) ?: continue
@@ -471,3 +477,5 @@ private fun Rect.coversView(viewWidth: Int, viewHeight: Int): Boolean {
 }
 
 private const val FULL_SCREEN_SOURCE_COVERAGE = 0.95f
+
+private const val LETTERBOX_SAMPLE_IDLE_MS = 700L

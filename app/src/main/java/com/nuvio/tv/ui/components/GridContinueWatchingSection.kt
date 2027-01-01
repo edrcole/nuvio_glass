@@ -70,8 +70,6 @@ fun GridContinueWatchingSection(
     useEpisodeThumbnails: Boolean = true,
     cardStyle: ContinueWatchingCardStyle = ContinueWatchingCardStyle.CARD,
     cornerRadius: Dp = NuvioTheme.radii.md,
-    posterCardWidth: Dp? = null,
-    posterCardHeight: Dp? = null,
     isUpcomingSection: Boolean = false,
     /** False for a row whose cards have no details page (YouTube videos). */
     showDetailsOption: Boolean = true,
@@ -84,7 +82,7 @@ fun GridContinueWatchingSection(
     savedFocusedItemKey: String? = null
 ) {
     if (items.isEmpty()) return
-    val upcomingWidthScale = rememberUpcomingHomeRowScale()
+    val card = rememberHomeCard { if (isUpcomingSection) it.upcoming else HomeCardChoice(cardStyle) } ?: HomeCard(cardStyle, 220.dp, 124.dp)
 
     var optionsItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastRequestedFocusIndex by remember { mutableIntStateOf(-1) }
@@ -216,7 +214,7 @@ fun GridContinueWatchingSection(
                     onLongPress = stableOnLongPress,
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                     useEpisodeThumbnails = useEpisodeThumbnails,
-                    cardStyle = cardStyle,
+                    cardStyle = card.style,
                     cornerRadius = cornerRadius,
                     isFocused = isCardFocused,
                     isUpcomingCard = isUpcomingSection,
@@ -231,18 +229,8 @@ fun GridContinueWatchingSection(
                                 onItemFocused(index)
                             }
                         },
-                    cardWidth = when {
-                        isUpcomingSection -> UPCOMING_SCHEDULE_CARD_WIDTH * upcomingWidthScale
-                        cardStyle == ContinueWatchingCardStyle.POSTER -> posterCardWidth ?: posterCardHeight?.let { it * (2f / 3f) } ?: 120.dp
-                        cardStyle == ContinueWatchingCardStyle.WIDE -> 320.dp
-                        else -> 220.dp
-                    },
-                    imageHeight = when {
-                        isUpcomingSection -> 124.dp
-                        cardStyle == ContinueWatchingCardStyle.POSTER -> posterCardHeight ?: posterCardWidth?.let { it * 1.5f } ?: 180.dp
-                        cardStyle == ContinueWatchingCardStyle.WIDE -> 128.dp
-                        else -> 124.dp
-                    }
+                    cardWidth = card.width,
+                    imageHeight = card.height
                 )
             }
         }

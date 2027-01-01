@@ -257,7 +257,7 @@ class ServerCatalog @Inject constructor(
         private const val SEARCH_LIMIT = 30
         private const val DETAILS_BUFFER = 16
         private const val RESUME_ID = "resume"
-        private const val COLLECTION_PREFIX = "collection:"
+        private const val COLLECTION_PREFIX = ServerLibrary.COLLECTION_ROW_PREFIX
         private const val SEARCH_PREFIX = "search."
         private val SEARCH_KINDS = listOf(ServerMediaKind.MOVIE, ServerMediaKind.SERIES)
         private const val BASE_URL_PREFIX = "nuvio-server://"

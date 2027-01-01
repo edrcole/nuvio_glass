@@ -166,4 +166,33 @@
         <item quantity="one">%1$s con esta película</item>
         <item quantity="other">%1$s con esta película</item>
     </plurals>
+    <string name="community_all_languages">Todos los idiomas</string>
+    <string name="community_lang_first">Primero %1$s, después los demás idiomas</string>
+    <string name="community_lang_only">Solo %1$s</string>
+    <string name="community_lang_none">Todavía no hay nada en este idioma.</string>
+    <string name="community_lang_yours">%1$s (el tuyo)</string>
+    <string name="community_see_map">Ver el Road Map</string>
+    <string name="community_see_channel">Ver el canal</string>
+    <string name="community_translated">Traducido del %1$s</string>
+    <string name="community_written">En %1$s</string>
+    <string name="community_no_translation">En %1$s. La traducción no está disponible en este momento.</string>
+    <string name="community_show_original">Mostrar original</string>
+    <string name="community_translate">Traducir</string>
+    <string name="studio_day_at">%1$s a las %2$s</string>
+    <string name="studio_no_slots_shuffled">Sin franjas horarias, todo el día en orden aleatorio</string>
+    <string name="studio_no_slots_in_order">Sin franjas horarias, todo el día en orden</string>
+    <string name="studio_set_time">Algo a una hora fija</string>
+    <string name="studio_until_then">Hasta entonces, todo se emite durante el día</string>
+    <string name="studio_all_seasons">Todas las temporadas</string>
+    <string name="studio_select_all">Seleccionar todo</string>
+    <string name="studio_deselect_all">Quitar todo</string>
+    <string name="studio_release">Versión</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">%1$d franja horaria, el resto del día en orden aleatorio</item>
+        <item quantity="other">%1$d franjas horarias, el resto del día en orden aleatorio</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">%1$d franja horaria, el resto del día en orden</item>
+        <item quantity="other">%1$d franjas horarias, el resto del día en orden</item>
+    </plurals>
 </resources>

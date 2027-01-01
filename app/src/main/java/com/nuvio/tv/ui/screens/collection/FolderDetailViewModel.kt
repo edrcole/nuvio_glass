@@ -1055,12 +1055,13 @@ class FolderDetailViewModel @Inject constructor(
             tmdbCollectionSourceResolver.resolve(source, page).collect { result ->
                 when (result) {
                     is NetworkResult.Success -> {
+                        val shown = com.nuvio.tv.kids.KidsRatings.row(result.data)
                         val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
                         val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
                         _uiState.update { s ->
                             val tabs = s.tabs.toMutableList()
                             val currentRow = tabs.getOrNull(tabIndex)?.catalogRow
-                            val filteredData = result.data.filteredForRelease(
+                            val filteredData = shown.filteredForRelease(
                                 hideUnreleased = s.hideUnreleasedContent,
                                 treatMissingDateAsUnreleased = true
                             )
@@ -1118,12 +1119,13 @@ class FolderDetailViewModel @Inject constructor(
             traktPublicListSourceResolver.resolve(source, page).collect { result ->
                 when (result) {
                     is NetworkResult.Success -> {
+                        val shown = com.nuvio.tv.kids.KidsRatings.row(result.data)
                         val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
                         val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
                         _uiState.update { s ->
                             val tabs = s.tabs.toMutableList()
                             val currentRow = tabs.getOrNull(tabIndex)?.catalogRow
-                            val filteredData = result.data.filteredForRelease(
+                            val filteredData = shown.filteredForRelease(
                                 hideUnreleased = s.hideUnreleasedContent,
                                 treatMissingDateAsUnreleased = true
                             )

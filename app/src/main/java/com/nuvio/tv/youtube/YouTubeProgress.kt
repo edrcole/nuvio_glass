@@ -53,7 +53,67 @@ object YouTubeProgress {
     private const val PREFS = "youtube_progress"
     /** Videos taken off Home's Continue Watching row by hand. Nothing else reads this list. */
     private const val HIDDEN_PREFS = "youtube_progress_hidden"
+    private const val SPLIT_PREFS = "youtube_progress_profiles"
     const val ID_PREFIX = "youtube:"
+
+    /** The oldest videos go once a profile's list is longer than this. */
+    internal const val MAX_SAVED = 1_000
+
+    @Volatile private var profile = 1
+
+    private fun progressFile(id: Int = profile) = if (id <= 1) PREFS else "${PREFS}_p$id"
+    private fun hiddenFile(id: Int = profile) = if (id <= 1) HIDDEN_PREFS else "${HIDDEN_PREFS}_p$id"
+
+    /**
+     * Each profile keeps its own list. There used to be one for the whole TV, so the profiles that
+     * exist when this first runs each start with a copy of it and nobody loses their place.
+     */
+    fun setProfile(context: Context, id: Int, existing: Collection<Int>) {
+        runCatching {
+            val split = context.getSharedPreferences(SPLIT_PREFS, Context.MODE_PRIVATE)
+            if (!split.getBoolean("done", false)) {
+                existing.filter { it > 1 }.forEach { other ->
+                    copy(context, PREFS, progressFile(other))
+                    copy(context, HIDDEN_PREFS, hiddenFile(other))
+                }
+                split.edit().putBoolean("done", true).commit()
+            }
+        }.onFailure { Log.w(TAG, "couldn't give each profile its own list", it) }
+        profile = id
+        _changes.value = _changes.value + 1
+    }
+
+    private fun copy(context: Context, from: String, to: String) {
+        val target = context.getSharedPreferences(to, Context.MODE_PRIVATE).edit()
+        context.getSharedPreferences(from, Context.MODE_PRIVATE).all.forEach { (key, value) ->
+            when (value) {
+                is String -> target.putString(key, value)
+                is Long -> target.putLong(key, value)
+            }
+        }
+        target.commit()
+    }
+
+    /** Profile ids are used again, so a deleted profile must not leave its list behind. */
+    fun removeProfile(context: Context, id: Int) {
+        if (id <= 1) return
+        listOf(progressFile(id), hiddenFile(id)).forEach {
+            context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    /** Forgets everything watched on this TV by the profile in use. The YouTube account is left alone. */
+    fun clear(context: Context) {
+        listOf(progressFile(), hiddenFile()).forEach {
+            context.applicationContext.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+        _changes.value = _changes.value + 1
+    }
+
+    /** The ids to drop so that at most [max] stay, oldest first. */
+    internal fun oldest(saved: Map<String, Long>, max: Int): List<String> =
+        if (saved.size <= max) emptyList()
+        else saved.entries.sortedBy { it.value }.take(saved.size - max).map { it.key }
 
     /** Each report to YouTube is a few requests; once every this often is plenty. */
     private const val REPORT_EVERY_MS = 20_000L
@@ -141,7 +201,15 @@ object YouTubeProgress {
                 (poster?.takeIf { it.isNotBlank() } ?: previous?.poster)
                     ?.let { put(KEY_POSTER, it) }
             }
-            prefs.edit().putString(videoId, json.toString()).apply()
+            val edit = prefs.edit().putString(videoId, json.toString())
+            if (previous == null) {
+                val saved = prefs.all
+                if (saved.size > MAX_SAVED) {
+                    oldest(saved.mapValues { (id, raw) -> parse(id, raw as? String)?.lastWatched ?: 0L }, MAX_SAVED)
+                        .filter { it != videoId }.forEach(edit::remove)
+                }
+            }
+            edit.apply()
             _changes.value = _changes.value + 1
         }.onFailure { Log.w(TAG, "couldn't save $videoId locally", it) }
     }
@@ -155,7 +223,7 @@ object YouTubeProgress {
     fun hideFromContinueWatching(context: Context, contentIdOrVideoId: String?) {
         val videoId = contentIdOrVideoId?.removePrefix(ID_PREFIX)?.takeIf { it.isNotBlank() } ?: return
         runCatching {
-            context.applicationContext.getSharedPreferences(HIDDEN_PREFS, Context.MODE_PRIVATE)
+            context.applicationContext.getSharedPreferences(hiddenFile(), Context.MODE_PRIVATE)
                 .edit().putLong(videoId, System.currentTimeMillis()).apply()
             _changes.value = _changes.value + 1
         }.onFailure { Log.w(TAG, "couldn't hide $videoId", it) }
@@ -163,21 +231,21 @@ object YouTubeProgress {
 
     private fun unhideFromContinueWatching(context: Context, videoId: String) {
         runCatching {
-            val hidden = context.getSharedPreferences(HIDDEN_PREFS, Context.MODE_PRIVATE)
+            val hidden = context.getSharedPreferences(hiddenFile(), Context.MODE_PRIVATE)
             if (hidden.contains(videoId)) hidden.edit().remove(videoId).apply()
         }
     }
 
     private fun hiddenFromContinueWatching(context: Context): Set<String> =
         runCatching {
-            context.applicationContext.getSharedPreferences(HIDDEN_PREFS, Context.MODE_PRIVATE).all.keys.toSet()
+            context.applicationContext.getSharedPreferences(hiddenFile(), Context.MODE_PRIVATE).all.keys.toSet()
         }.getOrDefault(emptySet())
 
     /** How much of the video you've watched, 0 to 100, from this device. */
     fun localPercent(context: Context, videoId: String?): Int {
         if (videoId == null) return 0
         val entry = runCatching {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val prefs = context.applicationContext.getSharedPreferences(progressFile(), Context.MODE_PRIVATE)
             parse(videoId, prefs.getString(videoId, null))
         }.getOrNull() ?: return 0
         return entry.percent
@@ -186,7 +254,7 @@ object YouTubeProgress {
     /** Everything with a saved place, newest first. */
     fun history(context: Context, limit: Int = 60): List<YouTubeHistoryItem> {
         val prefs = runCatching {
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            context.applicationContext.getSharedPreferences(progressFile(), Context.MODE_PRIVATE)
         }.getOrNull() ?: return emptyList()
         return prefs.all.asSequence()
             .mapNotNull { (id, value) -> parse(id, value as? String) }
@@ -311,7 +379,7 @@ object YouTubeProgress {
     }
 
     private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(progressFile(), Context.MODE_PRIVATE)
 
     private fun parse(videoId: String, raw: String?): YouTubeHistoryItem? {
         if (raw.isNullOrBlank()) return null

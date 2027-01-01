@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.stateIn
 @HiltViewModel
 class RemoteGuideViewModel @Inject constructor(
     val store: RemoteControlStore,
+    val watch: com.nuvio.tv.link.WatchRemote,
+    val watchInstaller: com.nuvio.tv.link.install.WatchInstaller,
     preferences: LiveTvPreferences
 ) : ViewModel() {
     val liveSettings = preferences.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LiveTvSettings())

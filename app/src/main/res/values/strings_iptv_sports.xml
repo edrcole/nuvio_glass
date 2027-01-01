@@ -131,4 +131,9 @@
     <string name="iptv_sports_search_hint">"Search teams and leagues"</string>
     <string name="iptv_sports_person_hint">"A player, driver, fighter or team"</string>
     <string name="iptv_sports_last_met">"Last met %1$s"</string>
+    <string name="iptv_sports_games_on_my_sports">"Games on My Sports"</string>
+    <string name="iptv_sports_follow_all_games">"All games"</string>
+    <string name="iptv_sports_follow_top25_only">"Top 25 only"</string>
+    <string name="iptv_sports_top25_only_help">"Top 25 only shows games where either team is in the current poll. Teams you follow directly, reminders and single-game alerts still stay. The league page in All Events still shows every game."</string>
+    <string name="iptv_sports_rankings_unavailable">"Rankings aren\'t available yet for %1$s. Top 25 games will appear when they load."</string>
 </resources>

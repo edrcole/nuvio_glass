@@ -25,7 +25,8 @@ internal class SportsPageInputs(
     val settings: SportsSettings,
     val hasChannels: Boolean,
     val profile: Int,
-    val now: Long
+    val now: Long,
+    val rankings: TeamRankings = emptyMap()
 ) {
     fun prediction(): SportsPageQuery? = when {
         events.isEmpty() -> null
@@ -41,7 +42,7 @@ internal class SportsPageInputs(
     fun replacements(previous: SportsPageInputs): SportsUpdates? {
         if (profile != previous.profile || settings != previous.settings || follows != previous.follows ||
             hasChannels != previous.hasChannels || now / 60_000 != previous.now / 60_000 ||
-            matches !== previous.matches) return null
+            rankings != previous.rankings || matches !== previous.matches) return null
         val changes = SportsUpdates()
         fun compare(before: List<SportsEvent>, after: List<SportsEvent>, updates: MutableMap<String, SportsEvent>): Boolean {
             if (before === after) return true

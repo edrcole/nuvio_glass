@@ -130,4 +130,9 @@
     <string name="iptv_sports_search_hint">"Buscar times e ligas"</string>
     <string name="iptv_sports_person_hint">"Um jogador, piloto, lutador ou time"</string>
     <string name="iptv_sports_last_met">"Último confronto: %1$s"</string>
+    <string name="iptv_sports_games_on_my_sports">"Jogos em Meus Esportes"</string>
+    <string name="iptv_sports_follow_all_games">"Todos os jogos"</string>
+    <string name="iptv_sports_follow_top25_only">"Apenas Top 25"</string>
+    <string name="iptv_sports_top25_only_help">"Apenas Top 25 mostra jogos em que pelo menos um dos times está no ranking atual. Times seguidos diretamente, lembretes e alertas de jogo individual continuam. A página da liga em Todos os eventos ainda mostra todos os jogos."</string>
+    <string name="iptv_sports_rankings_unavailable">"Os rankings ainda não estão disponíveis para %1$s. Os jogos do Top 25 aparecerão quando forem carregados."</string>
 </resources>

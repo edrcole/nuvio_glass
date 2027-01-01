@@ -111,7 +111,7 @@ class HomeRowChannelsTest {
         runCurrent(); f.counted.reads.set(0)
         repeat(20) { i ->
             f.settings.value = f.settings.value.copy(
-                infoBannerSeconds = i, homeRowTitle = "Title $i", homeRowCompact = i % 2 == 0,
+                infoBannerSeconds = i, homeRowTitle = "Title $i",
                 homeRowShowNext = i % 2 == 0, homeRowOpensGuide = i % 2 == 0,
                 homeRowAboveContinueWatching = i % 2 == 0, homeRowHiddenProfiles = setOf(i),
                 use24HourClock = i % 2 == 0

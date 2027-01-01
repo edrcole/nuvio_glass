@@ -177,7 +177,8 @@ class YouTubePlayerViewModel @Inject constructor(
             result.fold(
                 onSuccess = { (meta, signed) ->
                     val hidden = meta.channelId?.let { cid -> YouTubeSettings.hiddenChannels(context).any { it.first == cid } } == true
-                    _state.update { it.copy(info = toInfo(id, meta), loading = false, signedIn = signed, channelHidden = hidden) }
+                    val info = toInfo(id, meta).let { if (signed) it else it.copy(subscribed = OneTubeLibrary.isSubscribed(context, it.channelId)) }
+                    _state.update { it.copy(info = info, loading = false, signedIn = signed, channelHidden = hidden) }
                 },
                 onFailure = {
                     Log.e(TAG, "couldn't load details for $id", it)
@@ -267,6 +268,13 @@ class YouTubePlayerViewModel @Inject constructor(
             _state.update { it.copy(message = text(R.string.onetube_no_channel_sub)) }
             return
         }
+        val info = _state.value.info
+        if (!_state.value.signedIn && info != null) {
+            if (subscribed) OneTubeLibrary.unsubscribe(context, channel)
+            else OneTubeLibrary.subscribe(context, OwnChannel(channel, info.author, info.authorImage))
+            _state.update { it.copy(info = info.copy(subscribed = !subscribed), message = text(if (subscribed) R.string.onetube_unsubscribed else R.string.onetube_subscribed)) }
+            return
+        }
         act(if (subscribed) text(R.string.onetube_unsubscribed) else text(R.string.onetube_subscribed),
             { if (subscribed) media.unsubscribeObserve(channel) else media.subscribeObserve(channel) },
             { it.copy(subscribed = !subscribed) })
@@ -297,7 +305,7 @@ class YouTubePlayerViewModel @Inject constructor(
     fun loadPlaylists() {
         val info = _state.value.info ?: return
         if (!_state.value.signedIn) {
-            _state.update { it.copy(message = text(R.string.onetube_sign_in_first)) }
+            _state.update { it.copy(playlists = OneTubeLibrary.choices(context, info.videoId, text(R.string.onetube_watch_later)), message = null) }
             return
         }
         _state.update { it.copy(playlists = null, loading = true, message = null) }
@@ -319,6 +327,10 @@ class YouTubePlayerViewModel @Inject constructor(
         val info = _state.value.info ?: return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
+                if (OneTubeLibrary.isLocal(row.id)) return@withContext runCatching {
+                    if (row.contains) OneTubeLibrary.take(context, row.id, info.videoId)
+                    else OneTubeLibrary.add(context, row.id, row.title, OwnVideo(info.videoId, info.title, info.author))
+                }
                 runCatching {
                     val call = if (row.contains) media.removeFromPlaylistObserve(row.id, info.videoId)
                     else media.addToPlaylistObserve(row.id, info.videoId)
@@ -350,6 +362,7 @@ class YouTubePlayerViewModel @Inject constructor(
 
     /** Loads the comments in the chosen order. Does nothing if that order is already showing. */
     fun loadComments(newest: Boolean = _state.value.commentsSort == 1) {
+        if (com.nuvio.tv.kids.KidsProfiles.on) return _state.update { it.copy(message = text(R.string.onetube_comments_off)) }
         val info = _state.value.info ?: return
         val sort = if (newest) 1 else 0
         if (_state.value.commentsSort == sort && _state.value.comments.isNotEmpty()) return
@@ -442,7 +455,7 @@ class YouTubePlayerViewModel @Inject constructor(
                     media.getMetadata(id)?.suggestions.orEmpty()
                         .flatMap { it.mediaItems.orEmpty() }
                         .mapNotNull { it.toRelated() }
-                        .filter { it.videoId != id }
+                        .filter { it.videoId != id && com.nuvio.tv.kids.KidsProfiles.tubeChannel(it.channelId) }
                 }
             }
             if (gen != relatedGen) return@launch
