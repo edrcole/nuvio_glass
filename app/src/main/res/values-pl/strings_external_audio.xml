@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_external_source_choose">Dźwięk z innego źródła</string>
+    <string name="audio_external_source_choose_help">Inny język lub lepszy dźwięk</string>
+    <string name="audio_external_source_other">Wybierz inne źródło</string>
+    <string name="audio_in_this_video">W tym filmie</string>
+    <string name="audio_from_other_source">Z innego źródła: %1$s</string>
+    <string name="audio_external_source_all">Wszystkie</string>
+    <string name="audio_external_source_no_language">Nie podano języka</string>
+    <string name="audio_external_source_same_version">Ta sama wersja</string>
+    <string name="audio_external_source_getting">Pobieranie dźwięku. Film odtwarza się dalej.</string>
+    <string name="audio_external_source_not_opened">Nie udało się otworzyć. Spróbuj innego.</string>
+    <string name="audio_external_source_looking">Szukanie źródeł...</string>
+    <string name="audio_external_source_none">Nie znaleziono źródeł z użytecznym dźwiękiem.</string>
+    <string name="audio_auto_sync">Synchronizuj automatycznie</string>
+    <string name="audio_auto_sync_help">Dopasowuje go do własnego dźwięku filmu</string>
+    <string name="audio_auto_sync_running">Porównywanie obu dźwięków...</string>
+    <string name="audio_auto_sync_matched">Dopasowano. Przesunięto o %1$d ms.</string>
+    <string name="audio_auto_sync_failed">Nie udało się dopasować. Ustaw ręcznie.</string>
+    <string name="audio_merge_length_warning_shorter">To źródło jest o %1$s krótsze niż film, więc dźwięk może się rozjechać. Lepiej pasuje źródło oznaczone „Ta sama wersja”.</string>
+    <string name="audio_merge_length_warning_longer">To źródło jest o %1$s dłuższe niż film, więc dźwięk może się rozjechać. Lepiej pasuje źródło oznaczone „Ta sama wersja”.</string>
+    <plurals name="audio_external_source_left_out">
+        <item quantity="one">Nie pokazano %1$d linku, bo jego dźwięku nie da się użyć osobno (torrenty, transmisje na żywo).</item>
+        <item quantity="few">Nie pokazano %1$d linków, bo ich dźwięku nie da się użyć osobno (torrenty, transmisje na żywo).</item>
+        <item quantity="many">Nie pokazano %1$d linków, bo ich dźwięku nie da się użyć osobno (torrenty, transmisje na żywo).</item>
+        <item quantity="other">Nie pokazano %1$d linku, bo jego dźwięku nie da się użyć osobno (torrenty, transmisje na żywo).</item>
+    </plurals>
+    <string name="audio_external_source_addon">Dźwięk zewnętrzny</string>
+    <string name="audio_external_source_failed">Nie udało się odtworzyć tego źródła dźwięku. Używany jest własny dźwięk tego wideo.</string>
+    <string name="audio_external_source_unsupported">Tego źródła nie można użyć do dźwięku w aktywnym odtwarzaczu. Użyj zwykłego pliku wideo w standardowym odtwarzaczu.</string>
+    <string name="licenses_attributions_directmux_title">Nuvio-DirectMux</string>
+    <string name="licenses_attributions_directmux_body">Obsługa oddzielnego źródła dźwięku zaadaptowana z Nuvio-DirectMux autorstwa CRaulD, używana na licencji GNU General Public License v3.0 i zmieniona dla Nuvio TV.</string>
+    <string name="audio_external_source_surround">5.1 lub 7.1</string>
+    <string name="audio_external_source_stereo">Stereo</string>
+    <string name="audio_external_source_lossless">Bezstratny</string>
+    <string name="audio_external_source_every">Pokaż wszystkie źródła (%1$d)</string>
+    <string name="audio_external_source_every_help">Więcej kopii z tymi samymi językami i dźwiękiem</string>
+    <string name="audio_external_source_clear">Wyczyść filtry</string>
+    <string name="audio_external_source_no_match">Żadne źródło nie pasuje do tych filtrów.</string>
+    <string name="audio_external_source_not_in_it">To źródło jednak nie ma dźwięku w tym języku: %1$s. Dostępne: %2$s.</string>
+    <string name="audio_external_source_unnamed">To źródło podaje: %1$s, ale nie ma dźwięku we wszystkich tych językach i nie wskazuje, który zawiera.</string>
+</resources>

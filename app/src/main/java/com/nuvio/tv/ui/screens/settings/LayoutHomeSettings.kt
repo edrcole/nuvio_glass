@@ -43,7 +43,6 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.ui.components.ClassicLayoutPreview
@@ -63,11 +62,12 @@ internal fun LayoutHomeLayoutSection(
             .settingsOptionRow(firstHomeLayoutFocusRequester),
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
     ) {
-        listOf(HomeLayout.MODERN, HomeLayout.GRID, HomeLayout.CLASSIC).forEachIndexed { index, layout ->
+        val chosen = HomeLayoutChoice.of(uiState.selectedLayout, uiState.nuvioOneHome)
+        HomeLayoutChoice.entries.forEachIndexed { index, choice ->
             LayoutCard(
-                layout = layout,
-                isSelected = uiState.selectedLayout == layout,
-                onClick = { onEvent(LayoutSettingsEvent.SelectLayout(layout)) },
+                choice = choice,
+                isSelected = choice == chosen,
+                onClick = { onEvent(LayoutSettingsEvent.SelectLayout(choice)) },
                 modifier = Modifier
                     .weight(1f)
                     .then(if (index == 0) Modifier.focusRequester(firstHomeLayoutFocusRequester) else Modifier)
@@ -311,7 +311,7 @@ internal fun LayoutSidebarSection(
 
 @Composable
 private fun LayoutCard(
-    layout: HomeLayout,
+    choice: HomeLayoutChoice,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -360,16 +360,20 @@ private fun LayoutCard(
                     .fillMaxWidth()
                     .height(112.dp)
             ) {
-                when (layout) {
-                    HomeLayout.CLASSIC -> ClassicLayoutPreview(
+                when (choice) {
+                    HomeLayoutChoice.NUVIO_ONE -> com.nuvio.tv.ui.components.NuvioOneLayoutPreview(
                         modifier = Modifier.fillMaxWidth(),
                         animated = animatePreview
                     )
-                    HomeLayout.GRID -> GridLayoutPreview(
+                    HomeLayoutChoice.CLASSIC -> ClassicLayoutPreview(
                         modifier = Modifier.fillMaxWidth(),
                         animated = animatePreview
                     )
-                    HomeLayout.MODERN -> ModernLayoutPreview(
+                    HomeLayoutChoice.GRID -> GridLayoutPreview(
+                        modifier = Modifier.fillMaxWidth(),
+                        animated = animatePreview
+                    )
+                    HomeLayoutChoice.MODERN -> ModernLayoutPreview(
                         modifier = Modifier.fillMaxWidth(),
                         animated = animatePreview
                     )
@@ -393,11 +397,8 @@ private fun LayoutCard(
                     )
                 }
                 Text(
-                    text = when (layout) {
-                        HomeLayout.CLASSIC -> stringResource(R.string.layout_classic)
-                        HomeLayout.GRID -> stringResource(R.string.layout_grid)
-                        HomeLayout.MODERN -> stringResource(R.string.layout_modern)
-                    },
+                    text = stringResource(choice.title),
+                    maxLines = 1,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isSelected || isFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary
                 )
@@ -419,91 +420,5 @@ private fun CatalogChip(
         selected = isSelected,
         onClick = onClick,
         multiSelect = true
-    )
-}
-
-@Composable
-private fun DiscoverLocationRow(
-    selectedLocation: DiscoverLocation,
-    rememberedLocation: DiscoverLocation,
-    onLocationSelected: (DiscoverLocation) -> Unit
-) {
-    val sectionEnabled = selectedLocation != DiscoverLocation.OFF
-    var dialogOpen by remember { mutableStateOf(false) }
-
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_show_discover),
-        subtitle = stringResource(R.string.layout_show_discover_sub),
-        checked = sectionEnabled,
-        onToggle = {
-            onLocationSelected(
-                when (selectedLocation) {
-                    DiscoverLocation.OFF -> rememberedLocation
-                    DiscoverLocation.IN_SEARCH,
-                    DiscoverLocation.IN_SIDEBAR -> DiscoverLocation.OFF
-                }
-            )
-        }
-    )
-    if (sectionEnabled) {
-        val currentLabel = when (selectedLocation) {
-            DiscoverLocation.IN_SIDEBAR -> stringResource(R.string.layout_discover_location_in_sidebar)
-            DiscoverLocation.IN_SEARCH -> stringResource(R.string.layout_discover_location_in_search)
-            DiscoverLocation.OFF -> ""
-        }
-        SettingsActionRow(
-            title = stringResource(R.string.layout_discover_location_action),
-            subtitle = null,
-            value = currentLabel,
-            onClick = { dialogOpen = true }
-        )
-    }
-
-    if (dialogOpen) {
-        DiscoverLocationDialog(
-            selectedLocation = selectedLocation,
-            onLocationSelected = { location ->
-                onLocationSelected(location)
-                dialogOpen = false
-            },
-            onDismiss = { dialogOpen = false }
-        )
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun DiscoverLocationDialog(
-    selectedLocation: DiscoverLocation,
-    onLocationSelected: (DiscoverLocation) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val options = listOf(
-        SettingsPickerOption(
-            DiscoverLocation.IN_SEARCH,
-            stringResource(R.string.layout_discover_location_in_search),
-            stringResource(R.string.layout_discover_location_in_search_desc)
-        ),
-        SettingsPickerOption(
-            DiscoverLocation.IN_SIDEBAR,
-            stringResource(R.string.layout_discover_location_in_sidebar),
-            stringResource(R.string.layout_discover_location_in_sidebar_desc)
-        )
-    )
-
-    val effectiveSelected = if (selectedLocation == DiscoverLocation.OFF) {
-        DiscoverLocation.IN_SEARCH
-    } else {
-        selectedLocation
-    }
-
-    SettingsSingleChoiceDialog(
-        title = stringResource(R.string.layout_discover_location_dialog_title),
-        options = options,
-        selectedValue = effectiveSelected,
-        onOptionSelected = onLocationSelected,
-        onDismiss = onDismiss,
-        width = 460.dp,
-        maxHeight = 320.dp
     )
 }

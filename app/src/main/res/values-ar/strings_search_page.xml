@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_box_keyboard">الكتابة بلوحة مفاتيح التلفاز</string>
+    <string name="search_key_space">مسافة</string>
+    <string name="search_key_delete">حذف</string>
+    <string name="search_key_clear">مسح</string>
+    <string name="search_recent_clear_short">مسح</string>
+    <string name="search_all_genres">كل الأنواع</string>
+    <string name="search_anything_title">ابحث عن أي شيء</string>
+    <string name="search_anything_text">تظهر الأفلام والمسلسلات والقنوات ومقاطع الفيديو والموسيقى هنا أثناء الكتابة.</string>
+    <string name="search_anything_titles">تظهر الأفلام والمسلسلات هنا أثناء الكتابة.</string>
+    <string name="search_looking">ما زال البحث جاريًا…</string>
+    <string name="search_nothing_title">لم يُعثر على شيء لـ “%1$s”</string>
+    <string name="search_nothing_text">تحقق من الإملاء وحاول مرة أخرى.</string>
+    <string name="search_nothing_text_discover">تحقق من الإملاء، أو امسح البحث للعودة إلى الاستكشاف.</string>
+    <string name="search_listening">قل عنوانًا أو اسم شخص أو قناة</string>
+    <string name="search_everything">البحث أيضًا في القنوات وOneTube والموسيقى</string>
+    <string name="search_everything_sub">يعرض البحث من الرئيسية والقائمة القنوات ومقاطع الفيديو والأغاني مع الأفلام والمسلسلات. عند الإيقاف: الأفلام والمسلسلات فقط.</string>
+</resources>

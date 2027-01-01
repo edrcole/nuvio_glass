@@ -180,7 +180,7 @@ internal fun LibraryDownloadCard(
             text = card.title,
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextPrimary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         // The sub-line says what the poster stands for: "3 episodes", or the episode's own name
@@ -194,7 +194,7 @@ internal fun LibraryDownloadCard(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = NuvioTheme.colors.TextSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

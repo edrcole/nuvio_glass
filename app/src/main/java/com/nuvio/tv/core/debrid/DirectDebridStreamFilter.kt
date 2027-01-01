@@ -62,7 +62,7 @@ object DirectDebridStreamFilter {
         DebridStreamLanguage.HI to listOf("hin", "hindi"),
         DebridStreamLanguage.IT to listOf("ita", "italian", "italiano"),
         DebridStreamLanguage.ES to listOf("spa", "esp", "spanish", "espanol", "castellano"),
-        DebridStreamLanguage.FR to listOf("fre", "french", "truefrench"),
+        DebridStreamLanguage.FR to listOf("fre", "fra", "french", "truefrench"),
         DebridStreamLanguage.DE to listOf("ger", "deu", "german", "deutsch"),
         DebridStreamLanguage.PT to listOf("portuguese", "portugues"),
         DebridStreamLanguage.PL to listOf("pol", "polish"),
@@ -415,6 +415,12 @@ object DirectDebridStreamFilter {
         return resolutionTokens.firstOrNull { (regex, _) -> regex.containsMatchIn(normalized) }?.second
     }
 
+    /** How recordings from a cinema, and copies sent out before the release, are named. */
+    private val CAM_NAMES = listOf("cam", "hdcam", "hqcam", "camrip", "hdcamrip", "cam-rip")
+    private val TS_NAMES = listOf("ts", "hdts", "hd-ts", "telesync", "tsrip")
+    private val TC_NAMES = listOf("tc", "hdtc", "hd-tc", "telecine")
+    private val SCR_NAMES = listOf("scr", "dvdscr", "webscr", "bdscr", "screener")
+
     private fun streamQuality(parsedQuality: String?, searchText: String): DebridStreamQuality {
         val text = listOfNotNull(parsedQuality, searchText).joinToString(" ").lowercase()
         return when {
@@ -426,10 +432,10 @@ object DirectDebridStreamFilter {
             text.contains("hd-rip") || text.contains("hcrip") -> DebridStreamQuality.HD_RIP
             text.contains("dvdrip") -> DebridStreamQuality.DVDRIP
             text.contains("hdtv") -> DebridStreamQuality.HDTV
-            text.hasToken("cam") -> DebridStreamQuality.CAM
-            text.hasToken("ts") -> DebridStreamQuality.TS
-            text.hasToken("tc") -> DebridStreamQuality.TC
-            text.hasToken("scr") -> DebridStreamQuality.SCR
+            CAM_NAMES.any { text.hasToken(it) } -> DebridStreamQuality.CAM
+            TS_NAMES.any { text.hasToken(it) } -> DebridStreamQuality.TS
+            TC_NAMES.any { text.hasToken(it) } -> DebridStreamQuality.TC
+            SCR_NAMES.any { text.hasToken(it) } -> DebridStreamQuality.SCR
             else -> DebridStreamQuality.UNKNOWN
         }
     }
@@ -504,6 +510,49 @@ object DirectDebridStreamFilter {
                 normalized == it.label.lowercase() ||
                 normalized in languageAliases[it].orEmpty()
         }
+    }
+
+    /** A language code or name as its selectable two-letter code, or null for none/multi/unknown. */
+    fun normalizedLanguageCode(value: String?): String? {
+        val raw = value?.trim()?.lowercase().orEmpty()
+        if (raw.isEmpty()) return null
+        languageFor(raw)?.takeIf { it != DebridStreamLanguage.MULTI && it != DebridStreamLanguage.UNKNOWN }
+            ?.let { return it.code }
+        val tag = java.util.Locale.forLanguageTag(raw).language?.lowercase().orEmpty()
+        return DebridStreamLanguage.entries.firstOrNull {
+            it.code == tag && it != DebridStreamLanguage.MULTI && it != DebridStreamLanguage.UNKNOWN
+        }?.code
+    }
+
+    /** The concrete languages a release labels itself with (parsed metadata and its release name). */
+    fun streamLanguages(stream: Stream): Set<DebridStreamLanguage> {
+        val out = LinkedHashSet<DebridStreamLanguage>()
+        val parsed = stream.clientResolve?.stream?.raw?.parsed
+        parsed?.languages.orEmpty().forEach { value ->
+            languageFor(value)?.takeIf { it != DebridStreamLanguage.MULTI && it != DebridStreamLanguage.UNKNOWN }
+                ?.let(out::add)
+        }
+        val languageText = languageSearchText(stream)
+        languageRegexes.forEach { (language, regex) ->
+            if (language != DebridStreamLanguage.MULTI && language != DebridStreamLanguage.UNKNOWN &&
+                regex.containsMatchIn(languageText)) out.add(language)
+        }
+        return out
+    }
+
+    fun streamMatchesLanguage(stream: Stream, code: String): Boolean {
+        val wanted = normalizedLanguageCode(code) ?: return false
+        return streamLanguages(stream).any { it.code == wanted }
+    }
+
+    /** Whether an audio track's language metadata or label names [code]. */
+    fun textMatchesLanguage(value: String?, code: String): Boolean {
+        val wanted = normalizedLanguageCode(code) ?: return false
+        val text = value?.trim().orEmpty()
+        if (text.isEmpty()) return false
+        if (normalizedLanguageCode(text) == wanted) return true
+        val regex = languageRegexes.firstOrNull { it.first.code == wanted }?.second ?: return false
+        return regex.containsMatchIn(text.lowercase())
     }
 
     // Release group: the word after the last hyphen of a file or release name, with codec, source and

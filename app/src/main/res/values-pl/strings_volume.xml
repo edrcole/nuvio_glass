@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="volume_section">Głośność</string>
+    <string name="volume_section_desc">Wzmocnienie, tryb nocny i wyrównanie głośności</string>
+    <string name="volume_even">Wyrównaj głośność</string>
+    <string name="volume_even_help">Utrzymuje kanały i filmy na podobnym poziomie, więc przy zmianie nie trzeba sięgać po pilota. Dźwięk Dolby i DTS wysyłany do soundbara lub amplitunera pozostaje bez zmian.</string>
+    <string name="volume_even_live">Telewizja na żywo i OneTube</string>
+    <string name="volume_even_all">Wszystko</string>
+    <string name="volume_even_value">Wyrównaj głośność: %1$s</string>
+    <string name="volume_boost_help">Sprawia, że filmy, seriale i OneTube są głośniejsze, a szczyty są ograniczane, żeby nie było zniekształceń.</string>
+    <string name="volume_boost_keep">Zachowaj wzmocnienie dla następnego filmu</string>
+    <string name="volume_boost_keep_help">Gdy wyłączone, wzmocnienie wybrane w odtwarzaczu kończy się razem z filmem.</string>
+    <string name="remote_group_arrows">Strzałki i OK</string>
+    <string name="remote_group_back">Wstecz, Menu i Info</string>
+    <string name="remote_group_channels">Kanały i program</string>
+    <string name="remote_group_playback">Odtwarzanie</string>
+    <string name="remote_group_colors">Kolory i cyfry</string>
+    <string name="remote_group_extra">Twoje dodatkowe przyciski</string>
+    <string name="remote_group_changed">Zmieniono: %1$d</string>
+    <string name="remote_find_fix">Znajdź i napraw</string>
+</resources>

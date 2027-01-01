@@ -1,5 +1,9 @@
 package com.nuvio.tv.core.tracking
 
+import kotlinx.coroutines.flow.Flow
+
+internal const val TRACKING_COMPLETION_BAR_PERCENT = 80.0
+
 enum class TrackingScrobbleAction(val wireValue: String) {
     START("start"),
     PAUSE("pause"),
@@ -47,7 +51,14 @@ data class TrackingHistoryItem(
 
 data class TrackingScrobbleEvent(
     val media: TrackingMediaReference,
-    val progressPercent: Double
+    val progressPercent: Double,
+    val positionSeconds: Long? = null,
+    val durationSeconds: Long? = null,
+    val contentEndPercent: Double? = null,
+    val sessionless: Boolean = false,
+    val hasPlaybackSession: Boolean = false,
+    val startProgressPercent: Double? = null,
+    val playbackId: Long = 0L
 )
 
 data class TrackingMutationResult(
@@ -93,6 +104,10 @@ interface TrackingListWriter {
 interface TrackingHistoryWriter {
     val providerId: TrackingProviderId
 
+    /** Set by a writer whose service may not be a watch progress source, so marks reach it while connected. */
+    val isConnected: Flow<Boolean>?
+        get() = null
+
     suspend fun addToHistory(
         profileId: Int,
         items: Collection<TrackingHistoryItem>
@@ -102,6 +117,11 @@ interface TrackingHistoryWriter {
         profileId: Int,
         items: Collection<TrackingMediaReference>
     ): TrackingMutationResult
+
+    suspend fun removeWatchedFromHistory(
+        profileId: Int,
+        items: Collection<TrackingHistoryItem>
+    ): TrackingMutationResult = removeFromHistory(profileId, items.map(TrackingHistoryItem::media))
 }
 
 interface TrackingScrobbler {

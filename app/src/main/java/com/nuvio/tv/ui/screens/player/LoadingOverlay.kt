@@ -62,6 +62,8 @@ fun LoadingOverlay(
     progress: Float? = null,
     /** Shown instead of the backdrop and title when the same video starts again partway through. */
     heldFrame: HeldVideoFrame? = null,
+    /** A OneTube video's own picture: shown full screen, with no title, until the video itself is there. */
+    still: String? = null,
     modifier: Modifier = Modifier
 ) {
     var logoLoadFailed by remember(logoUrl) { mutableStateOf(false) }
@@ -70,7 +72,7 @@ fun LoadingOverlay(
     AnimatedVisibility(
         visible = visible,
         // The held picture is already what is on screen, so it must not fade in from black.
-        enter = fadeIn(animationSpec = tween(if (heldFrame != null) 0 else 250)),
+        enter = fadeIn(animationSpec = tween(if (heldFrame != null || !still.isNullOrBlank()) 0 else 250)),
         exit = fadeOut(animationSpec = tween(200)),
         modifier = modifier
     ) {
@@ -83,6 +85,16 @@ fun LoadingOverlay(
                     contentScale = if (heldFrame.fillsScreen) ContentScale.Crop else ContentScale.Fit
                 )
                 LoadingIndicator()
+            }
+            return@AnimatedVisibility
+        }
+        if (!still.isNullOrBlank()) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                AsyncImage(model = still, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                // Most videos are there sooner than this; a spinner that only flashes by looks like a fault.
+                var slow by remember { mutableStateOf(false) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(1_200); slow = true }
+                if (slow) LoadingIndicator()
             }
             return@AnimatedVisibility
         }

@@ -82,7 +82,7 @@ internal fun LiveLook.categoryColor(channel: LiveChannel, category: String?): Co
     groupColor(channel.groupId) ?: LiveTopic.of(category)?.color ?: LiveTopic.of(channel.group)?.color
 
 /** The usual icon for a group nobody picked one for. */
-internal fun usualGroupIcon(id: String, title: String): String = LiveTopic.of(title)?.icon ?: "folder"
+internal fun usualGroupIcon(id: String, title: String): String = com.nuvio.tv.livetv.model.GroupCategory.ofKey(id)?.icon ?: LiveTopic.of(title)?.icon ?: "folder"
 
 internal fun groupIconOf(name: String): ImageVector = when (name) {
     "news" -> Icons.Default.Newspaper

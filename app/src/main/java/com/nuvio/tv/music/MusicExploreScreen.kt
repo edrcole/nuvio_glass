@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,7 +115,6 @@ private fun ExploreStage(
 ) {
     var washSeed by remember { mutableStateOf<String?>(null) }
     StageWashEffect(state.sections.size) { washSeed }
-    val moodsLabel = stringResource(R.string.music_stage_moods_genres)
 
     LazyColumn(
         modifier = modifier
@@ -128,12 +128,28 @@ private fun ExploreStage(
                 subtitle = stringResource(R.string.music_stage_explore_sub)
             )
         }
+        exploreRows(state, { washSeed = it }, onMoodClick, onShelfItemClick)
+    }
+}
+
+/** How many entries [exploreRows] adds to a list. */
+internal fun MusicExploreState.rowCount(): Int = sections.size + charts.size + releases.size + (if (showsExtrasLoading()) 1 else 0)
+
+private fun MusicExploreState.showsExtrasLoading() = extrasLoading && releases.isEmpty() && charts.isEmpty()
+
+/** Moods and genres, the charts and the new releases, for Explore and for the page it shares with Discover. */
+internal fun LazyListScope.exploreRows(
+    state: MusicExploreState,
+    onWash: (String?) -> Unit,
+    onMoodClick: (MoodGenre) -> Unit,
+    onShelfItemClick: (HomeShelf, Int) -> Unit
+) {
         itemsIndexed(
             items = state.sections,
             key = { index, section -> "mood-section#${section.title}#$index" }
         ) { _, section ->
             Column(Modifier.fillMaxWidth().padding(bottom = 20.mpx)) {
-                StageRowLabel(title = section.title.ifBlank { moodsLabel })
+                StageRowLabel(title = section.title.ifBlank { stringResource(R.string.music_stage_moods_genres) })
                 StageCardsRow(topPadding = 28.mpx, bottomPadding = 26.mpx, bleed = 44.mpx) {
                     itemsIndexed(
                         items = section.items,
@@ -141,7 +157,7 @@ private fun ExploreStage(
                     ) { _, mood ->
                         MoodTile(
                             mood = mood,
-                            onFocus = { washSeed = it ?: mood.title },
+                            onFocus = { onWash(it ?: mood.title) },
                             onClick = { onMoodClick(mood) }
                         )
                     }
@@ -168,7 +184,7 @@ private fun ExploreStage(
                             subtitle = item.subtitle,
                             artUrl = item.thumbnailUrl,
                             menuItem = item,
-                            onFocus = { washSeed = item.thumbnailUrl },
+                            onFocus = { onWash(item.thumbnailUrl) },
                             onClick = { onShelfItemClick(shelf, index) }
                         )
                     }
@@ -190,13 +206,13 @@ private fun ExploreStage(
                         artUrl = item.thumbnailUrl,
                         wide = item.isVideo,
                         menuItem = item,
-                        onFocus = { washSeed = item.thumbnailUrl },
+                        onFocus = { onWash(item.thumbnailUrl) },
                         onClick = { onShelfItemClick(shelf, index) }
                     )
                 }
             }
         }
-        if (state.extrasLoading && state.releases.isEmpty() && state.charts.isEmpty()) {
+        if (state.showsExtrasLoading()) {
             item(key = "explore-extras-loading") {
                 Text(
                     text = stringResource(R.string.music_explore_loading),
@@ -206,7 +222,6 @@ private fun ExploreStage(
                 )
             }
         }
-    }
 }
 
 /** A chart entry: a big outlined rank number with the cover laid over its right edge. */

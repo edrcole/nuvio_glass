@@ -41,11 +41,16 @@ internal fun MusicDiscoverScreen(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onOpenRelease: (MusicRelease) -> Unit,
     onOpenArtist: (MusicRelatedArtist) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Set when Discover and Explore share this page: its rows come after the mixes. */
+    explore: MusicExploreState? = null,
+    onMoodClick: (com.music.bitchord.data.model.MoodGenre) -> Unit = {},
+    onShelfItemClick: (com.music.bitchord.data.model.HomeShelf, Int) -> Unit = { _, _ -> }
 ) {
+    val empty = curation.isEmpty && (explore == null || explore.sections.isEmpty() && explore.charts.isEmpty() && explore.releases.isEmpty())
     when {
-        loading && curation.isEmpty -> MusicLoading(modifier.fillMaxSize())
-        curation.isEmpty -> MusicEmptyState(
+        empty && (loading || explore?.loading == true) -> MusicLoading(modifier.fillMaxSize())
+        empty -> MusicEmptyState(
             title = stringResource(R.string.music_discover_learning),
             message = stringResource(R.string.music_discover_empty),
             modifier = modifier
@@ -55,7 +60,10 @@ internal fun MusicDiscoverScreen(
             onPlaySongs = onPlaySongs,
             onOpenRelease = onOpenRelease,
             onOpenArtist = onOpenArtist,
-            modifier = modifier
+            modifier = modifier,
+            explore = explore,
+            onMoodClick = onMoodClick,
+            onShelfItemClick = onShelfItemClick
         )
     }
 }
@@ -66,7 +74,10 @@ private fun DiscoverStage(
     onPlaySongs: (List<Song>, Int) -> Unit,
     onOpenRelease: (MusicRelease) -> Unit,
     onOpenArtist: (MusicRelatedArtist) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    explore: MusicExploreState?,
+    onMoodClick: (com.music.bitchord.data.model.MoodGenre) -> Unit,
+    onShelfItemClick: (com.music.bitchord.data.model.HomeShelf, Int) -> Unit
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -86,9 +97,9 @@ private fun DiscoverStage(
     }
     val hasMixes = weekly != null || radar.isNotEmpty() || capsule.isNotEmpty()
     val hasFans = curation.fansAlsoLike.isNotEmpty()
-    // Row positions in the list below: header, mix cards, fans, radar. The Release Radar card
+    // Row positions in the list below: header, mix cards, Explore's rows, fans, radar. The Release Radar card
     // has no songs of its own, so it takes focus down to the radar row.
-    val radarIndex = 1 + (if (hasMixes) 1 else 0) + (if (hasFans) 1 else 0)
+    val radarIndex = 1 + (if (hasMixes) 1 else 0) + (explore?.rowCount() ?: 0) + (if (hasFans) 1 else 0)
     val radarFocus = remember { FocusRequester() }
 
     var washSeed by remember(weekly, radar) {
@@ -183,6 +194,8 @@ private fun DiscoverStage(
                     }
                 }
             }
+
+            explore?.let { exploreRows(it, { seed -> washSeed = seed }, onMoodClick, onShelfItemClick) }
 
             if (hasFans) {
                 item(key = "fans-also-like") {

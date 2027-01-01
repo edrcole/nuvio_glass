@@ -526,8 +526,11 @@ internal fun ModernRowSection(
         if (endsWithSeeAll) row.items.list.take(HOME_ROW_SEE_ALL_AFTER) else row.items.list
     }
     val rowKey = row.key
-    val newUpcomingRow by com.nuvio.tv.livetv.calendar.CalendarHomeFeed.newUpcomingRowFlow.collectAsState()
-    val upcomingRowWidthScale = com.nuvio.tv.ui.components.rememberUpcomingHomeRowScale()
+    // Upcoming can have a style and a size of its own.
+    val upcomingCard = com.nuvio.tv.ui.components.rememberHomeCard { it.upcoming }?.takeIf { rowKey == MODERN_UPCOMING_ROW_KEY }
+    @Suppress("NAME_SHADOWING") val continueWatchingCardStyle = upcomingCard?.style ?: continueWatchingCardStyle
+    @Suppress("NAME_SHADOWING") val continueWatchingCardWidth = upcomingCard?.width ?: continueWatchingCardWidth
+    @Suppress("NAME_SHADOWING") val continueWatchingCardHeight = upcomingCard?.height ?: continueWatchingCardHeight
 
     // Per-row derived state: only invalidates when THIS row's focused index
     // changes, not when any other row's index changes in the shared map.
@@ -578,8 +581,9 @@ internal fun ModernRowSection(
         }
         val rowTitle = row.title
         val textColor = NuvioTheme.colors.TextPrimary
-        val textModifier = remember(rowTitleBottom) {
-            Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
+        val rowStart = com.nuvio.tv.launcher.LocalHomeRowStart.current
+        val textModifier = remember(rowTitleBottom, rowStart) {
+            Modifier.padding(start = rowStart, bottom = rowTitleBottom)
         }
         Row(modifier = textModifier, verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -729,7 +733,7 @@ internal fun ModernRowSection(
         }
 
         val density = LocalDensity.current
-        val rowStartPadding = 52.dp
+        val rowStartPadding = com.nuvio.tv.launcher.LocalHomeRowStart.current
         val context = LocalContext.current
         val imageLoader = context.imageLoader
 
@@ -748,18 +752,15 @@ internal fun ModernRowSection(
             continueWatchingCardHeight,
             useEpisodeThumbnails,
             blurUnwatchedEpisodes,
-            newUpcomingRow
+            continueWatchingCardStyle
         ) {
-            val isUpcomingRow = row.key == MODERN_UPCOMING_ROW_KEY && newUpcomingRow
             val cwWidthPx = with(density) {
                 continueWatchingArtworkWidth(
-                    continueWatchingCardStyle, continueWatchingCardWidth, continueWatchingCardHeight, isUpcomingRow
+                    continueWatchingCardStyle, continueWatchingCardWidth, continueWatchingCardHeight
                 ).roundToPx()
             }
             val cwHeightPx = with(density) {
-                com.nuvio.tv.ui.components.continueWatchingArtworkHeight(
-                    continueWatchingCardHeight, isUpcomingRow
-                ).roundToPx()
+                continueWatchingCardHeight.roundToPx()
             }
             fun imageUrlAndKey(item: ModernCarouselItem, widthPx: Int, heightPx: Int): Pair<String, MemoryCache.Key>? {
                 return when (val payload = item.payload) {
@@ -1012,16 +1013,12 @@ internal fun ModernRowSection(
 
                     when (val payload = item.payload) {
                         is ModernPayload.ContinueWatching -> {
-                            val isUpcoming = row.key == MODERN_UPCOMING_ROW_KEY && newUpcomingRow
+                            val isUpcoming = row.key == MODERN_UPCOMING_ROW_KEY
                             ModernContinueWatchingRowItem(
                                 payload = payload,
                                 requester = requester,
                                 isTargetItem = isTargetItem,
-                                cardWidth = (if (isUpcoming) {
-                                    com.nuvio.tv.ui.components.UPCOMING_SCHEDULE_CARD_WIDTH
-                                } else {
-                                    continueWatchingCardWidth
-                                }) * if (isUpcoming) upcomingRowWidthScale else 1f,
+                                cardWidth = continueWatchingCardWidth,
                                 imageHeight = continueWatchingCardHeight,
                                 blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                                 useEpisodeThumbnails = useEpisodeThumbnails,
@@ -1048,7 +1045,11 @@ internal fun ModernRowSection(
                                         Unit
                                     }
                                 }
-                                else -> remember(Unit) { {} }
+                                // A card with no menu of its own still offers the row's.
+                                else -> {
+                                    val rowMenu = com.nuvio.tv.launcher.LauncherRowActions.current
+                                    remember(rowMenu) { { rowMenu?.open?.invoke(); Unit } }
+                                }
                             }
                             val expandedFocusKey = when (payload) {
                                 is ModernPayload.Catalog -> payload.focusKey

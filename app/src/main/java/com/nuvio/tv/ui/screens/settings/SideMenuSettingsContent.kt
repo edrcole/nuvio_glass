@@ -95,6 +95,8 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
         it.copy(sideMenuHidden = (if (off) now + id else now - id).joinToString(","))
     }
 
+    val topMenu = com.nuvio.tv.launcher.LauncherSettings.state.collectAsStateWithLifecycle().value.newHome
+
     // What each page's row says and does.
     fun rowFor(id: String): PageRow = when (id) {
         SideMenuPages.HOME -> {
@@ -115,9 +117,8 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
         SideMenuPages.SEARCH -> PageRow("Search", "Search movies, shows, channels and On Demand", id !in hidden) { setHidden(id, id !in hidden) }
         SideMenuPages.LIBRARY -> PageRow("Library", "Your saved movies and shows", id !in hidden) { setHidden(id, id !in hidden) }
         SideMenuPages.DISCOVER -> PageRow(
-            "Discover", "Browse by genre, network and more", discover != DiscoverLocation.OFF,
-            value = when (discover) { DiscoverLocation.IN_SIDEBAR -> "In the menu"; DiscoverLocation.IN_SEARCH -> "Inside Search"; DiscoverLocation.OFF -> "Off" }
-        ) { dialog = "discover" }
+            "Discover", "Browse by genre, network and more", discover != DiscoverLocation.OFF
+        ) { scope.launch { layout.setDiscoverLocation(if (discover == DiscoverLocation.OFF) DiscoverLocation.IN_SEARCH else DiscoverLocation.OFF) } }
         SideMenuPages.CALENDAR -> {
             val mode = when { id in hidden -> "OFF"; s.calendarInMenu -> "ALWAYS"; else -> "BELL" }
             PageRow(
@@ -238,7 +239,8 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                     }
                 }
             }
-            item(key = "look") {
+            // The icons at the top of Nuvio One's Home have no line, and always fit.
+            if (!topMenu) item(key = "look") {
                 SettingsGroupCard(title = uiText("How the Menu Looks")) {
                     SettingsToggleRow(
                         title = uiText("Line Above Live TV"),
@@ -282,17 +284,6 @@ fun SideMenuSettingsContent(initialFocusRequester: FocusRequester? = null) {
                 }
                 dialog = null
             },
-            onDismiss = { dialog = null }
-        )
-        "discover" -> SettingsSingleChoiceDialog(
-            title = uiText("Discover"),
-            options = listOf(
-                SettingsPickerOption(DiscoverLocation.IN_SIDEBAR, uiText("In the menu"), uiText("Its own page in the side menu")),
-                SettingsPickerOption(DiscoverLocation.IN_SEARCH, uiText("Inside Search"), uiText("A tab on the Search page")),
-                SettingsPickerOption(DiscoverLocation.OFF, uiText("Off"), null)
-            ),
-            selectedValue = discover,
-            onOptionSelected = { v -> scope.launch { layout.setDiscoverLocation(v) }; dialog = null },
             onDismiss = { dialog = null }
         )
         "on_demand" -> SettingsSingleChoiceDialog(
@@ -414,8 +405,8 @@ fun CalendarSettingsContent(initialFocusRequester: FocusRequester? = null) {
                         { update { it.copy(calendarUpcomingRow = !it.calendarUpcomingRow) } }
                     )
                     SettingsToggleRow(
-                        uiText("New Upcoming Row"),
-                        uiText("Wide schedule cards and every show with an episode in the next 7 days. Off: the previous cards and filtering."),
+                        androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.upcoming_every_show),
+                        androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.upcoming_every_show_sub),
                         s.calendarUpcomingNewRow,
                         { update { it.copy(calendarUpcomingNewRow = !it.calendarUpcomingNewRow) } }
                     )

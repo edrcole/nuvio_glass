@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_studio_audio_language">Audiosprache</string>
+    <string name="channel_studio_audio_original">Originalsprache</string>
+    <string name="channel_studio_audio_use_channel">Kanaleinstellung verwenden</string>
+    <string name="channel_studio_audio_help">Quellen mit dieser Sprache werden zuerst versucht. Beim Start der Wiedergabe werden die echten Audiospuren geprüft.</string>
+    <string name="channel_studio_audio_title_help">Wähle Kanaleinstellung verwenden, um dem ganzen Kanal zu folgen, oder wähle eine Sprache nur für diesen Titel. Selbst gewählte Releases haben weiter Vorrang.</string>
+    <string name="channel_studio_audio_missing">%1$s ist nicht verfügbar</string>
+</resources>

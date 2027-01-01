@@ -16,7 +16,7 @@ internal fun shouldShowDiscoverInSearch(
     query: String,
     submittedQuery: String
 ): Boolean =
-    discoverLocation == DiscoverLocation.IN_SEARCH &&
+    discoverLocation != DiscoverLocation.OFF &&
         query.trim().length < MIN_SEARCH_QUERY_LENGTH &&
         submittedQuery.isBlank()
 
@@ -27,6 +27,8 @@ data class SearchUiState(
     val isSearching: Boolean = false,
     val error: String? = null,
     val catalogRows: List<CatalogRow> = emptyList(),
+    /** The search [catalogRows] are the answer to; while typing it can be behind [submittedQuery]. */
+    val catalogQuery: String = "",
     val installedAddons: List<Addon> = emptyList(),
     val discoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
     val discoverInitialized: Boolean = false,

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_box_keyboard">Escrever com o teclado da TV</string>
+    <string name="search_key_space">Espaço</string>
+    <string name="search_key_delete">Apagar</string>
+    <string name="search_key_clear">Limpar</string>
+    <string name="search_recent_clear_short">Limpar</string>
+    <string name="search_all_genres">Todos os gêneros</string>
+    <string name="search_anything_title">Pesquise o que quiser</string>
+    <string name="search_anything_text">Filmes, séries, canais, vídeos e músicas aparecem aqui enquanto você digita.</string>
+    <string name="search_anything_titles">Filmes e séries aparecem aqui enquanto você digita.</string>
+    <string name="search_looking">Ainda pesquisando…</string>
+    <string name="search_nothing_title">Nada encontrado para “%1$s”</string>
+    <string name="search_nothing_text">Confira a ortografia e tente de novo.</string>
+    <string name="search_nothing_text_discover">Confira a ortografia ou limpe a pesquisa para voltar a Descobrir.</string>
+    <string name="search_listening">Diga um título, uma pessoa ou um canal</string>
+    <string name="search_everything">Pesquisar também canais, OneTube e música</string>
+    <string name="search_everything_sub">A pesquisa pela tela inicial e pelo menu mostra canais, vídeos e músicas junto com os filmes e séries. Desligado: só filmes e séries.</string>
+</resources>

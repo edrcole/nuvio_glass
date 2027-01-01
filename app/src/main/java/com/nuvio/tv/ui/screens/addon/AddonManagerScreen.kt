@@ -112,6 +112,11 @@ import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.screens.settings.BuiltInUsenetNoticeDialog
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.contentTextDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -574,12 +579,13 @@ fun AddonManagerScreen(
                                         .focusRequester(installButtonFocusRequester)
                                         .semantics { role = Role.Button },
                                     colors = ButtonDefaults.colors(
-                                        containerColor = NuvioTheme.colors.BackgroundCard,
+                                        containerColor = buttonGray(),
                                         contentColor = NuvioTheme.colors.TextPrimary,
-                                        focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                        focusedContentColor = NuvioTheme.colors.Primary
+                                        focusedContainerColor = buttonFocusFill(),
+                                        focusedContentColor = buttonFocusInk()
                                     ),
-                                    shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                                    shape = ButtonDefaults.shape(RoundButtonShape),
+                                    border = buttonBorder()
                                 ) {
                                     Text(text = if (uiState.isInstalling) stringResource(R.string.addon_installing) else stringResource(R.string.addon_install_btn))
                                 }
@@ -1642,7 +1648,7 @@ private fun AddonCardContent(
                             enabled = isMoving || (canMove && actionsEnabled),
                             modifier = Modifier.semantics { role = Role.Button },
                             colors = ButtonDefaults.colors(
-                                containerColor = if (isMoving) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
+                                containerColor = if (isMoving) NuvioTheme.colors.Secondary else buttonGray(),
                                 contentColor = if (isMoving) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextSecondary,
                                 focusedContainerColor = if (isMoving) NuvioTheme.colors.SecondaryVariant else NuvioTheme.colors.FocusBackground,
                                 focusedContentColor = if (isMoving) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.Primary
@@ -1650,11 +1656,11 @@ private fun AddonCardContent(
                             border = ButtonDefaults.border(
                                 focusedBorder = Border(
                                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                    shape = RoundButtonShape
                                 ),
-                                focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
+                                focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundButtonShape)
                             ),
-                            shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                            shape = ButtonDefaults.shape(RoundButtonShape)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Reorder,
@@ -1672,7 +1678,7 @@ private fun AddonCardContent(
                         enabled = actionsEnabled && !isMoving,
                         modifier = removeButtonModifier.semantics { role = Role.Button },
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            containerColor = buttonGray(),
                             contentColor = NuvioTheme.colors.TextSecondary,
                             focusedContainerColor = NuvioTheme.colors.FocusBackground,
                             focusedContentColor = NuvioTheme.colors.Error
@@ -1680,11 +1686,11 @@ private fun AddonCardContent(
                         border = ButtonDefaults.border(
                             focusedBorder = Border(
                                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                shape = RoundButtonShape
                             ),
-                            focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
+                            focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundButtonShape)
                         ),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                        shape = ButtonDefaults.shape(RoundButtonShape)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
@@ -1773,12 +1779,13 @@ private fun AddonReorderButtons(
         enabled = canMoveUp,
         modifier = Modifier.semantics { role = Role.Button },
         colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            contentColor = NuvioTheme.colors.TextSecondary,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-            focusedContentColor = NuvioTheme.colors.Primary
+            containerColor = buttonGray(),
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
         ),
-        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder()
     ) {
         Icon(imageVector = Icons.Default.ArrowUpward, contentDescription = stringResource(R.string.cd_move_up))
     }
@@ -1787,12 +1794,13 @@ private fun AddonReorderButtons(
         enabled = canMoveDown,
         modifier = Modifier.semantics { role = Role.Button },
         colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            contentColor = NuvioTheme.colors.TextSecondary,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-            focusedContentColor = NuvioTheme.colors.Primary
+            containerColor = buttonGray(),
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
         ),
-        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder()
     ) {
         Icon(imageVector = Icons.Default.ArrowDownward, contentDescription = stringResource(R.string.cd_move_down))
     }

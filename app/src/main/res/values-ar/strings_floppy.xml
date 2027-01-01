@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tracking_floppy_features_title">ميزات Floppy</string>
+    <string name="tracking_floppy_features_subtitle">إعدادات خاصة بـ Floppy</string>
+    <string name="floppy_client_name">%1$s على %2$s</string>
+    <string name="floppy_tracking_description">أرسل ما تشاهده إلى خادم Floppy الخاص بك</string>
+    <string name="floppy_connected_to">متصل بـ %1$s</string>
+    <string name="floppy_connected_description">يتم إرسال التشغيل من هذا الملف الشخصي إلى Floppy. تظهر العناوين التي تنهيها في سجل Floppy.</string>
+    <string name="floppy_qr_description">رمز QR للموافقة على هذا التلفزيون في Floppy</string>
+    <string name="floppy_address_instruction">أدخل العنوان الذي تفتح به Floppy في المتصفح.</string>
+    <string name="floppy_token_instruction">في Floppy، افتح الإعدادات ثم التكاملات ثم رموز التطبيقات وأنشئ رمزًا لهذا التلفزيون.</string>
+    <string name="floppy_address_placeholder">عنوان الخادم، مثال 192.168.1.20:8000</string>
+    <string name="floppy_token_placeholder">رمز التطبيق</string>
+    <string name="floppy_http_notice">يستخدم هذا العنوان http، لذا فإن البيانات غير مشفرة. هذا مناسب لشبكتك المنزلية؛ استخدم https إذا كان الخادم متاحًا من الإنترنت.</string>
+    <string name="floppy_next">التالي</string>
+    <string name="floppy_back">رجوع</string>
+    <string name="floppy_connect">اتصال</string>
+    <string name="floppy_use_token">استخدام رمز بدلاً من ذلك</string>
+    <string name="floppy_status_waiting">في انتظار الموافقة في Floppy...</string>
+    <string name="floppy_status_reconnect">يلزم إعادة الاتصال</string>
+    <string name="floppy_disconnect_title">قطع الاتصال بـ Floppy؟</string>
+    <string name="floppy_disconnect_subtitle">إيقاف إرسال تحديثات المشاهدة من هذا الملف الشخصي. يبقى سجل Floppy محفوظًا.</string>
+    <string name="floppy_error_address">أدخل عنوان خادم صالحًا.</string>
+    <string name="floppy_error_unreachable">تعذر الوصول إلى هذا العنوان. تحقق من العنوان والشبكة.</string>
+    <string name="floppy_error_not_floppy">لم يستجب هذا العنوان كخادم Floppy.</string>
+    <string name="floppy_error_no_code_sign_in">إصدار Floppy قديم جدًا لتسجيل الدخول بالرمز. حدّثه أو استخدم رمزًا بدلاً من ذلك.</string>
+    <string name="floppy_error_rejected">رفض Floppy هذا الرمز. تحقق من أنه نشط وتم إنشاؤه على هذا الخادم.</string>
+    <string name="floppy_error_code_expired">انتهت صلاحية الرمز. اضغط على التالي للحصول على رمز جديد.</string>
+    <string name="floppy_error_denied">تم رفض تسجيل الدخول في Floppy.</string>
+    <string name="floppy_error_revoked">لم يعد Floppy يقبل هذا الاتصال. اتصل مرة أخرى.</string>
+    <string name="floppy_error_save">تعذر حفظ الاتصال على هذا الجهاز.</string>
+    <string name="library_empty_floppy_title">لا يوجد شيء محفوظ في Floppy</string>
+    <string name="library_empty_floppy_subtitle">تظهر هنا العناوين التي تحددها كـ Planning في Floppy.</string>
+</resources>

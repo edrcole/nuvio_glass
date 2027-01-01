@@ -437,12 +437,13 @@ internal data class LiveCellColors(val background: Color, val border: Color, val
 @Composable
 internal fun liveCellColors(focused: Boolean, idle: Color, idleText: Color = NuvioTheme.colors.TextPrimary): LiveCellColors {
     if (!focused) return LiveCellColors(idle, Color.Transparent, idleText)
+    val own = guideTints(LocalLiveLook.current).border
     return if (LocalLiveSolidHighlight.current) {
-        LiveCellColors(LocalLiveHighlight.current?.fill ?: NuvioTheme.colors.Secondary, Color.Transparent, onHighlight)
+        LiveCellColors(LocalLiveHighlight.current?.fill ?: NuvioTheme.colors.Secondary, own ?: Color.Transparent, onHighlight)
     } else {
         LiveCellColors(
             if (LocalLiveStage.current && LocalLiveLook.current.highlight == "OUTLINE") stagePalette().focus else NuvioTheme.colors.FocusBackground,
-            NuvioTheme.colors.FocusRing, NuvioTheme.colors.TextPrimary
+            own ?: NuvioTheme.colors.FocusRing, NuvioTheme.colors.TextPrimary
         )
     }
 }

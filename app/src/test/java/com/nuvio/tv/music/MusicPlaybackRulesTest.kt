@@ -89,4 +89,9 @@ class MusicPlaybackRulesTest {
         assertFalse(endedTooEarly(atMs = 214_000L, expectedMs = 215_000L))
         assertFalse(endedTooEarly(atMs = 61_000L, expectedMs = 0L))
     }
+
+    @Test fun `a paused song is put away after ten minutes`() {
+        org.junit.Assert.assertFalse(musicIsForgotten(1_000L, 1_000L + ForgottenMusicMs))
+        org.junit.Assert.assertTrue(musicIsForgotten(1_000L, 1_001L + ForgottenMusicMs))
+    }
 }

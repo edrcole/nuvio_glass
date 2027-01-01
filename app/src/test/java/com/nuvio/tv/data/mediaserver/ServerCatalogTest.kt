@@ -249,4 +249,21 @@ class ServerCatalogTest {
         resources = listOf(AddonResource(name = "meta", types = listOf("movie", "series"), idPrefixes = prefixes)),
         idPrefixes = prefixes
     )
+
+    @Test
+    fun aChosenCollectionIsARowOfItsOwn() = runTest {
+        val libraries = listOf(FakeServerProvider.MOVIE_LIBRARY, FakeServerProvider.COLLECTION_LIBRARY)
+        val (catalog, repository, connection) = catalog(libraries = libraries)
+        val all = repository.collections(connection.id)
+        assertEquals(120, all.size)
+        val picked = all.first { it.name == "Item 7" }
+        repository.setCollectionRow(connection.id, picked, shown = true)
+        repository.refreshLibraries(connection.id)
+        assertEquals(listOf("collection:7"), repository.connection(connection.id)!!.libraries.filter { it.isCollectionRow }.map { it.id })
+        val row = catalog.addons.first().single().catalogs.first { it.id == "collection:7" }
+        assertEquals("Box · Item 7", row.name)
+        assertEquals(2, catalog.page(connection, row.id, skip = 0).items.size)
+        repository.setCollectionRow(connection.id, picked, shown = false)
+        assertTrue(repository.connection(connection.id)!!.libraries.none { it.isCollectionRow })
+    }
 }

@@ -192,7 +192,8 @@ fun AdvancedSettingsContent(
     var streamParallel16Speed by remember { mutableStateOf<Double?>(null) }
     var streamErrorMessage by remember { mutableStateOf<String?>(null) }
 
-    val lastStreamUrl = dvDiagnostics.streamUrl
+    // A video saved on the device says nothing about the connection.
+    val lastStreamUrl = dvDiagnostics.streamUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
     val lastHeadersJson = dvDiagnostics.headersJson
 
     val lastHeadersMap = remember(lastHeadersJson) {

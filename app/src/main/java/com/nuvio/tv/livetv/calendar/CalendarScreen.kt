@@ -90,6 +90,9 @@ import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.livetv.ui.guideBackdrop
 import com.nuvio.tv.livetv.ui.liveCellColors
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.buttonGray
+import com.nuvio.tv.ui.theme.pillContent
+import com.nuvio.tv.ui.theme.pillControl
 import com.nuvio.tv.ui.util.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -264,8 +267,7 @@ fun CalendarScreen(
     // Following: each followed show up top as its episode on now, else its next one, else the
     // last one aired. With nothing at all, a plain card ("follow|…" key) with a line about it.
     fun followEntry(f: CalendarFollow): CalendarEntry {
-        val ids = setOf(f.id, f.imdbId ?: f.id)
-        val mine = all.filter { it.contentId in ids || it.key == f.id }
+        val mine = all.filter(f::isFor)
         mine.firstOrNull { whenOf(it) <= now && whenOf(it) + (it.runtimeMin ?: 30) * 60_000L > now }?.let { return it }
         mine.firstOrNull { whenOf(it) > now }?.let { return it }
         if (!f.isAiring) mine.lastOrNull { whenOf(it) <= now }?.let { return it }
@@ -1827,7 +1829,7 @@ private fun FollowingGrid(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         itemsIndexed(follows, key = { _, f -> f.id }) { i, f ->
-            val next = entries.firstOrNull { (it.contentId == (f.imdbId ?: f.id) || it.contentId == f.id || it.key == f.id) && whenOf(it) > now }
+            val next = entries.firstOrNull { f.isFor(it) && whenOf(it) > now }
             val caption = when {
                 f.isAiring -> uiText("On %1\$s · %2\$s %3\$s", f.channelName ?: "TV", dayWordUi(java.time.Instant.ofEpochMilli(f.startMs).atZone(ZoneId.systemDefault()).toLocalDate(), today), formatClock(f.startMs, use24h))
                 next != null -> uiText("Next: %1\$s", dayWordUi(next.day, today)) + (next.episodeCode?.let { " · $it" } ?: "")
@@ -1851,20 +1853,17 @@ private fun FollowingGrid(
 private fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, quiet: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val theme = NuvioTheme.colors
-    val colors = liveCellColors(focused, if (selected) theme.Secondary else theme.BackgroundElevated)
     val shape = RoundedCornerShape(50)
     Box(
         modifier
-            .clip(shape)
-            .background(if (selected) (if (quiet) theme.Secondary.copy(alpha = 0.26f) else theme.Secondary) else colors.background)
-            .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+            .pillControl(focused, shape, if (selected) (if (quiet) theme.Secondary.copy(alpha = 0.26f) else theme.Secondary) else buttonGray())
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = if (quiet) 11.dp else 13.dp, vertical = if (quiet) 4.dp else 6.dp)
     ) {
         LiveText(
             text, size = 12.sp, weight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected && !quiet) theme.OnSecondary else if (selected) theme.TextPrimary else colors.text
+            color = if (selected && !quiet) theme.OnSecondary else pillContent(focused)
         )
     }
 }
@@ -1966,19 +1965,16 @@ private fun Divider() {
 @Composable
 private fun IconPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val colors = liveCellColors(focused, NuvioTheme.colors.BackgroundElevated)
     val shape = RoundedCornerShape(50)
     Box(
         modifier
             .size(30.dp)
-            .clip(shape)
-            .background(colors.background)
-            .border(if (focused) 2.dp else 0.dp, colors.border, shape)
+            .pillControl(focused, shape)
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        androidx.tv.material3.Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.iptv_cal_refresh), tint = colors.text, modifier = Modifier.size(16.dp))
+        androidx.tv.material3.Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.iptv_cal_refresh), tint = pillContent(focused), modifier = Modifier.size(16.dp))
     }
 }
 

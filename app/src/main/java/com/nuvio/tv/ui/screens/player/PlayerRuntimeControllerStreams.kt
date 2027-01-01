@@ -692,8 +692,10 @@ internal fun PlayerRuntimeController.recordDistinctPluginPlay(
 }
 
 private fun PlayerRuntimeController.applyStreamMetadata(stream: Stream) {
+    // Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
     currentStreamBingeGroup = stream.behaviorHints?.bingeGroup
     applyStreamAudioDelay(stream.behaviorHints?.audioDelayMs, stream.behaviorHints?.audioDelayLanguage)
+    resetExternalAudioForStream(stream.behaviorHints?.audioUrl, stream.behaviorHints?.audioHeaders)
     currentVideoHash = stream.behaviorHints?.videoHash
     currentVideoSize = stream.behaviorHints?.videoSize
     streamSubtitles = stream.subtitles
@@ -929,10 +931,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
     // Arm the placeholder check for whichever link actually plays (covers the sources panel, fallback and refresh).
     val key = listedKey ?: com.nuvio.tv.data.local.BadStreamLinks.keyOf(stream)
     val keys = (listOf(key) + com.nuvio.tv.data.local.BadStreamLinks.identityKeys(stream)).distinct()
-    com.nuvio.tv.core.player.PlaybackLinkCheck.armKeys(keys, null)
-    // A new link replaces the one the dead-link card was about.
-    dismissDeadLinkCard()
-    dismissLighterLinkOffer()
+    com.nuvio.tv.core.player.PlaybackLinkCheck.armKeys(keys, com.nuvio.tv.core.player.PlaybackLinkCheck.lastRuntimeMinutes())
     if (openExternalStreamInBrowser(stream = stream, fromEpisodePanel = false)) {
         return
     }
@@ -1124,7 +1123,9 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                         responseHeaders = currentStreamResponseHeaders,
                         mimeTypeOverride = currentStreamMimeType,
                         cacheKey = currentStreamCacheKey,
-                        clearKeys = currentClearKeys
+                        clearKeys = currentClearKeys,
+                        audioUrl = currentAudioUrl,
+                        audioHeaders = currentAudioHeaders
                     )
                 )
                 player.playWhenReady = true

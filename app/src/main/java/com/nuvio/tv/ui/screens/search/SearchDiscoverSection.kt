@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
 import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
@@ -15,6 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
@@ -47,13 +48,9 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import kotlinx.coroutines.delay
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -69,13 +66,11 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.MetaPreview
-import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
@@ -83,207 +78,94 @@ import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
-import com.nuvio.tv.ui.util.formatAddonTypeLabel
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.localizedGenreLabel
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** What to browse: the kind of title, the catalog and the genre, on the bar over the posters. */
 @Composable
-internal fun DiscoverSection(
+internal fun DiscoverFilters(uiState: SearchUiState, onPick: (SearchEvent) -> Unit) {
+    val selectedCatalog = uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }
+    val catalogs = uiState.discoverCatalogs.filter { it.type == uiState.selectedDiscoverType }
+    val types = remember(uiState.discoverCatalogs) { uiState.discoverCatalogs.map { it.type }.distinct() }
+    var expandedPicker by remember { mutableStateOf<String?>(null) }
+    types.forEach { type ->
+        SearchPill(titleKindName(type), selected = type == uiState.selectedDiscoverType) {
+            if (type != uiState.selectedDiscoverType) onPick(SearchEvent.SelectDiscoverType(type))
+        }
+    }
+    if (types.isNotEmpty()) Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(20.dp).background(NuvioTheme.colors.Border))
+    if (catalogs.isNotEmpty()) DiscoverDropdownPicker(
+        value = selectedCatalog?.catalogName ?: stringResource(R.string.discover_select_catalog),
+        title = stringResource(R.string.discover_filter_catalog),
+        selectedValue = uiState.selectedDiscoverCatalogKey,
+        expanded = expandedPicker == "catalog",
+        options = catalogs.map { c ->
+            // Two add-ons can both have a "Popular".
+            val twin = catalogs.count { it.catalogName == c.catalogName } > 1
+            DiscoverOption(if (twin) "${c.catalogName} · ${c.addonName}" else c.catalogName, c.key)
+        },
+        onExpandedChange = { expandedPicker = if (it) "catalog" else null },
+        onSelect = { onPick(SearchEvent.SelectDiscoverCatalog(it.value)); expandedPicker = null }
+    )
+    val genres = selectedCatalog?.genres.orEmpty()
+    if (genres.isNotEmpty()) DiscoverDropdownPicker(
+        value = uiState.selectedDiscoverGenre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.search_all_genres),
+        title = stringResource(R.string.discover_filter_genre),
+        selectedValue = uiState.selectedDiscoverGenre ?: "__default__",
+        expanded = expandedPicker == "genre",
+        options = listOf(DiscoverOption(stringResource(R.string.search_all_genres), "__default__")) + genres.map { DiscoverOption(localizedGenreLabel(it), it) },
+        onExpandedChange = { expandedPicker = if (it) "genre" else null },
+        onSelect = { o -> onPick(SearchEvent.SelectDiscoverGenre(o.value.takeUnless { it == "__default__" })); expandedPicker = null }
+    )
+}
+
+/** "Movies", "Shows", or an add-on's own kind. */
+@Composable
+internal fun titleKindName(type: String): String = when (type.lowercase()) {
+    "movie" -> stringResource(R.string.community_kind_movies)
+    "series" -> stringResource(R.string.community_kind_shows)
+    else -> localizedContentType(type)
+}
+
+/** The posters of what the bar has picked. */
+@Composable
+internal fun DiscoverPosters(
     uiState: SearchUiState,
     posterCardStyle: PosterCardStyle,
-    watchedMovieIds: Set<String> = emptySet(),
-    watchedSeriesIds: Set<String> = emptySet(),
-    focusResults: Boolean,
-    showBuiltInHeader: Boolean = true,
+    watchedMovieIds: Set<String>,
+    watchedSeriesIds: Set<String>,
     firstItemFocusRequester: FocusRequester,
     focusedItemIndex: Int,
     shouldRestoreFocusedItem: Boolean,
-    blockFilterFocus: Boolean = false,
     onRestoreFocusedItemHandled: () -> Unit,
-    onNavigateToDetail: (String, String, String) -> Unit,
-    onDiscoverItemFocused: (Int) -> Unit,
-    onSelectType: (String) -> Unit,
-    onSelectCatalog: (String) -> Unit,
-    onSelectGenre: (String?) -> Unit,
+    onItemFocused: (Int) -> Unit,
     onLoadMore: () -> Unit,
-    onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    onOpen: (MetaPreview, String) -> Unit,
+    onItemLongPress: (MetaPreview, String) -> Unit
 ) {
-    val selectedCatalog = uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }
-    val filteredCatalogs = uiState.discoverCatalogs.filter { it.type == uiState.selectedDiscoverType }
-    val genres = selectedCatalog?.genres.orEmpty()
-    var expandedPicker by remember { mutableStateOf<String?>(null) }
-    val filterFocusRequester = remember { FocusRequester() }
-    var gridHasFocus by remember { mutableStateOf(false) }
-
-    androidx.activity.compose.BackHandler(enabled = gridHasFocus) {
-        try { filterFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    val localContext = LocalContext.current
-    fun localizedTypeLabel(type: String): String = localizedContentType(localContext, type)
-
-    val availableTypes = remember(uiState.discoverCatalogs) {
-        uiState.discoverCatalogs.map { it.type }.distinct()
-    }
-    val selectedTypeLabel = localizedTypeLabel(uiState.selectedDiscoverType)
-    val selectedCatalogLabel = selectedCatalog?.catalogName ?: stringResource(R.string.discover_select_catalog)
-    val selectedGenreLabel = uiState.selectedDiscoverGenre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.discover_genre_default)
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = NuvioTheme.spacing.xxxl),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-    ) {
-        Text(
-            text = stringResource(R.string.discover_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
+    val base = uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }?.addonBaseUrl
+    when {
+        uiState.discoverResults.isNotEmpty() -> DiscoverGrid(
+            items = uiState.discoverResults,
+            posterCardStyle = posterCardStyle,
+            watchedMovieIds = watchedMovieIds,
+            watchedSeriesIds = watchedSeriesIds,
+            firstItemFocusRequester = firstItemFocusRequester,
+            focusedItemIndex = focusedItemIndex,
+            shouldRestoreFocusedItem = shouldRestoreFocusedItem,
+            onRestoreFocusedItemHandled = onRestoreFocusedItemHandled,
+            onItemFocused = onItemFocused,
+            pendingCount = uiState.pendingDiscoverResults.size,
+            canLoadMore = uiState.discoverHasMore,
+            isLoadingMore = uiState.discoverLoadingMore,
+            onLoadMore = onLoadMore,
+            onItemClick = { _, item -> onOpen(item, base.orEmpty()) },
+            onItemLongPress = { item -> onItemLongPress(item, base.orEmpty()) },
+            filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}"
         )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f)
-                    .focusRequester(filterFocusRequester),
-                title = stringResource(R.string.discover_filter_type),
-                value = selectedTypeLabel,
-                selectedValue = uiState.selectedDiscoverType,
-                expanded = expandedPicker == "type",
-                options = availableTypes.map { type ->
-                    val label = localizedTypeLabel(type)
-                    DiscoverOption(label, type)
-                },
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "type" else null
-                },
-                onSelect = { option ->
-                    onSelectType(option.value)
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus
-            )
-
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.discover_filter_catalog),
-                value = selectedCatalogLabel,
-                selectedValue = uiState.selectedDiscoverCatalogKey,
-                expanded = expandedPicker == "catalog",
-                options = filteredCatalogs.map { DiscoverOption(it.catalogName, it.key) },
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "catalog" else null
-                },
-                onSelect = { option ->
-                    onSelectCatalog(option.value)
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus
-            )
-
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.discover_filter_genre),
-                value = selectedGenreLabel,
-                selectedValue = uiState.selectedDiscoverGenre ?: "__default__",
-                expanded = expandedPicker == "genre",
-                options = buildList {
-                    add(DiscoverOption(stringResource(R.string.discover_genre_default), "__default__"))
-                    addAll(genres.map { DiscoverOption(localizedGenreLabel(it), it) })
-                },
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "genre" else null
-                },
-                onSelect = { option ->
-                    onSelectGenre(option.value.takeUnless { it == "__default__" })
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus
-            )
-        }
-
-        selectedCatalog?.let { catalog ->
-            val metadataSegments = buildList {
-                add(catalog.addonName)
-                if (uiState.catalogTypeSuffixEnabled) {
-                    localizedTypeLabel(catalog.type)
-                        .takeIf { it.isNotEmpty() }
-                        ?.let(::add)
-                }
-                uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
-            }
-            Text(
-                text = metadataSegments.joinToString(" • "),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary
-            )
-        }
-
-        when {
-            uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 28.dp, bottom = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LoadingIndicator()
-                }
-            }
-
-            uiState.discoverResults.isNotEmpty() -> {
-                Box(modifier = Modifier.onFocusChanged { gridHasFocus = it.hasFocus }) {
-                DiscoverGrid(
-                    items = uiState.discoverResults,
-                    posterCardStyle = posterCardStyle,
-                    watchedMovieIds = watchedMovieIds,
-                    watchedSeriesIds = watchedSeriesIds,
-                    focusResults = focusResults,
-                    firstItemFocusRequester = firstItemFocusRequester,
-                    focusedItemIndex = focusedItemIndex,
-                    shouldRestoreFocusedItem = shouldRestoreFocusedItem,
-                    onRestoreFocusedItemHandled = onRestoreFocusedItemHandled,
-                    onItemFocused = onDiscoverItemFocused,
-                    pendingCount = uiState.pendingDiscoverResults.size,
-                    canLoadMore = uiState.discoverHasMore,
-                    isLoadingMore = uiState.discoverLoadingMore,
-                    onLoadMore = onLoadMore,
-                    onItemClick = { _, item ->
-                        HeroBackdropState.update(item.backdropUrl)
-                        onNavigateToDetail(
-                            item.id,
-                            item.apiType,
-                            selectedCatalog?.addonBaseUrl ?: ""
-                        )
-                    },
-                    onItemLongPress = { item ->
-                        onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
-                    },
-                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}"
-                )
-                }
-            }
-
-            uiState.discoverInitialized && selectedCatalog == null -> {
-                EmptyScreenState(
-                    title = stringResource(R.string.discover_empty_no_catalog_title),
-                    subtitle = stringResource(R.string.discover_empty_no_catalog_subtitle),
-                    icon = Icons.Default.Search
-                )
-            }
-
-            uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
-                EmptyScreenState(
-                    title = stringResource(R.string.discover_empty_no_content_title),
-                    subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
-                    icon = Icons.Default.Search
-                )
-            }
-        }
+        uiState.discoverLoading || !uiState.discoverInitialized -> Box(Modifier.fillMaxWidth().padding(top = 90.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        base == null -> SearchMessage(stringResource(R.string.search_anything_title), stringResource(R.string.search_anything_text))
+        else -> SearchMessage(stringResource(R.string.discover_empty_no_content_title), stringResource(R.string.discover_empty_no_content_subtitle))
     }
 }
 
@@ -297,11 +179,8 @@ private fun DiscoverDropdownPicker(
     expanded: Boolean,
     options: List<DiscoverOption>,
     onExpandedChange: (Boolean) -> Unit,
-    onSelect: (DiscoverOption) -> Unit,
-    blockFocus: Boolean = false
+    onSelect: (DiscoverOption) -> Unit
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    var anchorSize by remember { mutableStateOf(IntSize.Zero) }
     // Seed focused option with the current selection so reopen highlights the right row
     // even before focus lands (fixes #2848 / incomplete #2507 race on TV).
     var focusedOptionValue by remember(expanded) {
@@ -332,72 +211,11 @@ private fun DiscoverDropdownPicker(
     }
 
     Box(modifier = modifier) {
-        Card(
-            onClick = { onExpandedChange(!expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { anchorSize = it }
-                .onFocusChanged { state ->
-                    isFocused = state.isFocused
-                }
-                .then(
-                    if (blockFocus) Modifier.focusProperties { canFocus = false }
-                    else Modifier
-                ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-            colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
-            ),
-            border = CardDefaults.border(
-                border = Border(
-                    border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(14.dp)
-                ),
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(14.dp)
-                )
-            ),
-            scale = CardDefaults.scale(
-                focusedScale = 1.0f,
-                pressedScale = 1.0f
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            textDirection = value.contentTextDirection()
-                        ),
-                        color = NuvioTheme.colors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (expanded) stringResource(R.string.cd_collapse, title) else stringResource(R.string.cd_expand, title),
-                        modifier = Modifier.size(20.dp),
-                        tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
-                    )
-                }
-            }
-        }
+        SearchPill(
+            value,
+            Modifier.widthIn(max = 230.dp).semantics { contentDescription = "$title, $value" },
+            after = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown
+        ) { onExpandedChange(!expanded) }
 
         DropdownMenu(
             expanded = expanded,
@@ -406,7 +224,7 @@ private fun DiscoverDropdownPicker(
                 onExpandedChange(false)
             },
             modifier = Modifier
-                .width(with(LocalDensity.current) { anchorSize.width.toDp() })
+                .widthIn(min = 200.dp, max = 320.dp)
                 .heightIn(max = 320.dp),
             shape = RoundedCornerShape(14.dp),
             containerColor = NuvioTheme.colors.BackgroundCard,
@@ -486,7 +304,6 @@ internal fun DiscoverGrid(
     posterCardStyle: PosterCardStyle,
     watchedMovieIds: Set<String> = emptySet(),
     watchedSeriesIds: Set<String> = emptySet(),
-    focusResults: Boolean,
     firstItemFocusRequester: FocusRequester,
     focusedItemIndex: Int,
     shouldRestoreFocusedItem: Boolean,
@@ -652,7 +469,7 @@ internal fun DiscoverGrid(
                     }
                 }
             ),
-        contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
+        contentPadding = PaddingValues(start = PANE_EDGE, top = 3.dp, bottom = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
     ) {
@@ -664,7 +481,6 @@ internal fun DiscoverGrid(
             val itemFocusReq = remember(index) { itemFocusRequesters.getOrPut(index) { FocusRequester() } }
             val focusReq = when {
                 effectiveShouldRestoreFocusedItem && index == effectiveFocusedItemIndex -> restoreFocusRequester
-                focusResults && index == 0 -> firstItemFocusRequester
                 else -> itemFocusReq
             }
             GridContentCard(
@@ -677,6 +493,7 @@ internal fun DiscoverGrid(
                     if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds
                 },
                 modifier = Modifier
+                    .then(if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier)
                     .padding(top = 3.dp)
                     .width(adaptiveStyle.width),
                 focusRequester = focusReq,
@@ -694,7 +511,6 @@ internal fun DiscoverGrid(
                 val actionIndex = items.size
                 val focusReq = when {
                     effectiveShouldRestoreFocusedItem && actionIndex == effectiveFocusedItemIndex -> restoreFocusRequester
-                    focusResults && items.isEmpty() -> firstItemFocusRequester
                     else -> null
                 }
                 DiscoverActionCard(

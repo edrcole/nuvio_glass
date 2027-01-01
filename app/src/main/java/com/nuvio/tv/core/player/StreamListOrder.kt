@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.player
 
+import com.nuvio.tv.domain.model.DebridStreamLanguage
 import com.nuvio.tv.domain.model.DebridStreamPreferences
 import com.nuvio.tv.domain.model.Stream
 
@@ -35,10 +36,11 @@ class StreamListOrder private constructor(
             rules: DebridStreamPreferences?,
             lowQuality: LowQualityGroups,
             runtimeMinutes: Int? = null,
+            audioLanguages: Set<DebridStreamLanguage> = emptySet(),
             keyOf: (Stream) -> String
         ): StreamListOrder {
             val troubleVersion = StreamTroubleStore.version
-            val order = StreamQualityRank.order(streams, rules, lowQuality, runtimeMinutes)
+            val order = StreamQualityRank.order(streams, rules, lowQuality, runtimeMinutes, audioLanguages)
             val position = HashMap<String, Int>(streams.size * 2)
             val places = HashMap<String, Place>(streams.size * 2)
             order.bestFirst.forEachIndexed { rank, index ->

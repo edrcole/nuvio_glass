@@ -82,6 +82,11 @@ import com.nuvio.tv.core.curio.curioRatingOf
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.roundToInt
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 private data class HomePosterOptionsTarget(
     val item: MetaPreview,
@@ -213,7 +218,9 @@ fun HomeScreen(
                 com.nuvio.tv.livetv.ondemand.VodHomeIds.isOnDemandContentId(onDemandContentId)
             // YouTube fork: these have no Nuvio details page; they always resume in the player.
             val youtube = item is ContinueWatchingItem.InProgress &&
-                com.nuvio.tv.youtube.YouTubeProgress.isYouTubeId(item.progress.contentId)
+                (com.nuvio.tv.youtube.YouTubeProgress.isYouTubeId(item.progress.contentId) ||
+                    // Nor do home videos.
+                    com.nuvio.tv.myfiles.HomeVideos.isHome(item.progress.contentId))
             if (!onDemand && !youtube && latestContinueWatchingClickAction.value.opensDetails(item)) {
                 when (item) {
                     is ContinueWatchingItem.InProgress -> onNavigateToDetail(item.progress.contentId, item.progress.contentType, "")
@@ -297,7 +304,12 @@ fun HomeScreen(
         (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) ||
         uiState.heroItems.isNotEmpty() ||
         hasCollectionContent
+    // A kids profile's Home shows nothing until all of it was checked against that profile's rules.
+    val kids by com.nuvio.tv.kids.KidsProfiles.active.collectAsState()
+    val kidsWaiting = kids.on && (uiState.kidsRules != kids ||
+        (uiState.homeLayout == HomeLayout.MODERN && modernPresentation.kidsRules != kids))
     val showStartupLoader = when {
+        kidsWaiting -> true
         !uiState.layoutPreferencesReady -> true
         uiState.isLoading && !hasAnyContent -> true
         uiState.error == noAddonsError && uiState.catalogRows.isEmpty() -> !homeStableGateReleased
@@ -362,7 +374,7 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         when {
-            !uiState.layoutPreferencesReady -> {
+            kidsWaiting || !uiState.layoutPreferencesReady -> {
                 Unit
             }
 
@@ -750,12 +762,13 @@ private fun HomeEmptyState(text: String, onOpenSettings: () -> Unit) {
             onClick = onOpenSettings,
             modifier = Modifier.focusRequester(focusRequester),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
+                containerColor = buttonGray(),
                 contentColor = NuvioTheme.colors.TextPrimary,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                focusedContentColor = NuvioTheme.colors.Primary
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
             ),
-            shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.nav_settings))
         }
@@ -1014,7 +1027,8 @@ private fun HomePosterOptionsDialog(
     NuvioDialog(
         onDismiss = onDismiss,
         title = title,
-        subtitle = stringResource(R.string.home_poster_dialog_subtitle)
+        subtitle = stringResource(R.string.home_poster_dialog_subtitle),
+        scrollContent = com.nuvio.tv.launcher.LauncherRowActions.current != null
     ) {
         if (showRate) {
             MenuRateButton(currentRating = currentRating, onRate = onRate)
@@ -1026,9 +1040,13 @@ private fun HomePosterOptionsDialog(
                 .fillMaxWidth()
                 .focusRequester(primaryFocusRequester),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
@@ -1038,9 +1056,13 @@ private fun HomePosterOptionsDialog(
                 onClick = onRemoveFromHome,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(stringResource(removeLabel))
             }
@@ -1052,9 +1074,13 @@ private fun HomePosterOptionsDialog(
                 onClick = onDownload,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(stringResource(R.string.vod_download_title))
             }
@@ -1065,9 +1091,13 @@ private fun HomePosterOptionsDialog(
             enabled = !isLibraryPending,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(
                 if (showManageLists) {
@@ -1087,9 +1117,13 @@ private fun HomePosterOptionsDialog(
             enabled = !isWatchedPending,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(
                 if (isWatched) {
@@ -1099,6 +1133,8 @@ private fun HomePosterOptionsDialog(
                 }
             )
         }
+
+        com.nuvio.tv.launcher.LauncherRowButtons(onDismiss)
     }
 }
 

@@ -27,7 +27,8 @@ internal data class ModernHomePresentationInput(
     val showImdbRatings: Boolean,
     val detailImdbRatingsVisibility: com.nuvio.tv.domain.model.DetailImdbRatingsVisibility =
         com.nuvio.tv.domain.model.DetailImdbRatingsVisibility.SHOW_ALL,
-    val localeTag: String
+    val localeTag: String,
+    val kidsRules: com.nuvio.tv.kids.KidsRules? = null
 )
 
 internal fun buildModernHomePresentation(
@@ -422,7 +423,8 @@ internal fun buildModernHomePresentation(
     val lookups = buildCarouselRowLookups(rows)
     return ModernHomePresentationState(
         rows = rows.asStable(),
-        lookups = lookups
+        lookups = lookups,
+        kidsRules = input.kidsRules
     )
 }
 

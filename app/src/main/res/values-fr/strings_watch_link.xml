@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Télécommande sur téléphone et montre</string>
+    <string name="watch_link_help">Permet à un téléphone ou à une montre de votre réseau domestique de contrôler cette TV. Un nouvel appareil doit d’abord saisir un code affiché sur cet écran.</string>
+    <string name="watch_link_address">Adresse de la TV</string>
+    <string name="watch_link_address_help">Le téléphone ou la montre trouve cette TV tout seul. Sinon, saisissez-y cette adresse.</string>
+    <string name="watch_link_unavailable">Indisponible</string>
+    <string name="watch_link_taken_help">Une autre application de cette TV utilise la connexion dont le téléphone ou la montre a besoin. Fermez-la, puis désactivez et réactivez cette option.</string>
+    <string name="watch_link_connected">Téléphones et montres connectés</string>
+    <string name="watch_link_none">Rien n’est encore connecté. Ouvrez Nuvio One sur le téléphone ou la montre et choisissez cette TV.</string>
+    <string name="watch_link_now">Connecté</string>
+    <string name="watch_link_last">Dernière utilisation : %1$s</string>
+    <string name="watch_link_remove_help">Une fois retiré, il ne pourra plus contrôler cette TV sans saisir un nouveau code.</string>
+    <string name="watch_link_remove_title">Retirer %1$s ?</string>
+    <string name="watch_link_remove_message">Il ne pourra plus contrôler cette TV sans saisir un nouveau code.</string>
+    <string name="watch_link_remove">Retirer</string>
+    <string name="watch_link_keep">Garder</string>
+    <string name="watch_link_ask">Connecter %1$s ?</string>
+    <string name="watch_link_enter">Saisissez ce code sur le téléphone ou la montre.</string>
+    <string name="watch_link_wrong">Ce code ne correspond pas. Essais restants : %1$d</string>
+    <string name="watch_link_refuse">Ne pas connecter</string>
+    <string name="watch_link_done">%1$s : connecté</string>
+    <string name="watch_link_done_help">Cet appareil peut maintenant contrôler cette TV.</string>
+    <string name="watch_web_row">Connecter avec un code QR</string>
+    <string name="watch_web_row_help">Ouvre la télécommande dans le navigateur du téléphone, sans application à installer.</string>
+    <string name="watch_web_title">Connecter un téléphone ou une tablette</string>
+    <string name="watch_web_steps">Scannez ceci avec l’appareil photo du téléphone. La télécommande s’ouvre dans son navigateur.</string>
+    <string name="watch_web_home">Scannez ceci avec l’appareil photo du téléphone. La page vous guide.</string>
+    <string name="watch_web_app">Nuvio One est sur le téléphone ? Ouvrez plutôt sa télécommande TV.</string>
+    <string name="watch_web_wifi">Le téléphone doit être sur le même Wi-Fi. Cela fonctionne tant que Nuvio One est ouvert sur cette TV.</string>
+    <string name="watch_web_address_help">Pour la télécommande TV sur un téléphone. Appuyez sur OK pour un code QR.</string>
+    <string name="watch_web_show">Afficher un code QR</string>
+</resources>

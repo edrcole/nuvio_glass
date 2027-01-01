@@ -207,7 +207,7 @@
     <string name="remote_action_next_audio_pane_help">Déplace le son vers l\'image suivante en Multi-écran.</string>
     <string name="remote_action_none">Ne rien faire</string>
     <string name="remote_action_none_help">Cette pression n\'a aucune action dans l\'écran sélectionné.</string>
-    <string name="remote_buttons_title">Boutons de la télécommande</string>
+    <string name="remote_buttons_title">Télécommande</string>
     <string name="remote_buttons_subtitle">Ce que fait chaque bouton sur ce téléviseur. Choisissez où, puis appuyez sur OK sur un bouton pour le modifier.</string>
     <string name="remote_buttons_column_button">Bouton</string>
     <string name="remote_buttons_changed">Modifié</string>
@@ -255,4 +255,9 @@
     <string name="remote_action_stop_playback_help">Arrête la lecture en cours et quitte le lecteur. Contrairement à Retour, rien ne continue de jouer dans l\'aperçu du guide.</string>
     <string name="remote_favorite_added">%1$s ajouté aux Favoris</string>
     <string name="remote_favorite_removed">%1$s retiré des Favoris</string>
+    <string name="remote_action_next_backup">Chaîne de secours suivante</string>
+    <string name="remote_action_next_backup_help">Passer à la chaîne de secours suivante pour cette chaîne ou ce match.</string>
+    <string name="remote_action_previous_backup">Chaîne de secours précédente</string>
+    <string name="remote_action_previous_backup_help">Passer à la chaîne de secours précédente pour cette chaîne ou ce match.</string>
+    <string name="remote_backup_step">Sauvegarde %1$d sur %2$d : %3$s</string>
 </resources>

@@ -3,6 +3,7 @@ package com.nuvio.tv.core.player
 import com.nuvio.tv.core.debrid.DirectDebridStreamFilter.StreamFacts
 import com.nuvio.tv.domain.model.DebridStreamAudioTag
 import com.nuvio.tv.domain.model.DebridStreamEncode
+import com.nuvio.tv.domain.model.DebridStreamLanguage
 import com.nuvio.tv.domain.model.DebridStreamQuality
 import com.nuvio.tv.domain.model.DebridStreamVisualTag
 import com.nuvio.tv.domain.model.Stream
@@ -23,6 +24,7 @@ internal object DeviceMatchScore {
     /** No disc or web release is near this: such a size belongs to a whole season, not to this episode. */
     private const val IMPOSSIBLE_MBPS = 160.0
     private const val HEAVY_4K_MBPS = 40.0
+    private const val OTHER_LANGUAGE = 25.0
 
     /** The most lines this box plays comfortably: 4K only when its decoders take a 4K picture. */
     fun maxComfortableLines(): Int = if (PlaybackDeviceSupport.decodes4k) 2160 else 1080
@@ -33,17 +35,37 @@ internal object DeviceMatchScore {
         return sizeBytes?.takeIf { it > 0L }?.let { it * 8.0 / seconds / 1_000_000.0 }?.takeIf { it < IMPOSSIBLE_MBPS }
     }
 
-    fun score(stream: Stream, facts: StreamFacts, runtimeMinutes: Int? = null): Double {
+    /** Whether the debrid service has the file ready; null when nobody checked. */
+    fun isCached(stream: Stream): Boolean? = stream.clientResolve?.isCached ?: when (stream.debridCacheStatus?.state) {
+        StreamDebridCacheState.CACHED -> true
+        StreamDebridCacheState.NOT_CACHED -> false
+        else -> null
+    }
+
+    /** What this source gave on this TV, else the last speed test; null when neither is known. */
+    fun measuredMbps(stream: Stream): Double? = StreamThroughputStore.mbpsFor(stream.addonName) ?: StreamThroughputStore.baselineMbps()
+
+    /** Known to need more speed than there is. False when either isn't known. */
+    fun isTooHeavy(stream: Stream, facts: StreamFacts, runtimeMinutes: Int?): Boolean =
+        isTooHeavy(neededMbps(facts.size, runtimeMinutes), measuredMbps(stream))
+
+    internal fun isTooHeavy(needed: Double?, measured: Double?): Boolean = needed != null && measured != null && needed > measured
+
+    /** Only labeled with languages that aren't wanted. A link without a label, or with several languages, may well have the right one. */
+    fun isOtherLanguage(languages: Collection<DebridStreamLanguage>, wanted: Set<DebridStreamLanguage>): Boolean =
+        wanted.isNotEmpty() && languages.isNotEmpty() &&
+            languages.none { it in wanted || it == DebridStreamLanguage.MULTI || it == DebridStreamLanguage.UNKNOWN }
+
+    /** [audioLanguages]: what the viewer listens to, used when the Quality rules name no language. */
+    fun score(
+        stream: Stream, facts: StreamFacts, runtimeMinutes: Int? = null, audioLanguages: Set<DebridStreamLanguage> = emptySet()
+    ): Double {
         val maxLines = maxComfortableLines()
         val lines = facts.resolution.value.takeIf { it > 0 }
         var score = 0.0
 
         // Instant: cached on a debrid service, or a direct link that plays straight away.
-        val cached = stream.clientResolve?.isCached ?: when (stream.debridCacheStatus?.state) {
-            StreamDebridCacheState.CACHED -> true
-            StreamDebridCacheState.NOT_CACHED -> false
-            else -> null
-        }
+        val cached = isCached(stream)
         score += when {
             cached == true -> 40.0
             cached == false -> 0.0
@@ -73,7 +95,7 @@ internal object DeviceMatchScore {
         // Throughput: how fast this source has actually delivered data on this TV (learned while playing).
         // A film needing more than that source gives is penalised; one with headroom gets a small bonus.
         // A source not played yet uses the line speed from the last speed test, while that's recent.
-        val measured = StreamThroughputStore.mbpsFor(stream.addonName) ?: StreamThroughputStore.baselineMbps()
+        val measured = measuredMbps(stream)
         if (measured != null && mbps != null) {
             score += when {
                 mbps > measured -> -15.0
@@ -137,6 +159,7 @@ internal object DeviceMatchScore {
             in 1 until Int.MAX_VALUE -> 20.0
             else -> 0.0
         }
+        if (isOtherLanguage(facts.languages, audioLanguages)) score -= OTHER_LANGUAGE
 
         return score
     }

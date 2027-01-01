@@ -534,7 +534,7 @@
     <string name="trakt_description">Synkronisera din bevakningslista, tittarframsteg, fortsätt titta, scrobbles och personliga listor med Trakt.</string>
     <string name="trakt_connected_as">Ansluten som %1$s</string>
     <string name="trakt_account_login">Kontoinloggning</string>
-    <string name="trakt_awaiting_instruction">Gå till trakt.tv/activate och ange denna kod:</string>
+    <string name="trakt_awaiting_instruction">Gå till auth.trakt.tv/activate och ange denna kod:</string>
     <string name="trakt_waiting_approval">Väntar på godkännande…</string>
     <string name="qr_login_approved">Inloggning godkänd. Slutför inloggning…</string>
     <string name="qr_login_pending">Väntar på godkännande på din telefon…</string>

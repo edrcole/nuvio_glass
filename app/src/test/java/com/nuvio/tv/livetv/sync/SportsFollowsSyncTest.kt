@@ -126,6 +126,25 @@ class SportsFollowsSyncTest {
     }
 
     @Test
+    fun `top25 choice merges per league and clears when the league is unfollowed`() {
+        val college = "football/college-football"
+        val added = merged(
+            follows(pins = listOf(college)),
+            follows(pins = listOf(college), top25 = listOf(college)),
+            follows(pins = listOf(college))
+        )
+        assertEquals(listOf(college), added.list("top25"))
+
+        val removed = merged(
+            follows(pins = listOf(college), top25 = listOf(college)),
+            follows(),
+            follows(pins = listOf(college), top25 = listOf(college))
+        )
+        assertEquals(emptyList<String>(), removed.list("pins"))
+        assertEquals(emptyList<String>(), removed.list("top25"))
+    }
+
+    @Test
     fun `drive sync uses the item-wise merge for sports follows and preserves profile keys`() {
         val base = payload(
             "sports_mine" to follows(pins = listOf("laliga", "nba")),
@@ -169,7 +188,8 @@ class SportsFollowsSyncTest {
         order: List<String> = emptyList(),
         excludedGuideTitles: List<String> = emptyList(),
         setUp: Boolean = false,
-        listingSources: JSONObject? = null
+        listingSources: JSONObject? = null,
+        top25: List<String> = emptyList()
     ): String = JSONObject().apply {
         put("teams", JSONArray(teams))
         put("pins", JSONArray(pins))
@@ -182,6 +202,7 @@ class SportsFollowsSyncTest {
         put("excludedGuideTitles", JSONArray(excludedGuideTitles))
         put("setUp", setUp)
         if (listingSources != null) put("listingSources", listingSources)
+        if (top25.isNotEmpty()) put("top25", JSONArray(top25))
     }.toString()
 
     private fun JSONObject.list(key: String): List<String> =

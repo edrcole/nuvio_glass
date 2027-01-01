@@ -286,6 +286,19 @@ fun ProfileSelectionScreen(
         }
     }
     val isManagementMode = screenMode == ProfileSelectionMode.Management
+    val kids by com.nuvio.tv.kids.KidsProfiles.all.collectAsState()
+    var kidsPin by remember { mutableStateOf<Triple<Int, String, () -> Unit>?>(null) }
+    var kidsSetup by remember { mutableStateOf<UserProfile?>(null) }
+    // Leaving a kids profile, and changing one, takes its PIN. In Settings it was asked for already.
+    val parentOnly: (UserProfile?, Boolean, () -> Unit) -> Unit = { target, change, go ->
+        val lock = when {
+            isManagementMode && kids[activeProfileId]?.on == true -> null
+            change && target != null && kids[target.id]?.on == true -> target.id to R.string.kids_pin_change_profile
+            kids[activeProfileId]?.on == true && target?.id != activeProfileId -> activeProfileId to R.string.kids_pin_leave
+            else -> null
+        }
+        if (lock == null) go() else kidsPin = Triple(lock.first, context.getString(lock.second), go)
+    }
     val screenTitle = if (isManagementMode) {
         stringResource(R.string.profile_manage_title)
     } else {
@@ -417,10 +430,10 @@ fun ProfileSelectionScreen(
                     profileThemes = profileThemes,
                     onProfileFocused = onProfileFocusedChange,
                     onProfileSelected = { profile ->
-                        if (isManagementMode) {
+                        if (isManagementMode) parentOnly(profile, true) {
                             suppressOptionsDialogFirstKeyUp = false
                             longPressedProfile = profile
-                        } else {
+                        } else parentOnly(profile, false) {
                             if (profilePinEnabled[profile.id] == true) {
                                 pinOverlayError = null
                                 pinOverlayState = ProfilePinOverlayState.Unlock(profile)
@@ -430,10 +443,14 @@ fun ProfileSelectionScreen(
                         }
                     },
                     onProfileLongPress = { profile ->
+                        // After the PIN, the press that opened this is over.
                         suppressOptionsDialogFirstKeyUp = true
-                        longPressedProfile = profile
+                        parentOnly(profile, true) {
+                            if (kidsPin != null) suppressOptionsDialogFirstKeyUp = false
+                            longPressedProfile = profile
+                        }
                     },
-                    onAddProfileClick = { showCreateProfile = true }
+                    onAddProfileClick = { parentOnly(null, true) { showCreateProfile = true } }
                 )
             } else {
                 ProfilePinOverlay(
@@ -777,6 +794,16 @@ fun ProfileSelectionScreen(
                     Button(
                         onClick = {
                             longPressedProfile = null
+                            kidsSetup = profile
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = profileOptionColors()
+                    ) {
+                        Text(stringResource(R.string.kids_switch))
+                    }
+                    Button(
+                        onClick = {
+                            longPressedProfile = null
                             if (profilePinEnabled[profile.id] == true) {
                                 pinOverlayError = null
                                 pinOverlayState = ProfilePinOverlayState.VerifyCurrentForDelete(profile)
@@ -791,6 +818,16 @@ fun ProfileSelectionScreen(
                     }
                 }
             }
+        }
+
+        kidsPin?.let { (id, title, go) ->
+            com.nuvio.tv.kids.KidsPinDialog(id, title, onDismiss = { kidsPin = null }) {
+                go()
+                kidsPin = null
+            }
+        }
+        kidsSetup?.let { profile ->
+            com.nuvio.tv.kids.KidsSetup(profile, profiles.firstOrNull { it.id == activeProfileId }?.name.orEmpty(), onClose = { kidsSetup = null })
         }
 
         settingsCopyTarget?.let { targetProfile ->
@@ -1282,6 +1319,9 @@ private fun ProfileCard(
                     avatarImageUrl = avatarImageUrl
                 )
             }
+
+            val kids by com.nuvio.tv.kids.KidsProfiles.all.collectAsState()
+            if (kids[profile.id]?.on == true) com.nuvio.tv.kids.KidsBadge(Modifier.align(Alignment.BottomCenter))
 
             if (profile.isPrimary) {
                 Box(

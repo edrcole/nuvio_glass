@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="small_window">نافذة صغيرة</string>
+    <string name="small_window_hint">اضغط مطولًا على رجوع للوصول إلى النافذة</string>
+    <string name="small_window_play">تشغيل</string>
+    <string name="small_window_pause">إيقاف مؤقت</string>
+    <string name="small_window_full">ملء الشاشة</string>
+    <string name="small_window_move">نقل أو تغيير الحجم</string>
+    <string name="small_window_close">إغلاق</string>
+    <string name="small_window_channels">أعلى وأسفل لتغيير القناة</string>
+    <string name="small_window_move_help">موافق: الحجم %1$s · رجوع: تم</string>
+    <string name="small_window_size_small">صغير</string>
+    <string name="small_window_size_medium">متوسط</string>
+    <string name="small_window_size_large">كبير</string>
+    <string name="small_window_problem">لا يعمل هذا الآن</string>
+</resources>

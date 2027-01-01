@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="volume_section">Lautstärke</string>
+    <string name="volume_section_desc">Verstärkung, Nachtmodus und gleichmäßige Lautstärke</string>
+    <string name="volume_even">Lautstärke angleichen</string>
+    <string name="volume_even_help">Hält Sender und Videos etwa gleich laut, damit du beim Umschalten nicht zur Fernbedienung greifen musst. Dolby und DTS an eine Soundbar oder einen Receiver bleiben unverändert.</string>
+    <string name="volume_even_live">Live-TV und OneTube</string>
+    <string name="volume_even_all">Alles</string>
+    <string name="volume_even_value">Lautstärke angleichen: %1$s</string>
+    <string name="volume_boost_help">Macht Filme, Serien und OneTube lauter und begrenzt die Spitzen, damit nichts verzerrt.</string>
+    <string name="volume_boost_keep">Verstärkung für das nächste Video behalten</string>
+    <string name="volume_boost_keep_help">Ist das aus, endet eine im Player gewählte Verstärkung mit dem Video.</string>
+    <string name="remote_group_arrows">Pfeile und OK</string>
+    <string name="remote_group_back">Zurück, Menü und Info</string>
+    <string name="remote_group_channels">Sender und Programm</string>
+    <string name="remote_group_playback">Wiedergabe</string>
+    <string name="remote_group_colors">Farben und Zahlen</string>
+    <string name="remote_group_extra">Deine zusätzlichen Tasten</string>
+    <string name="remote_group_changed">%1$d geändert</string>
+    <string name="remote_find_fix">Finden und beheben</string>
+</resources>

@@ -78,6 +78,10 @@ import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.TvReorderList
 import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.screens.settings.settingsSideEdge
@@ -534,10 +538,10 @@ internal fun ImportContent(
                             )
                         } else {
                             ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
+                                containerColor = buttonGray(),
                                 contentColor = NuvioTheme.colors.TextPrimary,
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                focusedContentColor = NuvioTheme.colors.Primary
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
                             )
                         },
                         border = ButtonDefaults.border(
@@ -781,7 +785,7 @@ private fun CollectionListItem(
                     onClick = if (isMoving) onConfirmMove else onStartMove,
                     enabled = isMoving || (canMove && actionsEnabled),
                     colors = ButtonDefaults.colors(
-                        containerColor = if (isMoving) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
+                        containerColor = if (isMoving) NuvioTheme.colors.Secondary else buttonGray(),
                         contentColor = if (isMoving) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextSecondary,
                         focusedContainerColor = if (isMoving) NuvioTheme.colors.SecondaryVariant else NuvioTheme.colors.FocusBackground,
                         focusedContentColor = if (isMoving) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.Primary
@@ -789,11 +793,11 @@ private fun CollectionListItem(
                     border = ButtonDefaults.border(
                         focusedBorder = Border(
                             border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundButtonShape
                         ),
-                        focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
+                        focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundButtonShape)
                     ),
-                    shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                    shape = ButtonDefaults.shape(RoundButtonShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Reorder,
@@ -806,19 +810,19 @@ private fun CollectionListItem(
                     enabled = actionsEnabled && !isMoving,
                     modifier = if (editFocusRequester != null) Modifier.focusRequester(editFocusRequester) else Modifier,
                     colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextSecondary,
-                        focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                        focusedContentColor = NuvioTheme.colors.Primary
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
                     ),
                     border = ButtonDefaults.border(
                         focusedBorder = Border(
                             border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundButtonShape
                         ),
-                        focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
+                        focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundButtonShape)
                     ),
-                    shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                    shape = ButtonDefaults.shape(RoundButtonShape)
                 ) {
                     Icon(Icons.Default.Edit, stringResource(R.string.cd_edit))
                 }
@@ -828,7 +832,7 @@ private fun CollectionListItem(
                     enabled = actionsEnabled && !isMoving,
                     modifier = if (deleteFocusRequester != null) Modifier.focusRequester(deleteFocusRequester) else Modifier,
                     colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        containerColor = buttonGray(),
                         contentColor = NuvioTheme.colors.TextSecondary,
                         focusedContainerColor = NuvioTheme.colors.FocusBackground,
                         focusedContentColor = NuvioTheme.colors.Error
@@ -836,11 +840,11 @@ private fun CollectionListItem(
                     border = ButtonDefaults.border(
                         focusedBorder = Border(
                             border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundButtonShape
                         ),
-                        focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
+                        focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundButtonShape)
                     ),
-                    shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                    shape = ButtonDefaults.shape(RoundButtonShape)
                 ) {
                     Icon(Icons.Default.Delete, stringResource(R.string.cd_delete))
                 }

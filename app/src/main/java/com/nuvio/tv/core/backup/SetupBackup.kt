@@ -145,6 +145,7 @@ class SetupBackup @Inject constructor(
         STORES.forEach { (feature, keep) -> stores.put(feature, SetupBackupFormat.encode(read(id, feature), keep)) }
         out.put("stores", stores)
         if (id == 1 || !profile.usesPrimaryPlugins) out.put("plugins", exportPlugins(id))
+        out.putOpt("oneTubeLibrary", com.nuvio.tv.youtube.OneTubeLibrary.export(context, id))
         out.put("library", rows(library.getAllItems(id)))
         out.put("watched", rows(watched.getAllItems(id)))
         out.put("progress", rows(progress.getAllRawEntries(id).values))
@@ -241,6 +242,7 @@ class SetupBackup @Inject constructor(
                 part("$feature $id") { write(id, feature, p.optJSONObject("stores")?.optJSONObject(feature), keep) }
             }
             part("library $id") { library.addMissingItems(read<SavedLibraryItem>(p, "library").filter { (it.id as String?) != null && (it.type as String?) != null }, id) }
+            part("onetube library $id") { p.textOrNull("oneTubeLibrary")?.let { com.nuvio.tv.youtube.OneTubeLibrary.restore(context, id, it) } }
             part("watched $id") { restoreWatched(id, read(p, "watched")) }
             part("progress $id") { restoreProgress(id, read(p, "progress")) }
         }

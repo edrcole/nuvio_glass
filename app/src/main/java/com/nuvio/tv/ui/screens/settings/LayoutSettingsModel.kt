@@ -34,15 +34,31 @@ internal enum class LayoutSection(
     STREAMS(R.string.layout_section_streams, R.string.layout_section_streams_desc, Icons.AutoMirrored.Filled.ViewList)
 }
 
+/** The layouts Home can have, as they are picked. */
+enum class HomeLayoutChoice(val layout: com.nuvio.tv.domain.model.HomeLayout, @param:StringRes val title: Int, @param:StringRes val description: Int) {
+    NUVIO_ONE(com.nuvio.tv.domain.model.HomeLayout.MODERN, R.string.layout_nuvio_one, R.string.layout_nuvio_one_desc),
+    MODERN(com.nuvio.tv.domain.model.HomeLayout.MODERN, R.string.layout_modern, R.string.layout_modern_desc),
+    GRID(com.nuvio.tv.domain.model.HomeLayout.GRID, R.string.layout_grid, R.string.layout_grid_desc),
+    CLASSIC(com.nuvio.tv.domain.model.HomeLayout.CLASSIC, R.string.layout_classic, R.string.layout_classic_desc);
+
+    companion object {
+        fun of(layout: com.nuvio.tv.domain.model.HomeLayout, nuvioOne: Boolean): HomeLayoutChoice =
+            if (nuvioOne) NUVIO_ONE else entries.first { it != NUVIO_ONE && it.layout == layout }
+    }
+}
+
 internal fun visibleLayoutSections(
     essentialMode: Boolean,
-    focusedPosterHasOptions: Boolean
+    focusedPosterHasOptions: Boolean,
+    /** Nuvio One's Home has its menu at the top, so there is nothing to choose about the one at the side. */
+    nuvioOne: Boolean = false
 ): List<LayoutSection> =
     if (essentialMode) {
         listOf(LayoutSection.HOME_LAYOUT)
     } else {
         LayoutSection.entries.filter { section ->
-            section != LayoutSection.FOCUSED_POSTER || focusedPosterHasOptions
+            (section != LayoutSection.FOCUSED_POSTER || focusedPosterHasOptions) &&
+                (section != LayoutSection.SIDEBAR || !nuvioOne)
         }
     }
 

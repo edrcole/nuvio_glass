@@ -50,6 +50,8 @@ public interface MediaItemService {
     void renamePlaylist(String playlistId, String newName);
     void setPlaylistOrder(String playlistId, int playlistOrder);
     void removePlaylist(String playlistId);
+    /** Creates a playlist on the account and returns its id when YouTube sends one back. */
+    String createPlaylistWithId(String playlistName, String videoId);
     List<SponsorSegment> getSponsorSegments(String videoId);
     List<SponsorSegment> getSponsorSegments(String videoId, Set<String> categories);
 
@@ -81,6 +83,9 @@ public interface MediaItemService {
     Observable<Void> addToPlaylistObserve(String playlistId, MediaItem item);
     Observable<Void> removeFromPlaylistObserve(String playlistId, String videoId);
     Observable<Void> renamePlaylistObserve(String playlistId, String newName);
+    /** Writes that report YouTube's answer instead of keeping an offline copy on the device. */
+    Observable<Void> renamePlaylistStrictObserve(String playlistId, String newName);
+    Observable<Void> removePlaylistStrictObserve(String playlistId);
     Observable<Void> setPlaylistOrderObserve(String playlistId, int playlistOrder);
     Observable<Void> savePlaylistObserve(String playlistId);
     Observable<Void> savePlaylistObserve(MediaItem item);

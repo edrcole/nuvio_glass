@@ -731,6 +731,7 @@ class LiveTvRecorder @Inject constructor(
             }
             if (streamMimeType == StalkerMimeProbe.DASH) throw java.io.IOException(StalkerMimeProbe.DASH_RECORDING_UNAVAILABLE)
             isHls = streamMimeType == StalkerMimeProbe.HLS || looksHls(url)
+            val triedHls = isHls
             val tsLink = if (finite && isHls) links.firstOrNull { !looksHls(it) } else null
             if (isHls) {
                 problem = try {
@@ -753,6 +754,8 @@ class LiveTvRecorder @Inject constructor(
                 val segmenter = TsSegmenter(dir) { _ -> }
                 var first = true
                 var tries = 0
+                // The link turned out to be a playlist: saved as HLS below instead.
+                var answeredAsPlaylist = false
                 while (scope.isActive && rec.id !in stopRequested && System.currentTimeMillis() < currentStop(rec.id)) {
                     val refreshLink = !first && !finite && resolveStream != null
                     if (!first) {
@@ -790,12 +793,15 @@ class LiveTvRecorder @Inject constructor(
                             if (finite && links.isNotEmpty()) url = links.removeFirst()
                             continue
                         }
+                        // Looked at until something has been saved (a portal's format is known already).
+                        val answer = if (resolveStream == null && segmenter.totalSec == 0.0) com.nuvio.tv.livetv.player.PlaylistSniffer() else null
                         c.inputStream.use { input ->
                             val buf = ByteArray(64 * 1024)
                             var lastSave = 0L
                             while (scope.isActive && rec.id !in stopRequested && System.currentTimeMillis() < currentStop(rec.id)) {
                                 val n = input.read(buf)
                                 if (n < 0) break
+                                if (answer?.sees(buf, 0, n) == true) { answeredAsPlaylist = true; break }
                                 segmenter.write(buf, 0, n)
                                 val now = System.currentTimeMillis()
                                 if (now - lastSave > 5_000) {
@@ -811,6 +817,7 @@ class LiveTvRecorder @Inject constructor(
                                 }
                             }
                         }
+                        if (answeredAsPlaylist) { c.disconnect(); break }
                         problem = null
                         if (finite) {
                             // The provider closed the download. That's the end only if the whole
@@ -844,8 +851,17 @@ class LiveTvRecorder @Inject constructor(
                         )
                     }
                 }
-                segmenter.finish(ended = true)
-                rec = progress(rec, segmenter.totalSec, dirSize(dir))
+                if (answeredAsPlaylist) {
+                    segmenter.discard()
+                    if (rec.id !in stopRequested) {
+                        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Recording \"${rec.title}\": the link answered with a playlist; saving it as HLS")
+                        // Gives up on silence only as the other form of a catch-up that already sent nothing.
+                        problem = recordHls(rec, url, headers, dir, finite, triedHls, { dropped(it) }, resolveStream, policy) { d, size -> rec = progress(rec, d, size) }
+                    }
+                } else {
+                    segmenter.finish(ended = true)
+                    rec = progress(rec, segmenter.totalSec, dirSize(dir))
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             // Stopped by hand: finish below.

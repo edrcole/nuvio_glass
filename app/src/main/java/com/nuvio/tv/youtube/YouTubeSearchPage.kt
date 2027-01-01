@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
 import com.nuvio.tv.music.mpx
+import com.nuvio.tv.ui.screens.search.Listening
 import com.nuvio.tv.music.msp
 import kotlinx.coroutines.delay
 
@@ -109,8 +111,26 @@ internal fun OtSearchPage(
         viewModel.suggest(query)
     }
 
+    val voice = com.nuvio.tv.ui.screens.search.rememberVoiceSearch(onKeyboard = onUseTvKeyboard, onHeard = onSearch)
+    androidx.activity.compose.BackHandler(voice.listening) { voice.cancel() }
+    // The phone and the watch write here as in any search box.
+    val phone = remember {
+        object : com.nuvio.tv.link.RemoteTyping.Page {
+            override val text get() = query
+            var search: (String) -> Unit = {}
+            override fun type(text: String) { query = text }
+            override fun done() { if (query.isNotBlank()) search(query.trim()) }
+        }
+    }
+    phone.search = onSearch
+    androidx.compose.runtime.DisposableEffect(phone) {
+        com.nuvio.tv.link.RemoteTyping.page = phone
+        onDispose { if (com.nuvio.tv.link.RemoteTyping.page === phone) com.nuvio.tv.link.RemoteTyping.page = null }
+    }
+
+    Box(modifier) {
     Row(
-        modifier.fillMaxSize().padding(top = 8.mpx),
+        Modifier.fillMaxSize().padding(top = 8.mpx),
         horizontalArrangement = Arrangement.spacedBy(48.mpx)
     ) {
         // Coming back from the tabs lands on the key you left.
@@ -170,6 +190,7 @@ internal fun OtSearchPage(
                     OtKey(label = stringResource(R.string.onetube_key_space), width = 170.mpx, modifier = startKey(KeyRows.size)) { query += " " }
                     OtKey(icon = Icons.AutoMirrored.Filled.Backspace, width = 170.mpx) { query = query.dropLast(1) }
                     OtKey(label = stringResource(R.string.onetube_key_clear), width = 170.mpx) { query = "" }
+                    OtKey(icon = Icons.Default.Mic, name = stringResource(R.string.cd_voice_search), width = 110.mpx) { voice.start() }
                     OtKey(label = stringResource(R.string.onetube_search), width = 190.mpx, modifier = endKey(KeyRows.size), primary = true) {
                         if (query.isNotBlank()) onSearch(query.trim())
                     }
@@ -217,6 +238,8 @@ internal fun OtSearchPage(
             }
         }
     }
+    if (voice.listening) Listening { voice.level }
+    }
 }
 
 @Composable
@@ -225,6 +248,7 @@ private fun OtKey(
     modifier: Modifier = Modifier,
     label: String? = null,
     icon: ImageVector? = null,
+    name: String? = null,
     primary: Boolean = false,
     onClick: () -> Unit
 ) {
@@ -244,7 +268,7 @@ private fun OtKey(
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = if (focused) OtFocusInk else OtInk, modifier = Modifier.size(34.mpx))
+            Icon(icon, contentDescription = name, tint = if (focused) OtFocusInk else OtInk, modifier = Modifier.size(34.mpx))
         } else if (label != null) {
             Text(
                 label,

@@ -32,6 +32,10 @@ data class LiveLook(
     /** Group id to icon name ([ICONS]) and to color name ([COLORS]). */
     val groupIcons: Map<String, String> = emptyMap(),
     val groupColors: Map<String, String> = emptyMap(),
+    /** The group list is sorted by category ([GroupCategory]) instead of by playlist. */
+    val byCategory: Boolean = false,
+    /** Group id to the category picked for it; the others go by their name. */
+    val groupCategories: Map<String, String> = emptyMap(),
     /** Part of the guide ([GUIDE_PARTS]) to a color: one of [GUIDE_COLORS] or your own ("#1B2A41"). The rest follow the background. */
     val guideColors: Map<String, String> = emptyMap(),
     /** One continuous grid; off: a box around every show. */
@@ -71,6 +75,10 @@ data class LiveLook(
     fun withGroupColor(group: String, color: String?): LiveLook =
         copy(groupColors = if (color == null) groupColors - group else groupColors + (group to color))
 
+    /** [category] null: by the group's name again. */
+    fun withGroupCategory(group: String, category: GroupCategory?): LiveLook =
+        copy(groupCategories = if (category == null) groupCategories - group else groupCategories + (group to category.name))
+
     fun withGuideColor(part: String, color: String?): LiveLook =
         copy(guideColors = if (color == null) guideColors - part else guideColors + (part to color))
 
@@ -92,6 +100,8 @@ data class LiveLook(
         if (stripHidden != d.stripHidden) o.put("strip_hidden", JSONArray(stripHidden.sorted()))
         if (groupIcons.isNotEmpty()) o.put("icons", JSONObject(groupIcons.toSortedMap() as Map<*, *>))
         if (groupColors.isNotEmpty()) o.put("colors", JSONObject(groupColors.toSortedMap() as Map<*, *>))
+        if (byCategory != d.byCategory) o.put("by_category", byCategory)
+        if (groupCategories.isNotEmpty()) o.put("group_categories", JSONObject(groupCategories.toSortedMap() as Map<*, *>))
         if (guideColors.isNotEmpty()) o.put("guide", JSONObject(guideColors.toSortedMap() as Map<*, *>))
         if (flat != d.flat) o.put("flat", flat)
         if (shade != d.shade) o.put("shade", shade)
@@ -114,7 +124,7 @@ data class LiveLook(
         val ICONS = listOf("folder", "news", "sports", "movies", "kids", "nature", "music", "star", "live", "tv", "home", "calendar", "clock", "grid")
         val COLORS = listOf("blue", "cyan", "green", "lime", "yellow", "orange", "red", "pink", "purple")
 
-        val GUIDE_PARTS = listOf("bg", "now", "next", "past", "channel", "buttons", "bar", "text", "name")
+        val GUIDE_PARTS = listOf("bg", "now", "next", "past", "channel", "buttons", "bar", "text", "name", "border", "playing")
         val GUIDE_COLORS = listOf("gray") + COLORS
         /** No box at all. Only the buttons ("buttons") can have it. */
         const val CLEAR = "clear"
@@ -152,6 +162,8 @@ data class LiveLook(
                 stripHidden = list("strip_hidden")?.toSet() ?: d.stripHidden,
                 groupIcons = map("icons", ICONS),
                 groupColors = map("colors", COLORS),
+                byCategory = o.optBoolean("by_category", d.byCategory),
+                groupCategories = map("group_categories", GroupCategory.entries.map { it.name }),
                 guideColors = o.optJSONObject("guide")?.let { m ->
                     m.keys().asSequence().filter { it in GUIDE_PARTS }.associateWith { m.optString(it) }
                         .filter { (part, color) -> color in GUIDE_COLORS || OWN_COLOR.matches(color) || (part == "buttons" && color == CLEAR) }

@@ -88,7 +88,9 @@ data class HomeUiState(
     val customPosterEnabledScreens: Set<com.nuvio.tv.core.poster.CustomPosterScreen> =
         com.nuvio.tv.core.poster.CustomPosterScreen.ALL,
     val mdbListShowOnHero: Boolean = false,
-    val mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER
+    val mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
+    /** The kids rules everything above was checked against; null when it wasn't checked. */
+    val kidsRules: com.nuvio.tv.kids.KidsRules? = null
 )
 
 @Immutable
@@ -260,7 +262,7 @@ sealed class HomeEvent {
 /** Upcoming episodes stay in Next Up but cannot be marked until they air. */
 internal fun ContinueWatchingItem.canMarkWatched(): Boolean = when (this) {
     // A YouTube video has no watched flag to set; its card offers Remove instead.
-    is ContinueWatchingItem.InProgress -> progress.contentType != "youtube"
+    is ContinueWatchingItem.InProgress -> progress.contentType != "youtube" && progress.contentType != com.nuvio.tv.myfiles.HomeVideos.CONTENT_TYPE
     is ContinueWatchingItem.NextUp -> info.hasAired
 }
 

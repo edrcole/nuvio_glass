@@ -78,15 +78,22 @@ class CommunityScreenTest {
         listOf(PackSlot(0, 1200, (0..4).toSet(), 2, false, false), PackSlot(PackSlot.ANY_MOVIE, 1200, setOf(5, 6), 1, false, false)), emptySet()
     )
     private val mine = CustomChannelDef("mine", "Mine", "", 0L, true, "", listOf(CustomChannelEntry("movie", "tt0111161", "A movie", "tt0111161", null, null, "A movie", 60_000L)))
-    private val maps = (1..10).map { SharedCard(id(100 + it), "Road map number $it", "Maker", 0xFF3E7BFF.toInt(), "star", 12, 30, it.toLong(), likes = 5) }
+    private val maps = (1..10).map { SharedCard(id(100 + it), "Road map number $it", "Maker", 0xFF3E7BFF.toInt(), "star", 12, 30, it.toLong(), likes = 5, logo = "tt0145487", lang = if (it == 4) "es" else "en") }
+
+    /** Null: the service has no list to search in yet. */
+    private var finder: RoadFinder? = null
+    private val searchable = RoadFinder(maps.mapIndexed { i, c ->
+        RoadEntry(c.copy(count = i + 2), setOf(RoadGenre.DRAMA, if (i % 3 == 0) RoadGenre.SPORTS else RoadGenre.SCIFI), if (i == 1) RoadKind.SHOWS else RoadKind.MOVIES, listOf("Rocky", "Movie $i", "Rocky II"))
+    })
 
     private fun open(start: CommunityStart = CommunityStart(), body: (@Composable () -> Unit)? = null) {
         every { service.canShare } returns true
         every { service.signedIn } returns signedIn
         every { service.isSignedIn } answers { signedIn.value }
         every { service.account } returns "me"
-        coEvery { service.channels(any(), any(), any()) } returns Listing(cards, listOf(cards[3].copy(why = 1), cards[4].copy(why = 0)), loading = false)
-        coEvery { service.maps(any(), any()) } returns Listing(maps, listOf(maps[2].copy(why = 2)), loading = false)
+        coEvery { service.channels(any(), any(), any(), any()) } returns Listing(cards, listOf(cards[3].copy(why = 1), cards[4].copy(why = 0)), loading = false, langs = mapOf("en" to 7, "es" to 2))
+        coEvery { service.maps(any(), any(), any()) } returns Listing(maps, listOf(maps[2].copy(why = 2)), loading = false, langs = mapOf("en" to 9, "es" to 1))
+        coEvery { service.finder() } answers { finder }
         coEvery { service.channel(any()) } answers { cards.first { it.id == firstArg() } to pack }
         coEvery { service.me() } returns CommunityMe(1, listOf(OwnShare(id(9), "Mine", ShareStatus.LIVE, true, null, 5, 6, false)), emptyList(), setOf(id(2)))
         coEvery { service.like(any(), any(), any()) } returns 77
@@ -96,7 +103,7 @@ class CommunityScreenTest {
         activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible().windowFocusChanged(true).get()
         vm = CommunityViewModel(
             activity.applicationContext, service, repository,
-            mockk(relaxed = true) { every { makerName } returns flowOf("Me"); every { emblem(any()) } returns "" },
+            mockk(relaxed = true) { every { makerName } returns flowOf("Me"); every { emblem(any()) } returns ""; every { names } returns kotlinx.coroutines.flow.MutableStateFlow(com.nuvio.tv.franchise.RoadNames()) },
             loader, mockk(relaxed = true) { every { settings } returns flowOf(LiveTvSettings()) }
         )
         // No pictures from the internet, except when someone wants to look at the pages.
@@ -156,8 +163,10 @@ class CommunityScreenTest {
         assertEquals("tab-MINE", vm.s.focused)
         assertEquals(CommunityTab.CHANNELS, vm.tab)
         press(right)
-        assertEquals("sort-true", vm.s.focused)
-        press(right, right)
+        assertEquals("lang", vm.s.focused)
+        press(right)
+        assertEquals("sort", vm.s.focused)
+        press(right)
         assertEquals("refresh", vm.s.focused)
         press(down)
         assertEquals("spot", vm.s.focused)
@@ -239,6 +248,146 @@ class CommunityScreenTest {
         shot("maps")
     }
 
+    @Test fun `one language can be picked, and what isn't in it goes`() {
+        open(CommunityStart(maps = true))
+        coEvery { service.maps(any(), any(), "es") } returns Listing(maps.filter { it.lang == "es" }, listOf(maps[2]), loading = false, langs = mapOf("en" to 9, "es" to 1))
+        press(right, right)
+        assertEquals("lang", vm.s.focused)
+        press(ok)
+        assertEquals("l-", vm.s.focused)
+        shot("languages")
+        idle(15)
+        press(down, down, ok)
+        assertEquals("es", vm.only)
+        assertNull(vm.window)
+        assertEquals("lang", vm.s.focused)
+        assertEquals(listOf(id(104)), vm.shownMaps.items.map { it.id })
+        shot("only-spanish")
+        press(right, ok)
+        assertFalse(vm.top)
+        press(KeyEvent.KEYCODE_BACK)
+        assertTrue(closed)
+    }
+
+    @Test fun `road maps are searched by what is on them`() {
+        finder = searchable
+        open(CommunityStart(maps = true))
+        shot("search-off")
+        press(right, right)
+        assertEquals("search", vm.s.focused)
+        press(ok)
+        assertEquals("field", vm.s.focused)
+        assertTrue(vm.looking && vm.shownMaps.spot.isEmpty())
+        vm.lookFor("rocky")
+        idle()
+        assertEquals("field", vm.s.focused)
+        assertEquals(10, vm.shownMaps.items.size)
+        shot("search-title")
+        vm.lookFor("movie 7")
+        idle()
+        assertEquals(listOf(id(108)), vm.shownMaps.items.map { it.id })
+        press(down)
+        assertEquals("r-${id(108)}", vm.s.focused)
+        press(up)
+        assertEquals("field", vm.s.focused)
+        press(right)
+        assertEquals("filters", vm.s.focused)
+        press(left)
+        assertEquals("field", vm.s.focused)
+        vm.lookFor("zzz")
+        idle()
+        shot("search-none")
+        press(KeyEvent.KEYCODE_BACK)
+        assertEquals("search", vm.s.focused)
+        assertEquals("", vm.query)
+        assertFalse(closed)
+        press(down)
+        assertEquals("spot", vm.s.focused)
+        press(KeyEvent.KEYCODE_BACK)
+        assertTrue(closed)
+    }
+
+    @Test fun `filters are picked beside the page and taken off above it`() {
+        finder = searchable
+        open(CommunityStart(maps = true))
+        press(right, right, right)
+        assertEquals("filters", vm.s.focused)
+        press(ok)
+        assertEquals("p-DRAMA", vm.s.focused)
+        shot("filters")
+        idle(15)
+        press(right, right)
+        assertEquals("p-SPORTS", vm.s.focused)
+        press(ok)
+        assertEquals(setOf(RoadGenre.SPORTS), vm.filters.genres)
+        // Nothing to show with it: OK leaves it off.
+        press(down)
+        assertEquals("p-SHOWS", vm.s.focused)
+        press(ok)
+        assertTrue(vm.filters.kinds.isEmpty())
+        press(left, ok)
+        shot("filters-on")
+        // The lengths take two lines.
+        repeat(5) { press(down) }
+        assertEquals("p-go", vm.s.focused)
+        press(ok)
+        assertNull(vm.window)
+        assertEquals("filters", vm.s.focused)
+        assertEquals(4, vm.shownMaps.items.size)
+        shot("filtered")
+        press(down)
+        assertEquals("x-0", vm.s.focused)
+        press(down)
+        assertTrue(vm.s.focused!!.startsWith("r-"))
+        press(up)
+        assertEquals("x-0", vm.s.focused)
+        press(ok)
+        assertEquals(1, vm.filters.picked.size)
+        assertEquals("filters", vm.s.focused)
+        press(right, ok)
+        assertEquals(RoadSort.NEWEST, vm.sort)
+        vm.lookFor("zzz")
+        idle()
+        press(left, down, down)
+        assertEquals("none-clear", vm.s.focused)
+        shot("filtered-none")
+        press(ok)
+        assertTrue(vm.filters.picked.isEmpty())
+        assertEquals("filters", vm.s.focused)
+    }
+
+    @Test fun `liking one that was found counts there too`() {
+        finder = searchable
+        open(CommunityStart(maps = true))
+        vm.like(id(103), true, id(103))
+        idle()
+        assertEquals(77, vm.shownMaps.items.first { it.id == id(103) }.likes)
+    }
+
+    @Test fun `the service without languages still works`() {
+        open()
+        coEvery { service.channels(any(), any(), any(), any()) } returns Listing(cards, emptyList(), loading = false)
+        vm.refresh()
+        idle()
+        assertTrue(vm.languages.isEmpty())
+        press(down)
+        assertEquals("c-${id(1)}", vm.s.focused)
+        press(up)
+        assertEquals("tab-CHANNELS", vm.s.focused)
+    }
+
+    @Test fun `chapters are read in the viewer's language`() {
+        val o = org.json.JSONObject("""{"id":"${id(1)}","name":"Gru","by":"Fox","accent":"#e8a51a","emblem":"star","count":2,"at":1,"lang":"es",
+            "pack":{"id":"x","name":"Gru","theme":{"accent":"#e8a51a","emblem":"star"},"nodes":[{"key":"n1","type":"movie","imdb":"tt2293640","title":"Minions","year":2015,"group":"Antes"},{"key":"n2","type":"movie","imdb":"tt1323594","title":"Despicable Me","year":2010,"group":"La familia"}],"routes":{"order":{"name":"Watch order","keys":["n1","n2"]}}},
+            "words":{"Antes":"Before","La familia":"The family"}}""")
+        val road = com.nuvio.tv.franchise.RoadShareJson.road(o)!!
+        assertEquals("es", road.card.lang)
+        assertEquals(listOf("Before", "The family"), road.translated().pack.nodes.map { it.group })
+        assertTrue(road.translated().packJson.contains("The family"))
+        assertEquals(listOf("Antes", "La familia"), road.pack.nodes.map { it.group })
+        assertTrue(com.nuvio.tv.franchise.RoadShareJson.road(o.put("words", false))!!.noWords)
+    }
+
     @Test fun `your own channels can be looked after`() {
         open()
         press(right, right, ok, down)
@@ -263,7 +412,7 @@ class CommunityScreenTest {
 
     @Test fun `no answer leaves a way to try again`() {
         open()
-        coEvery { service.maps(any(), any()) } throws java.io.IOException()
+        coEvery { service.maps(any(), any(), any()) } throws java.io.IOException()
         press(right, ok, down)
         assertEquals("retry", vm.s.focused)
         shot("failed")

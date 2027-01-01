@@ -49,7 +49,8 @@ class LiveTvReplayReleaseTest {
         val preferences = mockk<SharedPreferences>(relaxed = true)
         val context = mockk<Context> {
             every { cacheDir } returns temporary.root
-            every { getSharedPreferences("livetv_start_guard", Context.MODE_PRIVATE) } returns preferences
+            every { applicationContext } returns this@mockk
+            every { getSharedPreferences(any(), Context.MODE_PRIVATE) } returns preferences
         }
         gateway = mockk(relaxed = true)
         controller = LiveTvPlaybackController(context, gateway)
@@ -94,6 +95,7 @@ class LiveTvReplayReleaseTest {
         val cache = mockk<LiveTvTimeshift>(relaxed = true)
         every { cache.hasRoomFor(any()) } returns true
         every { cache.session } returns session
+        every { cache.saving } returns true
         every {
             cache.start(any(), any(), keepMinutes = null, reconnect = false, label = "Catch-up save",
                 refreshStream = null, policy = null, mimeType = null)

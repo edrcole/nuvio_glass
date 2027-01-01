@@ -198,6 +198,8 @@ object VodDownloads {
         val uri = runCatching { Uri.parse(request.url) }.getOrNull() ?: return false
         if (request.isLive || request.isYoutube || request.knownDrm || request.url.isBlank() || isStalkerPlaybackAddress(request.url)) return false
         if (!uri.scheme.equals("http", true) && !uri.scheme.equals("https", true)) return false
+        // Already on a drive or shared folder of the viewer's.
+        if (com.nuvio.tv.myfiles.MyFilesServer.isOurs(request.url)) return false
         val path = (uri.lastPathSegment ?: request.filename.orEmpty()).lowercase(Locale.ROOT)
         if (path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".ism") || path.endsWith(".ts") || path.endsWith(".m4s")) return false
         val ext = listOf(request.filename, path)

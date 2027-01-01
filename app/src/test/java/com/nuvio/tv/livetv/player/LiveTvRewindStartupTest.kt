@@ -58,7 +58,7 @@ class LiveTvRewindStartupTest {
         every { recorder.session } answers { currentSession }
         every { recorder.savedMs } answers { publishedMs }
         every { recorder.hasRoomFor(any()) } returns true
-        every { recorder.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers { session }
+        every { recorder.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), onPlaylist = any()) } answers { session }
         set(controller, "timeshift", recorder)
         source = mockk()
         // Keep actual startup/cancellation/fallback code; replace only source/decoder creation.

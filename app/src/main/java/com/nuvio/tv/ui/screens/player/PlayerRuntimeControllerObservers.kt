@@ -30,7 +30,7 @@ internal data class SubtitleFetchRequest(
 )
 
 internal fun PlayerRuntimeController.buildSubtitleFetchRequest(): SubtitleFetchRequest? {
-    val id = contentId ?: return null
+    val id = contentId?.takeIf { !com.nuvio.tv.myfiles.HomeVideos.isHome(it) } ?: return null
     val type = contentType ?: return null
     return SubtitleFetchRequest(
         type = type.lowercase(),
@@ -430,6 +430,8 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             if (resolvedCenterMixLevelDb != currentState.centerMixLevelDb) {
                 applyCenterMixLevel(resolvedCenterMixLevelDb)
             }
+            EvenVolumeSetting.mode = settings.evenVolume
+            if (settings.evenVolume != currentState.evenVolume) _uiState.update { it.copy(evenVolume = settings.evenVolume) }
             if (effectiveNightMode != currentState.nightMode) {
                 applyNightMode(effectiveNightMode)
             }
@@ -594,7 +596,8 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
 
 /** Live TV fork: where a recording was left off, as a saved-progress entry the player resumes from. */
 private fun PlayerRuntimeController.recordingResumeProgress(): WatchProgress? {
-    val (pos, dur) = com.nuvio.tv.livetv.record.RecordingResume.load(context, contentId) ?: return null
+    val saved = com.nuvio.tv.livetv.record.RecordingResume.load(context, contentId)
+    val (pos, dur) = com.nuvio.tv.youtube.OneTubePreviewHandoff.startFrom(oneTubeVideoId(), saved) ?: return null
     return WatchProgress(
         contentId = contentId ?: return null,
         contentType = com.nuvio.tv.livetv.record.RecordingResume.CONTENT_TYPE,

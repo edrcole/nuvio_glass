@@ -68,7 +68,7 @@
     <string name="iptv_settings_each_profile_has_its_own_playlists">"Each profile has its own playlists"</string>
     <string name="iptv_settings_deleting_one_here_only_removes_it">"Deleting one here only removes it from this profile. Other profiles keep their copies."</string>
     <string name="iptv_settings_add_from_your_phone">"Add From Your Phone"</string>
-    <string name="iptv_settings_scan_a_qr_code_then_paste_your_playlist">"Scan a QR code, then paste your playlist link, Xtream login or EPG link on your phone instead of typing it with the remote"</string>
+    <string name="iptv_settings_scan_a_qr_code_then_paste_your_playlist">"Scan a QR code, then paste your playlist link, pick an M3U file, or enter an Xtream login or EPG link on your phone instead of typing it with the remote"</string>
     <string name="iptv_settings_stalker">" (Stalker)"</string>
     <string name="iptv_settings_xtream">" (Xtream)"</string>
     <string name="iptv_settings_movies_series_only_tv_channels_off">"Movies &amp; series only (TV channels off)"</string>
@@ -634,7 +634,7 @@
     <string name="iptv_settings_playlist_1_s">"Playlist \"%1$s\""</string>
     <string name="iptv_settings_added_1_s_it_s_loading_on_your">"Added %1$s. It\'s loading on your TV now. You can add another."</string>
     <string name="iptv_settings_connect_this_tv_to_your_home_wi_fi">"Connect this TV to your home Wi-Fi or network to add playlists from your phone."</string>
-    <string name="iptv_settings_1_put_your_phone_on_the_same_wi">"1. Put your phone on the same Wi-Fi as this TV.\n2. Scan the code with your phone\'s camera.\n3. Paste your playlist link, Xtream login, Stalker portal or EPG link and tap Send to TV."</string>
+    <string name="iptv_settings_1_put_your_phone_on_the_same_wi">"1. Put your phone on the same Wi-Fi as this TV.\n2. Scan the code with your phone\'s camera.\n3. Paste your playlist link, pick an M3U file, or enter your Xtream login, Stalker portal or EPG link and tap Send to TV."</string>
     <string name="iptv_settings_waiting_for_your_phone_you_can_add_more">"Waiting for your phone… you can add more than one."</string>
     <string name="iptv_settings_done">"Done"</string>
     <string name="iptv_settings_add_stalker_ministra_portal_2">"Add Stalker / Ministra portal"</string>
@@ -773,7 +773,7 @@
     <string name="iptv_settings_restore_phone_selected">"Selected file: %1$s"</string>
     <string name="iptv_sync_host_title">"Setup Sync"</string>
     <string name="iptv_sync_host_question">"Keep your Live TV setup on all your devices?"</string>
-    <string name="iptv_sync_host_help">"Your playlists (including their logins), guides, favorites, Sports and Calendar choices and Live TV settings are saved, so every TV you sign in on has the same setup. A phone keeps its own look and layout. You can change what's included, or turn it off, any time in Settings → Live TV → Setup Sync."</string>
+    <string name="iptv_sync_host_help">"Your playlists (including their logins), guides, favorites, Sports and Calendar choices, kids profiles and Live TV settings are saved, so every TV you sign in on has the same setup. A phone keeps its own look and layout. You can change what's included, or turn it off, any time in Settings → Live TV → Setup Sync."</string>
     <string name="iptv_sync_host_save">"Save My Setup"</string>
     <string name="iptv_sync_host_not_now">"Not Now"</string>
     <string name="iptv_sync_host_saved_title">"You have a saved Live TV setup"</string>
@@ -843,4 +843,6 @@
     <string name="iptv_dvr_status_found">Commercial breaks: %1$d</string>
     <string name="iptv_dvr_status_none">No commercial breaks found</string>
     <string name="iptv_dvr_status_failed">Couldn\'t check for commercials</string>
+    <string name="iptv_xtream_backup_hosts">Backup servers (optional, comma-separated)</string>
+    <string name="iptv_xtream_backup_hosts_error">Enter up to five HTTP or HTTPS server addresses, without logins or anything after a question mark.</string>
 </resources>

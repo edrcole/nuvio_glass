@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_card_style_sub">For Continue Watching, Live TV and Upcoming.</string>
+    <string name="layout_live_tv_row_style">Live TV Row</string>
+    <string name="layout_upcoming_row_style">Upcoming Row</string>
+    <string name="layout_row_style_sub">Pick another style for this row only.</string>
+    <string name="layout_same_as_card_style">Same as Card Style</string>
+    <string name="layout_same_as_other_rows">Same as other rows</string>
+    <string name="layout_live_tv_row_size">Live TV Row Size</string>
+    <string name="layout_upcoming_row_size">Upcoming Row Size</string>
+    <string name="upcoming_every_show">Every Show in the Upcoming Row</string>
+    <string name="upcoming_every_show_sub">Every show with an episode in the next 7 days. Off: shows already in Continue Watching are left out.</string>
+</resources>

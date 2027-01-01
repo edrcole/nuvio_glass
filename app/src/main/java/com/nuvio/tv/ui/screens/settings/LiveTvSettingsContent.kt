@@ -266,6 +266,7 @@ private sealed interface LiveDialog {
     data object SortChoice : LiveDialog
     data object GroupSortChoice : LiveDialog
     data object PlaylistStyleChoice : LiveDialog
+    data object GroupByChoice : LiveDialog
     data object HighlightChoice : LiveDialog
     data object LayoutChoice : LiveDialog
     /** The new layout's button strip. */
@@ -1102,6 +1103,12 @@ internal fun LiveTvSettingsContent(
                     )
                     SubHeading(context.getString(R.string.iptv_settings_the_list))
                     LiveActionRow(
+                        title = uiText(context, "Group channels by"),
+                        subtitle = uiText(context, "Playlist, or category: sports, movies, news and so on from every playlist"),
+                        value = uiText(context, if (s.look.byCategory) "Category" else "Playlist"),
+                        onClick = { dialog = LiveDialog.GroupByChoice }
+                    )
+                    LiveActionRow(
                         title = uiText(context, "Playlist style"),
                         subtitle = context.getString(R.string.iptv_settings_with_more_than_one_playlist_each_playlist_s),
                         value = uiText(context, if (s.groupPlaylistHeadings) "Collapsed headings" else "Separate column"),
@@ -1886,18 +1893,15 @@ internal fun LiveTvSettingsContent(
                             s.homeRowOpensGuide,
                             { update { it.copy(homeRowOpensGuide = !it.homeRowOpensGuide) } }
                         )
-                        LiveToggleRow(
-                            context.getString(R.string.iptv_settings_show_what_s_next),
-                            context.getString(R.string.iptv_settings_a_next_9_00_the_news_line_on),
-                            s.homeRowShowNext,
-                            { update { it.copy(homeRowShowNext = !it.homeRowShowNext) } }
-                        )
-                        LiveToggleRow(
-                            context.getString(R.string.iptv_settings_compact_cards),
-                            context.getString(R.string.iptv_settings_just_the_logo_and_the_show_name),
-                            s.homeRowCompact,
-                            { update { it.copy(homeRowCompact = !it.homeRowCompact) } }
-                        )
+                        // Nuvio One's Home has looks of its own for this row, picked in Settings, Launcher.
+                        if (!com.nuvio.tv.launcher.LauncherSettings.state.collectAsStateWithLifecycle().value.newHome) {
+                            LiveToggleRow(
+                                context.getString(R.string.iptv_settings_show_what_s_next),
+                                context.getString(R.string.iptv_settings_a_next_9_00_the_news_line_on),
+                                s.homeRowShowNext,
+                                { update { it.copy(homeRowShowNext = !it.homeRowShowNext) } }
+                            )
+                        }
                     }
                 }
             }
@@ -1916,6 +1920,12 @@ internal fun LiveTvSettingsContent(
                     SearchOrderList(
                         order = com.nuvio.tv.livetv.ui.parseSearchOrder(s.searchOrder),
                         onChange = { newOrder -> update { it.copy(searchOrder = newOrder.joinToString(",")) } }
+                    )
+                    LiveToggleRow(
+                        context.getString(R.string.search_everything),
+                        context.getString(R.string.search_everything_sub),
+                        s.searchEverything,
+                        { update { it.copy(searchEverything = !it.searchEverything) } }
                     )
                     LiveToggleRow(
                         context.getString(R.string.iptv_settings_preview_channels_behind_search),
@@ -2256,14 +2266,20 @@ internal fun LiveTvSettingsContent(
                 ),
                 FormField(context.getString(R.string.iptv_settings_username), ""),
                 FormField(context.getString(R.string.iptv_settings_password), ""),
-                FormField(context.getString(R.string.iptv_settings_guide_link_optional), "http://…/epg.xml.gz", uriInput = true)
+                FormField(context.getString(R.string.iptv_settings_guide_link_optional), "http://…/epg.xml.gz", uriInput = true),
+                FormField(context.getString(R.string.iptv_xtream_backup_hosts), "https://backup.example, http://backup2.example:8080", uriInput = true)
             ),
+            validate = { values ->
+                context.getString(R.string.iptv_xtream_backup_hosts_error)
+                    .takeIf { com.nuvio.tv.livetv.model.XtreamBackupHosts.parse(values[5], values[1]) == null }
+            },
             onDismiss = close,
-            onSave = { v, _ -> if (v[1].isNotBlank()) viewModel.addXtream(v[0], v[1], v[2], v[3], epgUrl = v[4]); close() },
+            onSave = { _, _ -> },
             toggleLive = context.getString(R.string.iptv_settings_include_tv_channels) to true,
             toggle2 = context.getString(R.string.iptv_settings_include_movies_series_on_demand) to true,
             onSaveAll = { v, _, vod, live ->
-                if (v[1].isNotBlank()) viewModel.addXtream(v[0], v[1], v[2], v[3], importVod = vod, importLive = live, epgUrl = v[4])
+                if (v[1].isNotBlank()) viewModel.addXtream(v[0], v[1], v[2], v[3], importVod = vod, importLive = live, epgUrl = v[4],
+                    backupHosts = com.nuvio.tv.livetv.model.XtreamBackupHosts.parse(v[5], v[1]).orEmpty())
                 close()
             }
         )
@@ -2380,25 +2396,41 @@ internal fun LiveTvSettingsContent(
                         ),
                         FormField(context.getString(R.string.iptv_settings_username), "", src.xtreamUsername),
                         FormField(context.getString(R.string.iptv_settings_password), "", src.xtreamPassword, secret = com.nuvio.tv.livetv.parental.ParentalControls.hideLogins(s)),
-                        FormField(context.getString(R.string.iptv_settings_user_agent_optional), "", src.userAgent)
+                        FormField(context.getString(R.string.iptv_settings_user_agent_optional), "", src.userAgent),
+                        FormField(context.getString(R.string.iptv_xtream_backup_hosts), "https://backup.example, http://backup2.example:8080",
+                            src.xtreamBackupHosts.joinToString(), uriInput = true)
                     ),
+                    validate = { values ->
+                        context.getString(R.string.iptv_xtream_backup_hosts_error)
+                            .takeIf { com.nuvio.tv.livetv.model.XtreamBackupHosts.parse(values[5], values[1]) == null }
+                    },
                     toggle = context.getString(R.string.iptv_settings_load_built_in_guide) to src.useEmbeddedEpg,
                     toggleLive = context.getString(R.string.iptv_settings_include_tv_channels) to src.importLive,
                     toggle2 = context.getString(R.string.iptv_settings_include_movies_series_on_demand) to src.importVod,
                     onDismiss = close,
-                    onSave = { v, t ->
-                        viewModel.savePlaylist(src.copy(name = v[0], xtreamServer = v[1], xtreamUsername = v[2], xtreamPassword = v[3], userAgent = v[4], useEmbeddedEpg = t))
-                        close()
-                    },
+                    onSave = { _, _ -> },
                     onSaveAll = { v, t, vod, live ->
                         viewModel.savePlaylist(
                             src.copy(
                                 name = v[0], xtreamServer = v[1], xtreamUsername = v[2], xtreamPassword = v[3],
-                                userAgent = v[4], useEmbeddedEpg = t, importVod = vod, importLive = live
+                                userAgent = v[4], useEmbeddedEpg = t, importVod = vod, importLive = live,
+                                xtreamBackupHosts = com.nuvio.tv.livetv.model.XtreamBackupHosts.parse(v[5], v[1]).orEmpty()
                             )
                         )
                         close()
                     }
+                )
+            } else if (com.nuvio.tv.livetv.data.GuideUploads.isUpload(src.url)) {
+                // A file from a phone has no link to edit.
+                SourceFormDialog(
+                    title = context.getString(R.string.iptv_settings_edit_playlist),
+                    fields = listOf(
+                        FormField(context.getString(R.string.iptv_settings_name), "", src.name),
+                        FormField(context.getString(R.string.iptv_settings_user_agent_optional), "", src.userAgent)
+                    ),
+                    toggle = context.getString(R.string.iptv_settings_load_guide_linked_in_playlist) to src.useEmbeddedEpg,
+                    onDismiss = close,
+                    onSave = { v, t -> viewModel.savePlaylist(src.copy(name = v[0], userAgent = v[1], useEmbeddedEpg = t)); close() }
                 )
             } else {
                 SourceFormDialog(
@@ -2618,12 +2650,14 @@ internal fun LiveTvSettingsContent(
         )
         is LiveDialog.EditEpg -> SourceFormDialog(
             title = context.getString(R.string.iptv_settings_edit_epg_source),
-            fields = listOf(
+            fields = listOfNotNull(
                 FormField(context.getString(R.string.iptv_settings_name), "", d.source.name),
-                FormField(context.getString(R.string.iptv_settings_xmltv_url), "", d.source.url, uriInput = true)
+                // A file from a phone has no link to edit.
+                if (com.nuvio.tv.livetv.data.GuideUploads.isUpload(d.source.url)) null
+                else FormField(context.getString(R.string.iptv_settings_xmltv_url), "", d.source.url, uriInput = true)
             ),
             onDismiss = close,
-            onSave = { v, _ -> viewModel.saveEpg(d.source.copy(name = v[0], url = v[1])); close() }
+            onSave = { v, _ -> viewModel.saveEpg(d.source.copy(name = v[0], url = v.getOrNull(1) ?: d.source.url)); close() }
         )
         LiveDialog.HiddenChannels -> UnhideDialog(
             title = context.getString(R.string.iptv_settings_hidden_channels_2),
@@ -2793,6 +2827,16 @@ internal fun LiveTvSettingsContent(
             ),
             selectedValue = s.groupSort.takeIf { it == "playlist" || it == "name" } ?: "custom",
             onOptionSelected = { v -> update { it.copy(groupSort = v) }; close() },
+            onDismiss = close
+        )
+        LiveDialog.GroupByChoice -> SettingsSingleChoiceDialog(
+            title = uiText(context, "Group channels by"),
+            options = listOf(
+                SettingsPickerOption(false, uiText(context, "Playlist"), uiText(context, "The way your provider sorts them")),
+                SettingsPickerOption(true, uiText(context, "Category"), uiText(context, "Works it out from each group's name. Hold OK on a group to move it to another category."))
+            ),
+            selectedValue = s.look.byCategory,
+            onOptionSelected = { v -> update { it.copy(look = it.look.copy(byCategory = v)) }; close() },
             onDismiss = close
         )
         LiveDialog.PlaylistStyleChoice -> SettingsSingleChoiceDialog(
@@ -3370,7 +3414,9 @@ private fun AddFromPhoneDialog(viewModel: LiveTvSettingsViewModel, onDismiss: ()
             R.string.iptv_settings_tv_guide_1_s,
             R.string.iptv_settings_xtream_login_1_s,
             R.string.iptv_settings_stalker_portal_1_s,
-            R.string.iptv_settings_1_s_and_its_guide
+            R.string.iptv_settings_1_s_and_its_guide,
+            R.string.iptv_phone_m3u_file_wrong,
+            R.string.iptv_phone_could_not_add
         ).associateWith { context.getString(it) }
     }
     androidx.compose.runtime.DisposableEffect(phoneTexts, phoneLocale, logoBytes, accentArgb, viewModel) {
@@ -3380,23 +3426,16 @@ private fun AddFromPhoneDialog(viewModel: LiveTvSettingsViewModel, onDismiss: ()
             texts = phoneTexts,
             accent = String.format(java.util.Locale.US, "#%06X", accentArgb and 0xFFFFFF),
             logo = { logoBytes },
-            // An uploaded guide is copied into the guide folder from the phone's stream, so a
-            // large file is never held in memory. It is then read like any downloaded guide.
-            onFile = { name, fileName, bytes ->
-                val guideName = name.ifBlank {
-                    fileName?.substringBeforeLast('.')?.ifBlank { null } ?: "EPG"
-                }
-                // The phone is waiting on this answer, so wait for the copy to finish rather than
-                // replying before the guide is actually on the TV.
-                val done = java.util.concurrent.CountDownLatch(1)
-                var failure: String? = null
-                viewModel.importEpgFile(guideName, fileName, bytes) { result ->
-                    failure = result.exceptionOrNull()?.message
-                    done.countDown()
-                }
-                done.await(5, java.util.concurrent.TimeUnit.MINUTES)
-                if (failure == null) receipt(R.string.iptv_settings_tv_guide_1_s, guideName)
-                else context.getString(R.string.iptv_phone_could_not_add)
+            // Copied to the TV straight from the phone's stream, so a large file is never held in memory.
+            // It is then read like any downloaded playlist or guide.
+            onFile = { playlist, name, fileName, bytes, length ->
+                val called = name.trim().take(80).ifBlank { fileName.removeSuffix(".gz").substringBeforeLast('.').take(80) }
+                    .ifBlank { if (playlist) receipt(R.string.iptv_settings_playlist) else "EPG" }
+                if (viewModel.addFile(playlist, called, bytes, length)) {
+                    val line = receipt(if (playlist) R.string.iptv_settings_playlist_1_s else R.string.iptv_settings_tv_guide_1_s, called)
+                    added = added + line
+                    true to receipt(R.string.iptv_settings_added_1_s_it_s_loading_on_your, line)
+                } else false to receiptTemplates.getValue(if (playlist) R.string.iptv_phone_m3u_file_wrong else R.string.iptv_phone_could_not_add)
             },
             onEntry = { e ->
             val line = when (e.kind) {
@@ -3420,11 +3459,6 @@ private fun AddFromPhoneDialog(viewModel: LiveTvSettingsViewModel, onDismiss: ()
                     viewModel.addEpg(name, e.url)
                     receipt(R.string.iptv_settings_tv_guide_1_s, name)
                 }
-                // The file was stored by onFile above; this only reports the guide that was added.
-                "epgfile" -> receipt(
-                    R.string.iptv_settings_tv_guide_1_s,
-                    e.fileName?.substringBeforeLast('.')?.ifBlank { null } ?: "EPG"
-                )
                 else -> {
                     val name = e.name.ifBlank { receipt(R.string.iptv_settings_playlist) }
                     // The guide link goes with the playlist (switched on for it only), like the TV's own form.
@@ -3763,6 +3797,7 @@ private fun StalkerSourceDialog(
         ) + listOf(
             FormField(context.getString(R.string.iptv_settings_username_optional), "", config?.username.orEmpty()),
             FormField(context.getString(R.string.iptv_settings_password_optional), "", config?.password.orEmpty(), secret = hidePassword),
+            FormField(context.getString(R.string.stalker_box_type), "", config?.boxType ?: com.nuvio.stalker.StalkerBoxTypes.DEFAULT, choices = com.nuvio.stalker.StalkerBoxTypes.ALL),
             FormField(context.getString(R.string.iptv_settings_serial_number_optional), "", config?.serialNumber.orEmpty()),
             FormField(context.getString(R.string.iptv_settings_device_id_optional), "", config?.deviceId.orEmpty()),
             FormField(context.getString(R.string.iptv_settings_device_id_2_optional), "", config?.deviceId2.orEmpty()),
@@ -3771,7 +3806,7 @@ private fun StalkerSourceDialog(
             FormField(context.getString(R.string.iptv_settings_language), "en", config?.language ?: "en")
         ),
         advancedFrom = 3 + o,
-        preserveWhitespaceAt = setOf(3, 4, 5, 6, 7, 8).map { it + o }.toSet(),
+        preserveWhitespaceAt = setOf(3, 4, 6, 7, 8, 9).map { it + o }.toSet(),
         validate = { values ->
             val address = runCatching { java.net.URI(values[1]) }.getOrNull()
             when {
@@ -3786,8 +3821,9 @@ private fun StalkerSourceDialog(
         onDismiss = onDismiss,
         onSave = { _, _ -> },
         onSaveAll = { values, guide, vod, live ->
-            onSave(values[0], com.nuvio.stalker.StalkerConfig(values[1], values[2], values[3 + o], values[4 + o], values[5 + o],
-                values[6 + o], values[7 + o], values[8 + o], values[9 + o].ifBlank { "UTC" }, values[10 + o].ifBlank { "en" }), guide, vod, live,
+            onSave(values[0], com.nuvio.stalker.StalkerConfig(values[1], values[2], values[3 + o], values[4 + o], values[6 + o],
+                values[7 + o], values[8 + o], values[9 + o], values[10 + o].ifBlank { "UTC" }, values[11 + o].ifBlank { "en" },
+                com.nuvio.stalker.StalkerBoxTypes.known(values[5 + o])), guide, vod, live,
                 if (o == 1) values[3] else "")
         }
     )
@@ -3805,7 +3841,9 @@ internal data class FormField(
     /** Initial HTTPS state, for editing an existing address. */
     val useHttps: Boolean = false,
     /** Shown as dots (passwords, when playlist logins are locked). */
-    val secret: Boolean = false
+    val secret: Boolean = false,
+    /** Picked from this list instead of typed. */
+    val choices: List<String> = emptyList()
 )
 
 @Composable
@@ -3839,6 +3877,7 @@ internal fun SourceFormDialog(
     val httpsValues = remember { fields.map { mutableStateOf(it.useHttps) } }
     var showAdvanced by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf<Int?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Result<String>?>(null) }
     val pageScope = rememberCoroutineScope()
@@ -3862,7 +3901,10 @@ internal fun SourceFormDialog(
             if (advancedFrom != null && i == advancedFrom) LiveToggleRow(
                 title = context.getString(R.string.iptv_settings_advanced_provider_settings), subtitle = context.getString(R.string.iptv_settings_only_enter_values_supplied_by_your_provider),
                 checked = showAdvanced, onToggle = { showAdvanced = !showAdvanced })
-            if (advancedFrom == null || i < advancedFrom || showAdvanced) Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
+            if (field.choices.isNotEmpty()) {
+                if (advancedFrom == null || i < advancedFrom || showAdvanced) LiveActionRow(
+                    title = field.label, subtitle = null, value = values[i].value, onClick = { choosing = i })
+            } else if (advancedFrom == null || i < advancedFrom || showAdvanced) Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
                 Text(
                     text = field.label,
                     style = MaterialTheme.typography.bodySmall,
@@ -3998,6 +4040,15 @@ internal fun SourceFormDialog(
         testResult?.fold(
             onSuccess = { Text(context.getString(R.string.iptv_rec_smb_connected, it), color = NuvioTheme.colors.Success, style = MaterialTheme.typography.bodySmall) },
             onFailure = { Text(context.getString(R.string.iptv_rec_smb_failed, it.message ?: it.javaClass.simpleName), color = NuvioTheme.colors.Error, style = MaterialTheme.typography.bodySmall) }
+        )
+    }
+    choosing?.let { i ->
+        ActionListDialog(
+            title = fields[i].label,
+            actions = fields[i].choices.map { choice ->
+                (if (choice == values[i].value) "$choice  ✓" else choice) to { values[i].value = choice; choosing = null }
+            },
+            onDismiss = { choosing = null }
         )
     }
 }

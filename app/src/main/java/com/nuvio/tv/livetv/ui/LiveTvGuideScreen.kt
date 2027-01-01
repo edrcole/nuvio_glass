@@ -222,6 +222,8 @@ fun LiveTvGuideScreen(
     onOpenSportsGame: (String) -> Unit = {},
     /** Asked when this screen goes away: false when it's only a Live TV screen on top (full screen, settings…) that Back returns from. */
     leftLiveTv: () -> Boolean = { true },
+    /** Full screen: leaves Live TV with the channel in the small window. */
+    onSmallWindow: (() -> Unit)? = null,
     isCurrentDestination: Boolean = true,
 ) {
     // Left Live TV for somewhere else: Recently Watched shows its real order when you come back.
@@ -250,6 +252,7 @@ fun LiveTvGuideScreen(
         onReturnTo = onReturnTo,
         onOpenSportsGame = onOpenSportsGame,
         isCurrentDestination = isCurrentDestination,
+        onSmallWindow = onSmallWindow,
         viewModel = viewModel
     )
 }
@@ -270,6 +273,7 @@ private fun LiveTvGuideScreenBody(
     onReturnTo: (String) -> Unit = {},
     onOpenSportsGame: (String) -> Unit = {},
     isCurrentDestination: Boolean = true,
+    onSmallWindow: (() -> Unit)? = null,
     viewModel: LiveTvViewModel = hiltViewModel()
 ) {
     val textContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -482,7 +486,11 @@ private fun LiveTvGuideScreenBody(
     var groupsFocusJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     // "Group by Playlist" on: playlists are foldable headings inside the group list instead of
     // the separate column (the classic collapsed style), so the column never opens.
-    val headedStyle = settings.groupPlaylistHeadings
+    // Sorted by category, the categories are the headings and there is no playlist column.
+    val headedStyle = settings.groupPlaylistHeadings || settings.look.byCategory
+    LaunchedEffect(settings.look.byCategory) {
+        if (settings.look.byCategory) { viewModel.selectPlaylist(null); viewModel.foldCategoriesOnce() }
+    }
     var playlistFocusTick by remember { mutableIntStateOf(0) }
     var leftTapPending by remember { mutableStateOf(false) }
     // Up on the first channel: a tap wraps to the last, holding it goes to the ⚙ in the top bar.
@@ -962,7 +970,7 @@ private fun LiveTvGuideScreenBody(
             val watchedIn = u.lastGroupId
             val playingCh = viewModel.channelByKey(playing)
             if (watchedIn != null && watchedIn != ui.selectedGroupId && playingCh != null &&
-                ui.groups.any { it.id == watchedIn } && channelInGroup(playingCh, watchedIn, u)
+                ui.groups.any { it.id == watchedIn } && channelInGroup(playingCh, watchedIn, u, settings.look.groupCategories)
             ) {
                 viewModel.selectGroup(watchedIn)
             } else if (channels.none { it.key == ui.rowKey(playing) }) {
@@ -1386,6 +1394,7 @@ private fun LiveTvGuideScreenBody(
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // The group list makes room for the settings card, so more of the guide shows what changes; it comes back after.
     val groupMenuPush = rememberStageMenuPush(groupsOpen && !settingsCard.open, settings.look.stripAlways)
+    var categoryFor by remember { mutableStateOf<ChannelGroup?>(null) }
     var groupLookFor by remember { mutableStateOf<ChannelGroup?>(null) }
     LiveLookHost(settings) {
     val hostActivity = androidx.compose.ui.platform.LocalContext.current as? com.nuvio.tv.MainActivity
@@ -1619,7 +1628,7 @@ private fun LiveTvGuideScreenBody(
                     tileHeight = if (stage) maxOf(32.dp, guideRowHeight(settings) - 10.dp) else guideRowHeight(settings) - 4.dp,
                     groups = when {
                         groupVisibilityList != null -> groupVisibilityList!!
-                        groupReorderMode -> ui.groups.filter { it.special } + groupWorking.map { g ->
+                        groupReorderMode -> ui.groups.filter { it.special && !it.isCategory } + groupWorking.map { g ->
                             if (g.id in groupTicked) g.copy(title = "✓  " + g.title) else g
                         }
                         else -> guideGroups
@@ -1634,7 +1643,7 @@ private fun LiveTvGuideScreenBody(
                     jumpTo = groupJump,
                     onJumped = { groupJump = null },
                     onVisibilityDone = ::finishGroupVisibility,
-                    playlistNames = playlistNames,
+                    playlistNames = headingNames(playlistNames),
                     // Headings style ("Group by Playlist" on): foldable playlist headings inside
                     // the group list, no separate playlist column. Off: the separate column.
                     showPlaylistHeadings = headedStyle,
@@ -1672,7 +1681,7 @@ private fun LiveTvGuideScreenBody(
                             if (groupReorderId == null) groupReorderFocus = lead
                             groupTicked = emptySet()
                             scope.launch {
-                                val index = ui.groups.count { it.special && it.id != ChannelGroup.SEARCH } + groupWorking.indexOfFirst { it.id == lead }
+                                val index = ui.groups.count { it.special && !it.isCategory && it.id != ChannelGroup.SEARCH } + groupWorking.indexOfFirst { it.id == lead }
                                 runCatching { groupsListState.scrollToItem((index - 3).coerceAtLeast(0)) }
                                 androidx.compose.runtime.withFrameNanos { }
                                 runCatching { groupsFocus.requestFocus() }
@@ -1685,7 +1694,7 @@ private fun LiveTvGuideScreenBody(
                         if (from >= 0 && to in groupWorking.indices) {
                             groupWorking = groupWorking.toMutableList().apply { add(to, removeAt(from)) }
                             scope.launch {
-                                val index = ui.groups.count { it.special && it.id != ChannelGroup.SEARCH } + to
+                                val index = ui.groups.count { it.special && !it.isCategory && it.id != ChannelGroup.SEARCH } + to
                                 runCatching { groupsListState.scrollToItem((index - 3).coerceAtLeast(0)) }
                             }
                         }
@@ -2475,6 +2484,10 @@ private fun LiveTvGuideScreenBody(
             aspectMode = if (fullscreen) aspectModeOf(settings.aspectMode) else null,
             pictureShape = pictureShapeNow
         )
+        if (!LiveVideoElsewhere.on && (fullscreen || settingsCard.showsFull || hasPlace)) {
+            val radio = viewModel.shownChannel(playback.channelKey)
+            RadioPicture(viewModel.playback.player, radio, radio?.let { viewModel.currentProgram(it.key, now) }, settings.use24HourClock, videoModifier)
+        }
         // Rounded corners for the preview. The video surface can't be clipped to a rounded
         // shape on most TVs, so its four corners are painted over in exactly what's behind
         // them (the background and the theme glow), which looks the same.
@@ -3194,6 +3207,21 @@ private fun LiveTvGuideScreenBody(
                 onDismiss = { close() }
             )
         }
+        categoryFor?.let { g ->
+            val picked = settings.look.groupCategories[g.id]
+            fun pick(c: com.nuvio.tv.livetv.model.GroupCategory?) {
+                categoryFor = null
+                viewModel.setGroupCategory(g, c)
+                jumpToGroup(g.id)
+            }
+            ActionMenuDialog(
+                title = uiText(textContext, "Category") + ": " + g.title,
+                actions = com.nuvio.tv.livetv.model.GroupCategory.entries.map { c ->
+                    ((if (picked == c.name) "\u2713  " else "") + uiText(textContext, c.title)) to { pick(c) }
+                } + (((if (picked == null) "\u2713  " else "") + uiText(textContext, "Automatic, from its name")) to { pick(null) }),
+                onDismiss = { categoryFor = null }
+            )
+        }
         groupMenu?.let { g ->
             val isCustom = g.id.startsWith(ChannelGroup.CUSTOM_PREFIX)
             val favAddText = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.iptv_guide_add_favorite_group)
@@ -3221,6 +3249,10 @@ private fun LiveTvGuideScreenBody(
                         )
                     })
                     if (stage) add(lookText to { groupMenu = null; groupLookFor = g })
+                    if (settings.look.byCategory && g.sourceId != null) {
+                        val now = com.nuvio.tv.livetv.model.GroupCategory.of(g.id, g.title, settings.look.groupCategories)
+                        add(uiText(textContext, "Category") + ": " + uiText(textContext, now.title) to { groupMenu = null; categoryFor = g })
+                    }
                     if (viewModel.isGroupFavorite(g.id)) add(favRemoveText to {
                         viewModel.setGroupFavorite(g.id, false); groupMenu = null
                     }) else add(favAddText to {
@@ -3286,7 +3318,8 @@ private fun LiveTvGuideScreenBody(
                     })
                     add(uiText(textContext, "Reorder groups…") to {
                         groupMenu = null
-                        groupWorking = ui.groups.filter { !it.special }
+                        // Your own order, also while the list is sorted by category.
+                        groupWorking = ui.groups.filter { !it.special }.sortedBy { ui.orderableGroupIds.indexOf(it.id) }
                         groupReorderId = g.id
                         groupReorderMode = true
                         groupTicked = emptySet()
@@ -3426,6 +3459,18 @@ private fun LiveTvGuideScreenBody(
                     com.nuvio.tv.livetv.sports.SportsLaunch.clearReturn()
                     fullscreenComing = false
                     onOpenSportsGame(id)
+                },
+                onSmallWindow = onSmallWindow?.let { leave ->
+                    {
+                        com.nuvio.tv.livetv.record.RecordingLaunch.clearReturn()
+                        com.nuvio.tv.livetv.sports.SportsLaunch.clearReturn()
+                        fullscreenComing = false
+                        val (list, index) = viewModel.windowChannels()
+                        com.nuvio.tv.smallwindow.SmallWindow.open(
+                            com.nuvio.tv.smallwindow.WindowPlay.Live(list, index, settings.reverseZap)
+                        )
+                        leave()
+                    }
                 },
                 viewModel = viewModel
             )
@@ -4008,6 +4053,7 @@ internal fun GuideRow(
         // The channel that's playing: a red outline around its channel cell (not the shows).
         // (A glow drawn behind the see-through cell showed as darker boxes inside it.)
         val playingMark = !stage && isPlaying && settings.markPlayingChannel && !reorderMode && !moving && !nameFocused
+        val playingEdge = tints.playing?.takeIf { isPlaying && !reorderMode && !moving && !nameFocused }
         // The new layout: a dot in the accent color instead.
         val playingDot = stage && isPlaying && settings.markPlayingChannel
         // The channel picked up to move: its own color (gold), apart from the highlight.
@@ -4024,11 +4070,11 @@ internal fun GuideRow(
                 .padding(end = 6.dp)
                 .glassTile(
                     cell.background,
-                    if (playingMark) NuvioTheme.colors.Error else if (cell.border == Color.Transparent) (if (flat) null else GuideGlassEdge) else cell.border,
+                    playingEdge ?: if (playingMark) NuvioTheme.colors.Error else if (cell.border == Color.Transparent) (if (flat) null else GuideGlassEdge) else cell.border,
                     cellShape,
                     // Same as the group tiles: thin, and thicker only when highlighted (the red
                     // playing outline stays thick so it can still be seen).
-                    edgeWidth = if (channelFocused || playingMark) 2.dp else 1.dp
+                    edgeWidth = if (channelFocused || playingMark || playingEdge != null) 2.dp else 1.dp
                 )
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -4546,7 +4592,7 @@ private fun GroupColumn(
     val listed = groups.filter { it.id != ChannelGroup.SEARCH }
     // Favorite groups sit at the top, outside their playlist's heading.
     val sources = listed.mapNotNull { it.section }.distinct()
-    val sectioned = showPlaylistHeadings && !reorderMode && hiddenPending == null && listed.mapNotNull { it.sourceId }.distinct().size > 1
+    val sectioned = showPlaylistHeadings && !reorderMode && hiddenPending == null && listed.hasHeadings(true)
     val rowKeys: List<String> = if (!sectioned) listed.map { it.id } else buildList {
         listed.filter { it.section == null }.forEach { add(it.id) }
         sources.forEach { src ->
@@ -4848,7 +4894,7 @@ internal fun FocusRequester.take(): Boolean =
 internal fun groupListIndex(groups: List<ChannelGroup>, id: String, headings: Boolean, collapsed: Set<String>): Int {
     val listed = groups.filter { it.id != ChannelGroup.SEARCH }
     val sources = listed.mapNotNull { it.section }.distinct()
-    if (!headings || listed.mapNotNull { it.sourceId }.distinct().size <= 1) return listed.indexOfFirst { it.id == id }
+    if (!headings || !listed.hasHeadings(true)) return listed.indexOfFirst { it.id == id }
     var i = 0
     for (g in listed) if (g.section == null) { if (g.id == id) return i; i++ }
     for (src in sources) {
@@ -5003,7 +5049,7 @@ internal fun GroupItem(
             Spacer(Modifier.width(9.dp))
         }
         LiveText(
-            group.title,
+            groupTitle(group),
             modifier = Modifier.weight(1f),
             color = colors.text,
             size = gsp(if (stage) 13f else 14f),

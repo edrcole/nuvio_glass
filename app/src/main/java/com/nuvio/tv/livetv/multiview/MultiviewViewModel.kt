@@ -95,7 +95,8 @@ class MultiviewViewModel @Inject constructor(
      * Locked and empty groups are left out.
      */
     val pickerGroups: StateFlow<List<MultiviewGroup>> = pickerInput.filterNotNull().map { input ->
-        val ui = buildUi(input.channels, input.user, input.settings, null, "", true)
+        // The picker has its own playlist headings, so the groups come in their usual order.
+        val ui = buildUi(input.channels, input.user, input.settings.copy(look = input.settings.look.copy(byCategory = false)), null, "", true)
         val allowed = allowedKeys(ui.allVisibleChannels)
         val sourceNames = HashMap<String, String>().also { m -> input.channels.forEach { m.putIfAbsent(it.sourceId, it.sourceName) } }
         ui.groups.asSequence()

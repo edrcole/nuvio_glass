@@ -50,6 +50,8 @@ fun HomeVodRowsHost(
     onOpenDetail: (itemId: String, itemType: String, addonBaseUrl: String?, onDemandUid: String) -> Unit,
     onPlay: (url: String, title: String, type: String, poster: String?, contentId: String, contentName: String, season: Int?, episode: Int?, episodeName: String?) -> Unit,
     onOpenOnDemand: () -> Unit,
+    onPlayFile: (com.nuvio.tv.myfiles.MyFile) -> Unit = {},
+    onOpenMyFiles: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     // Created here (not only by a row on screen), so a row left off Home for being empty comes
@@ -61,6 +63,8 @@ fun HomeVodRowsHost(
     if (vodRows.isEmpty()) {
         LaunchedEffect(Unit) { rowsModel.setVodRows(emptyMap()) }
     }
+
+    HomeFilesRowsLoader(rows, names, rowsModel::setSavedRows)
 
     // Kept even when no configurable VOD row is on Home: the fixed On Demand Continue Watching
     // row still needs its card actions (episode browser, remove, mark watched) and dialog.
@@ -94,6 +98,10 @@ fun HomeVodRowsHost(
     val actions = remember(vod) {
         HomeVodActions(
             open = open@{ metaId ->
+                if (com.nuvio.tv.myfiles.HomeVideos.isHome(metaId)) {
+                    HomeFilesRows.fileOf(metaId)?.let(onPlayFile)
+                    return@open true
+                }
                 if (VodHomeIds.uidOf(metaId) == null) return@open false
                 // Continue Watching On Demand: straight back to where you left off.
                 vod.continueTarget(metaId)?.let { (item, at) ->
@@ -131,9 +139,19 @@ fun HomeVodRowsHost(
                 true
             },
             seeAll = { addonId ->
-                if (addonId == VodHomeIds.ADDON_ID) { onOpenOnDemand(); true } else false
+                when (addonId) {
+                    VodHomeIds.ADDON_ID -> { onOpenOnDemand(); true }
+                    HomeFilesRows.ADDON, HomeFilesRows.HOME_ADDON -> { MyFilesLaunch.set(home = addonId == HomeFilesRows.HOME_ADDON); onOpenMyFiles(); true }
+                    else -> false
+                }
             },
             longPress = press@{ card, show ->
+                if (com.nuvio.tv.myfiles.HomeVideos.isHome(card.id)) {
+                    // Its choices (start over, play the whole folder) are in My Files.
+                    MyFilesLaunch.set(home = true, file = HomeFilesRows.fileOf(card.id))
+                    onOpenMyFiles()
+                    return@press true
+                }
                 if (VodHomeIds.uidOf(card.id) == null) return@press false
                 val item = vod.homeItem(card.id) ?: return@press true
                 if (!opening) {

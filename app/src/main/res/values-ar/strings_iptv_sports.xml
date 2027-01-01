@@ -130,4 +130,9 @@
     <string name="iptv_sports_search_hint">"ابحث عن الفرق والدوريات"</string>
     <string name="iptv_sports_person_hint">"لاعب أو سائق أو مقاتل أو فريق"</string>
     <string name="iptv_sports_last_met">"آخر لقاء %1$s"</string>
+    <string name="iptv_sports_games_on_my_sports">"المباريات في رياضتي"</string>
+    <string name="iptv_sports_follow_all_games">"كل المباريات"</string>
+    <string name="iptv_sports_follow_top25_only">"أفضل 25 فقط"</string>
+    <string name="iptv_sports_top25_only_help">"يعرض أفضل 25 فقط المباريات التي يشارك فيها أحد الفريقين في التصنيف الحالي. تبقى الفرق التي تتابعها مباشرة والتذكيرات وتنبيهات المباريات الفردية كما هي. صفحة الدوري في كل الأحداث تعرض كل المباريات."</string>
+    <string name="iptv_sports_rankings_unavailable">"التصنيفات غير متاحة بعد لـ %1$s. ستظهر مباريات أفضل 25 عند تحميلها."</string>
 </resources>

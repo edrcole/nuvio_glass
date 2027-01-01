@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Aggiungi alla tua TV"</string>
     <string name="iptv_phone_instructions">"Compila e tocca Invia alla TV. Compare subito sulla tua TV."</string>
     <string name="iptv_phone_what_to_add">"Cosa aggiungere"</string>
-    <string name="iptv_phone_m3u_tab">"Link M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Solo EPG"</string>
     <string name="iptv_phone_name_label">"Nome (facoltativo)"</string>
     <string name="iptv_phone_provider_placeholder">"Il mio provider"</string>

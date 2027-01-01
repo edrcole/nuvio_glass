@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Dodaj do telewizora"</string>
     <string name="iptv_phone_instructions">"Wypełnij i stuknij Wyślij do TV. Od razu pojawi się na telewizorze."</string>
     <string name="iptv_phone_what_to_add">"Co dodać"</string>
-    <string name="iptv_phone_m3u_tab">"Link M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Tylko EPG"</string>
     <string name="iptv_phone_name_label">"Nazwa (opcjonalnie)"</string>
     <string name="iptv_phone_provider_placeholder">"Mój dostawca"</string>
@@ -28,7 +28,7 @@
     <string name="iptv_phone_nothing_to_send">"Nie ma nic do wysłania."</string>
     <string name="iptv_phone_missing">"Czegoś brakuje."</string>
     <string name="iptv_phone_could_not_add">"Telewizor nie mógł tego dodać. Spróbuj ponownie."</string>
-    <string name="iptv_phone_playlist_missing">"Wklej link do playlisty."</string>
+    <string name="iptv_phone_playlist_missing">Wklej link do playlisty lub wybierz plik.</string>
     <string name="iptv_phone_playlist_scheme">"Link do playlisty powinien zaczynać się od http:// lub https://."</string>
     <string name="iptv_phone_epg_scheme">"Link EPG powinien zaczynać się od http:// lub https://."</string>
     <string name="iptv_phone_server_missing">"Wpisz adres serwera."</string>
@@ -45,4 +45,7 @@
     <string name="iptv_phone_server_placeholder" translatable="false">http://host:port</string>
     <string name="iptv_phone_uploading">Wysyłanie</string>
     <string name="iptv_phone_processing">Wczytywanie na telewizorze</string>
+    <string name="iptv_phone_m3u_file_label">Lub wybierz plik M3U</string>
+    <string name="iptv_phone_m3u_file_wrong">W tym pliku nie ma kanałów. Wybierz plik playlisty M3U.</string>
+    <string name="iptv_playlist_file_other_device">Ten plik playlisty wysłano na inne urządzenie. Wyślij go też na ten telewizor ze strony dodawania z telefonu</string>
 </resources>

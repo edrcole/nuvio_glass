@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">قيد التشغيل الآن</string>
+    <string name="launcher_song_help">يعرض الأغنية التي تعمل في الموسيقى أعلى الشاشة الرئيسية. يختفي عندما لا يعمل شيء.</string>
+    <string name="launcher_song_previous">الأغنية السابقة</string>
+    <string name="launcher_song_play">تشغيل</string>
+    <string name="launcher_song_pause">إيقاف مؤقت</string>
+    <string name="launcher_song_next">الأغنية التالية</string>
+    <string name="launcher_song_open">فتح الموسيقى</string>
+    <string name="launcher_song_time">إخفاء الأغنية بعد</string>
+    <string name="launcher_song_time_help">مدة بقاء الأغنية أعلى الشاشة الرئيسية بعد توقف الموسيقى. تعود عند تشغيل شيء ما.</string>
+    <string name="launcher_song_always">إظهارها دائمًا</string>
+    <string name="launcher_minutes">%1$d د</string>
+</resources>

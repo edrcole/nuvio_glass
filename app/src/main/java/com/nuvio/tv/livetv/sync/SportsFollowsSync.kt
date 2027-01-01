@@ -49,7 +49,7 @@ internal object SportsFollowsSync {
         return out.toString()
     }
 
-    private val LISTS = listOf("pins", "unpinned", "words", "excludedGuideTitles")
+    private val LISTS = listOf("pins", "unpinned", "words", "excludedGuideTitles", "top25")
     private val HANDLED = LISTS.toSet() + setOf("teams", "reminders", "alertGames", "leagues", "order", "setUp", "listingSources")
 
     private fun parse(raw: String?): JSONObject? =

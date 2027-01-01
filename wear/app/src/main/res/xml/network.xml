@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The TV is on the home network and has no certificate. No key or password is ever sent this way. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

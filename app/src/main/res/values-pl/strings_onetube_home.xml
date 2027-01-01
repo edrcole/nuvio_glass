@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onetube_row_continue">Oglądaj dalej</string>
+    <string name="onetube_row_suggested">Propozycje dla Ciebie</string>
+    <string name="onetube_row_because">Ponieważ oglądasz: %1$s</string>
+    <string name="onetube_row_more_from">Więcej od %1$s</string>
+    <string name="onetube_without_account">Używaj bez konta</string>
+    <string name="onetube_without_account_sub">Strona główna dopasuje się do tego, co oglądasz na tym telewizorze. Subskrypcje i playlisty też są na nim zapisane.</string>
+    <string name="onetube_new_code">Pobierz nowy kod</string>
+    <string name="onetube_preview_side">Strona podglądu</string>
+    <string name="onetube_preview_side_sub">Gdzie jest podgląd na stronie głównej. Tytuł zajmuje drugą stronę.</string>
+    <string name="onetube_side_left">Lewa</string>
+    <string name="onetube_side_right">Prawa</string>
+    <string name="onetube_shorts_view">Widok Shorts</string>
+    <string name="onetube_shorts_view_sub">Pełny ekran wypełnia całą wysokość telewizora. Okno zostawia widoczne karty.</string>
+    <string name="onetube_shorts_window">Okno</string>
+    <string name="onetube_full_screen">Pełny ekran</string>
+    <string name="onetube_exit_full_screen">Wyjdź</string>
+    <string name="onetube_clear_history">Wyczyść historię na tym telewizorze</string>
+    <string name="onetube_clear_history_sub">Usuwa to, co ten profil oglądał tutaj w OneTube. Twoje konto się nie zmienia.</string>
+    <string name="onetube_watch_later">Do obejrzenia</string>
+    <string name="onetube_local_channels_empty">Zasubskrybuj kanał, a jego nowe filmy pojawią się tutaj. Konto nie jest potrzebne. Możesz też się zalogować, aby zobaczyć swoje subskrypcje z YouTube.</string>
+    <string name="onetube_local_playlists_empty">Zapisz film na playliście, a pojawi się ona tutaj. Konto nie jest potrzebne. Możesz też się zalogować, aby zobaczyć swoje playlisty z YouTube.</string>
+</resources>

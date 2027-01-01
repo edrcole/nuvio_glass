@@ -3,6 +3,10 @@
 package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.uiText
 
 import android.view.KeyEvent
@@ -921,12 +925,13 @@ private fun StreamRegexDialog(
                     Button(
                         onClick = onDismiss,
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundElevated,
+                            containerColor = buttonGray(),
                             contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
                         ),
-                        shape = ButtonDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        shape = ButtonDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                        border = buttonBorder(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                     ) {
                         Text(stringResource(R.string.action_cancel))
                     }
@@ -937,12 +942,13 @@ private fun StreamRegexDialog(
                             regexError = null
                         },
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundElevated,
+                            containerColor = buttonGray(),
                             contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
                         ),
-                        shape = ButtonDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        shape = ButtonDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                        border = buttonBorder(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                     ) {
                         Text(stringResource(R.string.action_none))
                     }
@@ -960,12 +966,13 @@ private fun StreamRegexDialog(
                             onSave(value)
                         },
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            containerColor = buttonGray(),
                             contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
                         ),
-                        shape = ButtonDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        shape = ButtonDefaults.shape(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                        border = buttonBorder(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                     ) {
                         Text(stringResource(R.string.action_save))
                     }

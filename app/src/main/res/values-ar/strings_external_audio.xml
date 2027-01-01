@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_external_source_choose">صوت من مصدر آخر</string>
+    <string name="audio_external_source_choose_help">لغة أخرى أو صوت أفضل</string>
+    <string name="audio_external_source_other">اختيار مصدر مختلف</string>
+    <string name="audio_in_this_video">في هذا الفيديو</string>
+    <string name="audio_from_other_source">من مصدر آخر: %1$s</string>
+    <string name="audio_external_source_all">الكل</string>
+    <string name="audio_external_source_no_language">اللغة غير مذكورة</string>
+    <string name="audio_external_source_same_version">النسخة نفسها</string>
+    <string name="audio_external_source_getting">جارٍ جلب الصوت. يستمر تشغيل الفيديو.</string>
+    <string name="audio_external_source_not_opened">تعذر فتحه. جرّب مصدرًا آخر.</string>
+    <string name="audio_external_source_looking">جارٍ البحث عن مصادر...</string>
+    <string name="audio_external_source_none">لم يُعثر على مصادر بصوت قابل للاستخدام.</string>
+    <string name="audio_auto_sync">مزامنة تلقائية</string>
+    <string name="audio_auto_sync_help">تطابقه مع صوت الفيديو الأصلي</string>
+    <string name="audio_auto_sync_running">جارٍ مقارنة الصوتين...</string>
+    <string name="audio_auto_sync_matched">تمت المطابقة. أُزيح بمقدار %1$d مللي ثانية.</string>
+    <string name="audio_auto_sync_failed">تعذرت المطابقة. اضبطه يدويًا.</string>
+    <string name="audio_merge_length_warning_shorter">هذا المصدر أقصر من الفيديو بمقدار %1$s، لذا قد يختل تزامن الصوت. المصدر المميز بعبارة «النسخة نفسها» أنسب.</string>
+    <string name="audio_merge_length_warning_longer">هذا المصدر أطول من الفيديو بمقدار %1$s، لذا قد يختل تزامن الصوت. المصدر المميز بعبارة «النسخة نفسها» أنسب.</string>
+    <plurals name="audio_external_source_left_out">
+        <item quantity="zero">الروابط غير المعروضة: %1$d، لأن صوتها لا يمكن استخدامه وحده (التورنت والبث المباشر).</item>
+        <item quantity="one">الروابط غير المعروضة: %1$d، لأن صوتها لا يمكن استخدامه وحده (التورنت والبث المباشر).</item>
+        <item quantity="two">الروابط غير المعروضة: %1$d، لأن صوتها لا يمكن استخدامه وحده (التورنت والبث المباشر).</item>
+        <item quantity="few">الروابط غير المعروضة: %1$d، لأن صوتها لا يمكن استخدامه وحده (التورنت والبث المباشر).</item>
+        <item quantity="many">الروابط غير المعروضة: %1$d، لأن صوتها لا يمكن استخدامه وحده (التورنت والبث المباشر).</item>
+        <item quantity="other">الروابط غير المعروضة: %1$d، لأن صوتها لا يمكن استخدامه وحده (التورنت والبث المباشر).</item>
+    </plurals>
+    <string name="audio_external_source_addon">صوت خارجي</string>
+    <string name="audio_external_source_failed">تعذر تشغيل مصدر الصوت هذا. يتم استخدام صوت هذا الفيديو.</string>
+    <string name="audio_external_source_unsupported">لا يمكن استخدام هذا المصدر للصوت مع المشغل النشط. استخدم ملف فيديو عاديًا مع المشغل القياسي.</string>
+    <string name="licenses_attributions_directmux_title">Nuvio-DirectMux</string>
+    <string name="licenses_attributions_directmux_body">دعم مصدر الصوت المنفصل مقتبس من Nuvio-DirectMux للمؤلف CRaulD، مستخدم بموجب رخصة GNU General Public License v3.0 ومعدل لـ Nuvio TV.</string>
+    <string name="audio_external_source_surround">5.1 أو 7.1</string>
+    <string name="audio_external_source_stereo">ستيريو</string>
+    <string name="audio_external_source_lossless">بدون فقدان</string>
+    <string name="audio_external_source_every">عرض كل المصادر (%1$d)</string>
+    <string name="audio_external_source_every_help">نسخ أخرى بنفس اللغات والصوت</string>
+    <string name="audio_external_source_clear">مسح عوامل التصفية</string>
+    <string name="audio_external_source_no_match">لا يوجد مصدر يطابق عوامل التصفية هذه.</string>
+    <string name="audio_external_source_not_in_it">لا يحتوي هذا المصدر على صوت بهذه اللغة: %1$s. المتوفر: %2$s.</string>
+    <string name="audio_external_source_unnamed">يذكر هذا المصدر %1$s، لكنه لا يحتوي على الصوت بكل هذه اللغات ولا يوضح أيها متوفر.</string>
+</resources>

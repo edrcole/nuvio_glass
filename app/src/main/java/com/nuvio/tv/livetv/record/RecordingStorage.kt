@@ -248,11 +248,14 @@ object RecordingResume {
 
     fun isRecording(contentType: String?) =
         contentType.equals(CONTENT_TYPE, ignoreCase = true) ||
-            contentType.equals(YOUTUBE_CONTENT_TYPE, ignoreCase = true)
+            contentType.equals(YOUTUBE_CONTENT_TYPE, ignoreCase = true) ||
+            // Home videos keep their place on this device only.
+            contentType.equals(com.nuvio.tv.myfiles.HomeVideos.CONTENT_TYPE, ignoreCase = true)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun save(context: Context, contentId: String?, positionMs: Long, durationMs: Long) {
+        if (com.nuvio.tv.myfiles.HomeVideos.isHome(contentId)) return com.nuvio.tv.myfiles.HomeVideos.save(context, contentId!!, positionMs, durationMs)
         val id = contentId?.removePrefix(PREFIX) ?: return
         // Near the end counts as watched: start from the beginning next time.
         val done = durationMs > 0 && positionMs >= durationMs - 60_000L
@@ -276,6 +279,7 @@ object RecordingResume {
 
     /** Position and length, or null if not started (or finished). */
     fun load(context: Context, contentId: String?): Pair<Long, Long>? {
+        if (com.nuvio.tv.myfiles.HomeVideos.isHome(contentId)) return com.nuvio.tv.myfiles.HomeVideos.load(context, contentId!!)
         val id = contentId?.removePrefix(PREFIX) ?: return null
         val v = runCatching { prefs(context).getString(id, null) }.getOrNull() ?: return null
         val p = v.split(',')

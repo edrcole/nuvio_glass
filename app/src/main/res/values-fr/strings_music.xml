@@ -607,4 +607,8 @@
     <string name="music_settings_prefer_songs_detail">Quand un clip vidéo apparaît, lire à la place la version album de la chanson. Le clip reste disponible dans le lecteur.</string>
     <string name="music_settings_hide_kids">Masquer la musique pour enfants</string>
     <string name="music_settings_hide_kids_detail">Exclut les comptines et les chaînes pour enfants de l\'accueil, des mix et des suggestions.</string>
+    <string name="music_video_own_sound">Utiliser le son du clip</string>
+    <string name="music_video_own_sound_detail">Toujours synchronisé avec l’image. Désactivez pour garder le son du titre.</string>
+    <string name="music_video_sound_video">Son du clip</string>
+    <string name="music_video_sound_song">Son du titre</string>
 </resources>

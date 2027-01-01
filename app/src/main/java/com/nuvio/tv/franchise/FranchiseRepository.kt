@@ -1,5 +1,6 @@
 package com.nuvio.tv.franchise
 
+import kotlinx.coroutines.flow.collectLatest
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Immutable
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -127,7 +129,8 @@ class FranchiseRepository @Inject constructor(
     private val stores: ProfileDataStoreFactory,
     private val tmdb: TmdbService,
     private val tmdbApi: TmdbApi,
-    private val icons: RoadIcons
+    private val icons: RoadIcons,
+    private val share: RoadShareService
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dir = File(context.filesDir, "franchises")
@@ -135,6 +138,14 @@ class FranchiseRepository @Inject constructor(
 
     private val loaded = MutableStateFlow<FranchisePackStore.Loaded?>(null)
     private val updateFailed = MutableStateFlow(false)
+
+    /** Where titles go in their stories, from the app's own road maps. */
+    @Volatile private var stories: Pair<List<FranchisePack>, RoadStory>? = null
+    internal val story: RoadStory
+        get() {
+            val packs = loaded.value?.packs.orEmpty()
+            return stories?.takeIf { it.first === packs }?.second ?: RoadStory(packs).also { stories = packs to it }
+        }
 
     // ------------------------------------------------------------------ this profile
 
@@ -182,9 +193,86 @@ class FranchiseRepository @Inject constructor(
     }
 
     /** Saves a new road map in front of the others, or a changed one in its place. */
-    suspend fun saveRoad(map: RoadMap) = changeMine { l -> if (l.any { it.id == map.id }) l.map { if (it.id == map.id) map else it } else listOf(map) + l }
-    suspend fun deleteRoad(id: String) = changeMine { l -> l.filterNot { it.id == id } }
-    suspend fun setShare(id: String, share: RoadShare?) = changeMine { l -> l.map { if (it.id == id) it.copy(share = share) else it } }
+    suspend fun saveRoad(map: RoadMap) {
+        changeMine { l ->
+            val old = l.firstOrNull { it.id == map.id }
+            val new = map.copy(changed = RoadSync.after(old), keptBy = old?.keptBy)
+            if (old != null) l.map { if (it.id == map.id) new else it } else listOf(new) + l
+        }
+        syncSoon()
+    }
+
+    suspend fun deleteRoad(id: String) {
+        choiceStore(profiles.activeProfileId.value).edit { p ->
+            val l = list(p[MINE], RoadMap::fromJson)
+            l.firstOrNull { it.id == id }?.let { m -> m.keptBy?.let { p[GONE] = RoadSync.gone(RoadSync.gone(p[GONE]) + RoadGone(id, it, RoadSync.after(m))) } }
+            p[MINE] = JSONArray(l.filterNot { it.id == id }.map { it.toJson() }).toString()
+        }
+        syncSoon()
+    }
+
+    suspend fun setShare(id: String, share: RoadShare?) {
+        changeMine { l -> l.map { if (it.id == id) it.copy(share = share, changed = RoadSync.after(it)) else it } }
+        syncSoon()
+    }
+
+    // ------------------------------------------------------------------ the same road maps on every device
+
+    private val syncLock = Mutex()
+    /** Whether the account has this profile's road maps, as of the last try. */
+    private val _synced = MutableStateFlow(false)
+    val synced: StateFlow<Boolean> = _synced
+    fun syncSoon() { scope.launch { syncRoads() } }
+
+    /** Makes this profile's road maps the same here and on the account. The newest version of each one wins. */
+    suspend fun syncRoads() = syncLock.withLock {
+        val me = share.account
+        if (me == null || !share.canShare) {
+            _synced.value = false
+            return@withLock
+        }
+        val profile = profiles.activeProfileId.value
+        val store = choiceStore(profile)
+        try {
+            val there = share.kept(profile)
+            var plan: RoadSync.Plan? = null
+            store.edit { p ->
+                val next = RoadSync.plan(list(p[MINE], RoadMap::fromJson), RoadSync.gone(p[GONE]), there, me)
+                plan = next
+                p[MINE] = JSONArray(next.maps.map { it.toJson() }).toString()
+                p[GONE] = RoadSync.gone(next.gone)
+            }
+            val todo = plan ?: return@withLock
+            for (g in todo.gone) {
+                if (g.account != me) continue
+                share.keep(profile, g.id, g.at, null)
+                store.edit { p -> p[GONE] = RoadSync.gone(RoadSync.gone(p[GONE]).filterNot { it.id == g.id }) }
+            }
+            for (m in todo.send) {
+                val at = try {
+                    share.keep(profile, m.id, m.changed, m.forAccount())
+                } catch (e: RoadShareException) {
+                    // One that is too large, or that changed somewhere else just now, doesn't hold up the others.
+                    if (e.code in setOf(400, 409, 413)) continue else throw e
+                }
+                store.edit { p ->
+                    p[MINE] = JSONArray(list(p[MINE], RoadMap::fromJson).map { x ->
+                        // Changed again in the meantime: that version goes next time.
+                        (if (x.id != m.id) x else if (x.changed == m.changed) x.copy(changed = at, keptBy = me) else x.copy(keptBy = me)).toJson()
+                    }).toString()
+                }
+            }
+            _synced.value = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _synced.value = false
+            Log.w(TAG, "Road maps not synced: ${(e as? RoadShareException)?.code ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Whether [map] is on the account that is signed in now. */
+    fun isKept(map: RoadMap): Boolean = map.keptBy != null && map.keptBy == share.account
 
     /** Brings the shared ones up to date with what the server says. One it no longer has isn't shared anymore. */
     suspend fun updateShares(account: String, now: Map<String, RoadShare>) = changeMine { l ->
@@ -200,6 +288,28 @@ class FranchiseRepository @Inject constructor(
         choiceStore(profiles.activeProfileId.value).edit { p ->
             p[ADDED] = JSONArray(change(list(p[ADDED], AddedRoad::fromJson)).map { it.toJson() }).toString()
         }
+    }
+
+    /** Puts a road map profile [from] made or added in profile [to] as well. The app's own are there already. */
+    suspend fun giveRoad(pack: FranchisePack, from: Int, to: Int) {
+        if (from == to || pack.origin == RoadOrigin.APP) return
+        val source = choiceStore(from).data.first()
+        choiceStore(to).edit { p ->
+            list(source[MINE], RoadMap::fromJson).firstOrNull { it.pack()?.id == pack.id }?.let { m ->
+                val copy = m.copy(share = null, changed = RoadSync.after(m), keptBy = null)
+                p[MINE] = JSONArray((listOf(copy) + list(p[MINE], RoadMap::fromJson).filterNot { it.id == m.id }).map { it.toJson() }).toString()
+            }
+            list(source[ADDED], AddedRoad::fromJson).firstOrNull { AddedRoad.packId(it.id) == pack.id }?.let { a ->
+                p[ADDED] = JSONArray((listOf(a) + list(p[ADDED], AddedRoad::fromJson).filterNot { it.id == a.id }).map { it.toJson() }).toString()
+            }
+        }
+    }
+
+    /** The same for road maps known only by their ids: whatever [from] has of them. */
+    suspend fun giveRoads(ids: Set<String>, from: Int, to: Int) {
+        val source = choiceStore(from).data.first()
+        (list(source[MINE], RoadMap::fromJson).mapNotNull { it.pack() } + list(source[ADDED], AddedRoad::fromJson).mapNotNull { it.pack() })
+            .filter { it.id in ids }.forEach { giveRoad(it, from, to) }
     }
 
     suspend fun setMakerName(name: String) { choiceStore(profiles.activeProfileId.value).edit { it[MAKER] = name } }
@@ -261,15 +371,23 @@ class FranchiseRepository @Inject constructor(
     /** An actor's portrait on TMDB by [faceKey]; blank when TMDB has none. */
     val faces: StateFlow<Map<String, String>> = _faces
 
+    private val _names = MutableStateFlow(RoadNames())
+    val names: StateFlow<RoadNames> = _names
+
     private val ownPacks: Flow<List<FranchisePack>> = combine(mine, addedRoads) { m, a -> m.mapNotNull { it.pack() } + a.mapNotNull { it.pack() } }
         .distinctUntilChanged()
 
+    /** Every road map, with its titles called what they are in the viewer's language. */
+    private val shownPacks = combine(loaded, ownPacks, names, com.nuvio.tv.kids.KidsProfiles.active) { l, own, n, kids ->
+        l to (own + l?.packs.orEmpty()).filter { !kids.on || it.id in kids.roads }.map(n::of)
+    }.flowOn(Dispatchers.Default)
+
     val state: StateFlow<FranchiseState?> = combine(
-        combine(loaded, updateFailed, ownPacks) { l, failed, own -> Triple(l, failed, own) },
+        combine(shownPacks, updateFailed) { (l, packs), failed -> Triple(l, failed, packs) },
         choices, watched, counts
-    ) { (l, failed, own), choice, seen, count ->
+    ) { (l, failed, packs), choice, seen, count ->
         if (l == null || seen == null) null
-        else FranchiseState(own + l.packs, choice, seen, count, l.added, l.currentAt.takeIf { failed })
+        else FranchiseState(packs, choice, seen, count, l.added, l.currentAt.takeIf { failed })
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     val covers: StateFlow<List<FranchiseCover>?> = state.map { it?.covers() }.distinctUntilChanged()
@@ -281,7 +399,15 @@ class FranchiseRepository @Inject constructor(
             AppSettled.awaitDrawn(4_000)
             readSaved()
             runCatching { loaded.value = store.load() }.onFailure { Log.e(TAG, "Packs could not be read", it) }
-            launch { state.collect { s -> if (s != null) fetchCounts(s) } }
+            launch { state.collect { s -> if (s != null) { wantHomeNames(s); fetchCounts(s) } } }
+            launch {
+                combine(share.signedIn, profiles.activeProfileId) { on, profile -> on to profile }.distinctUntilChanged().collectLatest { (on, _) ->
+                    if (!on) return@collectLatest
+                    delay(5_000)
+                    BackgroundWork.awaitIdle()
+                    syncRoads()
+                }
+            }
             keepCurrent()
         }
     }
@@ -305,6 +431,7 @@ class FranchiseRepository @Inject constructor(
                     runCatching { loaded.value = store.load() }
                 }
             }
+            if (!playing) syncRoads()
             delay(if (playing) 5 * 60_000L else 60 * 60_000L)
         }
     }
@@ -492,6 +619,78 @@ class FranchiseRepository @Inject constructor(
         null
     }
 
+    // ------------------------------------------------------------------ official names in the viewer's language
+
+    private val namesFile = File(dir, "names.json")
+    private val namesLock = Mutex()
+    private val namesTried = ConcurrentHashMap<String, Long>()
+    /** The language and country [_names] is for. */
+    private var namesFor: String? = null
+
+    private class Wanted(val key: String, val imdb: String?, val tmdb: Int?, val tv: Boolean?)
+
+    /** Whether [pack] can have names in it that are called something else in the viewer's language. Titles are saved in English. */
+    private fun foreign(pack: FranchisePack) = RoadLanguage.current != "en" || pack.written != null && pack.written != "en"
+
+    /** Looks up what the titles of [pack] are called. */
+    fun wantNames(pack: FranchisePack) {
+        if (foreign(pack)) lookUp((pack.nodes + listOfNotNull(pack.finale?.node)).map { Wanted(RoadNames.keyOf(it), it.imdb, it.tmdb, it.tv) }, wait = false)
+    }
+
+    /** Looks up what listed road maps are called, where their name may be their first title's. */
+    fun wantNames(cards: List<SharedCard>) =
+        lookUp(cards.filter { it.first != null && it.lang != RoadLanguage.current && (RoadLanguage.current != "en" || it.lang != null) }.map { Wanted(it.first!!, it.first, null, null) }, wait = false)
+
+    /** Looks up what titles are called by their IMDb ids, with whether each is a show where that is known. [lang] is what they are with is written in. */
+    fun wantNames(ids: List<Pair<String, Boolean?>>, lang: String?) {
+        if (RoadLanguage.current != "en" || lang != null && lang != "en") lookUp(ids.map { (id, tv) -> Wanted(id, id, null, tv) }, wait = false)
+    }
+
+    /** What the franchises on Home show: their names and what comes next. */
+    private fun wantHomeNames(s: FranchiseState) = lookUp(
+        s.packs.filter { it.id !in s.choices.hidden && foreign(it) }
+            .flatMap { p -> listOfNotNull(p.nodesOf(s.route(p)).firstOrNull(), FranchiseProgress.nextUp(s.stops(p))?.node) }.map { Wanted(RoadNames.keyOf(it), it.imdb, it.tmdb, it.tv) }, wait = true
+    )
+
+    private fun lookUp(titles: List<Wanted>, wait: Boolean) {
+        if (titles.isEmpty()) return
+        scope.launch {
+            if (wait) BackgroundWork.awaitIdle()
+            namesLock.withLock {
+                val tag = "${RoadLanguage.current}-${RoadLanguage.country}"
+                if (namesFor != tag) {
+                    _names.value = runCatching { RoadNames.fromJson(namesFile.readText(), tag) }.getOrDefault(RoadNames())
+                    namesFor = tag
+                    namesTried.clear()
+                }
+                val now = System.currentTimeMillis()
+                val old = titles.distinctBy { it.key }.filter { t -> (_names.value[t.key]?.at ?: 0L) !in now - NAMES_KEPT_MS..now && now - (namesTried[t.key] ?: 0L) > NAMES_AGAIN_MS }
+                if (old.isEmpty()) return@withLock
+                val new = LinkedHashMap<String, TitleNames>()
+                old.chunked(6).forEach { group ->
+                    coroutineScope { group.map { t -> async { namesTried[t.key] = now; t.key to attempt { namesOf(t.imdb, t.tmdb, t.tv, now) } } }.awaitAll() }.forEach { (k, n) -> if (n != null) new[k] = n }
+                }
+                if (new.isEmpty()) return@withLock
+                // All at once: the page isn't drawn again for every title.
+                _names.value = _names.value.plus(new)
+                runCatching { replace(namesFile, _names.value.toJson(tag)) }
+            }
+        }
+    }
+
+    /** Everything TMDB says a title is called. [tv] null: only its IMDb id is known. */
+    private suspend fun namesOf(imdb: String?, id: Int?, tv: Boolean?, now: Long): TitleNames? {
+        val (n, show) = if (id != null && tv != null) id to tv else {
+            val found = tmdbApi.findByExternalId(imdb ?: return null, tmdb.apiKey()).body() ?: return null
+            val movie = found.movieResults?.firstOrNull()?.id.takeIf { tv != true }
+            val series = found.tvResults?.firstOrNull()?.id.takeIf { tv != false }
+            if (movie != null) movie to false else if (series != null) series to true else return TitleNames(null, emptySet(), now)
+        }
+        val r = tmdbApi.getTitleNames(if (show) "tv" else "movie", n, tmdb.apiKey()).let { if (it.code() == 404) return TitleNames(null, emptySet(), now) else it.body() } ?: return null
+        val listed = r.translations?.translations.orEmpty().mapNotNull { x -> RoadNames.Companion.Listed(x.language ?: return@mapNotNull null, x.country.orEmpty(), x.data?.title ?: x.data?.name ?: return@mapNotNull null) }
+        return RoadNames.pick(r.title ?: r.name, r.originalTitle ?: r.originalName, r.originalLanguage, listed, RoadLanguage.current, RoadLanguage.country, now)
+    }
+
     // ------------------------------------------------------------------ pictures
 
     private val emblems = ConcurrentHashMap<String, String>()
@@ -546,7 +745,7 @@ class FranchiseRepository @Inject constructor(
 
     private fun found(id: Int, title: String?, date: String?, poster: String?, tv: Boolean): Found? {
         val year = RoadEdit.yearOf(date) ?: return null
-        return Found(RoadItem.Stop(null, id, tv, title?.takeIf { it.isNotBlank() }?.take(200) ?: return null, year), poster?.let { tmdbImage(it, "w342") })
+        return Found(RoadItem.Stop(null, id, tv, title?.takeIf { it.isNotBlank() }?.take(200) ?: return null, year, date = RoadEdit.dayOf(date)), poster?.let { tmdbImage(it, "w342") })
     }
 
     private fun found(l: List<TmdbRecommendationResult>, tv: Boolean): List<Pair<Found, Double>> = l.mapNotNull { r ->
@@ -562,7 +761,7 @@ class FranchiseRepository @Inject constructor(
     private val collections = ConcurrentHashMap<Int, Collection>()
     private suspend fun collection(id: Int): Collection? = collections[id] ?: attempt { tmdbApi.getCollectionDetails(id, tmdb.apiKey()).body() }?.let { c ->
         val movies = c.parts.orEmpty().sortedBy { it.releaseDate.orEmpty().ifEmpty { "9999" } }.mapNotNull { p ->
-            RoadItem.Stop(null, p.id, false, p.title?.takeIf { it.isNotBlank() }?.take(200) ?: return@mapNotNull null, RoadEdit.yearOf(p.releaseDate) ?: return@mapNotNull null)
+            RoadItem.Stop(null, p.id, false, p.title?.takeIf { it.isNotBlank() }?.take(200) ?: return@mapNotNull null, RoadEdit.yearOf(p.releaseDate) ?: return@mapNotNull null, date = RoadEdit.dayOf(p.releaseDate))
         }
         Collection(id, c.name.orEmpty(), movies).takeIf { movies.size > 1 && it.name.isNotBlank() }?.also { collections[id] = it }
     }
@@ -580,7 +779,7 @@ class FranchiseRepository @Inject constructor(
         val id = stop.tmdb ?: attempt { tmdb.imdbToTmdb(stop.imdb!!, "series") } ?: return null
         return attempt { tmdbApi.getTvDetails(id, tmdb.apiKey()).body()?.seasons }?.mapNotNull { s ->
             val n = s.seasonNumber?.takeIf { it > 0 } ?: return@mapNotNull null
-            SeasonInfo(n, s.episodeCount?.takeIf { it > 0 } ?: return@mapNotNull null, RoadEdit.yearOf(s.airDate))
+            SeasonInfo(n, s.episodeCount?.takeIf { it > 0 } ?: return@mapNotNull null, RoadEdit.yearOf(s.airDate), RoadEdit.dayOf(s.airDate))
         }?.sortedBy { it.number }?.takeIf { it.isNotEmpty() }?.also { seasonLists[key] = it }
     }
 
@@ -589,12 +788,17 @@ class FranchiseRepository @Inject constructor(
         private val CHOICES = stringPreferencesKey("choices")
         private val MINE = stringPreferencesKey("my_road_maps")
         private val ADDED = stringPreferencesKey("added_road_maps")
+        /** Deleted here, but not yet on the account. */
+        private val GONE = stringPreferencesKey("deleted_road_maps")
         private val MAKER = stringPreferencesKey("maker_name")
         private const val DAY_MS = 24 * 60 * 60_000L
         private const val UPDATE_EVERY_MS = DAY_MS
         private const val CAST_KEPT_MS = 30 * DAY_MS
         private const val MAX_SEASON_CASTS = 8
         private const val COUNTS_KEPT_MS = 7 * DAY_MS
+        private const val NAMES_KEPT_MS = 60 * DAY_MS
+        /** One that couldn't be looked up is tried again after this. */
+        private const val NAMES_AGAIN_MS = 10 * 60_000L
         internal val ownLogos = setOf("mcu", "harry-potter", "middle-earth", "indiana-jones", "james-bond", "monsterverse",
             "dceu", "arrowverse", "dcau")
         internal val titleLogos = mapOf(

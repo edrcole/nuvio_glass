@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">En reproducción</string>
+    <string name="launcher_song_help">Muestra arriba en Inicio la canción que suena en Música. Se oculta cuando no suena nada.</string>
+    <string name="launcher_song_previous">Canción anterior</string>
+    <string name="launcher_song_play">Reproducir</string>
+    <string name="launcher_song_pause">Pausa</string>
+    <string name="launcher_song_next">Canción siguiente</string>
+    <string name="launcher_song_open">Abrir Música</string>
+    <string name="launcher_song_time">Ocultar la canción tras</string>
+    <string name="launcher_song_time_help">Cuánto tiempo sigue la canción arriba en Inicio cuando la música se detiene. Vuelve al reproducir algo.</string>
+    <string name="launcher_song_always">Mostrar siempre</string>
+    <string name="launcher_minutes">%1$d min</string>
+</resources>

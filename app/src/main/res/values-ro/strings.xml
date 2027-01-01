@@ -408,7 +408,7 @@
     <string name="trakt_description">Sincronizați lista de vizionare, progresul de vizionare, continuarea vizionării, scrobbles și listele personale cu Trakt.</string>
     <string name="trakt_connected_as">Connected as %1$s</string>
     <string name="trakt_account_login">Autentificare cont</string>
-    <string name="trakt_awaiting_instruction">Accesați trakt.tv/activate și introduceți acest cod:</string>
+    <string name="trakt_awaiting_instruction">Accesați auth.trakt.tv/activate și introduceți acest cod:</string>
     <string name="trakt_waiting_approval">Aștept aprobare…</string>
     <string name="qr_login_approved">Autentificare aprobată. Se finalizează conectarea…</string>
     <string name="qr_login_pending">Aștept aprobare pe telefonul dvs.…</string>

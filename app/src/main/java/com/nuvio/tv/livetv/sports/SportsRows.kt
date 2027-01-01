@@ -60,10 +60,24 @@ internal object SportsRows {
      * The rows; with [sport], only that sport's: its teams, its leagues and its games ("Football"
      * from the top bar shows Arsenal, England and the Premier League, not the NFL).
      */
-    fun build(known: List<SportsEvent>, follows: SportsFollows, now: Long, sport: Sport? = null, isMine: (SportsEvent) -> Boolean): MyTeamsPage =
-        buildVisible(SportsEventListings.visibleKnown(known, follows, now), follows, now, sport, isMine)
+    fun build(
+        known: List<SportsEvent>,
+        follows: SportsFollows,
+        now: Long,
+        sport: Sport? = null,
+        rankings: TeamRankings = emptyMap(),
+        isMine: (SportsEvent) -> Boolean
+    ): MyTeamsPage =
+        buildVisible(SportsEventListings.visibleKnown(known, follows, now), follows, now, sport, rankings, isMine)
 
-    private fun buildVisible(known: List<SportsEvent>, follows: SportsFollows, now: Long, sport: Sport?, isMine: (SportsEvent) -> Boolean): MyTeamsPage {
+    private fun buildVisible(
+        known: List<SportsEvent>,
+        follows: SportsFollows,
+        now: Long,
+        sport: Sport?,
+        rankings: TeamRankings,
+        isMine: (SportsEvent) -> Boolean
+    ): MyTeamsPage {
         if (sport != null) {
             fun of(id: String) = SportsCatalog.league(id)?.sport == sport
             val f = follows.copy(
@@ -72,14 +86,14 @@ internal object SportsRows {
                 pins = follows.pins.filter { of(it) },
                 words = emptyList()
             )
-            return buildVisible(known.filter { of(it.leagueId) }, f, now, null, isMine)
+            return buildVisible(known.filter { of(it.leagueId) }, f, now, null, rankings, isMine)
         }
         val rows = ArrayList<SportsRow>()
 
         // ---- Live & Upcoming: everything you follow, on now or in the next week
         val soon = known.filter { ev ->
             // A league on your top bar counts too: its live games belong up here, not only in its own row.
-            (isMine(ev) || ev.leagueId in follows.pins) && (ev.state == GameState.LIVE ||
+            (isMine(ev) || SportsRankings.followedLeagueGame(ev, follows, rankings)) && (ev.state == GameState.LIVE ||
                 (ev.state == GameState.PRE && ev.startMs in (now - 3 * HOUR)..(now + 8 * DAY)))
         }.sortedWith(compareBy<SportsEvent> { if (it.state == GameState.LIVE) 0 else 1 }.thenBy { it.startMs })
             .take(24)
@@ -122,7 +136,10 @@ internal object SportsRows {
         // ---- a row per top-bar league, then whole leagues and sports you follow
         for (id in leagueIds) {
             val l = SportsCatalog.league(id) ?: continue
-            val all = leagueGames[id].orEmpty()
+            val raw = leagueGames[id].orEmpty()
+            val all = if (!follows.isTop25Only(id)) raw else raw.filter {
+                SportsRankings.followedLeagueGameWithKept(it, follows, rankings)
+            }
             // The last week's results (a weekly league like the NFL keeps its whole last round,
             // midweek too), or the last round when there were none this week; then every game
             // ahead we have (up to five weeks; capped so a busy league like MLB stays a row you can get through).

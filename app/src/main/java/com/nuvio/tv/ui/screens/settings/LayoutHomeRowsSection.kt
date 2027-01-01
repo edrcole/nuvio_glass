@@ -64,11 +64,13 @@ internal fun LayoutHomeRowsSection(
 private fun HomeLiveRow.typeTitleResource(): Int = when (kind) {
     HomeLiveRow.KIND_CHANNELS -> R.string.home_rows_type_live
     HomeLiveRow.KIND_SPORTS -> R.string.home_rows_type_sports
+    HomeLiveRow.KIND_FILES -> R.string.my_files_tab
     else -> R.string.home_rows_type_vod
 }
 
 private fun HomeLiveRow.typeSubtitleResource(): Int = when (kind) {
     HomeLiveRow.KIND_CHANNELS -> R.string.home_rows_options_channels_subtitle
     HomeLiveRow.KIND_SPORTS -> R.string.home_rows_options_sports_subtitle
+    HomeLiveRow.KIND_FILES -> R.string.my_files_row_desc
     else -> R.string.home_rows_options_vod_subtitle
 }

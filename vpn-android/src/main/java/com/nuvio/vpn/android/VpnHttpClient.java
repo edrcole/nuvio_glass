@@ -33,10 +33,21 @@ public final class VpnHttpClient implements Call.Factory {
     private OkHttpClient current;
     private String currentKey;
 
-    public VpnHttpClient(OkHttpClient baseline) { this.baseline = baseline; }
+    private final okhttp3.Interceptor requestRouting;
+
+    public VpnHttpClient(OkHttpClient baseline) { this(baseline, null); }
+    private VpnHttpClient(OkHttpClient baseline, okhttp3.Interceptor requestRouting) {
+        this.baseline = baseline;
+        this.requestRouting = requestRouting;
+    }
 
     /** Factory for playlist and guide refreshes: same routing as {@link #wrap}. */
     public static VpnHttpClient wrapForRefresh(OkHttpClient baseline) { return wrap(baseline); }
+
+    /** Route before the VPN guard so every alternate destination is checked independently. */
+    public static VpnHttpClient wrapForRefresh(OkHttpClient baseline, okhttp3.Interceptor requestRouting) {
+        return new VpnHttpClient(baseline, requestRouting);
+    }
 
     // Small shared cache keeps range/subtitle/probe callers from creating a pool per request.
     private static final java.util.LinkedHashMap<OkHttpClient, VpnHttpClient> factories =
@@ -96,6 +107,7 @@ public final class VpnHttpClient implements Call.Factory {
             try { return chain.proceed(chain.request()); }
             finally { if (previous == null) activeCall.remove(); else activeCall.set(previous); }
         });
+        if (requestRouting != null) builder.interceptors().add(0, requestRouting);
         if (mode.isPlaybackScoped()) {
             builder.proxy(null).proxySelector(new HttpOnlySelector(baseline, profile, mode));
             builder.proxyAuthenticator((route, response) -> {

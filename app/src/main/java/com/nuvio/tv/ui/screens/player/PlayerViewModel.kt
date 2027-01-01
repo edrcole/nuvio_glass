@@ -242,9 +242,16 @@ class PlayerViewModel @Inject constructor(
         get() = controller.exoPlayer
 
     fun getCurrentStreamUrl(): String = controller.getCurrentStreamUrl()
+    /** The picture of the OneTube video being opened; its card has just loaded the same one. */
+    fun youtubeStill(): String? = youtubeVideoId()?.let { controller.poster?.takeIf(String::isNotBlank) ?: "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+
     fun isYouTubePlayback(): Boolean = com.nuvio.tv.youtube.YouTubeProgress.isYouTubeId(controller.contentId)
 
     /** The YouTube video id behind this playback, if it is a OneTube video. */
+    fun canChooseExternalAudio(): Boolean = controller.canChooseExternalAudio()
+
+    fun playbackReportNote(): String = controller.playbackReportNote()
+
     fun youtubeVideoId(): String? = controller.contentId
         ?.takeIf { com.nuvio.tv.youtube.YouTubeProgress.isYouTubeId(it) }
         ?.removePrefix(com.nuvio.tv.youtube.YouTubeProgress.ID_PREFIX)
@@ -374,6 +381,9 @@ class PlayerViewModel @Inject constructor(
     fun playerMediaInfo(): PlayerMediaInfo = controller.playerMediaInfo()
 
     fun playerStreamFilename(): String? = controller.currentFilename
+
+    /** The viewer's audio languages, the most wanted first. */
+    fun wantedAudioLanguages(): List<String> = controller.mpvPreferredAudioLanguages
 
     fun bindExoSubtitleView(subtitleView: androidx.media3.ui.SubtitleView?) {
         controller.bindExoSubtitleView(subtitleView)

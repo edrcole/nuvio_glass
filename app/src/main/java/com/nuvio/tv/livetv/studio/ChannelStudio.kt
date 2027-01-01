@@ -1,11 +1,17 @@
 package com.nuvio.tv.livetv.studio
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,29 +27,34 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import com.nuvio.tv.livetv.model.newLiveLayout
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -56,30 +68,30 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
+import com.nuvio.tv.domain.model.DebridStreamLanguage
 import com.nuvio.tv.domain.model.SectionScales
 import com.nuvio.tv.livetv.community.Community
 import com.nuvio.tv.livetv.community.CommunityStart
 import com.nuvio.tv.livetv.community.CommunityViewModel
+import com.nuvio.tv.livetv.community.PillFill
 import com.nuvio.tv.livetv.community.ShareChannelWindow
+import com.nuvio.tv.livetv.community.pillRing
+import com.nuvio.tv.livetv.community.ringColor
 import com.nuvio.tv.livetv.data.ChannelPin
 import com.nuvio.tv.livetv.data.ChannelSources
 import com.nuvio.tv.livetv.data.CustomChannelDef
-import com.nuvio.tv.livetv.data.CustomChannelEntry
 import com.nuvio.tv.livetv.record.LiveTvNotice
 import com.nuvio.tv.livetv.ui.LiveDialog
 import com.nuvio.tv.livetv.ui.LiveText
-import com.nuvio.tv.livetv.ui.LocalGuideDarkness
-import com.nuvio.tv.livetv.ui.LocalLiveSolidHighlight
-import com.nuvio.tv.livetv.ui.ThemeGlow
 import com.nuvio.tv.livetv.ui.TextInputDialog
-import com.nuvio.tv.livetv.ui.guideBackdrop
-import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.ui.scale.LocalSectionScales
-import kotlin.math.roundToInt
 import com.nuvio.tv.ui.scale.SectionScaleHost
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.uiText
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -97,15 +109,10 @@ internal fun ChannelStudio(
     initial: CustomChannelDef, saved: CustomChannelDef?, vm: ChannelStudioViewModel,
     /** Off when the community itself opened this. */
     browse: Boolean = true,
-    community: CommunityViewModel = hiltViewModel(), onClose: () -> Unit
+    community: CommunityViewModel = hiltViewModel(),
+    s: ChannelStudioState = remember(initial.id) { opened(initial, saved) }, onClose: () -> Unit
 ) {
     val settings by vm.settings.collectAsState()
-    val s = remember(initial.id) {
-        ChannelStudioState(initial, saved).apply {
-            val first = initial.plan.slots.filter { day in it.days }.minByOrNull { it.atMinute }
-            focusOn(first?.let { "sl-${it.id}" } ?: "newslot")
-        }
-    }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val actions = remember(s, vm) { StudioActions(s, vm, scope, community, context, onClose) }
@@ -117,19 +124,18 @@ internal fun ChannelStudio(
         )
     ) {
         com.nuvio.tv.livetv.ui.LiveLookHost(settings) {
-            Box(Modifier.fillMaxSize().watchKeys(s).background(NuvioTheme.colors.Background).guideBackdrop(settings.guideBackdrop)) {
-                ThemeGlow(settings.guideBackdrop, Modifier.fillMaxWidth().height(260.dp))
-                val glowHeight = with(LocalDensity.current) { 260.dp.toPx() }
+            Box(Modifier.fillMaxSize().watchKeys(s).background(Color.Black)) {
                 // A window of its own starts over at the screen's density: Live TV's sizes go on again here.
                 SectionScaleHost(SectionScales.LIVE_TV) {
-                    Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 26.dp, bottom = 22.dp)) {
+                    StudioArt(s)
+                    Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 23.dp, bottom = 20.dp)) {
                         when (s.screen) {
                             StudioScreen.MAIN -> MainPage(s, vm, actions, settings.use24HourClock, browse)
                             StudioScreen.SEARCH -> BesideVideo(s, vm, settings.use24HourClock) { SearchPage(s, vm, actions) }
                             StudioScreen.EPISODES -> BesideVideo(s, vm, settings.use24HourClock) { EpisodesPage(s, actions) }
                         }
                     }
-                    StudioVideo(s, vm, settings, glowHeight)
+                    StudioVideo(s, vm, settings)
                     s.notice?.let { StudioNotice(it, Modifier.align(Alignment.BottomCenter)) }
                 }
             }
@@ -137,6 +143,7 @@ internal fun ChannelStudio(
             StudioWatchCards(s, vm, actions, settings)
             s.menu?.let { TitleMenu(s, it, settings.use24HourClock) }
             s.pick?.let { ReleaseDialog(s, vm, it) }
+            s.audioLanguagePicker?.let { AudioLanguageDialog(s, it) }
             if (s.askToSave) SaveDialog(s, actions, onClose)
             if (s.renaming) TextInputDialog(
                 title = uiText("Channel name"), initial = s.def.name, hint = uiText("Channel name"), confirmLabel = uiText("OK"),
@@ -163,6 +170,12 @@ internal fun ChannelStudio(
     LaunchedEffect(s.notice) {
         if (s.notice != null) { delay(2_800); s.notice = null }
     }
+}
+
+/** The page as it opens: on the day's first time slot. */
+internal fun opened(initial: CustomChannelDef, saved: CustomChannelDef?) = ChannelStudioState(initial, saved).apply {
+    val first = initial.plan.slots.filter { day in it.days }.minByOrNull { it.atMinute }
+    focusOn(first?.let { "sl-${it.id}" } ?: "newslot")
 }
 
 /** What the page does that takes time. */
@@ -213,37 +226,52 @@ internal class StudioActions(
     }
 }
 
+/** The picture at the top of the page. It fades into the black under it, and stays clear of a video. */
+@Composable
+private fun StudioArt(s: ChannelStudioState) {
+    val bright = s.screen == StudioScreen.MAIN && s.tab == StudioTab.SLOTS && s.slot == null
+    val shine by animateFloatAsState(if (bright) 1f else .24f, tween(300), label = "art")
+    val beside = s.watch.on
+    Box(Modifier.padding(end = if (beside) WATCH_WIDTH + 50.dp else 0.dp).fillMaxWidth().height(345.dp)) {
+        Crossfade(s.pictureOf(s.artKey()), Modifier.fillMaxSize(), tween(500), label = "picture") { url ->
+            if (url != null) AsyncImage(url, null, Modifier.fillMaxSize().graphicsLayer { alpha = shine }, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -.56f))
+        }
+        Box(Modifier.fillMaxWidth().height(346.dp).drawBehind {
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .72f), .26f to Color.Transparent))
+            drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .88f), .42f to Color.Black.copy(alpha = .5f), .7f to Color.Transparent))
+            if (beside) drawRect(Brush.horizontalGradient(.8f to Color.Transparent, 1f to Color.Black))
+            drawRect(Brush.verticalGradient(.45f to Color.Transparent, .97f to Color.Black, 1f to Color.Black))
+        })
+    }
+}
+
 @Composable
 private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewModel, actions: StudioActions, use24h: Boolean, browse: Boolean) {
-    val titles = s.def.titleKeys.size
     val free = s.slot == null
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            StudioItem(s, "name", enabled = free, onClick = { s.renaming = true }) { _, text ->
-                Row(
-                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LiveText(s.def.name, Modifier.weight(1f, fill = false), color = text, size = 22.sp, weight = FontWeight.SemiBold)
-                    StudioIcon(Icons.Default.Edit, text)
-                }
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StudioItem(s, "name", Modifier.weight(1f, fill = false).widthIn(max = 220.dp).offset(x = (-8).dp), enabled = free, onClick = { s.renaming = true }) { _, text ->
+            Row(
+                Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiveText(s.def.name, Modifier.weight(1f, fill = false), color = text, size = 21.sp, weight = FontWeight.SemiBold)
+                StudioIcon(Icons.Default.Edit, text, 14.dp)
             }
-            StudioHint(if (titles == 1) uiText("%1\$d title, %2\$d videos", titles, s.def.entries.size) else uiText("%1\$d titles, %2\$d videos", titles, s.def.entries.size), Modifier.padding(horizontal = 8.dp), maxLines = 1)
         }
         val picked = remember { FocusRequester() }
-        Row(Modifier.downTo(s, s::firstOfTab).entersOn(picked), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.downTo(s, s::firstOfTab).entersOn(picked), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             StudioTab.entries.forEach { tab ->
                 val on = s.tab == tab
                 StudioButton(
                     s, "tab-$tab", uiText(tab.label), if (on) Modifier.focusRequester(picked) else Modifier,
-                    idle = if (on) com.nuvio.tv.livetv.ui.guideSurfaceVariant() else Color.Transparent,
-                    idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
-                    edge = on, enabled = free, onFocus = { s.tab = tab }, onClick = { s.tab = tab }
+                    on = on, bare = true, enabled = free, onFocus = { s.tab = tab }, onClick = { s.tab = tab }
                 )
             }
+        }
         }
         val hasTv by vm.hasTv.collectAsState()
         if (browse) SideButton(s, "community", stringResource(R.string.community_browse), Icons.Default.People) { s.community = true }
@@ -254,9 +282,9 @@ private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewMod
         Modifier.weight(1f).fillMaxWidth().onPlaced { s.watch.top = it.positionInParent().y.roundToInt() },
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxHeight().padding(top = if (s.tab == StudioTab.SLOTS && free) 0.dp else 6.dp)) {
             when (s.tab) {
-                StudioTab.SLOTS -> SlotsTab(s, vm, use24h)
+                StudioTab.SLOTS -> SlotsTab(s, vm, actions, use24h)
                 StudioTab.TITLES -> TitlesTab(s, vm, actions, use24h)
                 StudioTab.SOURCES -> SourcesTab(s, vm, actions)
                 StudioTab.PREVIEW -> PreviewTab(s, vm, use24h)
@@ -269,14 +297,15 @@ private fun ColumnScope.MainPage(s: ChannelStudioState, vm: ChannelStudioViewMod
 /** An icon that opens up to show its name while it is highlighted, like the buttons beside the guide. */
 @Composable
 private fun SideButton(s: ChannelStudioState, id: String, label: String, icon: ImageVector, onClick: () -> Unit) {
-    StudioItem(
-        s, id, Modifier.height(34.dp).semantics { contentDescription = label }, idle = com.nuvio.tv.livetv.ui.guideSurfaceVariant(), edge = true,
-        shape = RoundedCornerShape(17.dp), onClick = onClick
-    ) { focused, text ->
-        Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            StudioIcon(icon, text, 16.dp)
-            if (focused) LiveText(label, color = text, size = 13.sp, weight = FontWeight.SemiBold)
-        }
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier.studioFocus(s, id).height(32.dp).pillRing(focused, ringColor()).background(PillFill, CircleShape).border(1.dp, Color.White.copy(alpha = .17f), CircleShape)
+            .onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        StudioIcon(icon, Color(0xFFE4E6E9), 16.dp)
+        if (focused) LiveText(label, color = Color(0xFFE4E6E9), size = 13.sp, weight = FontWeight.SemiBold)
     }
 }
 
@@ -311,6 +340,61 @@ internal fun StudioDialog(title: String, sub: String, onDismiss: () -> Unit, con
             }
         }
     }
+}
+
+@Composable
+internal fun channelStudioAudioLanguageLabel(code: String?): String {
+    val normalized = DirectDebridStreamFilter.normalizedLanguageCode(code)
+        ?: return stringResource(R.string.channel_studio_audio_original)
+    return DebridStreamLanguage.entries.firstOrNull { it.code == normalized }?.label ?: normalized
+}
+
+@Composable
+private fun AudioLanguageDialog(s: ChannelStudioState, key: String) {
+    val whole = key == ChannelStudioState.WHOLE_CHANNEL
+    val options = ArrayList<Pair<String?, String>>()
+    if (!whole) options += null to stringResource(R.string.channel_studio_audio_use_channel)
+    options += "" to stringResource(R.string.channel_studio_audio_original)
+    DebridStreamLanguage.entries.forEach {
+        if (it != DebridStreamLanguage.MULTI && it != DebridStreamLanguage.UNKNOWN) options += it.code to it.label
+    }
+    val current = if (whole) s.def.sources.audioLanguage.ifBlank { "" } else s.def.sources.titleAudioLanguage(key)
+    val selectedIndex = options.indexOfFirst { (value, _) ->
+        when (value) {
+            null -> current == null
+            "" -> current == "" || current == ChannelSources.AUDIO_ORIGINAL
+            else -> current == value
+        }
+    }.coerceAtLeast(0)
+    val ids = options.mapIndexed { i, (value, _) -> "audio-$i-${value ?: "channel"}" }
+    val opener = remember { s.focused }
+    fun close() {
+        s.audioLanguagePicker = null
+        opener?.let(s::focusOn) ?: s.focusOn(if (whole) "r-lang" else "src-lang")
+    }
+    StudioDialog(
+        stringResource(R.string.channel_studio_audio_language),
+        if (whole) s.def.name else studioTitleName(s, key),
+        ::close
+    ) {
+        StudioHint(
+            stringResource(if (whole) R.string.channel_studio_audio_help else R.string.channel_studio_audio_title_help),
+            Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
+        )
+        StudioList(s, ids, Modifier.heightIn(max = 330.dp)) {
+            items(options.size, key = { ids[it] }) { i ->
+                val (value, label) = options[i]
+                StudioRow(s, ids[i], label, lead = { StudioTick(i == selectedIndex, it, round = true) }) {
+                    s.def = s.def.copy(
+                        sources = if (whole) s.def.sources.withAudioLanguage(value)
+                        else s.def.sources.withTitleAudioLanguage(key, value)
+                    )
+                    close()
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { s.focusOn(ids[selectedIndex]) }
 }
 
 @Composable
@@ -423,16 +507,14 @@ internal fun ReleaseList(
     val pickedAddon = remember { FocusRequester() }
     Column(Modifier.fillMaxWidth()) {
     if (addons.size > 1) LazyRow(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp).entersOn(pickedAddon),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Modifier.fillMaxWidth().entersOn(pickedAddon), contentPadding = PaddingValues(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(listOf<String?>(null) + addons, key = { it ?: "" }) { addon ->
             val on = addon == only
             StudioButton(
                 s, "$prefix-addon-${addon.orEmpty()}", addon ?: uiText("All"), if (on) Modifier.focusRequester(pickedAddon) else Modifier,
-                idle = if (on) slotColor() else guideSurface(),
-                idleText = if (on) Color.White else NuvioTheme.colors.TextSecondary,
-                onClick = { chosen = addon }
+                on = on, onClick = { chosen = addon }
             )
         }
     }

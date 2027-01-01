@@ -43,7 +43,10 @@ class ProfileManager @Inject constructor(
             // The app language belongs to the profile, so it follows the active one.
             ProfileLocale.switchTo(context, it)
             YouTubeAccountScopes.setProfile(it)
+            com.nuvio.tv.youtube.YouTubeProgress.setProfile(context, it, profileDataStore.profilesList.first().map { p -> p.id })
+            com.nuvio.tv.youtube.OneTubeLibrary.setProfile(it)
             ParentalControls.setProfile(it)
+            com.nuvio.tv.kids.KidsProfiles.setProfile(context, it)
         }
         .stateIn(scope, SharingStarted.Eagerly, 1)
 
@@ -131,8 +134,10 @@ class ProfileManager @Inject constructor(
     suspend fun deleteProfile(id: Int): Boolean {
         if (id == 1) return false
         if (profiles.value.none { it.id == id }) return false
+        val rules = com.nuvio.tv.kids.KidsProfiles.rules(id)
         removeLocalProfileData(id)
         profileDataStore.deleteProfile(id)
+        com.nuvio.tv.kids.KidsProfiles.deleted(context, id, rules)
         return true
     }
 
@@ -153,7 +158,11 @@ class ProfileManager @Inject constructor(
         if (id == 1) return
         credentialStores.forEach { store -> store.removeProfile(id) }
         YouTubeAccountScopes.removeProfile(context, id)
+        com.nuvio.tv.youtube.YouTubeProgress.removeProfile(context, id)
+        com.nuvio.tv.youtube.OneTubeLibrary.removeProfile(context, id)
         ParentalControls.removeProfile(id)
+        com.nuvio.tv.kids.KidsProfiles.remove(context, id)
+        com.nuvio.tv.discord.DiscordStore.removeProfile(context, id)
         ProfileLocale.remove(context, id)
         deleteProfileDataAsync(id)
     }

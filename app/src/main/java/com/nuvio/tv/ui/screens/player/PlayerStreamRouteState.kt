@@ -1,3 +1,4 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.domain.model.Stream
@@ -49,6 +50,12 @@ internal fun playerStreamRouteValues(
         ),
         "audioDelayMs" to hints?.audioDelayMs?.toString().orEmpty(),
         "audioDelayLanguage" to encoded(hints?.audioDelayLanguage),
+        "audioUrl" to encoded(hints?.audioUrl),
+        "audioHeaders" to encoded(
+            hints?.audioHeaders?.takeIf { it.isNotEmpty() }
+                ?.let { map -> JsonObject(map.mapValues { JsonPrimitive(it.value) }).toString() }
+        ),
+        "audioSourceName" to "",
         "clearKeys" to encoded(hints?.clearKeys),
         // The add-on's declared kind survives an in-player switch and process restore, so an
         // extensionless DASH/HLS stream keeps its MIME (and ClearKey HLS its ExoPlayer engine).

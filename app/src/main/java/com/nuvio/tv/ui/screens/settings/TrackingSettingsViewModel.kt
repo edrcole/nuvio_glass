@@ -10,6 +10,8 @@ import com.nuvio.tv.core.tracking.TrackingSourceSelection
 import com.nuvio.tv.core.tracking.availableLibrarySourceModes
 import com.nuvio.tv.core.tracking.availableWatchProgressSources
 import com.nuvio.tv.core.tracking.effectiveTrackingSourceSelection
+import com.nuvio.tv.data.floppy.FloppyAuthStore
+import com.nuvio.tv.data.floppy.coerceFloppyWatchedThresholdPercent
 import com.nuvio.tv.data.local.TraktAuthDataStore
 import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.WatchProgressSource
@@ -32,6 +34,8 @@ data class TrackingSettingsUiState(
     val librarySourceMode: LibrarySourceMode = LibrarySourceMode.LOCAL,
     val connectedProviderIds: Set<TrackingProviderId> = emptySet(),
     val simklAnimeIdPreference: SimklAnimeIdPreference = SimklAnimeIdPreference.DEFAULT,
+    val floppyWatchedThresholdPercent: Int =
+        TraktSettingsDataStore.DEFAULT_FLOPPY_WATCHED_THRESHOLD_PERCENT,
     val ratingSource: TrackingProviderId? = null,
     val availableRatingSources: List<TrackingProviderId> = emptyList(),
     val isReady: Boolean = false
@@ -54,6 +58,7 @@ class TrackingSettingsViewModel @Inject constructor(
     mdbListAuth: MdbListAuthStore,
     weTrakrAuth: com.nuvio.tv.data.wetrakr.WeTrakrAuthStore,
     aniListAuth: com.nuvio.tv.data.anilist.AniListAuthStore,
+    floppyAuth: FloppyAuthStore,
     profiles: ProfileManager
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TrackingSettingsUiState())
@@ -68,23 +73,29 @@ class TrackingSettingsViewModel @Inject constructor(
                     if (mdblist.isAuthenticated) add(TrackingProviderId.MDBLIST)
                 }
             }
-            val connected = combine(baseConnected, weTrakrAuth.state, aniListAuth.state, profiles.activeProfileId) { base, wetrakr, anilist, profileId ->
+            val connected = combine(baseConnected, weTrakrAuth.state, aniListAuth.state, floppyAuth.state, profiles.activeProfileId) { base, wetrakr, anilist, floppy, profileId ->
                 base?.let { providers ->
                     buildSet<TrackingProviderId> {
                         addAll(providers)
                         if (wetrakr.isAuthenticated && wetrakr.scope.profileId == profileId) add(TrackingProviderId.WETRAKR)
                         if (anilist.isAuthenticated && anilist.scope.profileId == profileId) add(TrackingProviderId.ANILIST)
+                        if (floppy.isAuthenticated && floppy.scope.profileId == profileId) add(TrackingProviderId.FLOPPY)
                     }
                 }
             }
+            val floppyPreferences = combine(
+                settingsDataStore.simklAnimeIdPreference,
+                settingsDataStore.floppyWatchedThresholdPercent
+            ) { animeIdPref, floppyThreshold -> animeIdPref to floppyThreshold }
             combine(
                 sourceController.watchProgressSource,
                 sourceController.librarySourceMode,
                 connected,
-                settingsDataStore.simklAnimeIdPreference,
+                floppyPreferences,
                 trackingRatings.source
-            ) { watchProgressSource, librarySourceMode, connectedProviderIds, animeIdPref, ratingSource ->
+            ) { watchProgressSource, librarySourceMode, connectedProviderIds, preferences, ratingSource ->
                 if (connectedProviderIds == null) return@combine TrackingSettingsUiState()
+                val (animeIdPref, floppyThreshold) = preferences
                 val effective = effectiveTrackingSourceSelection(
                     requested = TrackingSourceSelection(watchProgressSource, librarySourceMode),
                     connectedProviderIds = connectedProviderIds
@@ -94,6 +105,7 @@ class TrackingSettingsViewModel @Inject constructor(
                     librarySourceMode = effective.librarySourceMode,
                     connectedProviderIds = connectedProviderIds,
                     simklAnimeIdPreference = animeIdPref,
+                    floppyWatchedThresholdPercent = floppyThreshold,
                     ratingSource = ratingSource?.takeIf { it in connectedProviderIds },
                     availableRatingSources = trackingRatings.availableSources(connectedProviderIds),
                     isReady = true
@@ -129,6 +141,14 @@ class TrackingSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsDataStore.setSimklAnimeIdPreference(preference)
             simklSyncRepository.invalidateProjections(preference)
+        }
+    }
+
+    fun setFloppyWatchedThresholdPercent(percent: Int) {
+        viewModelScope.launch {
+            settingsDataStore.setFloppyWatchedThresholdPercent(
+                coerceFloppyWatchedThresholdPercent(percent)
+            )
         }
     }
 }

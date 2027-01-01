@@ -95,6 +95,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.painter.Painter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.ui.util.uiText
@@ -106,12 +111,15 @@ private const val MAX_VISIBLE_HERO_GENRES = 6
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun HeroContentSection(
+internal fun HeroContentSection(
     meta: Meta,
     nextEpisode: Video?,
     nextToWatch: NextToWatch?,
     /** The source Play starts, named under the buttons; null shows no line. */
     bestSource: DetailBestSource? = null,
+    /** The viewer's own copy, which Play starts; it adds a way to the other sources. */
+    ownCopy: com.nuvio.tv.myfiles.OwnCopy? = null,
+    onOtherSources: () -> Unit = {},
     onPlayClick: () -> Unit,
     isPlayEnabled: Boolean = true,
     onPlayLongPress: (() -> Unit)? = null,
@@ -292,6 +300,10 @@ fun HeroContentSection(
                             }
                         )
 
+                        if (ownCopy?.connected == true) {
+                            OtherSourcesButton(onClick = onOtherSources, onFocused = onHeroActionFocused)
+                        }
+
                         ActionIconButton(
                             icon = if (isInLibrary) Icons.Default.Check else null,
                             painter = if (!isInLibrary) {
@@ -393,7 +405,10 @@ fun HeroContentSection(
                         }
                     }
 
-                    if (bestSource != null) {
+                    if (ownCopy != null) {
+                        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+                        OwnCopyLine(ownCopy, onPlay = onPlayClick, onFocused = onHeroActionFocused)
+                    } else if (bestSource != null) {
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
                         DetailBestSourceLine(bestSource)
                     }
@@ -529,20 +544,13 @@ internal fun PlayButton(
             ),
         // Solid, with the theme color when focused, like the rate card and the Rate button beside it.
         colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            containerColor = buttonGray(),
             contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
         ),
-        shape = ButtonDefaults.shape(
-            shape = RoundedCornerShape(NuvioTheme.radii.md)
-        ),
-        border = ButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            )
-        ),
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder(),
         contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
     ) {
         Row(
@@ -594,20 +602,13 @@ private fun ActionIconButtonPainter(
             .focusProperties { up = FocusRequester.Cancel },
         // The same as Play.
         colors = IconButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            containerColor = buttonGray(),
             contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
         ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            )
-        ),
-        shape = IconButtonDefaults.shape(
-            shape = RoundedCornerShape(NuvioTheme.radii.md)
-        )
+        border = buttonBorder(),
+        shape = IconButtonDefaults.shape(RoundButtonShape)
     ) {
         Icon(
             painter = painter,
@@ -694,20 +695,13 @@ private fun ActionIconButton(
             },
         // The same as Play. A selected button keeps its own color.
         colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            containerColor = if (selected) selectedContainerColor else buttonGray(),
             contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            focusedContainerColor = buttonFocusFill(if (selected) selectedContainerColor else buttonGray()),
+            focusedContentColor = buttonFocusInk(if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary)
         ),
-        border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
-            )
-        ),
-        shape = IconButtonDefaults.shape(
-            shape = RoundedCornerShape(NuvioTheme.radii.md)
-        )
+        border = buttonBorder(),
+        shape = IconButtonDefaults.shape(RoundButtonShape)
     ) {
         when {
             painter != null -> Icon(

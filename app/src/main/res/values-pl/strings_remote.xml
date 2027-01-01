@@ -207,7 +207,7 @@
     <string name="remote_action_next_audio_pane_help">Przenieś dźwięk do następnego obrazu w Multi-view.</string>
     <string name="remote_action_none">Nic nie rób</string>
     <string name="remote_action_none_help">To naciśnięcie nie ma działania na wybranym ekranie.</string>
-    <string name="remote_buttons_title">Przyciski pilota</string>
+    <string name="remote_buttons_title">Pilot</string>
     <string name="remote_buttons_subtitle">Co robi każdy przycisk na tym telewizorze. Wybierz gdzie, a potem naciśnij OK na przycisku, aby go zmienić.</string>
     <string name="remote_buttons_column_button">Przycisk</string>
     <string name="remote_buttons_changed">Zmienione</string>
@@ -255,4 +255,9 @@
     <string name="app_buttons_no_settings">Nie udało się otworzyć ustawień na tym telewizorze. Przejdź do Ustawień, potem do sekcji Dostępność i włącz „Pomocnik przycisków Nuvio”.</string>
     <string name="app_buttons_ready">Pomocnik przycisków jest włączony. Ponownie naciśnij swój przycisk.</string>
     <string name="app_buttons_still_off">Pomocnik przycisków jest nadal wyłączony.</string>
+    <string name="remote_action_next_backup">Następny kanał zapasowy</string>
+    <string name="remote_action_next_backup_help">Przełącz na następny kanał zapasowy dla tego kanału lub meczu.</string>
+    <string name="remote_action_previous_backup">Poprzedni kanał zapasowy</string>
+    <string name="remote_action_previous_backup_help">Przełącz na poprzedni kanał zapasowy dla tego kanału lub meczu.</string>
+    <string name="remote_backup_step">Kopia zapasowa %1$d z %2$d: %3$s</string>
 </resources>

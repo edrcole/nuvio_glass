@@ -56,6 +56,15 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbDetailsResponse>
 
+    /** A movie's or show's name in every language. */
+    @GET("{type}/{id}")
+    suspend fun getTitleNames(
+        @Path("type") type: String,
+        @Path("id") id: Int,
+        @Query("api_key") apiKey: String,
+        @Query("append_to_response") append: String = "translations"
+    ): Response<TmdbTitleNames>
+
     /** Live TV fork: On Demand titles looked up by name (their artwork and original language). */
     @GET("search/movie")
     suspend fun searchMovies(
@@ -378,6 +387,29 @@ data class TmdbFindResponse(
     @Json(name = "tv_episode_results") val tvEpisodeResults: List<TmdbFindResult>? = null,
     @Json(name = "tv_season_results") val tvSeasonResults: List<TmdbFindResult>? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class TmdbTitleNames(
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "original_title") val originalTitle: String? = null,
+    @Json(name = "original_name") val originalName: String? = null,
+    @Json(name = "original_language") val originalLanguage: String? = null,
+    @Json(name = "translations") val translations: TmdbNameList? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbNameList(@Json(name = "translations") val translations: List<TmdbNameIn>? = null)
+
+@JsonClass(generateAdapter = true)
+data class TmdbNameIn(
+    @Json(name = "iso_639_1") val language: String? = null,
+    @Json(name = "iso_3166_1") val country: String? = null,
+    @Json(name = "data") val data: TmdbNameData? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbNameData(@Json(name = "title") val title: String? = null, @Json(name = "name") val name: String? = null)
 
 @JsonClass(generateAdapter = true)
 data class TmdbFindResult(

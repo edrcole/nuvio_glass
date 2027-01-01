@@ -148,7 +148,7 @@ private fun OverlayModeContent(
     var groupIndex by remember { mutableIntStateOf(groups.indexOfFirst { it.id == ui.selectedGroupId }.coerceAtLeast(0)) }
     // Group by Playlist (more than one playlist): playlist headings in the group list, which
     // OK folds and unfolds like in the guide. [headingAt] is the heading highlighted, if any.
-    val headed = settings.groupPlaylistHeadings && groups.mapNotNull { it.sourceId }.distinct().size > 1
+    val headed = groups.hasHeadings(settings.groupPlaylistHeadings)
     val groupRows = remember(groups, headed, collapsed) { overlayGroupRows(groups, headed, collapsed) }
     var headingAt by remember { mutableStateOf<String?>(null) }
     var scheduleChannel by remember { mutableStateOf<LiveChannel?>(null) }
@@ -471,12 +471,12 @@ private fun OverlayModeContent(
         ) {
             when (level) {
                 OverlayLevel.GROUPS -> {
-                    GroupsPanel(groups, groupRows, groupIndex, headingAt, settings.showGroupCounts, playlistNames, collapsed)
-                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: uiText("Channels"),
+                    GroupsPanel(groups, groupRows, groupIndex, headingAt, settings.showGroupCounts, headingNames(playlistNames), collapsed)
+                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.let { groupTitle(it) } ?: uiText("Channels"),
                         channels, chIndex, focused = false, playingRow, programs, now, user.favorites, settings.showChannelNumbers, settings.showChannelLogos)
                 }
                 OverlayLevel.CHANNELS -> {
-                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.title ?: uiText("Channels"),
+                    ChannelsPanel(ui.groups.firstOrNull { it.id == ui.selectedGroupId }?.let { groupTitle(it) } ?: uiText("Channels"),
                         channels, chIndex, focused = true, playingRow, programs, now, user.favorites, settings.showChannelNumbers, settings.showChannelLogos)
                     if (settings.overlayShowDetails) settledChannel?.let { SchedulePreview(it, programs[it.key].orEmpty(), now, use24h) }
                 }
@@ -953,7 +953,7 @@ private fun GroupsPanel(
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LiveText(g.title, color = colors.text, size = osp(16f), weight = if (LocalLiveStage.current) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f), marquee = headingAt == null && i == index)
+                    LiveText(groupTitle(g), color = colors.text, size = osp(16f), weight = if (LocalLiveStage.current) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f), marquee = headingAt == null && i == index)
                     if (g.favorite) {
                         androidx.compose.material3.Icon(
                             androidx.compose.material.icons.Icons.Default.Star, contentDescription = null,

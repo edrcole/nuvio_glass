@@ -369,6 +369,8 @@
     <string name="iptv_tint_buttons_usual">Usual</string>
     <string name="iptv_tint_buttons_none">None</string>
     <string name="iptv_tint_text">Show titles</string>
+    <string name="iptv_tint_border">Highlight border</string>
+    <string name="iptv_tint_playing">Border on the channel you’re watching</string>
     <string name="iptv_tint_name">Channel names and numbers</string>
     <string name="iptv_tint_ocean">Ocean</string>
     <string name="iptv_tint_forest">Forest</string>

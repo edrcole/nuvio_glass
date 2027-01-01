@@ -367,6 +367,8 @@
     <string name="iptv_tint_buttons_usual">المعتاد</string>
     <string name="iptv_tint_buttons_none">لا شيء</string>
     <string name="iptv_tint_text">عناوين البرامج</string>
+    <string name="iptv_tint_border">إطار العنصر المحدد</string>
+    <string name="iptv_tint_playing">إطار القناة التي تشاهدها</string>
     <string name="iptv_tint_name">أسماء القنوات وأرقامها</string>
     <string name="iptv_tint_ocean">المحيط</string>
     <string name="iptv_tint_forest">الغابة</string>

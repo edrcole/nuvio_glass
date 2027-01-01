@@ -11,8 +11,8 @@ class OneTubeStartupBufferPolicyTest {
         OneTubeStartupBufferPolicy.limits(seconds, refused, small, budget)
 
     @Test fun `the start waits for little, whatever the player is set to`() {
-        assertEquals(2_500, OneTubeStartupBufferPolicy.initialBufferMs(5_000))
-        assertEquals(2_000, OneTubeStartupBufferPolicy.initialBufferMs(2_000))
+        assertEquals(1_000, OneTubeStartupBufferPolicy.initialBufferMs(5_000))
+        assertEquals(800, OneTubeStartupBufferPolicy.initialBufferMs(800))
         assertEquals(1, OneTubeStartupBufferPolicy.initialBufferMs(0))
         assertEquals(1, OneTubeStartupBufferPolicy.initialBufferMs(-10))
     }

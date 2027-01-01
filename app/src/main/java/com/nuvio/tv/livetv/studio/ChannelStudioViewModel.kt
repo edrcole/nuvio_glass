@@ -109,7 +109,13 @@ class ChannelStudioViewModel @Inject constructor(
         }
         playedTitle = true
         val pins = title.pin?.let { mapOf(title.entry.titleKey to it) }.orEmpty()
-        player.playTitle(title.entry.toSeriesEpisode(), ChannelSources(pins = pins), attempt)
+        // Preview keeps the channel's audio choice, but only the release picked here is pinned.
+        val rules = ChannelSources(
+            pins = pins,
+            audioLanguage = title.sources.audioLanguage,
+            titleAudioLanguages = title.sources.titleAudioLanguages
+        )
+        player.playTitle(title.entry.toSeriesEpisode(), rules, attempt)
     }
 
     /** The page is closing. A channel picked here plays on in the guide; a title makes way for what was on before. */

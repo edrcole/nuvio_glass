@@ -49,11 +49,18 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import androidx.compose.foundation.BorderStroke
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.theme.ButtonLine
+import com.nuvio.tv.ui.theme.LocalButtonLook
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlin.math.PI
 import kotlin.math.sin
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -63,10 +70,11 @@ internal fun RatingActionButton(
     onFocused: () -> Unit = {}
 ) {
     val rated = rating != null
+    val look = LocalButtonLook.current
     val twirl = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(rating) }
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(NuvioTheme.radii.md)
+    val shape = RoundButtonShape
     val label = rating?.let { stringResource(R.string.rating_value, formatRating(it)) }
         ?: stringResource(R.string.rating_rate)
     val description = "${stringResource(R.string.rating_your_rating)}, $label"
@@ -93,16 +101,14 @@ internal fun RatingActionButton(
             },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            containerColor = buttonGray(),
+            focusedContainerColor = buttonFocusFill(),
             contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            focusedContentColor = buttonFocusInk()
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = shape
-            )
+            border = if (look.border) Border(BorderStroke(1.dp, ButtonLine), shape = shape) else Border.None,
+            focusedBorder = Border(NuvioTheme.focusRing.border(2.dp), inset = 3.dp, shape = shape)
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f)
     ) {
@@ -123,7 +129,7 @@ internal fun RatingActionButton(
             Icon(
                 imageVector = if (rated) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                 contentDescription = null,
-                tint = if (rated && !focused) NuvioTheme.colors.Secondary else LocalContentColor.current,
+                tint = if (rated && !(focused && look.fullHighlight)) NuvioTheme.colors.Secondary else LocalContentColor.current,
                 modifier = Modifier
                     .size(NuvioTheme.spacing.xl)
                     .graphicsLayer {

@@ -53,6 +53,11 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingListManagementCapabilities
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 import com.nuvio.tv.ui.screens.collection.requestFocusWhenReady
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -129,9 +134,13 @@ internal fun ManageListsDialog(
                                     this.selected = selected
                                 },
                                 colors = ButtonDefaults.colors(
-                                    containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-                                    contentColor = NuvioTheme.colors.TextPrimary
-                                )
+                                    containerColor = if (selected) NuvioTheme.colors.FocusBackground else buttonGray(),
+                                    contentColor = NuvioTheme.colors.TextPrimary,
+                                    focusedContainerColor = buttonFocusFill(if (selected) NuvioTheme.colors.FocusBackground else buttonGray()),
+                                    focusedContentColor = buttonFocusInk()
+                                ),
+                                shape = ButtonDefaults.shape(RoundButtonShape),
+                                border = buttonBorder()
                             ) {
                                 Text(
                                     text = tab.localizedTitle(),
@@ -149,34 +158,50 @@ internal fun ManageListsDialog(
                         modifier = if (personalTabs.isEmpty()) Modifier.focusRequester(firstFocusRequester) else Modifier,
                         enabled = !pending,
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) { Text(stringResource(R.string.library_list_create)) }
                     Button(
                         onClick = onEdit,
                         enabled = !pending && selectedKey != null,
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) { Text(stringResource(R.string.library_list_edit)) }
                     if (capabilities.supportsReordering) {
                         Button(
                             onClick = onMoveUp,
                             enabled = !pending && selectedKey != null,
                             colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
                         ) { Text(stringResource(R.string.library_list_move_up)) }
                         Button(
                             onClick = onMoveDown,
                             enabled = !pending && selectedKey != null,
                             colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
                         ) { Text(stringResource(R.string.library_list_move_down)) }
                     }
                 }
@@ -194,9 +219,13 @@ internal fun ManageListsDialog(
                         onClick = onDismiss,
                         enabled = !pending,
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) { Text(stringResource(R.string.library_list_close)) }
                 }
             }
@@ -347,9 +376,13 @@ internal fun ListEditorDialog(
                         this.selected = privacy == state.privacy
                     },
                     colors = ButtonDefaults.colors(
-                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(if (selected) NuvioTheme.colors.FocusBackground else buttonGray()),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) {
                     Text(privacy.apiValue.replaceFirstChar { it.uppercase() })
                 }
@@ -361,9 +394,13 @@ internal fun ListEditorDialog(
             enabled = !pending,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(if (pending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
         }

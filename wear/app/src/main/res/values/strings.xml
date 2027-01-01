@@ -1,0 +1,101 @@
+<resources>
+    <string name="app_name">Nuvio One</string>
+    <string name="tile_about">See what is on, and pause it</string>
+    <!-- remote -->
+    <string name="up">Up</string><string name="down">Down</string><string name="left">Left</string><string name="right">Right</string>
+    <string name="ok">OK</string><string name="ok_about">OK. Hold for more options</string>
+    <string name="back">Back</string><string name="home">Home</string><string name="play_pause">Play or pause</string>
+    <string name="search">Search</string><string name="voice">Search by voice</string>
+    <!-- now playing -->
+    <string name="nothing_on">Nothing is playing</string><string name="nothing_on_about">Pick something and it starts on the TV.</string>
+    <string name="pick">Pick something</string><string name="starting">Starting on the TV</string>
+    <string name="play">Play</string><string name="pause">Pause</string><string name="remote">Remote</string><string name="more">More</string>
+    <string name="back10">Back 10 seconds</string><string name="on10">Forward 10 seconds</string>
+    <string name="song_before">Previous song</string><string name="song_next">Next song</string>
+    <string name="channel_up">Channel up</string><string name="channel_down">Channel down</string>
+    <string name="time_left">%1$s left</string>
+    <plurals name="min_left"><item quantity="one">%1$d min left</item><item quantity="other">%1$d min left</item></plurals>
+    <string name="live">Live</string>
+    <!-- lists -->
+    <string name="resume">Continue Watching</string><string name="favorites">Favorite channels</string>
+    <string name="open_guide">Open the guide</string><string name="on_tv">On the TV</string>
+    <string name="next_episode">Next episode</string><string name="subtitles">Subtitles</string><string name="audio">Audio</string>
+    <string name="off">Off</string><string name="stop">Stop</string><string name="settings">Settings</string>
+    <!-- volume -->
+    <string name="volume">Volume</string><string name="app_volume">App volume</string>
+    <string name="volume_low">Volume %1$s</string><string name="volume_off">off</string>
+    <string name="quieter">Quieter</string><string name="louder">Louder</string><string name="mute">Mute</string><string name="sound_on">Sound on</string>
+    <string name="tv_remote_only">Use the TV\'s own remote</string>
+    <string name="tv_remote_only_about">The sound goes straight to your receiver, so only that can change it.</string>
+    <string name="tv_remote_short">On the TV\'s own remote</string>
+    <!-- voice -->
+    <string name="say">Say a title or channel</string><string name="say_again">Say it again</string><string name="searching">Searching</string>
+    <string name="found_none">Nothing found</string><string name="found_none_for">for \u201C%1$s\u201D</string><string name="quoted">\u201C%1$s\u201D</string>
+    <string name="no_voice">This watch can\'t listen or type here.</string>
+    <!-- connecting -->
+    <string name="connecting">Connecting</string><string name="again">Try again</string>
+    <string name="tv_off">The TV isn\'t answering</string><string name="tv_off_about">Open Nuvio One on the TV.</string>
+    <string name="phone_away">Your phone isn\'t nearby</string><string name="phone_away_about">Or connect to the TV over Wi-Fi.</string>
+    <string name="connect_first">Connect a TV first</string><string name="connect_first_about">In Nuvio One on your phone, or over Wi-Fi.</string>
+    <string name="refused">Connect again</string><string name="refused_about">The TV no longer lets this watch in.</string>
+    <string name="find_tv">Find a TV</string><string name="find_tv_about">Scan the Wi-Fi or type an address</string>
+    <string name="tv_off_named">Open Nuvio One on %1$s, or find another TV.</string>
+    <string name="phone_first">Use the phone\'s TV</string><string name="phone_first_on">The TV your phone is connected to</string><string name="phone_first_off">Straight to %1$s</string>
+    <string name="finding">Looking for your TV</string><string name="finding_about">Keep Nuvio One open on it.</string>
+    <string name="which_tv">Which TV?</string><string name="look_again">Look again</string><string name="type_address">Type the address</string>
+    <string name="type_address_about">It is on the TV in Settings</string>
+    <string name="no_wifi">No Wi-Fi</string><string name="no_wifi_about">Connect the watch to the same Wi-Fi as the TV.</string>
+    <string name="none_found">No TV found</string><string name="none_found_about">Use the same Wi-Fi, with Nuvio One open.</string>
+    <string name="code">Code on the TV</string><string name="code_wrong">Wrong code</string>
+    <string name="pair_failed">Didn\'t connect</string><string name="pair_failed_about">The TV didn\'t answer, or Back was pressed on it.</string>
+    <string name="pair_wrong_about">That code was wrong three times.</string>
+    <string name="address">TV address</string><string name="erase">Erase</string><string name="done">Done</string>
+    <string name="connected_to">Connected to %1$s</string>
+    <!-- settings -->
+    <string name="through_phone">Through your phone</string><string name="over_wifi">Over Wi-Fi</string><string name="not_connected">Not connected</string>
+    <string name="match">Match the TV\'s colors</string><string name="on">On</string>
+
+    <string name="connected_phone">Connected through your phone</string>
+    <string name="connected_wifi">Connected over Wi-Fi</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="remove_tv">Remove this TV</string>
+    <string name="find_other">Find another TV</string>
+    <string name="remove_sure">Remove %1$s?</string>
+    <string name="remove_about">To use it again, add it with a code or through your phone.</string>
+    <string name="remove">Remove</string>
+    <string name="cancel">Cancel</string>
+    <string name="music">Music</string><string name="music_stays">Keep on screen</string><string name="music_stays_on">Dimmed while music plays. Uses more battery</string>
+    <string name="music_icon">Watch face icon</string><string name="music_icon_on">Shown while music plays</string>
+    <string name="music_opens">Open by itself</string><string name="music_opens_on">When music starts on your phone</string>
+    <string name="phone">Phone</string><string name="on_phone">On your phone</string><string name="shuffle">Shuffle</string>
+    <string name="show_phone">Show the music on your phone</string><string name="show_tv">Show what is on the TV</string>
+    <string name="phone_checking">Checking</string>
+    <string name="phone_ok">Paired with Nuvio One</string>
+    <string name="phone_no_app">Paired, but Nuvio One isn\'t on it</string>
+    <string name="phone_none">Not connected to this watch</string>
+    <string name="removed_about">Find a TV, or use the one your phone is connected to.</string>
+    <string name="version">Version %1$s</string>
+    <string name="paused_on_tv">Paused on the TV</string><string name="tv_remote">TV remote</string>
+    <!-- sports -->
+    <string name="sports">Sports</string><string name="my_teams">My teams</string><string name="live_now">Live now</string><string name="later_today">Later today</string><string name="finished">Finished</string>
+    <string name="no_teams">No teams yet. Follow some in Sports on your phone or TV and their games show up here.</string>
+    <string name="no_games">No games to show</string><string name="no_games_about">Keep your phone near, or open Nuvio One on the TV.</string><string name="loading_games">Loading games</string><string name="loading">Loading</string><string name="game_gone">This game is no longer listed</string>
+    <string name="hide_scores">Hide scores</string><string name="show_scores">Show scores</string><string name="on_this_watch">On this watch</string>
+    <string name="no_spoilers">No spoilers</string><string name="no_spoilers_on">For the game on TV</string><string name="no_spoilers_off">Alerts for every game</string>
+    <string name="hidden_about">Scores are hidden, so events and the table are too.</string>
+    <string name="on_your_tv">On your TV</string><string name="on_tv_short">On TV</string><string name="watch">Watch</string><string name="watch_on_tv">Watch on TV</string>
+    <string name="remind_me">Remind me</string><string name="reminder_set">Reminder set</string><string name="reminder_off">Reminder removed</string><string name="highlights">Highlights</string>
+    <string name="alerts_on">Score alerts on</string><string name="alerts_off">Score alerts off</string><string name="score_alerts">Score alerts</string>
+    <string name="game_alerts">Game alerts</string><string name="game_alerts_on">Scores and 15 min before</string>
+    <string name="switch_tv">Switch the TV</string><string name="when_starts">When the game starts</string><string name="last_five">Last five</string>
+    <string name="events">Events</string><string name="stats">Stats</string><string name="table">Table</string><string name="with_score">With this score</string><string name="team">Team</string><string name="played">P</string>
+    <string name="listen">Listen</string><string name="listen_about">Only the sound, on earbuds</string><string name="multi_add">Add to multiview</string><string name="multi_about">Next to what\u2019s on the TV</string>
+    <string name="multiview">Multiview</string><string name="multiview_about">Move the sound</string><string name="multi_opening">Opening multiview</string><string name="multi_closed">Multiview isn\u2019t open on the TV</string><string name="full_screen">Full screen</string>
+    <string name="starting_now">Starting now</string><string name="starting_soon">Starting soon</string><string name="starts_in">Starts in %1$d min</string><string name="in_min">In %1$d min</string><string name="in_hours">In %1$d h %2$d min</string>
+    <string name="goal_by">Goal, %1$s</string><string name="scored_by">%1$s scored</string><string name="yellow_by">Yellow card, %1$s</string><string name="red_by">Red card, %1$s</string><string name="on_by">On, %1$s</string><string name="full_time">Full time</string><string name="close">Close</string>
+    <string name="connect_earbuds">Connect earbuds</string><string name="connect_earbuds_about">Listening needs earbuds paired with this watch.</string><string name="bluetooth">Bluetooth</string>
+    <string name="on_earbuds">On your earbuds</string><string name="starting_ear">Starting</string><string name="ear_paused">Paused</string><string name="no_channel">No channel shows this game</string><string name="ear_failed">The sound didn\u2019t start. Keep your phone near.</string>
+    <string name="game_tile_about">Your team\u2019s game, live or next</string><string name="live_score">Live score</string><string name="no_game">No game</string>
+</resources>

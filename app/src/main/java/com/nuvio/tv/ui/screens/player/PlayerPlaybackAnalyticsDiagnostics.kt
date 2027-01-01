@@ -900,6 +900,7 @@ internal class PlayerPlaybackAnalyticsDiagnostics {
 }
 
 internal fun PlayerRuntimeController.queuePlaybackRawEventLine(line: String) {
+    soundTrail.note(line)
     pendingPlaybackRawEventLines.addLast(line.rawPlaybackLine())
     while (pendingPlaybackRawEventLines.size > PENDING_PLAYBACK_RAW_EVENT_LIMIT) {
         pendingPlaybackRawEventLines.removeFirst()

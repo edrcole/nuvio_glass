@@ -33,6 +33,16 @@ internal class SportsRowSnapshot(private val directory: File) {
             out.writeInt(input.profile)
             out.writeUTF(input.follows.toJson())
             out.writeUTF(input.settings.toJson())
+            for (league in input.rankings.keys.sorted()) {
+                out.writeUTF(league)
+                val ranks = input.rankings[league].orEmpty()
+                for (team in ranks.keys.sorted()) {
+                    out.writeUTF(team)
+                    out.writeInt(ranks.getValue(team))
+                }
+                out.writeUTF("")
+            }
+            out.writeUTF("")
             for (game in input.known) {
                 out.writeUTF(game.id)
                 out.writeUTF(game.leagueId)

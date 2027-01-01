@@ -9,13 +9,19 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.util.Log
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import com.nuvio.tv.core.player.SurroundFormatResolver.DirectSupport
+import com.nuvio.tv.core.player.SurroundFormatResolver.SinkLossless
 
 object AudioChainProbe {
 
     data class ChainSnapshot(
         val direct: DirectSupport?,
-        val maxPcmChannels: Int?
+        val maxPcmChannels: Int?,
+        val sinkLossless: SinkLossless? = null
     ) {
         fun deniesEveryEncoding(): Boolean {
             val d = direct ?: return false
@@ -32,7 +38,13 @@ object AudioChainProbe {
         }
         val fresh = ChainSnapshot(
             direct = probeDirectSupport(context),
-            maxPcmChannels = readMaxPcmChannelCount(context)
+            maxPcmChannels = readMaxPcmChannelCount(context),
+            sinkLossless = readSinkLossless(context)
+        )
+        Log.i(
+            "AudioChain",
+            "AUDIO_CHAIN: route=$routeKey api=${Build.VERSION.SDK_INT} device=${fresh.direct} " +
+                "soundSystem=${fresh.sinkLossless} maxPcm=${fresh.maxPcmChannels}"
         )
         if (routeKey != null && !fresh.deniesEveryEncoding()) {
             cached = routeKey to fresh
@@ -56,12 +68,13 @@ object AudioChainProbe {
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                 .build()
+            val player = playerCapabilities(context)
             DirectSupport(
                 ac3 = probeDirect(AudioFormat.ENCODING_AC3, attributes),
                 eac3 = probeDirect(AudioFormat.ENCODING_E_AC3, attributes),
-                trueHd = probeDirect(AudioFormat.ENCODING_DOLBY_TRUEHD, attributes),
+                trueHd = probeLossless(AudioFormat.ENCODING_DOLBY_TRUEHD, MimeTypes.AUDIO_TRUEHD, attributes, player),
                 dts = probeDirect(AudioFormat.ENCODING_DTS, attributes),
-                dtsHd = probeDirect(AudioFormat.ENCODING_DTS_HD, attributes)
+                dtsHd = probeLossless(AudioFormat.ENCODING_DTS_HD, MimeTypes.AUDIO_DTS_HD, attributes, player)
             )
         }.getOrNull()
     }
@@ -94,11 +107,43 @@ object AudioChainProbe {
         }
     }
 
-    private fun probeDirect(encoding: Int, attributes: AudioAttributes): Boolean {
+    private fun playerCapabilities(context: Context): AudioCapabilities? = runCatching {
+        AudioCapabilities.getCapabilities(context, AudioOutputRouteDetector.mediaMovieAudioAttributes(), null)
+    }.getOrNull()
+
+    /** Some devices list a lossless format for 7.1 only, or only in the list the player itself reads. */
+    private fun probeLossless(
+        encoding: Int,
+        mimeType: String,
+        attributes: AudioAttributes,
+        player: AudioCapabilities?
+    ): Boolean =
+        probeDirect(encoding, attributes) ||
+            probeDirect(encoding, attributes, AudioFormat.CHANNEL_OUT_7POINT1_SURROUND) ||
+            playerCarries(player, encoding, mimeType)
+
+    private fun playerCarries(player: AudioCapabilities?, encoding: Int, mimeType: String): Boolean {
+        // DTS-HD falls back to its DTS core in the second check, so the format itself has to be listed too.
+        if (player == null || !player.supportsEncoding(encoding)) return false
+        val format = Format.Builder()
+            .setSampleMimeType(mimeType)
+            .setChannelCount(8)
+            .setSampleRate(48_000)
+            .build()
+        return runCatching {
+            player.isPassthroughPlaybackSupported(format, AudioOutputRouteDetector.mediaMovieAudioAttributes())
+        }.getOrDefault(false)
+    }
+
+    private fun probeDirect(
+        encoding: Int,
+        attributes: AudioAttributes,
+        channelMask: Int = AudioFormat.CHANNEL_OUT_5POINT1
+    ): Boolean {
         val format = AudioFormat.Builder()
             .setEncoding(encoding)
             .setSampleRate(48_000)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_5POINT1)
+            .setChannelMask(channelMask)
             .build()
         return runCatching {
             AudioTrack.isDirectPlaybackSupported(format, attributes)
@@ -138,6 +183,43 @@ object AudioChainProbe {
             audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
         }.getOrDefault(emptyList())
     }
+
+    /** What the connected HDMI sound system lists for itself, or null when Android doesn't say (before 12). */
+    @SuppressLint("NewApi", "InlinedApi")
+    private fun readSinkLossless(context: Context): SinkLossless? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val audioManager =
+            context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        return runCatching {
+            sinkLosslessFrom(
+                audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                    .filter { it.type in HDMI_OUTPUT_TYPES }
+                    .flatMap { it.audioProfiles }
+                    .map { it.format }
+            )
+        }.getOrNull()
+    }
+
+    /** A list with nothing but PCM is a device that doesn't report its formats, so it proves nothing. */
+    @SuppressLint("InlinedApi")
+    internal fun sinkLosslessFrom(encodings: Collection<Int>): SinkLossless? {
+        if (encodings.none { it in SURROUND_ENCODINGS }) return null
+        return SinkLossless(
+            trueHd = AudioFormat.ENCODING_DOLBY_TRUEHD in encodings || AudioFormat.ENCODING_DOLBY_MAT in encodings,
+            dtsHd = AudioFormat.ENCODING_DTS_HD in encodings
+        )
+    }
+
+    @SuppressLint("InlinedApi")
+    private val SURROUND_ENCODINGS = setOf(
+        AudioFormat.ENCODING_AC3,
+        AudioFormat.ENCODING_E_AC3,
+        AudioFormat.ENCODING_E_AC3_JOC,
+        AudioFormat.ENCODING_DOLBY_TRUEHD,
+        AudioFormat.ENCODING_DOLBY_MAT,
+        AudioFormat.ENCODING_DTS,
+        AudioFormat.ENCODING_DTS_HD
+    )
 
     @SuppressLint("NewApi", "InlinedApi")
     fun readMaxPcmChannelCount(context: Context): Int? {

@@ -661,6 +661,8 @@ fun HomeRowOptionsDialog(
     fun save(r: HomeLiveRow) = viewModel.update(r)
     val sports = row.kind == HomeLiveRow.KIND_SPORTS
     val vod = row.kind == HomeLiveRow.KIND_VOD
+    // My Files: only its name, card shape and Remove.
+    val files = row.kind == HomeLiveRow.KIND_FILES
     val name = names[row.id] ?: row.title
 
     if (renaming) {
@@ -785,7 +787,7 @@ fun HomeRowOptionsDialog(
     NuvioDialog(
         onDismiss = onDismiss,
         title = name,
-        subtitle = stringResource(if (vod) R.string.home_rows_options_vod_subtitle else if (sports) R.string.home_rows_options_sports_subtitle else R.string.home_rows_options_channels_subtitle),
+        subtitle = stringResource(if (files) R.string.my_files_row_desc else if (vod) R.string.home_rows_options_vod_subtitle else if (sports) R.string.home_rows_options_sports_subtitle else R.string.home_rows_options_channels_subtitle),
         width = 640.dp
     ) {
         LazyColumn(
@@ -801,7 +803,7 @@ fun HomeRowOptionsDialog(
                     modifier = Modifier.focusRequester(first)
                 )
             }
-            item(key = "source") {
+            if (!files) item(key = "source") {
                 SettingsActionRow(
                     title = stringResource(if (vod) R.string.home_rows_option_vod else if (sports) R.string.home_rows_option_sports else R.string.home_rows_option_channels),
                     subtitle = null,
@@ -809,7 +811,7 @@ fun HomeRowOptionsDialog(
                     onClick = { choosing = "source" }
                 )
             }
-            if (vod) {
+            if (vod || files) {
                 // On Demand rows are Nuvio's own poster rows: OK works as on Home.
             } else if (sports) {
                 item(key = "soon") {
@@ -862,7 +864,7 @@ fun HomeRowOptionsDialog(
                     )
                 }
             }
-            item(key = "shape") {
+            if (row.source != HomeLiveRow.FILES_HOME || !files) item(key = "shape") {
                 SettingsActionRow(
                     title = stringResource(R.string.home_rows_option_shape),
                     subtitle = null,

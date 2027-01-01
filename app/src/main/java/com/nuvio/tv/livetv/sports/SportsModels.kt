@@ -349,6 +349,8 @@ data class SportsFollows(
     val teams: List<FollowedTeam> = emptyList(),
     /** Whole leagues (every game), by league id. */
     val leagues: Set<String> = emptySet(),
+    /** College leagues followed by Top 25 only, by league id. Written only when used. */
+    val top25Leagues: Set<String> = emptySet(),
     /** Names to look for in the guide ("Luke Littler"). */
     val words: List<String> = emptyList(),
     val reminders: List<SportsReminder> = emptyList(),
@@ -370,6 +372,28 @@ data class SportsFollows(
     val listingSources: Map<String, SportsListingSource> = emptyMap()
 ) {
     val isEmpty: Boolean get() = teams.isEmpty() && leagues.isEmpty() && words.isEmpty() && pins.isEmpty()
+
+    /** True only for a supported college league explicitly chosen to follow Top 25 only. */
+    fun isTop25Only(leagueId: String): Boolean =
+        leagueId in top25Leagues && SportsRankings.isRankedLeague(leagueId)
+
+    /** Follows a league (on its top bar and My Sports), choosing All games or Top 25 only. */
+    fun followed(leagueId: String, top25Only: Boolean = false): SportsFollows = when {
+        leagueId.isBlank() || (top25Only && !SportsRankings.isRankedLeague(leagueId)) -> this
+        else -> copy(
+            pins = if (leagueId in pins) pins else pins + leagueId,
+            unpinned = unpinned - leagueId,
+            top25Leagues = if (top25Only) top25Leagues + leagueId else top25Leagues - leagueId,
+            setUp = true
+        )
+    }
+
+    /** Stops following a league and clears its Top 25 only choice. */
+    fun unfollowed(leagueId: String): SportsFollows = copy(
+        pins = pins - leagueId,
+        unpinned = if (leagueId.isBlank()) unpinned else unpinned + leagueId,
+        top25Leagues = top25Leagues - leagueId
+    )
 
     fun listingSource(leagueId: String): SportsListingSource = listingSources[leagueId] ?: SportsListingSource.BOTH
 
@@ -427,6 +451,7 @@ data class SportsFollows(
             alertGames.forEach { g -> a.put(JSONObject().put("e", g.eventId).put("l", g.leagueId).put("s", g.startMs)) }
         })
         .also { o ->
+            if (top25Leagues.isNotEmpty()) o.put("top25", JSONArray(top25Leagues.toList()))
             if (listingSources.isNotEmpty()) o.put("listingSources", JSONObject().also { sources ->
                 listingSources.forEach { (id, source) -> if (id.isNotBlank()) sources.put(id, source.name) }
             })
@@ -458,6 +483,7 @@ data class SportsFollows(
                 SportsFollows(
                     teams = teams,
                     leagues = emptySet(),
+                    top25Leagues = o.optJSONArray("top25").strings().toSet(),
                     words = o.optJSONArray("words").strings(),
                     excludedGuideTitles = SportsGuideTitleExclusions.unique(o.optJSONArray("excludedGuideTitles").strings()),
                     reminders = reminders,

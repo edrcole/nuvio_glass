@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"הוספה לטלוויזיה"</string>
     <string name="iptv_phone_instructions">"ממלאים כאן ומקישים על שליחה לטלוויזיה. זה מופיע בטלוויזיה מיד."</string>
     <string name="iptv_phone_what_to_add">"מה להוסיף"</string>
-    <string name="iptv_phone_m3u_tab">"קישור M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"EPG בלבד"</string>
     <string name="iptv_phone_name_label">"שם (לא חובה)"</string>
     <string name="iptv_phone_provider_placeholder">"הספק שלי"</string>

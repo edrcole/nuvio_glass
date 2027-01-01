@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_card_style_sub">Dla Kontynuuj oglądanie, Live TV i Nadchodzących.</string>
+    <string name="layout_live_tv_row_style">Wiersz Live TV</string>
+    <string name="layout_upcoming_row_style">Wiersz Nadchodzące</string>
+    <string name="layout_row_style_sub">Wybierz inny styl tylko dla tego wiersza.</string>
+    <string name="layout_same_as_card_style">Tak jak styl karty</string>
+    <string name="layout_same_as_other_rows">Tak jak inne wiersze</string>
+    <string name="layout_live_tv_row_size">Rozmiar wiersza Live TV</string>
+    <string name="layout_upcoming_row_size">Rozmiar wiersza Nadchodzące</string>
+    <string name="upcoming_every_show">Wszystkie seriale w wierszu Nadchodzące</string>
+    <string name="upcoming_every_show_sub">Wszystkie seriale z odcinkiem w ciągu najbliższych 7 dni. Wył.: bez seriali, które są już w Kontynuuj oglądanie.</string>
+</resources>

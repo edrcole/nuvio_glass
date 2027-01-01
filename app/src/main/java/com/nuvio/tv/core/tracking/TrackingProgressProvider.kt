@@ -54,6 +54,18 @@ interface TrackingProgressProvider {
         progress.isCompleted()
     fun normalizeParentContentId(parentContentId: String, videoId: String?): String = parentContentId
     suspend fun prepareNextUpSeed(progress: WatchProgress): WatchProgress
+
+    /** The percent from which this source counts a stop as a watch, or null for the local bar. */
+    suspend fun completionThresholdPercent(contentEndPercent: Double?): Double? = null
+}
+
+internal fun localCompletionThresholdFor(sourceThresholdPercent: Double?): Float? {
+    val fraction = sourceThresholdPercent
+        ?.takeIf { percent -> percent.isFinite() }
+        ?.let { percent -> (percent / 100.0).toFloat() }
+        ?: return null
+    if (fraction <= WatchProgress.COMPLETED_THRESHOLD) return null
+    return fraction.coerceAtMost(1f)
 }
 
 @Singleton

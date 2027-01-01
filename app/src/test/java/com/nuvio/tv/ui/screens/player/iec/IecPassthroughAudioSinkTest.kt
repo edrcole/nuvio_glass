@@ -56,6 +56,54 @@ class IecPassthroughAudioSinkTest {
     }
 
     @Test
+    fun trueHd_goesToTheDeviceAsItIs_whenTheDeviceIsTheBetterSender() {
+        var systemMimes = setOf(MimeTypes.AUDIO_TRUEHD)
+        val device = object : androidx.media3.exoplayer.audio.ForwardingAudioSink(RecordingSink()) {
+            override fun getFormatSupport(format: Format): Int = AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        }
+        val sink = IecPassthroughAudioSink(
+            sink = device,
+            trackFactory = IecAudioTrackFactory { _, _, _, _ -> FakeIecAudioTrack(192_000, 16) },
+            systemLosslessMimes = { systemMimes }
+        )
+        assertFalse(sink.claimsHbr(trueHdFormat()))
+        assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, sink.getFormatSupport(trueHdFormat()))
+        sink.configure(trueHdFormat(), 0, null)
+        assertFalse(sink.isIecActive)
+
+        systemMimes = emptySet()
+        sink.configure(trueHdFormat(), 0, null)
+        assertTrue(sink.isIecActive)
+    }
+
+    @Test
+    fun trueHd_reportsAnOutputThatShouldHaveOpened_butNotOneStillBeingChecked() {
+        val failures = mutableListOf<Pair<String?, Boolean>>()
+        var checked = false
+        var connected = true
+        val factory = object : IecAudioTrackFactory {
+            override fun open(sampleRate: Int, channelCount: Int, bufferSizeBytes: Int, sessionId: Int): IecAudioTrack? = null
+            override fun iec61937Ready(): Boolean = checked
+        }
+        val sink = IecPassthroughAudioSink(
+            sink = RecordingSink(),
+            trackFactory = factory,
+            audioOutputReady = { connected },
+            onRepackingFailed = { mimeType, whileOpening -> failures += mimeType to whileOpening }
+        )
+        sink.configure(trueHdFormat(), 0, null)
+        assertTrue(failures.isEmpty())
+        checked = true
+        connected = false
+        sink.configure(trueHdFormat(), 0, null)
+        assertTrue(failures.isEmpty())
+        connected = true
+        sink.configure(trueHdFormat(), 0, null)
+        assertEquals(listOf<Pair<String?, Boolean>>(MimeTypes.AUDIO_TRUEHD to true), failures)
+        assertFalse(sink.isIecActive)
+    }
+
+    @Test
     fun trueHd_positionSubtractsOutputLatencyButNotBeforeTheAnchor() {
         val latencyUs = 10_000L
         val track = LatencyIecAudioTrack(latencyUs)

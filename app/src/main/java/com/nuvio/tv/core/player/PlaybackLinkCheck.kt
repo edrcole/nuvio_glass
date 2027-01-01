@@ -11,7 +11,11 @@ object PlaybackLinkCheck {
     /** Titles shorter than this are never judged by their runtime (a short film is still a film). */
     private const val MIN_RUNTIME_MINUTES = 20
     private const val SHORT_FRACTION = 0.25
-    /** A link that plays for less than this is a placeholder, whatever the title's runtime is (the "not cached" clips run about two minutes). */
+    private const val SHORT_TITLE_FRACTION = 0.5
+    /**
+     * A link that plays for less than this is a placeholder (the "not cached" clips run about two minutes),
+     * unless the title itself is about that short.
+     */
     private const val PLACEHOLDER_LINK_MS = 3 * 60_000L
 
     @Volatile private var armedKeys: List<String> = emptyList()
@@ -36,16 +40,20 @@ object PlaybackLinkCheck {
     /** Every identity of the link most recently started, for marking it by hand. */
     fun lastArmedKeys(): List<String> = lastKeys
 
+    /** The runtime of the title that is on, for another link of the same title. */
+    fun lastRuntimeMinutes(): Int? = runtimeMinutes
+
     /**
      * The player reports a length. Called on every poll; only the first positive length counts.
-     * Returns true when the link was judged a placeholder and marked, so the player can offer the next source.
+     * Returns true when the link was judged a placeholder and marked, so the player can move on to the next source.
      */
     fun onDuration(durationMs: Long): Boolean {
         if (durationMs <= 0L) return false
         val keys = armedKeys.takeIf { it.isNotEmpty() } ?: return false
         armedKeys = emptyList()
         val runtime = runtimeMinutes
-        val placeholder = durationMs < PLACEHOLDER_LINK_MS ||
+        val shortTitle = runtime != null && runtime > 0 && durationMs >= runtime * 60_000L * SHORT_TITLE_FRACTION
+        val placeholder = (durationMs < PLACEHOLDER_LINK_MS && !shortTitle) ||
             (runtime != null && runtime >= MIN_RUNTIME_MINUTES &&
                 durationMs < runtime * 60_000L * SHORT_FRACTION)
         android.util.Log.i("BadStreamLinks", "first length=${durationMs}ms runtime=${runtime}m placeholder=$placeholder")

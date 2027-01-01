@@ -122,11 +122,11 @@ class LiveTvRepository @Inject constructor(
         .apply { ForgivingTls.trustManager?.let { tm -> ForgivingTls.socketFactory?.let { sslSocketFactory(it, tm) } } }
         .build()
 
-    private val http = VpnHttpClient.wrapForRefresh(playlistClient)
+    private val http = VpnHttpClient.wrapForRefresh(playlistClient, XtreamHostRouting.interceptor)
 
     /** Guide files: a busy provider can take minutes to start sending one (playlists keep 90 s). */
     private val guideHttp by lazy {
-        VpnHttpClient.wrapForRefresh(playlistClient.newBuilder().readTimeout(4, TimeUnit.MINUTES).build())
+        VpnHttpClient.wrapForRefresh(playlistClient.newBuilder().readTimeout(4, TimeUnit.MINUTES).build(), XtreamHostRouting.interceptor)
     }
 
     private val baseDir = File(context.filesDir, "livetv")
@@ -181,18 +181,6 @@ class LiveTvRepository @Inject constructor(
                 val n = prefs.collapseAddonDuplicates()
                 if (n > 0) LIVE_REPORT.add("Took out $n duplicate add-on list(s)")
             }.onFailure { Log.w(TAG, "Duplicate add-on list clean-up failed", it) }
-            // Settings left behind by playlists deleted before this was done on delete (or deleted
-            // on another TV and synced here). Not with no playlists at all: a fresh install or a
-            // restore still on its way.
-            runCatching {
-                // Playlists are per profile and the settings cleanup runs over every profile:
-                // only playlists gone from every profile are deleted playlists.
-                val ids = prefs.allProfilePlaylists().mapTo(HashSet()) { it.id }
-                if (ids.isNotEmpty()) {
-                    val n = prefs.forgetDeletedPlaylists(ids)
-                    if (n > 0) LIVE_REPORT.add("Took out $n saved settings for channels and groups of deleted playlists")
-                }
-            }.onFailure { Log.w(TAG, "Clean-up of deleted playlists failed", it) }
             // The servers channels play from get the player's automatic DNS retry.
             scope.launch { channels.collect { ForkDns.addProviderHosts(it) } }
             // A playlist running out within a week: say so (once per app start).
@@ -297,6 +285,29 @@ class LiveTvRepository @Inject constructor(
         val guideId = addGuideForNewPlaylist(id, name.ifBlank { "Playlist" }, epgUrl)
         scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOfNotNull(id, guideId)) }
         return id
+    }
+
+    /**
+     * An M3U file sent from a phone, as a playlist. A file sent again under the same name takes the place of the one before.
+     * False when it didn't arrive in full or has no channels in it.
+     */
+    suspend fun addPlaylistFile(name: String, input: java.io.InputStream, length: Long): Boolean {
+        GuideUploads.init(context.filesDir)
+        val old = prefs.currentPlaylists().firstOrNull { GuideUploads.isUpload(it.url) && it.name.equals(name, ignoreCase = true) }
+        val fileId = GuideUploads.receive(input, length, old?.let { GuideUploads.idOf(it.url) } ?: UUID.randomUUID().toString(), playlist = true) ?: return false
+        if (old == null) addPlaylist(name, GuideUploads.SCHEME + fileId)
+        else scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOf(old.id)) }
+        return true
+    }
+
+    /** The same for a guide file. */
+    suspend fun addGuideFile(name: String, input: java.io.InputStream, length: Long): Boolean {
+        GuideUploads.init(context.filesDir)
+        val old = prefs.currentEpgSources().firstOrNull { GuideUploads.isUpload(it.url) && it.name.equals(name, ignoreCase = true) }
+        val fileId = GuideUploads.receive(input, length, old?.let { GuideUploads.idOf(it.url) } ?: UUID.randomUUID().toString()) ?: return false
+        if (old == null) addEpg(name, GuideUploads.SCHEME + fileId)
+        else scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOf(old.id)) }
+        return true
     }
 
     /**
@@ -867,7 +878,8 @@ class LiveTvRepository @Inject constructor(
         password: String,
         importVod: Boolean = true,
         importLive: Boolean = true,
-        epgUrl: String = ""
+        epgUrl: String = "",
+        backupHosts: List<String> = emptyList()
     ): String {
         val id = UUID.randomUUID().toString()
         // Accept a pasted full link: keep just the server, and take the login from it if needed.
@@ -879,10 +891,12 @@ class LiveTvRepository @Inject constructor(
                 id = id, name = name.ifBlank { "Xtream" }, url = "",
                 xtreamServer = PlaylistSource.cleanXtreamServer(server),
                 xtreamUsername = user, xtreamPassword = pass,
+                xtreamBackupHosts = backupHosts,
                 importVod = importVod,
                 importLive = importLive
             )
         }
+        XtreamHostRouting.update(prefs.currentPlaylists())
         val guideId = addGuideForNewPlaylist(id, name.ifBlank { "Xtream" }, epgUrl)
         scope.launch { refreshInternal(forcePlaylists = false, forceEpg = false, forceIds = setOfNotNull(id, guideId)) }
         return id
@@ -945,6 +959,7 @@ class LiveTvRepository @Inject constructor(
             // Series rows handled above; unknown ids are ignored as before.
             return
         }
+        XtreamHostRouting.update(prefs.currentPlaylists())
         stalker.invalidate(stored.id)
         if (!stored.liveEnabled) {
             // TV channels switched off (or never on, for an On Demand-only login): take them out
@@ -988,6 +1003,7 @@ class LiveTvRepository @Inject constructor(
         playlistFile(id).delete()
         groupOrderFile(id).delete()
         addonGuideFile(id).delete()
+        directLinksFile(id).delete()
         seriesScheduleFile(id).delete()
         synchronized(seriesSchedules) { seriesSchedules.remove(id) }
         embeddedEpgUrls.remove(id)
@@ -995,7 +1011,7 @@ class LiveTvRepository @Inject constructor(
         // Its hidden groups, favorites, custom groups' channels, reminders and so on go with it,
         // unless the same playlist is still used by another profile.
         runCatching {
-            val n = prefs.forgetDeletedPlaylists(prefs.allProfilePlaylists().mapTo(HashSet()) { it.id })
+            val n = if (prefs.allProfilePlaylists().any { it.id == id }) 0 else prefs.forgetDeletedPlaylists(setOf(id))
             if (n > 0) LIVE_REPORT.add("Playlist deleted: took out $n saved settings for its channels and groups")
         }.onFailure { Log.w(TAG, "Clean-up of deleted playlist failed", it) }
         scope.launch { rebuild() }
@@ -1527,6 +1543,8 @@ class LiveTvRepository @Inject constructor(
             if (stale()) return
             val file = playlistFile(pl.id, profileId)
             val stale = UpdateInterval.due(settings.playlistRefreshHours, if (file.exists()) file.lastModified() else null, now)
+            // A playlist file that was sent to another TV can't be fetched here: said once, not at every check.
+            if (!forcePlaylists && pl.id !in forceIds && GuideUploads.isUpload(pl.url) && !file.exists() && pl.lastError != null) continue
             if (forcePlaylists || stale || pl.id in forceIds) {
                 val retry = if (!pl.isSeries) retryKey(profileId, pl) else null
                 if (automatic && retry != null && file.length() > 0L && coolingDown(retry, now)) {
@@ -1778,7 +1796,23 @@ class LiveTvRepository @Inject constructor(
         File(playlistDir, "${fileNameForId(SeriesChannels.AGGREGATE_ID)}_p$profileId.defs")
 
     private fun customDefinitionsStamp(profileId: Int): String =
-        CustomChannels.encode(CustomChannels.load(context.filesDir, profileId)).hashCode().toString()
+        ONE_GROUP + CustomChannels.encode(CustomChannels.load(context.filesDir, profileId)).hashCode()
+
+    /** The first time the 24/7 channels are written into one group: what was hidden, locked or ordered stays so. */
+    private suspend fun moveToOneGroup(profileId: Int, names: List<String>) {
+        val stamp = runCatching { aggregateStampFile(profileId).takeIf { it.exists() }?.readText() }.getOrNull().orEmpty()
+        if (stamp.startsWith(ONE_GROUP) || activeProfileId() != profileId) return
+        val user = prefs.userState.first()
+        val multi = prefs.currentPlaylists().filter { it.liveEnabled }.count { !it.isAddon } > 1
+        val group = if (multi) "${SeriesChannels.AGGREGATE_ID}::${SeriesChannels.AGGREGATE_NAME}" else SeriesChannels.AGGREGATE_NAME
+        val moved = OwnChannelGroup.move(
+            names.map { it.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim() },
+            SeriesChannels.AGGREGATE_ID, group, user.hiddenGroups, user.lockedGroups, user.groupOrder,
+        )
+        if (moved.hide.isNotEmpty()) prefs.updateHiddenChannels(show = emptySet(), hide = moved.hide)
+        if (moved.lock) prefs.setGroupLocked(group, true)
+        moved.order?.let { prefs.replaceGroupOrder(it) }
+    }
 
     /**
      * Regenerates the active profile's aggregate 24/7 channel list when its saved custom
@@ -3351,6 +3385,9 @@ class LiveTvRepository @Inject constructor(
 
 
     init {
+        XtreamHostRouting.initialize(context)
+        scope.launch { prefs.playlists.collect { XtreamHostRouting.update(prefs.currentPlaylists()) } }
+        com.nuvio.tv.livetv.player.LiveStreamFormats.directLinks = ::readDirectLinks
         // Memory nearly full, or the app left the screen: keep now/next for every channel, but
         // let go of the extra guide hours of channels that aren't on screen. They're read from
         // the stored guide again when their group is opened.
@@ -5961,6 +5998,22 @@ class LiveTvRepository @Inject constructor(
     /** Present for an add-on list that brings its own guide (found when the list is read). */
     private fun addonGuideFile(id: String) = File(playlistDir, "${fileNameForId(id)}.addonguide")
 
+    /** The provider's own "direct" channel links, by stream id: only read when a login link is refused. */
+    private fun directLinksFile(id: String) = File(playlistDir, "${fileNameForId(id)}.direct")
+
+    private fun readDirectLinks(id: String): Map<String, String> = runCatching {
+        val file = directLinksFile(id)
+        if (!file.exists()) return emptyMap()
+        val links = HashMap<String, String>()
+        java.util.zip.GZIPInputStream(file.inputStream()).bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                val tab = line.indexOf('\t')
+                if (tab > 0) links[line.substring(0, tab)] = line.substring(tab + 1)
+            }
+        }
+        links
+    }.getOrDefault(emptyMap())
+
     /** A series channel's saved episode order (its playout schedule), beside its playlist file. */
     private fun seriesScheduleFile(id: String) = File(playlistDir, "${fileNameForId(id)}.series")
 
@@ -6088,6 +6141,8 @@ class LiveTvRepository @Inject constructor(
                         var shownAt = 0L
                         while (true) {
                             val n = input.read(buf)
+                            // Zipping nothing still makes a file, which would replace the good copy.
+                            if (n < 0 && read == 0L) error("Empty response")
                             if (n < 0) break
                             out.write(buf, 0, n)
                             decodedDigest?.update(buf, 0, n)
@@ -6201,7 +6256,8 @@ class LiveTvRepository @Inject constructor(
     /**
      * Downloads an M3U link. With no user agent set for it: if the link answers the app's
      * default (browser-style) user agent with a video, web page or "forbidden" instead of
-     * channels, it's asked again as a media player (VLC), like other IPTV apps. The one that
+     * channels, or with nothing at all, it's asked again as a media player (VLC) and then as an
+     * Android app (okhttp), like other IPTV apps. The one that
      * worked is remembered for this playlist (and used for its channels and guide), and
      * checked again the same way whenever it stops working.
      */
@@ -6213,28 +6269,53 @@ class LiveTvRepository @Inject constructor(
          *  copy of the playlist (groups removed at the provider stay) however often it's updated. */
         full: Boolean = false
     ): Boolean {
+        // A file sent from a phone has no address to ask: the newest file that came is the playlist.
+        if (GuideUploads.isUpload(pl.url)) {
+            GuideUploads.init(context.filesDir)
+            val pending = GuideUploads.pending(GuideUploads.idOf(pl.url))
+            if (pending != null) {
+                file.delete()
+                if (!pending.renameTo(file)) { pending.copyTo(file, overwrite = true); pending.delete() }
+                file.setLastModified(System.currentTimeMillis())
+                markChanged(file)
+                LIVE_REPORT.add("Playlist \"${pl.name}\": the file sent from the phone (${sizeLabel(file.length())} zipped) is in")
+                return true
+            }
+            if (!file.exists()) error(context.getString(R.string.iptv_playlist_file_other_device))
+            file.setLastModified(System.currentTimeMillis())
+            return false
+        }
         val label: (Context) -> String = { localized -> localized.getString(R.string.iptv_repository_status_downloading_playlist_label, pl.name) }
         val url = pl.resolvedUrl()
         if (pl.userAgent.isNotBlank()) return download(url, file, pl.userAgent, progressLabel = label, full = full)
-        val first = pl.fallbackUserAgent.ifBlank { DEFAULT_UA }
-        val second = if (first == DEFAULT_UA) PLAYER_UA else DEFAULT_UA
-        fun nameOf(ua: String) = if (ua == DEFAULT_UA) "the app's default user agent" else "a media-player user agent (VLC)"
-        val firstProblem = try {
-            return download(url, file, first, progressLabel = label, full = full, checkPlaylist = true)
-        } catch (e: NotAPlaylistException) {
-            e.what
+        val remembered = pl.fallbackUserAgent.ifBlank { DEFAULT_UA }
+        fun nameOf(ua: String) = when (ua) {
+            DEFAULT_UA -> "the app's default user agent"
+            OKHTTP_UA -> "an Android app's user agent (okhttp)"
+            else -> "a media-player user agent (VLC)"
         }
-        LIVE_REPORT.add("Playlist \"${pl.name}\": ${nameOf(first)} got $firstProblem, not channels; trying ${nameOf(second)}")
-        val changed = try {
-            download(url, file, second, progressLabel = label, full = true, checkPlaylist = true)
-        } catch (e: NotAPlaylistException) {
-            error("The link sent $firstProblem instead of a channel list. If the provider asks for a specific user agent, enter it in this playlist's settings.")
+        var firstProblem: String? = null
+        for (agent in listOf(remembered) + listOf(DEFAULT_UA, PLAYER_UA, OKHTTP_UA).filter { it != remembered }) {
+            val changed = try {
+                download(url, file, agent, progressLabel = label, full = full || firstProblem != null, checkPlaylist = true)
+            } catch (e: NotAPlaylistException) {
+                LIVE_REPORT.add("Playlist \"${pl.name}\": ${nameOf(agent)} got ${e.what}, not channels")
+                if (firstProblem == null) firstProblem = e.what
+                continue
+            } catch (e: HttpStatusException) {
+                // Turned away as one app after another already got no channels: the next one may still work.
+                if (firstProblem == null) throw e
+                LIVE_REPORT.add("Playlist \"${pl.name}\": ${nameOf(agent)} got HTTP ${e.code}")
+                continue
+            }
+            if (firstProblem == null) return changed
+            val remember = if (agent == DEFAULT_UA) "" else agent
+            prefs.updatePlaylists { list -> list.map { if (it.id == pl.id) it.copy(fallbackUserAgent = remember) else it } }
+            LIVE_REPORT.add("Playlist \"${pl.name}\": loaded with ${nameOf(agent)}; using it for this playlist from now on")
+            // Its channels' user agent changed too, so they're rebuilt even if the list is the same.
+            return changed || remember != pl.fallbackUserAgent
         }
-        val remember = if (second == DEFAULT_UA) "" else second
-        prefs.updatePlaylists { list -> list.map { if (it.id == pl.id) it.copy(fallbackUserAgent = remember) else it } }
-        LIVE_REPORT.add("Playlist \"${pl.name}\": loaded with ${nameOf(second)}; using it for this playlist from now on")
-        // Its channels' user agent changed too, so they're rebuilt even if the list is the same.
-        return changed || remember != pl.fallbackUserAgent
+        error("The link sent $firstProblem instead of a channel list. If the provider asks for a specific user agent, enter it in this playlist's settings.")
     }
 
     /**
@@ -6253,7 +6334,7 @@ class LiveTvRepository @Inject constructor(
             n += r
         }
         input.reset()
-        if (n == 0) return null // empty: reported as an empty response as before
+        if (n == 0) return "an empty answer"
         var bytes = raw.copyOf(n)
         if (n >= 2 && (bytes[0].toInt() and 0xff) == 0x1f && (bytes[1].toInt() and 0xff) == 0x8b) {
             // Zipped: look at what's inside (as much as unzips from the part we have).
@@ -6583,7 +6664,7 @@ class LiveTvRepository @Inject constructor(
                 runCatching {
                     aggregateStampFile(profileId).apply {
                         parentFile?.mkdirs()
-                        writeText(CustomChannels.encode(customDefs).hashCode().toString())
+                        writeText(ONE_GROUP + CustomChannels.encode(customDefs).hashCode())
                     }
                 }
                 return
@@ -6664,6 +6745,7 @@ class LiveTvRepository @Inject constructor(
             val link = SeriesChannels.ref(schedule.anchorMs, pl.seriesType, pl.seriesId)
             SeriesChannels.playlistText(pl.name, pl.seriesPoster.takeIf { it.isNotBlank() }, link)
         }
+        if (pl.id == SeriesChannels.AGGREGATE_ID && target.exists()) moveToOneGroup(profileId, entries.map { it.name } + customDefs.map { it.name })
         val tmp = File(target.parentFile, target.name + ".tmp")
         try {
             fastGzip(tmp.outputStream()).bufferedWriter().use { it.write(text) }
@@ -6676,7 +6758,7 @@ class LiveTvRepository @Inject constructor(
             runCatching {
                 aggregateStampFile(profileId).apply {
                     parentFile?.mkdirs()
-                    writeText(CustomChannels.encode(customDefs).hashCode().toString())
+                    writeText(ONE_GROUP + CustomChannels.encode(customDefs).hashCode())
                 }
             }
         }
@@ -6694,10 +6776,15 @@ class LiveTvRepository @Inject constructor(
             // coalesced and only re-read the changed file, so the small threshold stays cheap. The
             // refresh loop zips the finished file afterwards, like every other playlist.
             var lastSnapshot = 0
+            var lastSnapshotAt = 0L
             val result = tmp.bufferedWriter().use { out ->
                 AddonChannels.download(pl, out) { count ->
                     if (count - lastSnapshot < 100) return@download
+                    // Lists arrive fast now: an early look every few seconds is enough.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (lastSnapshot > 0 && now - lastSnapshotAt < 5_000L) return@download
                     lastSnapshot = count
+                    lastSnapshotAt = now
                     runCatching {
                         out.flush()
                         tmp.copyTo(snap, overwrite = true)
@@ -6733,6 +6820,10 @@ class LiveTvRepository @Inject constructor(
         val base = pl.xtreamBase()
         val prefix = pl.streamPrefix("live")
         var count = 0
+        // Kept beside the list, not in it: the login link always plays first, as other players do.
+        // Some playlist editors only answer their direct link, so it's still there to fall back on.
+        val directTmp = File(target.parentFile, target.name + ".direct.tmp")
+        var directCount = 0
         val request = Request.Builder().url(url).header("User-Agent", pl.userAgent.ifBlank { DEFAULT_UA }).build()
         // An import cut off part-way leaves nothing half-written behind (the saved list stays).
         try {
@@ -6741,6 +6832,7 @@ class LiveTvRepository @Inject constructor(
                 val body = response.body ?: error("Empty response")
                 // Written zipped straight away (like downloads), instead of saved plain and zipped
                 // again afterwards, which read and wrote the whole list a second time.
+                fastGzip(directTmp.outputStream()).bufferedWriter().use { directOut ->
                 fastGzip(tmp.outputStream()).bufferedWriter().use { out ->
                     out.write(XTREAM_LIVE_HEADER)
                     android.util.JsonReader(body.charStream()).use { reader ->
@@ -6768,7 +6860,12 @@ class LiveTvRepository @Inject constructor(
                             reader.endObject()
                             val streamId = f["stream_id"]
                             val direct = if (pl.streamFormat == "auto") directStreamLink(f["direct_source"], base) else null
-                            val stream = direct ?: (prefix + streamFile(streamId?.takeIf { it.isNotBlank() } ?: continue, ext))
+                            val login = streamId?.takeIf { it.isNotBlank() }?.let { prefix + streamFile(it, ext) }
+                            val stream = login ?: direct ?: continue
+                            if (login != null && direct != null && direct != login) {
+                                directOut.write("$streamId\t$direct\n")
+                                directCount++
+                            }
                             val title = (f["name"] ?: "Channel $streamId").replace("\n", " ").trim()
                             val attrs = buildString {
                                 fun attr(k: String, v: String?) {
@@ -6796,15 +6893,21 @@ class LiveTvRepository @Inject constructor(
                         if (keyed) reader.endObject() else reader.endArray()
                     }
                 }
+                }
             }
         } catch (e: Throwable) {
             tmp.delete()
+            directTmp.delete()
             throw e
         }
         if (count == 0) {
             tmp.delete()
+            directTmp.delete()
             error("The provider returned no live channels")
         }
+        val directFile = directLinksFile(pl.id)
+        if (directCount == 0) { directTmp.delete(); directFile.delete() }
+        else if (!directTmp.renameTo(directFile)) { directTmp.copyTo(directFile, overwrite = true); directTmp.delete() }
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
@@ -7241,6 +7344,9 @@ class LiveTvRepository @Inject constructor(
         private const val XTREAM_LIVE_HEADER = "#EXTM3U nuvio-live-only=\"1\"\n"
 
         private const val TAG = "LiveTvRepository"
+
+        /** Marks a 24/7 list written with all its channels in one group. */
+        private const val ONE_GROUP = "one-group:"
         private const val MIN_GUIDE_FOR_COLLAPSE_CHECK = 50
         private const val GUIDE_COLLAPSE_ACCEPT_AFTER = 3
         private const val GUIDE_COLLAPSE_FILE = "guide_collapse_check"
@@ -7316,6 +7422,8 @@ private const val MAX_DIRECT_BASE_KEYS = 1_024
         const val DEFAULT_UA = "Mozilla/5.0 (Linux; Android 12; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
         /** Tried for M3U links that don't send channels to [DEFAULT_UA] (see downloadM3u). */
         const val PLAYER_UA = "VLC/3.0.20 LibVLC/3.0.20"
+        /** Some servers only send channels to Android apps, and an empty answer to everything else. */
+        const val OKHTTP_UA = "okhttp/4.12.0"
         /** Answers a guide server gives a user agent it doesn't like (see downloadGuide). */
         private val GUIDE_AGENT_RETRY_CODES = setOf(401, 403, 404, 406, 451, 884)
 

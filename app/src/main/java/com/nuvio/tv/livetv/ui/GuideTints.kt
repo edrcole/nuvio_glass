@@ -73,6 +73,10 @@ internal class GuideTints(colors: Map<String, String>) {
     val bar: Color? = colors["bar"]?.let { guideTint("bar", it) }
     val text: Color? = colors["text"]?.let { guideTint("text", it) }
     val name: Color? = colors["name"]?.let { guideTint("name", it) }
+    /** Around whatever is highlighted, with any highlight style. */
+    val border: Color? = colors["border"]?.let { guideTint("border", it) }
+    /** Around the channel that is playing. */
+    val playing: Color? = colors["playing"]?.let { guideTint("playing", it) }
 
     /** A show's text on [box]: the picked color, or dark on a light box so it can still be read. */
     fun textOn(box: Color?): Color? = text ?: readable(box)
@@ -93,7 +97,8 @@ internal fun guideTints(look: LiveLook): GuideTints =
 /** How light and how strong the ready colors are on each part: dark behind text, bright for text. */
 private val TINT_TONES = mapOf(
     "bg" to (0.17f to 0.03f), "now" to (0.42f to 0.085f), "next" to (0.29f to 0.05f), "past" to (0.21f to 0.03f),
-    "channel" to (0.27f to 0.045f), "buttons" to (0.29f to 0.05f), "bar" to (0.76f to 0.14f), "text" to (0.88f to 0.075f), "name" to (0.88f to 0.075f)
+    "channel" to (0.27f to 0.045f), "buttons" to (0.29f to 0.05f), "bar" to (0.76f to 0.14f), "text" to (0.88f to 0.075f), "name" to (0.88f to 0.075f),
+    "border" to (0.80f to 0.14f), "playing" to (0.80f to 0.14f)
 )
 private val TINT_HUES = mapOf(
     "blue" to 240f, "cyan" to 205f, "green" to 150f, "lime" to 120f, "yellow" to 90f, "orange" to 55f, "red" to 25f, "pink" to 350f, "purple" to 300f
@@ -133,6 +138,8 @@ private fun partLabel(part: String): Int = when (part) {
     "buttons" -> R.string.iptv_tint_buttons
     "bar" -> R.string.iptv_gg_progress
     "text" -> R.string.iptv_tint_text
+    "border" -> R.string.iptv_tint_border
+    "playing" -> R.string.iptv_tint_playing
     else -> R.string.iptv_tint_name
 }
 

@@ -1,5 +1,6 @@
 package com.nuvio.tv.livetv.data
 
+import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
 import com.nuvio.tv.domain.model.Stream
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,9 +40,49 @@ data class ChannelSources(
     /** Goes on to the next show when nothing fits, instead of picking automatically. */
     val skipWhenNone: Boolean = false,
     /** Picked releases, by title key or [episodeKey]. */
-    val pins: Map<String, ChannelPin> = emptyMap()
+    val pins: Map<String, ChannelPin> = emptyMap(),
+    /** Chosen audio language code; blank means Original language (the default). */
+    val audioLanguage: String = "",
+    /** Per-title audio language overrides: [AUDIO_ORIGINAL] or a language code; absent = channel setting. */
+    val titleAudioLanguages: Map<String, String> = emptyMap()
 ) {
     val isDefault: Boolean get() = this == NONE
+
+    /** The audio language for a title, or null for Original language. */
+    fun audioLanguageFor(titleKey: String?): String? {
+        val override = titleKey?.let { titleAudioLanguages[it] }
+        val chosen = when (override) {
+            null -> audioLanguage
+            AUDIO_ORIGINAL -> ""
+            else -> override
+        }
+        return DirectDebridStreamFilter.normalizedLanguageCode(chosen)
+    }
+
+    fun audioLanguageFor(episode: SeriesEpisode): String? = audioLanguageFor(episode.titleKey)
+
+    /** The raw per-title override: null = use channel setting. */
+    fun titleAudioLanguage(titleKey: String): String? = titleAudioLanguages[titleKey]
+
+    fun withAudioLanguage(language: String?): ChannelSources {
+        val code = DirectDebridStreamFilter.normalizedLanguageCode(language).orEmpty()
+        return if (code == audioLanguage) this else copy(audioLanguage = code)
+    }
+
+    fun withTitleAudioLanguage(titleKey: String, language: String?): ChannelSources {
+        if (titleKey.isBlank()) return this
+        val value = when {
+            language == null -> return if (titleKey in titleAudioLanguages) copy(titleAudioLanguages = titleAudioLanguages - titleKey) else this
+            language.equals(AUDIO_ORIGINAL, ignoreCase = true) -> AUDIO_ORIGINAL
+            else -> DirectDebridStreamFilter.normalizedLanguageCode(language) ?: return this
+        }
+        if (titleAudioLanguages[titleKey] == value) return this
+        return copy(titleAudioLanguages = titleAudioLanguages + (titleKey to value))
+    }
+
+    /** A copy with no audio language preference for this title (fallback after the real tracks lacked it). */
+    fun withoutAudioLanguageFor(titleKey: String): ChannelSources =
+        if (titleKey.isBlank()) this else copy(titleAudioLanguages = titleAudioLanguages + (titleKey to AUDIO_ORIGINAL))
 
     fun allows(stream: Stream): Boolean {
         if (!own) return true
@@ -79,13 +120,18 @@ data class ChannelSources(
                 }
             }
         }
-        if (!own) return UNRANKED
+        val language = audioLanguageFor(episode)
+        val languagePenalty = if (language != null && !DirectDebridStreamFilter.streamMatchesLanguage(stream, language)) {
+            AUDIO_LANGUAGE_PENALTY
+        } else 0
+        if (!own) return UNRANKED + languagePenalty
         val place = order.indexOf(listedName(stream.addonName))
-        return UNRANKED + if (place < 0) order.size else place
+        return UNRANKED + (if (place < 0) order.size else place) + languagePenalty
     }
 
     /** True when some streams are welcome before others for [episode]. */
-    fun ranks(episode: SeriesEpisode): Boolean = own || pinFor(episode) != null
+    fun ranks(episode: SeriesEpisode): Boolean =
+        own || pinFor(episode) != null || audioLanguageFor(episode) != null
 
     /** The same rules for a small Multiview pane: nothing sharper than 1080p. */
     fun forPane(): ChannelSources {
@@ -96,7 +142,10 @@ data class ChannelSources(
         )
     }
 
-    fun forTitles(titles: Set<String>): ChannelSources = copy(pins = pins.filterKeys { it.substringBefore('|') in titles })
+    fun forTitles(titles: Set<String>): ChannelSources = copy(
+        pins = pins.filterKeys { it.substringBefore('|') in titles },
+        titleAudioLanguages = titleAudioLanguages.filterKeys { it in titles }
+    )
 
     fun toJson(): JSONObject = JSONObject()
         .put("own", own).put("order", JSONArray(order)).put("off", JSONArray(off.sorted()))
@@ -107,11 +156,24 @@ data class ChannelSources(
                     .put("remux", pin.remux).put("look", pin.look).put("sound", pin.sound))
             }
         })
+        .also { o ->
+            val audio = DirectDebridStreamFilter.normalizedLanguageCode(audioLanguage)
+            if (audio != null) o.put("audio", audio)
+            val titles = titleAudioLanguages.mapNotNull { (key, value) ->
+                if (key.isBlank()) return@mapNotNull null
+                val cleaned = if (value.equals(AUDIO_ORIGINAL, ignoreCase = true)) AUDIO_ORIGINAL
+                else DirectDebridStreamFilter.normalizedLanguageCode(value) ?: return@mapNotNull null
+                key to cleaned
+            }.toMap()
+            if (titles.isNotEmpty()) o.put("audioByTitle", JSONObject(titles))
+        }
 
     companion object {
         val NONE = ChannelSources()
         const val EVERYTHING_ELSE = "*"
+        const val AUDIO_ORIGINAL = "original"
         private const val UNRANKED = 10
+        private const val AUDIO_LANGUAGE_PENALTY = 10_000
         private const val PANE_HEIGHT = 1080
 
         fun episodeKey(titleKey: String, season: Int?, episode: Int?) = "$titleKey|${season ?: 0}x${episode ?: 0}"
@@ -132,9 +194,21 @@ data class ChannelSources(
                     )
                 }
             }
+            val titleAudio = LinkedHashMap<String, String>()
+            o.optJSONObject("audioByTitle")?.let { saved ->
+                saved.keys().forEach { key ->
+                    if (key.isBlank()) return@forEach
+                    val raw = saved.optString(key)
+                    val value = if (raw.equals(AUDIO_ORIGINAL, ignoreCase = true)) AUDIO_ORIGINAL
+                    else DirectDebridStreamFilter.normalizedLanguageCode(raw) ?: return@forEach
+                    titleAudio[key] = value
+                }
+            }
             return ChannelSources(
                 own = o.optBoolean("own"), order = strings("order"), off = strings("off").toSet(),
-                maxHeight = o.optInt("height"), maxGb = o.optInt("gb"), skipWhenNone = o.optBoolean("skip"), pins = pins
+                maxHeight = o.optInt("height"), maxGb = o.optInt("gb"), skipWhenNone = o.optBoolean("skip"), pins = pins,
+                audioLanguage = DirectDebridStreamFilter.normalizedLanguageCode(o.optString("audio")).orEmpty(),
+                titleAudioLanguages = titleAudio
             )
         }
 
@@ -225,5 +299,19 @@ data class ChannelSources(
                 else -> ""
             }
         }
+    }
+}
+
+/** What a 24/7 channel does when the real audio tracks lack its chosen language. */
+internal enum class AudioLanguageFallbackAction { TRY_ANOTHER, FALLBACK_BEST, SKIP }
+
+internal object SeriesAudioFallback {
+    /** How many other sources are tried before falling back or skipping. */
+    const val MAX_EXTRA_SOURCES = 2
+
+    fun action(missingCount: Int, skipWhenNone: Boolean): AudioLanguageFallbackAction = when {
+        missingCount <= MAX_EXTRA_SOURCES -> AudioLanguageFallbackAction.TRY_ANOTHER
+        skipWhenNone -> AudioLanguageFallbackAction.SKIP
+        else -> AudioLanguageFallbackAction.FALLBACK_BEST
     }
 }

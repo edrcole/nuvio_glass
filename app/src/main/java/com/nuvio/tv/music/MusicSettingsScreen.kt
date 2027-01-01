@@ -115,6 +115,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
     val integrationsInSettings by MusicSettings.integrationsInSettings.collectAsState()
     val partyButton by MusicSettings.partyButton.collectAsState()
     val backActionIndex by MusicSettings.backActionIndex.collectAsState()
+    val playerBarOnTop by MusicSettings.playerBarOnTop.collectAsState()
     val playback by MusicPlayer.state.collectAsState()
     val sync = rememberMusicSyncStatus()
     val copyable by MusicLibrarySync.copyOffer.collectAsState()
@@ -429,6 +430,15 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         onToggle = MusicSettings::setNpVisualizer
                     )
                 }
+                item(key = "np-video-own-sound") {
+                    val ownSound by MusicSettings.videoOwnSound.collectAsState()
+                    SettingsToggle(
+                        title = stringResource(com.nuvio.tv.R.string.music_video_own_sound),
+                        detail = stringResource(com.nuvio.tv.R.string.music_video_own_sound_detail),
+                        checked = ownSound,
+                        onToggle = MusicSettings::setVideoOwnSound
+                    )
+                }
                 item(key = "np-video-lyrics") {
                     SettingsToggle(
                         title = uiText("Lyrics on music videos"),
@@ -506,7 +516,7 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                 item(key = "nav-combine") {
                     SettingsToggle(
                         title = uiText("Combine Discover and Explore"),
-                        detail = uiText("One tab with a switch between the two pages."),
+                        detail = uiText("Both on one page. Off: two tabs."),
                         checked = combinePages,
                         onToggle = MusicSettings::setCombineDiscoverExplore
                     )
@@ -525,6 +535,15 @@ internal fun MusicSettingsScreen(onClose: () -> Unit, onOpenIntegrations: () -> 
                         detail = uiText("Shows Party Mode on the top bar. While a party is running, the button always shows."),
                         checked = partyButton,
                         onToggle = MusicSettings::setPartyButton
+                    )
+                }
+                item(key = "nav-player-bar") {
+                    SettingsSelector(
+                        title = uiText("Player bar"),
+                        detail = uiText("Where the song that is playing is shown."),
+                        options = listOf(uiText("Bottom of the screen"), uiText("Top, under the tabs")),
+                        selectedIndex = if (playerBarOnTop) 1 else 0,
+                        onSelect = { MusicSettings.setPlayerBarOnTop(it == 1) }
                     )
                 }
                 item(key = "nav-back") {

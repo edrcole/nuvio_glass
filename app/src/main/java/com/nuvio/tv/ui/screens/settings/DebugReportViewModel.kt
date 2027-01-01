@@ -34,7 +34,7 @@ class DebugReportViewModel @Inject constructor(
     private val _state = MutableStateFlow<DebugReportUiState>(DebugReportUiState.Idle)
     val state = _state.asStateFlow()
 
-    fun send() {
+    fun send(playbackNote: String? = null) {
         if (_state.value is DebugReportUiState.Sending) return
         _state.value = DebugReportUiState.Sending
         viewModelScope.launch {
@@ -48,7 +48,8 @@ class DebugReportViewModel @Inject constructor(
                     diagnostics = diagnostics,
                     playerPreference = settings.playerPreference.name,
                     internalPlayerEngine = settings.internalPlayerEngine.name,
-                    authState = authManager.authState.value
+                    authState = authManager.authState.value,
+                    playbackNote = playbackNote
                 )
                 DebugReportUploader.upload(report)
                 report.id

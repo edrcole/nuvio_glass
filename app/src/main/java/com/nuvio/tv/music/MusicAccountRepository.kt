@@ -10,14 +10,17 @@ import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem
 import com.nuvio.tv.youtube.AccountScope
 import com.nuvio.tv.youtube.YouTubeAccountScopes
+import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.Song
+import io.reactivex.Observable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -65,21 +68,52 @@ object MusicAccountRepository {
     @Volatile
     private var cachedAt = 0L
 
+    enum class Section { LIKED, PLAYLISTS, ALBUMS, ARTISTS }
+
     data class Library(
         val liked: List<Song>,
         val playlists: List<MusicAccountPlaylist>,
-        val artists: List<MusicAccountArtist> = emptyList()
+        val artists: List<MusicAccountArtist> = emptyList(),
+        val albums: List<MusicAccountPlaylist> = emptyList(),
+        val failed: Set<Section> = emptySet()
     )
+
+    private const val LIBRARY_REFRESH_GAP_MS = 2 * 60 * 1000L
 
     @Volatile
     private var appContext: Context? = null
+
+    @Volatile
+    private var lastLibraryLoadedAt = 0L
 
     @Synchronized
     fun init(context: Context) {
         appContext = context.applicationContext
         GlobalPreferences.instance(context.applicationContext)
         YouTubeServiceManager.instance()
+        MusicAccountQueue.init(context.applicationContext)
     }
+
+    /** Keeps the old lists for a section whose fresh load failed; a truly empty fresh list still clears it. */
+    internal fun mergeLibrary(previous: Library?, fresh: Library): Library {
+        val base = previous ?: Library(emptyList(), emptyList())
+        fun <T> pick(section: Section, freshValues: List<T>, oldValues: List<T>): List<T> =
+            if (section in fresh.failed) oldValues else freshValues
+        return Library(
+            liked = pick(Section.LIKED, fresh.liked, base.liked),
+            playlists = pick(Section.PLAYLISTS, fresh.playlists, base.playlists),
+            artists = pick(Section.ARTISTS, fresh.artists, base.artists),
+            albums = pick(Section.ALBUMS, fresh.albums, base.albums),
+            failed = fresh.failed
+        )
+    }
+
+    internal fun markLibraryRefreshed(now: Long = System.currentTimeMillis()) {
+        lastLibraryLoadedAt = now
+    }
+
+    internal fun libraryRefreshedRecently(now: Long = System.currentTimeMillis(), gapMs: Long = LIBRARY_REFRESH_GAP_MS): Boolean =
+        lastLibraryLoadedAt > 0 && now >= lastLibraryLoadedAt && now - lastLibraryLoadedAt < gapMs
 
     /**
      * Notes which account Music is using, as hashes only. Read by the setup sync and the saved copies, which must not
@@ -100,6 +134,7 @@ object MusicAccountRepository {
         accountPrefs(context).edit().putString(KEY_ACCOUNT_NAMES, names.joinToString(",")).putBoolean(KEY_ACCOUNT_WEAK, weak).commit()
         // Signed out, the music here stays with the account it belongs to.
         if (names.isNotEmpty()) useAccountStores(context, names) else syncOnce(context)
+        MusicAccountQueue.kick()
     }
 
     /** Moves every on-device Music store to the account going by [names]. What the last one had stays saved. */
@@ -117,6 +152,8 @@ object MusicAccountRepository {
         MusicSaved.useSlot(slot)
         MusicPins.useSlot(slot)
         MusicSearchHistory.useSlot(slot)
+        MusicAccountQueue.useSlot(slot)
+        lastLibraryLoadedAt = 0L
         MusicPlayer.followAccount()
         synced = true
         MusicLibrarySync.arrived(context, syncWho(context))
@@ -184,6 +221,22 @@ object MusicAccountRepository {
         }
     }
 
+    /**
+     * The slot of the account the engine is using for Music right now, or null when signed out or not kept yet. After a
+     * switch of account or profile this is ahead of [MusicAccountData.slot] until [noteAccount] has run.
+     */
+    internal fun engineSlot(): String? = runCatching {
+        val signIn = service().signInService
+        if (!signIn.isSigned) return null
+        val accounts = signIn.accounts.orEmpty().filterNotNull()
+        val account = accounts.firstOrNull { it.isSelected } ?: accounts.firstOrNull() ?: return null
+        val youTube = account as? com.liskovsoft.googlecommon.service.oauth.YouTubeAccount
+        MusicAccountData.knownSlot(shareNames(youTube?.pageIdToken, account.email, account.name, youTube?.channelName))
+    }.getOrNull()
+
+    /** Whether the engine is on Music's account already. Asks without switching it away from OneTube. */
+    internal fun holdsEngine(): Boolean = YouTubeAccountScopes.holds(AccountScope.MUSIC)
+
     fun isSignedIn(): Boolean =
         runCatching { service().signInService.isSigned }
             .getOrDefault(false)
@@ -210,57 +263,53 @@ object MusicAccountRepository {
         .mapNotNull { it.toHomeShelf() }
         .filter { it.items.isNotEmpty() }
 
-    /** The account's Liked Music and playlists. */
-    fun library(): Result<Library> {
-        val first = runCatching { loadLibraryData() }
-        if (first.isSuccess) {
-            persistSession()
-            return first
-        }
-        if (recoverSession()) {
-            val retry = runCatching { loadLibraryData() }
-            if (retry.isSuccess) {
-                persistSession()
-                return retry
-            }
-        }
-        return first
-    }
+    /** The account's Liked Music, playlists, albums and followed artists. */
+    fun library(): Result<Library> = runCatching { loadLibraryData() }
 
     private fun loadLibraryData(): Library {
+        var liked = runCatching { loadLikedSongs() }
+        var playlists = runCatching { loadAccountPlaylists() }
+        var albums = runCatching { loadAccountAlbums() }
+        var artists = runCatching { loadAccountArtists() }
+        if (listOf(liked, playlists, albums, artists).any { it.isFailure } && recoverSession()) {
+            // Drop the cached rows too, so the renewed token is used for every feed that failed.
+            invalidate()
+            if (liked.isFailure) liked = runCatching { loadLikedSongs() }
+            if (playlists.isFailure) playlists = runCatching { loadAccountPlaylists() }
+            if (albums.isFailure) albums = runCatching { loadAccountAlbums() }
+            if (artists.isFailure) artists = runCatching { loadAccountArtists() }
+        }
+        val failed = mutableSetOf<Section>()
+        if (liked.isFailure) failed += Section.LIKED
+        if (playlists.isFailure) failed += Section.PLAYLISTS
+        if (albums.isFailure) failed += Section.ALBUMS
+        if (artists.isFailure) failed += Section.ARTISTS
+        val result = Library(
+            liked = liked.getOrDefault(emptyList()),
+            playlists = playlists.getOrDefault(emptyList()),
+            artists = artists.getOrDefault(emptyList()),
+            albums = albums.getOrDefault(emptyList()),
+            failed = failed
+        )
+        if (failed.size < Section.values().size) persistSession()
+        return result
+    }
+
+    private fun loadLikedSongs(): List<Song> {
         val groups = loadGroups()
-        val likedGroup = groups.firstOrNull { it.isLikedGroup() }
+        val likedGroup = groups.firstOrNull { it.isLikedGroup() } ?: error("Liked Music is missing")
         // The first Music row only carries the first page of liked songs. Read the rest too,
         // otherwise likes added on another device never appear after the first connection.
-        val liked = loadAllGroupItems(likedGroup)
-            .mapNotNull { it.toSong() }
-        // A playlist-list failure shouldn't hide the liked songs that did load, but it can be
-        // a stale token: try one renewal before giving up on the list.
-        val playlists = runCatching { loadPlaylists() }.getOrElse {
-            if (recoverSession()) runCatching { loadPlaylists() }.getOrDefault(emptyList())
-            else emptyList()
-        }
-        // Followed artists are a separate feed; a failure there leaves the rest of the library alone.
-        val artists = runCatching { loadArtists() }.getOrDefault(emptyList())
-        return Library(liked = liked, playlists = playlists, artists = artists)
+        return loadAllGroupItems(likedGroup).mapNotNull { it.toSong() }
     }
 
     /**
-     * The artists the account follows on YouTube Music, read from its subscribed channels.
-     * Followed artists are channel subscriptions, so the list can also hold other channels the
-     * account follows; those are kept (they open the same way).
+     * The artists the account follows on YouTube Music, from the Music library's own artist feed.
+     * The TV list mostly carries no channel id, so the engine's known channels fill in the ids of
+     * artists followed here.
      */
-    private fun loadArtists(): List<MusicAccountArtist> {
-        var group = service().contentService.subscribedChannelsObserve
-            .timeout(20, TimeUnit.SECONDS)
-            .blockingFirst()
-        val items = mutableListOf<MediaItem>()
-        var pages = 0
-        while (group != null) {
-            items += group.mediaItems.orEmpty()
-            if (group.nextPageKey.isNullOrBlank() || pages++ >= MAX_PAGES) break
-            group = runCatching { service().contentService.continueGroup(group) }.getOrNull()
-        }
+    private fun loadAccountArtists(): List<MusicAccountArtist> {
+        val items = loadMusicFeed { service().contentService.musicLibraryArtistsObserve }
         val knownIds = runCatching {
             service().channelGroupService.findChannelGroupById(SUBSCRIPTIONS_GROUP_ID)?.items.orEmpty()
                 .mapNotNull { known ->
@@ -316,7 +365,8 @@ object MusicAccountRepository {
         check(isSignedIn()) { "Not signed in to Music" }
         val items = service().mediaItemService
         val call = if (following) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)
-        call.ignoreElements().blockingAwait()
+        call.timeout(25, TimeUnit.SECONDS).ignoreElements().blockingAwait()
+        invalidate()
     }.onFailure { Log.w(TAG, "Could not ${if (following) "follow" else "unfollow"} the artist: ${it.javaClass.simpleName}") }
 
     fun playlistSongs(playlistId: String): Result<List<Song>> {
@@ -337,6 +387,9 @@ object MusicAccountRepository {
 
     private fun loadPlaylistSongs(playlistId: String): Result<List<Song>> = runCatching {
         val raw = normalizePlaylistId(playlistId)
+        if (raw.startsWith("MPRE")) {
+            return@runCatching runBlocking { YtMusicRepository.browseSongs(raw) }.getOrThrow().songs
+        }
         // Some private playlists parse empty from the generic playlist page. The card that
         // listed the playlist still knows its own group key, so try that before giving up.
         val fromId = runCatching { service().contentService.getPlaylist(raw) }
@@ -373,36 +426,46 @@ object MusicAccountRepository {
             val current = group ?: break
             items += current.mediaItems.orEmpty()
             if (current.nextPageKey.isNullOrBlank() || pages++ >= MAX_PAGES) break
-            group = runCatching { service().contentService.continueGroup(current) }.getOrNull()
+            // A failed next page must fail the list, not quietly cut it short and replace a good one.
+            group = service().contentService.continueGroup(current)
         }
         return items
     }
 
-    /** Best-effort sync of the heart to the account's Liked Music. The local like is immediate. */
+    /**
+     * Sends the heart to the account's Liked Music through the saved queue. The local like is
+     * immediate, and a failed request is retried and reported instead of disappearing.
+     */
     fun syncLike(song: Song, liked: Boolean) {
         if (song.videoId.isBlank() || song.localUri != null || !isSignedIn()) return
-        scope.launch {
-            runCatching {
-                val item = YouTubeMediaItem.fromIds(song.videoId, song.artistId)
-                if (!liked) {
-                    // the account may hold the like on the video this song is shown in place of
-                    MusicLikedVersions.videosOf(song.videoId).forEach { id ->
-                        service().mediaItemService.removeLikeObserve(YouTubeMediaItem.fromIds(id, null))
-                            .ignoreElements().blockingAwait()
-                    }
-                }
-                val call = if (liked) {
-                    service().mediaItemService.setLikeObserve(item)
-                } else {
-                    service().mediaItemService.removeLikeObserve(item)
-                }
-                call.ignoreElements().blockingAwait()
-            }.onSuccess {
-                invalidate()
-            }.onFailure {
-                Log.w(TAG, "Could not sync like for ${song.videoId}", it)
+        val context = appContext ?: return
+        val alsoRemove = if (!liked) MusicLikedVersions.videosOf(song.videoId).toList() else emptyList()
+        MusicAccountQueue.enqueue(
+            context,
+            MusicWrite(
+                kind = if (liked) MusicWriteKind.LIKE else MusicWriteKind.UNLIKE,
+                videoId = song.videoId,
+                channelId = song.artistId.orEmpty(),
+                ids = alsoRemove
+            )
+        )
+    }
+
+    /** Blocking like/unlike used by the saved queue. */
+    internal fun sendLike(videoId: String, channelId: String?, liked: Boolean, alsoRemove: List<String>): Result<Unit> = runCatching {
+        check(isSignedIn()) { "Not signed in to Music" }
+        val items = service().mediaItemService
+        if (!liked) {
+            // the account may hold the like on the video this song is shown in place of
+            alsoRemove.filter { it.isNotBlank() && it != videoId }.forEach { id ->
+                items.removeLikeObserve(YouTubeMediaItem.fromIds(id, null))
+                    .timeout(25, TimeUnit.SECONDS).ignoreElements().blockingAwait()
             }
         }
+        val item = YouTubeMediaItem.fromIds(videoId, channelId)
+        val call = if (liked) items.setLikeObserve(item) else items.removeLikeObserve(item)
+        call.timeout(25, TimeUnit.SECONDS).ignoreElements().blockingAwait()
+        invalidate()
     }
 
     // ---------- changes to the account's playlists ----------
@@ -413,9 +476,17 @@ object MusicAccountRepository {
         invalidate()
     }
 
-    /** Makes a playlist named [name] on the account holding [firstVideoId]. The new playlist's id is not returned. */
+    /** Makes a playlist named [name] on the account holding [firstVideoId]. */
     fun createPlaylist(name: String, firstVideoId: String): Result<Unit> =
-        write { service().mediaItemService.createPlaylistObserve(name, firstVideoId) }
+        createPlaylistWithId(name, firstVideoId).map { }
+
+    /** Makes a playlist named [name] holding [firstVideoId] and returns its id when YouTube sends one. */
+    fun createPlaylistWithId(name: String, firstVideoId: String): Result<String?> = runCatching {
+        check(isSignedIn()) { "Not signed in to Music" }
+        val id = service().mediaItemService.createPlaylistWithId(name, firstVideoId)
+        invalidate()
+        id?.let(::normalizePlaylistId)?.takeIf { it.isNotBlank() }
+    }
 
     fun addToPlaylist(playlistId: String, videoId: String): Result<Unit> =
         write { service().mediaItemService.addToPlaylistObserve(playlistId, videoId) }
@@ -424,17 +495,23 @@ object MusicAccountRepository {
         write { service().mediaItemService.removeFromPlaylistObserve(playlistId, videoId) }
 
     fun renamePlaylist(playlistId: String, name: String): Result<Unit> =
-        write { service().mediaItemService.renamePlaylistObserve(playlistId, name) }
+        write { service().mediaItemService.renamePlaylistStrictObserve(playlistId, name) }
 
     /** Deletes a playlist of the account's own, or takes a saved one out of its library. */
     fun deletePlaylist(playlistId: String): Result<Unit> =
-        write { service().mediaItemService.removePlaylistObserve(playlistId) }
+        write { service().mediaItemService.removePlaylistStrictObserve(playlistId) }
 
     /** Saves an album, by its `OLAK5uy_…` playlist, to the account's library. */
     fun saveAlbum(playlistId: String): Result<Unit> =
         write { service().mediaItemService.savePlaylistObserve(playlistId) }
 
     fun unsaveAlbum(playlistId: String): Result<Unit> = deletePlaylist(playlistId)
+
+    /** The account's Music playlist ids, used to find a playlist just created if its id did not come back. */
+    internal fun accountPlaylistIds(): Set<String> = loadAccountPlaylists().mapTo(HashSet()) { it.id }
+
+    internal fun accountPlaylistIdsTitled(title: String): List<String> =
+        loadAccountPlaylists().filter { it.title.equals(title, ignoreCase = true) }.map { it.id }
 
     fun invalidate() {
         cachedGroups = emptyList()
@@ -457,7 +534,7 @@ object MusicAccountRepository {
     }
 
     /** Tries to renew Music's token after an account-data failure. */
-    private fun recoverSession(): Boolean =
+    internal fun recoverSession(): Boolean =
         appContext?.let {
             runCatching { YouTubeAccountScopes.recover(it, AccountScope.MUSIC) }.getOrDefault(false)
         } ?: false
@@ -481,28 +558,41 @@ object MusicAccountRepository {
     internal fun isWatchLater(id: String?, title: String?): Boolean =
         id == "WL" || id == "VLWL" || title.orEmpty().trim().equals("Watch later", ignoreCase = true)
 
-    private fun loadPlaylists(): List<MusicAccountPlaylist> {
-        var group = service().contentService.getPlaylistsObserve()
-            .timeout(20, TimeUnit.SECONDS)
-            .blockingFirst()
-        val items = mutableListOf<MediaItem>()
-        var pages = 0
-        while (group != null) {
-            items += group.mediaItems.orEmpty()
-            if (group.nextPageKey.isNullOrBlank() || pages++ >= MAX_PAGES) break
-            group = runCatching { service().contentService.continueGroup(group) }.getOrNull()
-        }
+    private fun loadMusicFeed(fetch: () -> Observable<MediaGroup>): List<MediaItem> {
+        val group = fetch().timeout(20, TimeUnit.SECONDS).blockingFirst()
+            ?: error("Music library feed returned nothing")
+        return loadAllGroupItems(group)
+    }
+
+    private fun loadAccountPlaylists(): List<MusicAccountPlaylist> {
+        val items = loadMusicFeed { service().contentService.musicLikedPlaylistsObserve }
         return items
             .mapNotNull { item ->
                 val id = item.accountPlaylistId() ?: return@mapNotNull null
-                if (item.title.orEmpty().contains("liked", ignoreCase = true)) {
-                    return@mapNotNull null
-                }
+                if (id.startsWith(MusicSaved.ALBUM_PREFIX)) return@mapNotNull null
+                if (item.title.orEmpty().contains("liked", ignoreCase = true)) return@mapNotNull null
                 if (isWatchLater(id, item.title)) return@mapNotNull null
                 playlistItems[id] = item
                 MusicAccountPlaylist(
                     id = id,
                     title = item.title.orEmpty().ifBlank { "Playlist" },
+                    thumbnailUrl = item.cardImageUrl ?: item.backgroundImageUrl
+                )
+            }
+            .distinctBy { it.id }
+    }
+
+    /** Saved albums from YouTube Music's own library feed. */
+    private fun loadAccountAlbums(): List<MusicAccountPlaylist> {
+        val items = loadMusicFeed { service().contentService.musicLikedAlbumsObserve }
+        return items
+            .mapNotNull { item ->
+                val id = item.accountPlaylistId() ?: return@mapNotNull null
+                if (isWatchLater(id, item.title)) return@mapNotNull null
+                playlistItems[id] = item
+                MusicAccountPlaylist(
+                    id = id,
+                    title = item.title.orEmpty().ifBlank { "Album" },
                     thumbnailUrl = item.cardImageUrl ?: item.backgroundImageUrl
                 )
             }
@@ -517,10 +607,15 @@ object MusicAccountRepository {
         val direct = playlistId?.takeIf { it.isNotBlank() }
         if (direct != null) return normalizePlaylistId(direct)
         val browse = reloadPageKey?.takeIf { it.isNotBlank() } ?: channelId?.takeIf { it.isNotBlank() }
-        return browse?.takeIf { it.startsWith("VL") }?.removePrefix("VL")?.takeIf { it.isNotBlank() }
+        return when {
+            browse == null -> null
+            browse.startsWith("VL") -> browse.removePrefix("VL").takeIf { it.isNotBlank() }
+            browse.startsWith("MPRE") || browse.startsWith(MusicSaved.ALBUM_PREFIX) -> browse
+            else -> null
+        }
     }
 
-    private fun normalizePlaylistId(id: String): String =
+    internal fun normalizePlaylistId(id: String): String =
         if (id.startsWith("VL") && id.length > 2) id.removePrefix("VL") else id
 
     private fun MediaGroup.isLikedGroup(): Boolean =

@@ -32,7 +32,9 @@ data class WatchProgress(
     override val trackingProviderItemId: String? = null,
     override val trackingSourceUrl: String? = null,
     val completionThresholdOverride: Float? = null,
-    val excludedNextUpSeasons: Set<Int> = emptySet()
+    val excludedNextUpSeasons: Set<Int> = emptySet(),
+    /** A provider position row never completes locally by percentage; history shows a watch. */
+    val isProviderPlaybackPosition: Boolean = false
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = contentId
@@ -73,7 +75,8 @@ data class WatchProgress(
     /**
      * Returns true if the content has been watched past the threshold (default 90%)
      */
-    fun isCompleted(threshold: Float = completionThreshold()): Boolean = progressPercentage >= threshold
+    fun isCompleted(threshold: Float = completionThreshold()): Boolean =
+        !isProviderPlaybackPosition && progressPercentage >= threshold
 
     /**
      * Returns true if any progress was saved and the content is not completed.

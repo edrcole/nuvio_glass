@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discord_help">Mostre aos amigos no Discord o que você assiste ou ouve nesta TV. Só para este perfil.</string>
+    <string name="discord_connect">Conectar Discord</string>
+    <string name="discord_connect_help">Escaneie um código com o celular. Você não digita sua senha na TV.</string>
+    <string name="discord_connected">Conectado</string>
+    <string name="discord_connected_as">Conectado como %1$s</string>
+    <string name="discord_disconnect_help">Pressione OK para desconectar</string>
+    <string name="discord_show">Mostrar o que está tocando</string>
+    <string name="discord_show_help">Liga ou desliga tudo abaixo.</string>
+    <string name="discord_movies">Filmes e séries</string>
+    <string name="discord_onetube">OneTube</string>
+    <string name="discord_browsing">Navegando no Nuvio One</string>
+    <string name="discord_browsing_title">Ao navegar</string>
+    <string name="discord_browsing_help">Mostra “Navegando no Nuvio One” quando o app está aberto e nada está tocando.</string>
+    <string name="discord_picture">Imagem</string>
+    <string name="discord_picture_help">O pôster, canal ou álbum. Desligado, aparece o logo do Nuvio One.</string>
+    <string name="discord_logo">Cor do logo</string>
+    <string name="discord_logo_help">O pequeno logo do Nuvio One no seu cartão do Discord.</string>
+    <string name="discord_logo_match">Igual ao ícone do app</string>
+    <string name="discord_logo_match_help">Muda quando você escolhe outro ícone.</string>
+    <string name="discord_time">Tempo restante</string>
+    <string name="discord_hide_paused">Ocultar ao pausar</string>
+    <string name="discord_button">Botão “Get Nuvio One”</string>
+    <string name="discord_button_help">Seus amigos podem usá-lo. Talvez você não o veja no seu próprio perfil.</string>
+    <string name="discord_scan">Escaneie com o celular e aprove o Nuvio One.</string>
+    <string name="discord_type_code">Ou acesse %1$s e digite o código</string>
+    <string name="discord_getting_code">Obtendo um código…</string>
+    <string name="discord_waiting">Aguardando sua aprovação…</string>
+    <string name="discord_failed">O Discord não conectou. O código pode ter expirado. Tente de novo.</string>
+    <string name="discord_leave_title">Desconectar o Discord?</string>
+    <string name="discord_leave_text">O Discord deixa de mostrar o que você reproduz. Você pode conectar de novo quando quiser.</string>
+    <string name="discord_paused">Pausado</string>
+    <string name="discord_live">Ao vivo</string>
+</resources>

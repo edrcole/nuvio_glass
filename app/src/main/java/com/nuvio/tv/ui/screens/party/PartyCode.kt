@@ -61,6 +61,9 @@ import com.nuvio.tv.core.party.PARTY_CODE_ALPHABET
 import com.nuvio.tv.core.party.PARTY_CODE_LENGTH
 import com.nuvio.tv.ui.screens.settings.settingsOptionRow
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonGray
 
 @Composable
 internal fun CodeSlots(
@@ -267,13 +270,15 @@ private fun KeypadButton(
             .height(44.dp)
             .focusProperties { canFocus = enabled },
         colors = ButtonDefaults.colors(
-            containerColor = if (primary) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+            containerColor = if (primary) NuvioTheme.colors.FocusBackground else buttonGray(),
             contentColor = NuvioTheme.colors.TextPrimary,
             focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            focusedContentColor = Color.Black
         ),
         scale = ButtonDefaults.scale(focusedScale = 1.04f),
         contentPadding = PaddingValues(0.dp),
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder(),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             content()

@@ -1,3 +1,4 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.stream
 
 import android.content.Context
@@ -29,6 +30,7 @@ import com.nuvio.tv.core.tracking.TrackingScrobbleCoordinator
 import com.nuvio.tv.core.tracking.TrackingScrobbleEvent
 import com.nuvio.tv.core.tracking.buildTrackingMediaReference
 import com.nuvio.tv.core.util.parseRuntimeMinutes
+import com.nuvio.tv.core.streams.EmbeddedStreams
 import com.nuvio.tv.core.streams.StreamBadgePresentation
 import com.nuvio.tv.core.streams.YouTubeStreamResolver
 import com.nuvio.tv.data.local.BadStreamLinks
@@ -311,8 +313,10 @@ class StreamScreenViewModel @Inject constructor(
         instantOnly = listInstantOnly,
         addonOrder = addonOrderNames,
         strictAddonOrder = listStrictAddonOrder,
-        runtimeMinutes = PlayBest.runtimeFor(currentRuntimeMinutes ?: runtime, isEpisode = season != null)
+        runtimeMinutes = PlayBest.runtimeFor(currentRuntimeMinutes ?: runtime, isEpisode = season != null),
+        audioLanguages = listAudioLanguages
     )
+    @Volatile private var listAudioLanguages: Set<com.nuvio.tv.domain.model.DebridStreamLanguage> = emptySet()
     private var listStrictAddonOrder = false
 
     private fun currentViewSettings(): ViewSettings = ViewSettings(
@@ -734,6 +738,7 @@ class StreamScreenViewModel @Inject constructor(
                 )
             }
             listQualityRules = playerSettings.streamQualityRules
+            listAudioLanguages = PlayBest.audioLanguages(playerSettings.preferredAudioLanguage, playerSettings.secondaryPreferredAudioLanguage)
             listLowQuality = playerSettings.streamLowQualityGroups
             listOrder = null
             if (manualSelection) {
@@ -905,6 +910,14 @@ class StreamScreenViewModel @Inject constructor(
                 contentId?.let { bingeGroupCacheDataStore.getInfoHash(it) }
             } else null
 
+            // Links the metadata add-on put on this episode, listed beside what the add-ons find.
+            val embeddedGroup = if (shouldAttemptEmbeddedMetaStreamLookup()) getEmbeddedStreamsFromMeta() else null
+            // Play best always gives the add-ons a few seconds, and never waits for the last one without an end.
+            val autoPlayTimeoutSeconds = if (playBestDirect) (PLAY_BEST_WAIT_MS / 1_000L).toInt()
+                else playerSettings.streamAutoPlayTimeoutSeconds
+            val isUnlimitedTimeout = autoPlayTimeoutSeconds == PlayerSettings.STREAM_AUTOPLAY_TIMEOUT_UNLIMITED
+            var allSourcesFinished = false
+
             // The UI-facing recompute for one (already ordered) batch: badge preserve, viewOf, state write.
             fun applyStreamUi(orderedAddonStreams: List<AddonStreams>, selectedAutoPlayStream: Stream?) {
                 // Preserve badges already computed by prior badge jobs so they
@@ -969,10 +982,14 @@ class StreamScreenViewModel @Inject constructor(
             }
 
             suspend fun applySuccess(addonStreamGroups: List<AddonStreams>, isAllLoaded: Boolean) {
-                val orderedAddonStreams = StreamAutoPlaySelector.orderAddonStreams(
-                    addonStreamGroups,
-                    sourceOrder,
-                    preferredServerNames
+                val orderedAddonStreams = EmbeddedStreams.place(
+                    groups = StreamAutoPlaySelector.orderAddonStreams(
+                        addonStreamGroups,
+                        sourceOrder,
+                        preferredServerNames
+                    ),
+                    embedded = embeddedGroup,
+                    finished = allSourcesFinished
                 )
 
                 // The resolution / HDR / codec filters read each link's stream details inside viewOf, on the main
@@ -1057,11 +1074,20 @@ class StreamScreenViewModel @Inject constructor(
                 // chance to return higher-quality streams before the selector
                 // picks from whatever is available.
                 val shouldAutoSelect = !autoPlayHandledForSession && !resolvedAutoPlayTarget && isAllLoaded
+                // Embedded links only play by themselves when no other source had a match. With no time
+                // limit set, that is known once every source has answered.
+                val otherStreams by lazy(LazyThreadSafetyMode.NONE) {
+                    if (embeddedGroup == null) allStreams else allStreams.filterNot { it.addonName == embeddedGroup.addonName }
+                }
+                val embeddedMayPlay = embeddedGroup != null && (allSourcesFinished || (!isUnlimitedTimeout && allStreams.none { stream ->
+                    stream.isTorrent() && stream.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.CHECKING
+                }))
                 val selectedAutoPlayStream = if (playBestDirect) {
                     if (autoPlayHandledForSession || resolvedAutoPlayTarget) null else {
                         val choices = playBestChoices()
                         kotlinx.coroutines.withContext(heavyWorkDispatcher) {
-                            PlayBest.pick(allStreams, choices)?.takeIf { isAllLoaded || PlayBest.isGreat(it, choices) }
+                            PlayBest.pick(otherStreams, choices)?.takeIf { isAllLoaded || PlayBest.isGreat(it, choices) }
+                                ?: if (isAllLoaded && embeddedMayPlay) PlayBest.pick(EmbeddedStreams.autoPlayCandidates(embeddedGroup, videoId), choices) else null
                         }
                     }
                 } else if (earlyBingeGroupMatch != null) {
@@ -1069,8 +1095,8 @@ class StreamScreenViewModel @Inject constructor(
                 } else if (!shouldAutoSelect) {
                     null
                 } else {
-                    StreamAutoPlaySelector.selectAutoPlayStream(
-                        streams = allStreams,
+                    fun pick(streams: List<Stream>): Stream? = StreamAutoPlaySelector.selectAutoPlayStream(
+                        streams = streams,
                         mode = playerSettings.streamAutoPlayMode,
                         regexPattern = playerSettings.streamAutoPlayRegex,
                         source = playerSettings.streamAutoPlaySource,
@@ -1082,6 +1108,7 @@ class StreamScreenViewModel @Inject constructor(
                         qualityRules = playerSettings.streamQualityRules,
                         lowQualityGroups = playerSettings.streamLowQualityGroups
                     )
+                    pick(otherStreams) ?: if (embeddedMayPlay) pick(EmbeddedStreams.autoPlayCandidates(embeddedGroup, videoId)) else null
                 }
                 if (selectedAutoPlayStream != null) {
                     resolvedAutoPlayTarget = true
@@ -1118,48 +1145,6 @@ class StreamScreenViewModel @Inject constructor(
                 }
             }
 
-            if (shouldAttemptEmbeddedMetaStreamLookup()) {
-                getEmbeddedStreamsFromMeta()?.let { embeddedAddonStreams ->
-                    Log.d(
-                        TAG,
-                        "Using embedded video streams for videoId=$videoId count=${embeddedAddonStreams.streams.size}"
-                    )
-                    // The embedded group is complete on its own: apply it at once, like before.
-                    var lastEmbeddedData: List<com.nuvio.tv.domain.model.AddonStreams> = listOf(embeddedAddonStreams)
-                    applySuccess(lastEmbeddedData, isAllLoaded = true)
-                    updateSourceChipsForEmbedded(embeddedAddonStreams.addonName)
-                    if (directAutoPlayFlowEnabledForSession && !resolvedAutoPlayTarget) {
-                        directAutoPlayFlowEnabledForSession = false
-                        updateUiStateIfChanged {
-                            it.copy(
-                                isDirectAutoPlayFlow = false,
-                                showDirectAutoPlayOverlay = false,
-                                directAutoPlayMessage = null
-                            )
-                        }
-                    }
-                    // The embedded group still gets your provider's On Demand copies alongside it,
-                    // like the normal stream search (previously this path returned before merging).
-                    // Later passes only add the provider copies and never start auto-selection.
-                    com.nuvio.tv.livetv.ondemand.OnDemandStreams.withOnDemand(
-                        context = context,
-                        source = flowOf(NetworkResult.Success(lastEmbeddedData)),
-                        type = contentType,
-                        videoId = videoId,
-                        season = season,
-                        episode = episode,
-                        title = contentName ?: title,
-                        year = year
-                    ).collect { result ->
-                        if (result is NetworkResult.Success && result.data != lastEmbeddedData) {
-                            lastEmbeddedData = result.data
-                            applySuccess(result.data, isAllLoaded = false)
-                        }
-                    }
-                    return@launch
-                }
-            }
-
             val alreadySucceededNames = if (forceRefresh) {
                 emptySet()
             } else {
@@ -1173,14 +1158,15 @@ class StreamScreenViewModel @Inject constructor(
                 alreadySucceededNames = alreadySucceededNames
             )
 
+            // Playable embedded links show right away; the add-ons' results join them.
+            if (embeddedGroup?.streams?.any { !EmbeddedStreams.isExtra(it) } == true && _uiState.value.addonStreams.isEmpty()) {
+                applySuccess(emptyList(), isAllLoaded = false)
+            }
+
             var lastSuccessData: List<AddonStreams>? = null
             var autoSelectTriggered = false
             var timeoutElapsed = false
             var debridPreparationLaunched = false
-            // Play best always gives the add-ons a few seconds, and never waits for the last one without an end.
-            val autoPlayTimeoutSeconds = if (playBestDirect) (PLAY_BEST_WAIT_MS / 1_000L).toInt()
-                else playerSettings.streamAutoPlayTimeoutSeconds
-            val isUnlimitedTimeout = autoPlayTimeoutSeconds == PlayerSettings.STREAM_AUTOPLAY_TIMEOUT_UNLIMITED
 
             fun launchDirectDebridPreparationIfNeeded(streamGroups: List<AddonStreams>) {
                 if (debridPreparationLaunched || streamGroups.none { group -> group.streams.any { it.isReadyForDebridPreparation() } }) {
@@ -1318,6 +1304,8 @@ class StreamScreenViewModel @Inject constructor(
                             }
                         }
                         is NetworkResult.Error -> {
+                            // The embedded links are still there to pick from; the end of the search lists them.
+                            if (embeddedGroup != null) return@collect
                             if (directAutoPlayFlowEnabledForSession) {
                                 directAutoPlayFlowEnabledForSession = false
                             }
@@ -1346,9 +1334,10 @@ class StreamScreenViewModel @Inject constructor(
                     }
                 }
                 // All addons finished — run auto-select if not yet triggered
+                allSourcesFinished = true
                 if (!autoSelectTriggered) {
                     autoSelectTriggered = true
-                    lastSuccessData?.let { applySuccess(it, isAllLoaded = true) }
+                    (lastSuccessData ?: emptyList<AddonStreams>().takeIf { embeddedGroup != null })?.let { applySuccess(it, isAllLoaded = true) }
                 }
                 markRemainingSourceChipsAsError()
                 if (directAutoPlayFlowEnabledForSession && !resolvedAutoPlayTarget) {
@@ -1441,7 +1430,8 @@ class StreamScreenViewModel @Inject constructor(
                 )
                 if ((directAutoPlayFlowEnabledForSession && !resolvedAutoPlayTarget) || phantomStuck) {
                     Log.w(TAG, "Direct autoplay hard timeout reached; falling back to manual selection")
-                    lastSuccessData?.let {
+                    allSourcesFinished = true
+                    (lastSuccessData ?: emptyList<AddonStreams>().takeIf { embeddedGroup != null })?.let {
                         if (!autoSelectTriggered) {
                             autoSelectTriggered = true
                             applySuccess(it, isAllLoaded = true)
@@ -1546,19 +1536,6 @@ class StreamScreenViewModel @Inject constructor(
                     }
                 }
             )
-        }
-    }
-
-    private fun updateSourceChipsForEmbedded(name: String) {
-        updateUiStateIfChanged { state ->
-            val chips = if (state.sourceChips.any { it.name == name }) {
-                state.sourceChips.map { chip ->
-                    if (chip.name == name) chip.copy(status = SourceChipStatus.SUCCESS) else chip
-                }
-            } else {
-                listOf(SourceChipItem(name = name, status = SourceChipStatus.SUCCESS))
-            }
-            state.copy(sourceChips = chips)
         }
     }
 
@@ -1994,7 +1971,7 @@ class StreamScreenViewModel @Inject constructor(
             listOrderJob = viewModelScope.launch(heavyWorkDispatcher) {
                 delay(150) // links arrive in bursts: rank once they settle
                 val order = com.nuvio.tv.core.player.StreamListOrder.of(
-                    all, listQualityRules, listLowQuality, playBestChoices().runtimeMinutes
+                    all, listQualityRules, listLowQuality, playBestChoices().runtimeMinutes, listAudioLanguages
                 ) { mergeKeyOf(it) }
                 ensureActive()
                 listOrder = order
@@ -2698,6 +2675,8 @@ class StreamScreenViewModel @Inject constructor(
             contentLanguage = contentLanguage,
             audioDelayMs = stream.behaviorHints?.audioDelayMs,
             audioDelayLanguage = stream.behaviorHints?.audioDelayLanguage,
+            audioUrl = stream.behaviorHints?.audioUrl,
+            audioHeaders = stream.behaviorHints?.audioHeaders,
             clearKeys = stream.behaviorHints?.clearKeys,
             streamType = stream.declaredType
         )
@@ -3323,6 +3302,9 @@ data class StreamPlaybackInfo(
     val contentLanguage: String? = null,
     val audioDelayMs: Int? = null,
     val audioDelayLanguage: String? = null,
+    val audioUrl: String? = null,
+    val audioHeaders: Map<String, String>? = null,
+    val audioSourceName: String? = null,
     /** ClearKey DRM pairs: only the internal player can be handed them. */
     val clearKeys: String? = null,
     val isServerStream: Boolean = false,

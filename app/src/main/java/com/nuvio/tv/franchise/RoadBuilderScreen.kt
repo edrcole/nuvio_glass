@@ -1,5 +1,7 @@
 package com.nuvio.tv.franchise
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +24,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -32,6 +37,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +97,7 @@ fun RoadBuilderScreen(
     LaunchedEffect(signedIn) { vm.resumed() }
 
     (vm.screen as? RoadScreen.Preview)?.let { p ->
-        FranchisePreview(p.pack, vm.repository, onOpenTitle, onContinue)
+        FranchisePreview(p.pack, vm.repository, onOpenTitle, onContinue, p.route)
         return
     }
     val spots = remember { RoadSpots { code -> vm.focused = code } }
@@ -120,7 +128,7 @@ fun RoadBuilderScreen(
                         RoadScreen.Hub -> Hub(vm, s, my, kept, onManage, onOpenFranchise)
                         RoadScreen.All -> AllShared(vm)
                         RoadScreen.Start -> Start(vm, s)
-                        is RoadScreen.Mine -> vm.mineBy(at.id, my)?.let { MinePage(vm, it) } ?: LaunchedEffect(Unit) { vm.back() }
+                        is RoadScreen.Mine -> vm.mineBy(at.id, my)?.let { MinePage(vm, it, signedIn, onSignIn) } ?: LaunchedEffect(Unit) { vm.back() }
                         is RoadScreen.Shared -> SharedPage(vm, kept.any { it.id == at.id }, at.id)
                         RoadScreen.Builder -> RoadBuilder(vm)
                         is RoadScreen.Preview -> Unit
@@ -189,7 +197,11 @@ private fun Hub(vm: RoadBuilderViewModel, s: FranchiseState, my: List<RoadMap>, 
             }
         }
         if (yours) {
-            wide("h:yours") { Heading(stringResource(R.string.road_yours), top = 0) }
+            wide("h:yours") {
+                val synced by vm.repository.synced.collectAsStateWithLifecycle()
+                val signedIn by vm.signedIn.collectAsStateWithLifecycle(false)
+                Heading(stringResource(R.string.road_yours), if (synced) stringResource(R.string.road_yours_synced) else if (vm.canShare && !signedIn) stringResource(R.string.road_yours_only) else null, top = 0)
+            }
             items(my, key = { "m:${it.id}" }) { x ->
                 val c = covers[x.id]
                 RoadCard(
@@ -239,7 +251,8 @@ private fun tagOf(s: ShareStatus): Pair<String, Color> = when (s) {
 
 @Composable
 private fun SharedPoster(vm: RoadBuilderViewModel, c: SharedCard) =
-    RoadCard("c:${c.id}", c.name, c.accent, vm.repository.emblem(c.emblem), stringResource(R.string.road_n_added, c.adds), RoadLogo.url(c.logo)?.takeIf { RoadLogo.has(c.logo!!) }, by = stringResource(R.string.road_by, c.by), packId = RoadLogo.packId(c.logo), made = true) { vm.openShared(c.id) }
+    RoadCard("c:${c.id}", remember(c, vm.names) { vm.names.of(c) }, c.accent, vm.repository.emblem(c.emblem), com.nuvio.tv.livetv.community.countWords(c.likes, c.adds), RoadLogo.url(c.logo)?.takeIf { RoadLogo.has(c.logo!!) }, by = stringResource(R.string.road_by, c.by), packId = RoadLogo.packId(c.logo), made = true,
+        counts = { com.nuvio.tv.livetv.community.Counts(c.likes, c.adds, false, Color(0xFFDFE1E4), null) }) { vm.openShared(c.id) }
 
 @Composable
 private fun AllShared(vm: RoadBuilderViewModel) = RoadScroll(110) {
@@ -288,7 +301,7 @@ private fun Start(vm: RoadBuilderViewModel, s: FranchiseState) {
 // ------------------------------------------------------------------ one road map
 
 @Composable
-private fun MinePage(vm: RoadBuilderViewModel, m: RoadMap) {
+private fun MinePage(vm: RoadBuilderViewModel, m: RoadMap, signedIn: Boolean, onSignIn: () -> Unit) {
     val share = m.share
     val state = when (share?.status) {
         null -> null
@@ -296,11 +309,17 @@ private fun MinePage(vm: RoadBuilderViewModel, m: RoadMap) {
         ShareStatus.LIVE -> stringResource(R.string.road_state_live, share.adds)
         ShareStatus.DENIED -> stringResource(if (share.live) R.string.road_state_denied_live else R.string.road_state_denied, share.reason.orEmpty())
     }
-    OnePage(vm, m.name, m.accent, m.emblem, m.items, listOf(stringResource(R.string.road_by_you), titlesText(m.stops.size)), state) {
+    val kept = vm.isKept(m)
+    val at = vm.shownOrder.coerceAtMost(m.orders.lastIndex)
+    val shown = remember(m, at) { m.all()[at] }
+    val facts = listOfNotNull(stringResource(R.string.road_by_you), titlesText(shown.stops.size), if (m.orders.size > 1) pluralStringResource(R.plurals.road_orders, m.orders.size, m.orders.size) else null)
+    val where = if (kept) stringResource(R.string.road_synced) else if (vm.canShare) stringResource(R.string.road_only_here) else null
+    OnePage(vm, m.name, m.accent, m.emblem, shown.items, facts, listOfNotNull(state, where).joinToString("\n").ifEmpty { null }, m.orders.map { orderName(it.kind, it.name) }, at) {
         when (vm.ask) {
             RoadAsk.DELETE -> {
                 BodyText(stringResource(R.string.road_delete_ask, m.name), 20, color = RoadColors.Text, bold = true, maxLines = 2)
-                if (share != null) BodyText(stringResource(R.string.road_delete_shared), 17, maxLines = 3)
+                val lines = listOfNotNull(if (kept) stringResource(R.string.road_delete_everywhere) else null, if (share != null) stringResource(R.string.road_delete_shared) else null)
+                if (lines.isNotEmpty()) BodyText(lines.joinToString(" "), 17, maxLines = 4)
                 RoadOption("ask-back", stringResource(R.string.road_cancel)) { vm.back() }
                 RoadOption("del", stringResource(R.string.road_delete), bad = true) { vm.delete(m) }
             }
@@ -311,18 +330,20 @@ private fun MinePage(vm: RoadBuilderViewModel, m: RoadMap) {
                 RoadOption("unshare", stringResource(R.string.road_stop_sharing), bad = true) { vm.stopSharing(m) }
             }
             else -> {
-                RoadOption("road", stringResource(R.string.road_open)) { m.pack()?.let(vm::openRoad) }
+                RoadOption("road", stringResource(R.string.road_open)) { m.pack()?.let { vm.openRoad(it, at) } }
                 RoadOption("edit", stringResource(R.string.road_edit)) { vm.edit(m) }
                 if (vm.canShare) {
                     if (share == null || share.status == ShareStatus.DENIED) RoadOption("ask-share", stringResource(R.string.road_share)) { vm.openShare(m.id) }
                     if (share != null) RoadOption("ask-stop", stringResource(R.string.road_stop_sharing)) { vm.askFor(RoadAsk.STOP) }
                 }
+                if (vm.canShare && !signedIn) RoadOption("signin", stringResource(R.string.road_signin_sync), onOk = onSignIn)
                 RoadOption("ask-delete", stringResource(R.string.road_delete), bad = true) { vm.askFor(RoadAsk.DELETE) }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SharedPage(vm: RoadBuilderViewModel, has: Boolean, id: String) {
     val r = vm.road?.takeIf { it.card.id == id }
@@ -336,28 +357,94 @@ private fun SharedPage(vm: RoadBuilderViewModel, has: Boolean, id: String) {
         }
         return
     }
-    val map = remember(r) { RoadMap.of(r.pack, r.pack.id, r.pack.name) }
-    OnePage(
-        vm, map.name, map.accent, map.emblem, map.items,
-        listOf(stringResource(R.string.road_by, r.card.by), titlesText(map.stops.size), stringResource(R.string.road_n_added, r.card.adds)), null
-    ) {
-        if (vm.ask == RoadAsk.REPORT) {
+    val shown = vm.roadShown ?: r
+    val first = shown.pack.nodes.firstOrNull()
+    val orders = shown.pack.routes.map { routeName(shown.pack, it) }
+    val at = vm.shownOrder.coerceAtMost(orders.lastIndex)
+    val asking = vm.ask == RoadAsk.REPORT
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (first != null) RoadImage(artOf(first, "background"), Modifier.align(Alignment.TopEnd).size(1125.u, 633.u), fallback = { vm.repository.images(first)?.backdropUrl })
+        Box(
+            Modifier.fillMaxSize().background(Brush.horizontalGradient(.24f to Color.Black, .6f to Color.Black.copy(alpha = .6f), 1f to Color.Black.copy(alpha = .35f)))
+                .background(Brush.verticalGradient(.3f to Color.Transparent, .76f to Color.Black, 1f to Color.Black))
+        )
+        Column(Modifier.offset(57.u, 60.u).width(1326.u)) {
+            BodyText(shown.pack.name, 55, color = Color.White, bold = true, maxLines = 1)
+            Spacer(Modifier.height(8.u))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.u)) {
+                val counts = listOf(
+                    pluralStringResource(R.plurals.community_likes, vm.roadLikes, vm.roadLikes.toString()), pluralStringResource(R.plurals.community_downloads, r.card.adds, r.card.adds.toString()), titlesText(r.pack.nodesOf(r.pack.routes[at]).size)
+                ) + listOfNotNull(if (orders.size > 1) pluralStringResource(R.plurals.road_orders, orders.size, orders.size) else null)
+                (listOf(stringResource(R.string.road_by, r.card.by)) + counts).forEach { BodyText(it, 19, color = Color.White, bold = true) }
+            }
+            val lang = r.card.lang?.takeIf { it != RoadLanguage.current }
+            if (lang != null) BodyText(
+                stringResource(if (r.noWords) R.string.community_no_translation else if (r.words.isEmpty() || vm.original) R.string.community_written else R.string.community_translated, RoadLanguage.name(lang)),
+                17, Modifier.padding(top = 14.u), color = Color(0xFFD6D9DD)
+            )
+            if (!asking) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 20.u).focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.u), verticalArrangement = Arrangement.spacedBy(12.u)) {
+                if (!has) RoadPill("add", stringResource(R.string.road_add)) { vm.addShared() }
+                RoadPill("road", stringResource(if (has) R.string.road_open else R.string.road_see_whole)) { vm.openRoad(shown.pack, at) }
+                RoadPill("own", stringResource(R.string.road_own_version)) { vm.copyOf(shown.pack) }
+                vm.roadLiked?.let { liked -> RoadPill("like", stringResource(if (liked) R.string.community_liked else R.string.community_like), heart = liked) { vm.likeShared() } }
+                if (r.words.isNotEmpty()) RoadPill("orig", stringResource(if (vm.original) R.string.community_translate else R.string.community_show_original)) { vm.original = !vm.original }
+                if (has) RoadPill("unadd", stringResource(R.string.road_unadd)) { vm.removeShared() }
+                if (vm.canReport) RoadPill("ask-report", stringResource(R.string.road_report)) { vm.askFor(RoadAsk.REPORT) }
+            }
+        }
+        if (asking) Column(Modifier.offset(57.u, 270.u).width(480.u), verticalArrangement = Arrangement.spacedBy(10.u)) {
             BodyText(stringResource(R.string.road_report_ask), 20, color = RoadColors.Text, bold = true)
             listOf(R.string.road_report_0, R.string.road_report_1, R.string.road_report_2).forEachIndexed { i, t -> RoadOption("report:$i", stringResource(t)) { vm.report(i) } }
             RoadOption("ask-back", stringResource(R.string.road_cancel)) { vm.back() }
         } else {
-            if (!has) RoadOption("add", stringResource(R.string.road_add)) { vm.addShared() }
-            RoadOption("road", stringResource(if (has) R.string.road_open else R.string.road_see_whole)) { vm.openRoad(r.pack) }
-            RoadOption("own", stringResource(R.string.road_own_version)) { vm.copyOf(r.pack, r.pack.routes.first(), "") }
-            if (has) RoadOption("unadd", stringResource(R.string.road_unadd)) { vm.removeShared() }
-            if (vm.canReport) RoadOption("ask-report", stringResource(R.string.road_report)) { vm.askFor(RoadAsk.REPORT) }
+            OrderTabs(orders, at, Modifier.offset(57.u, 350.u)) { vm.shownOrder = it }
+            Chapters(vm, shown.pack, at, Modifier.offset(0.u, if (orders.size > 1) 416.u else 408.u))
+        }
+    }
+}
+
+/** Every title under its chapter's name, side by side. OK opens the whole road. */
+@Composable
+private fun Chapters(vm: RoadBuilderViewModel, pack: FranchisePack, order: Int, modifier: Modifier) {
+    val stops = remember(pack, order) { RoadMap.of(pack, pack.id, pack.name, pack.routes[order]).stops }
+    val nodes = remember(pack, order) { pack.nodesOf(pack.routes[order]) }
+    RoadScroll(57) {
+        LazyRow(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 57.u)) {
+            itemsIndexed(nodes) { i, n ->
+                val starts = i == 0 || n.group.isNotBlank() && n.group != nodes[i - 1].group
+                // A chapter of one title still has room for its name.
+                val alone = starts && (i == nodes.lastIndex || nodes[i + 1].group.isNotBlank() && nodes[i + 1].group != n.group)
+                Column(Modifier.padding(start = if (i == 0) 0.u else if (starts) 33.u else 12.u).width(if (alone) 200.u else 132.u)) {
+                    Box(Modifier.height(44.u)) {
+                        if (starts && n.group.isNotBlank()) BodyText(n.group, 22, Modifier.then(if (alone) Modifier else Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 276.u)), color = Color.White, bold = true)
+                    }
+                    RoadSpot("x:${i + 1}", label = n.title, onOk = { vm.openRoad(pack, order) }) { on ->
+                        Box(Modifier.size(132.u, 198.u).focusRing(on, 7f)) { stops.getOrNull(i)?.let { StopPoster(it, vm.repository, Modifier.fillMaxSize().clip(RoundedCornerShape(7.u))) } }
+                    }
+                    Column(Modifier.padding(top = 12.u).width(132.u)) {
+                        BodyText(n.title, 15, color = Color(0xFFE4E6E9), maxLines = 2)
+                        stops.getOrNull(i)?.let { BodyText(metaOf(it), 13, maxLines = 2) }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
+private fun RoadPill(code: String, text: String, heart: Boolean = false, onOk: () -> Unit) = RoadSpot(code, label = text, onOk = onOk) { on ->
+    Row(
+        Modifier.height(46.u).focusRing(on, 23f).background(Color(0xD118181B), CircleShape).border(1.u, Color.White.copy(alpha = .17f), CircleShape).padding(horizontal = 20.u),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u)
+    ) {
+        if (code == "like") androidx.tv.material3.Icon(if (heart) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(20.u), tint = if (heart) Color(0xFFFF5A76) else Color.White)
+        BodyText(text, 19, color = Color.White, bold = true)
+    }
+}
+
+@Composable
 private fun OnePage(
-    vm: RoadBuilderViewModel, name: String, accent: Int, emblem: String, items: List<RoadItem>, facts: List<String>, state: String?, options: @Composable ColumnScope.() -> Unit
+    vm: RoadBuilderViewModel, name: String, accent: Int, emblem: String, items: List<RoadItem>, facts: List<String>, state: String?, orders: List<String>, order: Int, options: @Composable ColumnScope.() -> Unit
 ) = Box(Modifier.fillMaxSize()) {
     val first = remember(items) { items.firstNotNullOfOrNull { it as? RoadItem.Stop }?.node() }
     if (first != null) RoadImage(artOf(first, "background"), Modifier.fillMaxSize().graphicsLayer { alpha = .5f }, fallback = { vm.repository.images(first)?.backdropUrl })
@@ -368,13 +455,14 @@ private fun OnePage(
         DisplayText(name, if (name.length > 18) 56 else 72, line = .98f, maxLines = 3)
         Spacer(Modifier.height(10.u))
         BodyText(facts.joinToString(" · "), 19, maxLines = 2)
-        if (state != null) BodyText(state, 17, Modifier.padding(top = 12.u), color = RoadColors.Text, maxLines = 4)
+        if (state != null) BodyText(state, 17, Modifier.padding(top = 12.u), color = RoadColors.Text, maxLines = 5)
         Spacer(Modifier.height(24.u))
         Column(Modifier.width(420.u), verticalArrangement = Arrangement.spacedBy(10.u), content = options)
     }
     RoadScroll(110) {
         val rows = remember(items) { var n = 0; items.map { it to if (it is RoadItem.Stop) ++n else 0 } }
         LazyColumn(Modifier.offset(700.u, 0.u).width(700.u).fillMaxHeight(), contentPadding = PaddingValues(horizontal = 18.u, vertical = 60.u), verticalArrangement = Arrangement.spacedBy(8.u)) {
+            if (orders.size > 1) item("orders") { OrderTabs(orders, order, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), enabled = false).padding(4.u)) { vm.shownOrder = it } }
             itemsIndexed(rows) { _, (x, n) ->
                 when (x) {
                     is RoadItem.Chapter -> DisplayText(x.title, 26, Modifier.padding(top = 16.u, bottom = 4.u))
@@ -439,7 +527,7 @@ private fun ShareQuestion(vm: RoadBuilderViewModel, c: ShareCard, m: RoadMap, on
                     val busy = c.view == ShareView.SENDING
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u)) {
                         Tick(15f, RoadColors.Doom, 2.6f)
-                        BodyText(stringResource(R.string.road_saved_here), 17, color = RoadColors.Doom, bold = true)
+                        BodyText(stringResource(if (vm.isKept(m)) R.string.road_saved_here_account else R.string.road_saved_here), 17, color = RoadColors.Doom, bold = true)
                     }
                     if (again) Say(R.string.road_update_ask, R.string.road_update_line) else Say(R.string.road_share_ask, R.string.road_share_line)
                     c.error?.let { BodyText(it, 17, color = RoadBad, maxLines = 3) }

@@ -1,3 +1,4 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
@@ -31,6 +32,11 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         view.applyEqualizer(equalizerOutput().curve)
         registerMpvEventRelay(view)
         view.applyClearKeys(currentClearKeys)
+        view.setExternalAudioUrl(
+            if (hasActiveExternalAudio()) currentAudioUrl else null,
+            currentAudioHeaders,
+            navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
+        )
         mpvLastRequestedStartPercent = null
         view.setMedia(currentStreamUrl, currentHeaders)
         view.setRepeatFile(repeatOneRequested)
@@ -143,6 +149,11 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
             ?: (_uiState.value.pendingSeekPosition?.coerceAtLeast(0L) ?: 0L)
         playbackAnalyticsDiagnostics.setStartupStartPosition(initialResumePosition)
         view.applyClearKeys(currentClearKeys)
+        view.setExternalAudioUrl(
+            if (hasActiveExternalAudio()) currentAudioUrl else null,
+            currentAudioHeaders,
+            navigationArgs.audioDelayLanguage ?: mpvPreferredAudioLanguages.firstOrNull()
+        )
         val initialResumePercent = pendingResumeProgress
             ?.takeIf { initialResumePosition <= 0L && it.isPercentOnlyResume() }
             ?.progressPercent
@@ -465,7 +476,8 @@ private fun PlayerRuntimeController.applyMpvTrackSnapshot(snapshot: MpvTrackSnap
                 trackId = track.id.toString(),
                 codec = track.codec,
                 channelCount = track.channelCount,
-                isSelected = track.isSelected
+                isSelected = track.isSelected,
+                isExternalAudio = track.isExternal
             )
         }
 

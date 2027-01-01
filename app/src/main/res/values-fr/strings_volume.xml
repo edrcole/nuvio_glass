@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="volume_section">Volume</string>
+    <string name="volume_section_desc">Amplification, mode nuit et volume régulier</string>
+    <string name="volume_even">Égaliser le volume</string>
+    <string name="volume_even_help">Garde les chaînes et les vidéos à peu près au même volume, sans avoir à reprendre la télécommande. Le son Dolby et DTS envoyé à une barre de son ou un ampli reste tel quel.</string>
+    <string name="volume_even_live">TV en direct et OneTube</string>
+    <string name="volume_even_all">Tout</string>
+    <string name="volume_even_value">Égaliser le volume : %1$s</string>
+    <string name="volume_boost_help">Rend les films, séries et OneTube plus forts, en retenant les pics pour éviter la distorsion.</string>
+    <string name="volume_boost_keep">Garder l’amplification pour la vidéo suivante</string>
+    <string name="volume_boost_keep_help">Si c’est désactivé, l’amplification choisie dans le lecteur s’arrête avec la vidéo.</string>
+    <string name="remote_group_arrows">Flèches et OK</string>
+    <string name="remote_group_back">Retour, Menu et Info</string>
+    <string name="remote_group_channels">Chaînes et guide</string>
+    <string name="remote_group_playback">Lecture</string>
+    <string name="remote_group_colors">Couleurs et chiffres</string>
+    <string name="remote_group_extra">Vos boutons supplémentaires</string>
+    <string name="remote_group_changed">%1$d modifiés</string>
+    <string name="remote_find_fix">Trouver et réparer</string>
+</resources>

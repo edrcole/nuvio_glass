@@ -171,9 +171,13 @@ private fun MenuRateChoice(rating: CurioReaction?, modifier: Modifier = Modifier
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         colors = androidx.tv.material3.ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = com.nuvio.tv.ui.theme.buttonGray(),
             contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = com.nuvio.tv.ui.theme.buttonFocusFill(),
+            focusedContentColor = com.nuvio.tv.ui.theme.buttonFocusInk(),
         ),
+        shape = androidx.tv.material3.ButtonDefaults.shape(com.nuvio.tv.ui.theme.RoundButtonShape),
+        border = com.nuvio.tv.ui.theme.buttonBorder(),
     ) {
         val tint = androidx.tv.material3.LocalContentColor.current
         if (rating == CurioReaction.Loved) {

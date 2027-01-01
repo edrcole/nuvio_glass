@@ -45,6 +45,11 @@ import com.nuvio.tv.core.server.AddonWebConfigMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -198,12 +203,13 @@ fun EssentialAddonSetupScreen(
                         Button(
                             onClick = { viewModel.startQrMode(AddonWebConfigMode.ADDONS_ONLY) },
                             colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundElevated,
+                                containerColor = buttonGray(),
                                 contentColor = NuvioTheme.colors.TextPrimary,
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                focusedContentColor = NuvioTheme.colors.Primary
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
                             ),
-                            shape = ButtonDefaults.shape(RoundedCornerShape(50))
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
                         ) {
                             Icon(imageVector = Icons.Default.QrCode2, contentDescription = null)
                             Text(text = stringResource(R.string.essential_addon_show_qr))
@@ -215,12 +221,13 @@ fun EssentialAddonSetupScreen(
             Button(
                 onClick = onSkip,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = buttonGray(),
                     contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                    focusedContentColor = NuvioTheme.colors.Primary
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
                 ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(50))
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(
                     text = stringResource(R.string.essential_addon_continue_for_now),

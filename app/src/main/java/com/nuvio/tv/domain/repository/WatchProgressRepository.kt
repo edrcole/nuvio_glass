@@ -130,7 +130,13 @@ interface WatchProgressRepository {
     
     suspend fun removeProgress(contentId: String, season: Int? = null, episode: Int? = null)
 
-    suspend fun removeFromHistory(contentId: String, videoId: String? = null, season: Int? = null, episode: Int? = null)
+    suspend fun removeFromHistory(
+        contentId: String,
+        videoId: String? = null,
+        season: Int? = null,
+        episode: Int? = null,
+        contentType: String? = null
+    )
 
     /**
      * Mark content as completed
@@ -173,6 +179,7 @@ interface WatchProgressRepository {
     fun activeProviderContinueWatchingCutoffEpochMs(daysCap: Int, nowEpochMs: Long): Long?
     fun shouldUseAsNextUpSeed(progress: WatchProgress, nowEpochMs: Long): Boolean
     suspend fun normalizeParentContentId(parentContentId: String, videoId: String?): String
+    suspend fun sourceCompletionThreshold(contentEndPercent: Double?): Float? = null
 
     suspend fun normalizeParentContentId(
         parentContentId: String,

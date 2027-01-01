@@ -79,6 +79,8 @@ class StreamLinkCacheDataStore @Inject constructor(
     ) {
         // Loopback Usenet capabilities expire with the playback process; the release is kept instead.
         if (com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url)) return
+        // The links to the viewer's own files end with the app too; the files are found again each time.
+        if (com.nuvio.tv.myfiles.MyFilesServer.isOurs(url)) return
         val payload = JSONObject().apply {
             nzbUrl?.let { put("nzbUrl", it) }
             releaseTitle?.let { put("releaseTitle", it) }

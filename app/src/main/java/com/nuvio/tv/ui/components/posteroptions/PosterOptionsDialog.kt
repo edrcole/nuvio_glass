@@ -63,6 +63,11 @@ import com.nuvio.tv.domain.model.isSeriesLikeType
 import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.android.EntryPointAccessors
@@ -120,9 +125,13 @@ fun PosterOptionsDialog(
                 .fillMaxWidth()
                 .focusRequester(primaryFocusRequester),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
@@ -132,9 +141,13 @@ fun PosterOptionsDialog(
             enabled = !isLibraryPending,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(
                 if (showManageLists) {
@@ -154,9 +167,13 @@ fun PosterOptionsDialog(
                 onClick = onBell,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(bellLabel)
             }
@@ -168,9 +185,13 @@ fun PosterOptionsDialog(
                 enabled = !seriesChannelPending,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(seriesChannelLabel)
             }
@@ -181,9 +202,13 @@ fun PosterOptionsDialog(
             enabled = !isWatchedPending,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(
                 if (isWatched) {
@@ -252,9 +277,13 @@ fun PosterListPickerDialog(
                         toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
                     },
                     colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) {
                     Text(
                         text = tab.localizedMembershipTitle(),
@@ -283,9 +312,13 @@ fun PosterListPickerDialog(
                 onClick = onSave,
                 enabled = !isPending,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
             }
@@ -467,7 +500,15 @@ fun TrackingRemovalConfirmationDialog(
         Button(
             onClick = onConfirm,
             enabled = !isPending,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.colors(
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.action_remove_anyway))
         }
@@ -475,9 +516,13 @@ fun TrackingRemovalConfirmationDialog(
             onClick = onDismiss,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(stringResource(R.string.action_cancel))
         }

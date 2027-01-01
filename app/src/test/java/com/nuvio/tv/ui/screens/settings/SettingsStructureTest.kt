@@ -19,6 +19,7 @@ class SettingsStructureTest {
                 PlaybackSection.SKIP_SEGMENTS,
                 PlaybackSection.PLAYER_INTERFACE,
                 PlaybackSection.SEEK_THUMBNAILS,
+                PlaybackSection.VOLUME,
                 PlaybackSection.AUDIO,
                 PlaybackSection.SUBTITLES,
                 PlaybackSection.VIDEO,
@@ -62,6 +63,22 @@ class SettingsStructureTest {
             ),
             visibleLayoutSections(essentialMode = false, focusedPosterHasOptions = true)
         )
+    }
+
+    @Test
+    fun `the side menu has no settings while Home is Nuvio One's`() {
+        assertFalse(
+            LayoutSection.SIDEBAR in visibleLayoutSections(essentialMode = false, focusedPosterHasOptions = true, nuvioOne = true)
+        )
+    }
+
+    @Test
+    fun `the layout that is marked is the one in use`() {
+        val modern = com.nuvio.tv.domain.model.HomeLayout.MODERN
+        assertEquals(HomeLayoutChoice.NUVIO_ONE, HomeLayoutChoice.of(modern, nuvioOne = true))
+        assertEquals(HomeLayoutChoice.MODERN, HomeLayoutChoice.of(modern, nuvioOne = false))
+        assertEquals(HomeLayoutChoice.GRID, HomeLayoutChoice.of(com.nuvio.tv.domain.model.HomeLayout.GRID, nuvioOne = false))
+        assertEquals(HomeLayoutChoice.NUVIO_ONE, HomeLayoutChoice.entries.first())
     }
 
     @Test

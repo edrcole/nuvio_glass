@@ -133,7 +133,9 @@ fun LiveTvPlayerScreen(
     /** The play bar's Multiview button: the normal Multiview, starting with this channel. */
     onOpenMultiview: (String?) -> Unit = {},
     /** The Games list in the Channel Row: OK on the game you're watching opens its Sports game page. */
-    onOpenSportsGame: (String) -> Unit = {}
+    onOpenSportsGame: (String) -> Unit = {},
+    /** Leaves for the rest of the app with this channel in the small window; null where that can't be done. */
+    onSmallWindow: (() -> Unit)? = null
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     // Its menus open outside the screen's own box, so the layout is set around all of it.
@@ -152,6 +154,7 @@ fun LiveTvPlayerScreen(
             onOpenSportsMultiview = onOpenSportsMultiview,
             onOpenMultiview = onOpenMultiview,
             onOpenSportsGame = onOpenSportsGame,
+            onSmallWindow = onSmallWindow,
         )
     }
 }
@@ -170,7 +173,8 @@ private fun LiveTvPlayerScreenContent(
     viewModel: LiveTvViewModel,
     onOpenSportsMultiview: (Int) -> Unit,
     onOpenMultiview: (String?) -> Unit,
-    onOpenSportsGame: (String) -> Unit
+    onOpenSportsGame: (String) -> Unit,
+    onSmallWindow: (() -> Unit)?
 ) {
     // Full screen from the guide's search: the keyboard doesn't stay over the video.
     HideKeyboardOn(onOpen = true)
@@ -699,6 +703,9 @@ private fun LiveTvPlayerScreenContent(
     }
     // The play bar's Multiview button works for any live channel (not only ones with a game).
     val multiviewEligible = current != null && playback.catchupTitle == null && !playingRecording
+    // Live channels only: a replay or a recording belongs to the page it was opened from.
+    val toSmallWindow = onSmallWindow?.takeIf { multiviewEligible }
+    com.nuvio.tv.smallwindow.HoldBackForSmallWindow(toSmallWindow?.takeIf { !settingsOpen })
     fun openMultiview() {
         okHoldJob?.cancel()
         longPressFired = false
@@ -789,6 +796,9 @@ private fun LiveTvPlayerScreenContent(
     // for while you switch between its copies, so the list doesn't reshuffle under the cursor.
     var backupListBase by remember { mutableStateOf<LiveChannel?>(null) }
     LaunchedEffect(dialog) { if (dialog != PlayerDialog.BACKUPS && dialog != PlayerDialog.BACKUP_FLYOUT) backupListBase = null }
+    // A fixed backup list for quick presses of the remote's backup actions.
+    var backupCycle by remember { mutableStateOf<BackupCycleState?>(null) }
+    var backupJumpJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val backupBase = backupListBase ?: current
     /** OK on another channel in a backups list: switch and keep the list open (the setting is on). */
     fun keepBackupsOpen(ch: LiveChannel): Boolean {
@@ -839,6 +849,7 @@ private fun LiveTvPlayerScreenContent(
         }
     }
     val anyBackups = backups.isNotEmpty() || gameBackups != null
+    val backupGameId = gameBackups?.event?.id ?: gameBackups?.title
     val seriesChannel = com.nuvio.tv.livetv.data.SeriesChannels.is24Ref(current?.url)
     /** The bar's buttons right now, in the order Left and Right move through them. */
     fun barControls(mode: PanelMode, paused: Boolean): List<PanelControl> {
@@ -851,7 +862,8 @@ private fun LiveTvPlayerScreenContent(
             record = !archive && current != null,
             favorite = !playingRecording && current != null && current.sourceId != com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID,
             goLive = stage && mode != PanelMode.LIVE && !playingRecording,
-            liveBack = stage && mode == PanelMode.LIVE && (viewModel.playback.shiftCanSeek() || canGoBackLive())
+            liveBack = stage && mode == PanelMode.LIVE && (viewModel.playback.shiftCanSeek() || canGoBackLive()),
+            window = toSmallWindow != null
         )
     }
     fun showBackups() {
@@ -876,6 +888,98 @@ private fun LiveTvPlayerScreenContent(
     }
     // Playlist names in the app's order: the Backups lists' headings and their order.
     val playlistNamesForBackups by viewModel.playlistNames.collectAsStateWithLifecycle()
+
+    // Any channel change or game change outside the backup keys ends the fixed cycle.
+    LaunchedEffect(current?.key, backupGameId) {
+        val active = backupCycle ?: return@LaunchedEffect
+        val key = current?.key ?: return@LaunchedEffect
+        if (backupJumpJob?.isActive == true) {
+            if (!BackupCycleLogic.continuesWhilePending(active, key, backupGameId)) {
+                backupJumpJob?.cancel()
+                backupJumpJob = null
+                backupCycle = null
+            }
+        } else {
+            backupCycle = BackupCycleLogic.settled(active, key, backupGameId)
+        }
+    }
+
+    fun stopBackupJump() {
+        backupJumpJob?.cancel()
+        backupJumpJob = null
+    }
+
+    fun cycleBackup(forward: Boolean) {
+        if (playingRecording || playback.catchupTitle != null) {
+            stopBackupJump()
+            backupCycle = null
+            toast = context.getString(R.string.remote_action_unavailable)
+            return
+        }
+        val currentKey = current?.key
+        if (currentKey == null) {
+            stopBackupJump()
+            backupCycle = null
+            toast = uiText(context, "No backup channels for this channel")
+            return
+        }
+        val pending = backupJumpJob?.isActive == true
+        var active = backupCycle
+        if (active != null) {
+            val settled = if (pending) null else BackupCycleLogic.settled(active, currentKey, backupGameId)
+            val keep = if (pending) BackupCycleLogic.continuesWhilePending(active, currentKey, backupGameId) else settled != null
+            if (!keep) {
+                stopBackupJump()
+                backupCycle = null
+                active = null
+            } else if (!pending) {
+                active = settled
+                backupCycle = settled
+            }
+        }
+        if (active == null) {
+            val channels = backupList(
+                copies = backups,
+                gameChannels = gameBackups?.channels.orEmpty(),
+                settings = settings,
+                playlistNames = playlistNamesForBackups,
+                otherLabel = context.getString(R.string.livetv_backups_quality_other),
+                offerAsBackup = ::offerAsBackup
+            )
+            active = BackupCycleLogic.start(channels, currentKey, backupGameId)
+            if (active == null) {
+                backupCycle = null
+                toast = uiText(context, "No backup channels for this channel")
+                return
+            }
+            backupCycle = active
+        }
+        val move = BackupCycleLogic.advance(active, forward)
+        if (move == null) {
+            stopBackupJump()
+            backupCycle = null
+            toast = uiText(context, "No backup channels for this channel")
+            return
+        }
+        backupCycle = move.state
+        toast = context.getString(R.string.remote_backup_step, move.index + 1, move.total, move.target.name)
+        backupJumpJob?.cancel()
+        val origin = move.state.originKey
+        val target = move.target
+        backupJumpJob = scope.launch {
+            delay(250)
+            val playing = viewModel.playback.playingChannel?.key ?: current?.key
+            if (playing != origin) {
+                // An automatic backup switch got there first; do not fight it.
+                if (backupCycle?.cursorKey == target.key) backupCycle = null
+                backupJumpJob = null
+                return@launch
+            }
+            viewModel.preview(target)
+            backupJumpJob = null
+        }
+    }
+
     val poster by androidx.compose.runtime.produceState<String?>(initialValue = null, watchingTitle, current?.key, catchupSession?.recordingId, viewModel.matchFixes.collectAsState().value) {
         value = null
         // A recording: the poster Recordings showed (or found the same way), never a 24/7 or
@@ -988,6 +1092,8 @@ private fun LiveTvPlayerScreenContent(
                 }
                 true
             }
+            RemoteAction.NEXT_BACKUP -> { cycleBackup(forward = true); true }
+            RemoteAction.PREVIOUS_BACKUP -> { cycleBackup(forward = false); true }
             RemoteAction.NONE -> true
             else -> false
         }
@@ -1311,6 +1417,7 @@ private fun LiveTvPlayerScreenContent(
                                 }
                                 PanelControl.BACKUPS -> dialog = PlayerDialog.BACKUPS
                                 PanelControl.SPORTS -> openMultiview()
+                                PanelControl.WINDOW -> toSmallWindow?.invoke()
                                 PanelControl.NEXT_EPISODE -> viewModel.playback.nextSeriesEpisode()
                                 PanelControl.MORE -> openGear()
                                 PanelControl.TIMELINE, null -> Unit
@@ -1472,6 +1579,7 @@ private fun LiveTvPlayerScreenContent(
             aspectMode = aspectModeOf(settings.aspectMode),
             pictureShape = pictureShape
         )
+        if (!embedded) RadioPicture(viewModel.playback.player, current, current?.let { viewModel.currentProgram(it.key, now) }, settings.use24HourClock, Modifier.fillMaxSize())
 
         // Status in the middle of the screen. "Loading…" only for channels that are actually
         // slow to start (not the moment every channel change takes).

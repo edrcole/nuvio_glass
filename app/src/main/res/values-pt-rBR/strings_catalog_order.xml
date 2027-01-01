@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_order_show_disabled">Mostrar catálogos desativados</string>
+    <plurals name="catalog_order_disabled_hidden">
+        <item quantity="one">%d catálogo está desativado. Ative isto para trazê-lo de volta.</item>
+        <item quantity="many">%d catálogos estão desativados. Ative isto para trazer algum de volta.</item>
+        <item quantity="other">%d catálogos estão desativados. Ative isto para trazer algum de volta.</item>
+    </plurals>
+    <plurals name="catalog_order_disabled_shown">
+        <item quantity="one">%d catálogo está desativado. Ele está na lista abaixo.</item>
+        <item quantity="many">%d catálogos estão desativados. Eles estão na lista abaixo.</item>
+        <item quantity="other">%d catálogos estão desativados. Eles estão na lista abaixo.</item>
+    </plurals>
+</resources>

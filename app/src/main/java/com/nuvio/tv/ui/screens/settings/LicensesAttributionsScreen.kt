@@ -82,6 +82,7 @@ private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.
 private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
 private const val LibMpvAndroidUrl = "https://github.com/jarnedemeulemeester/libmpv-android"
+private const val DirectMuxUrl = "https://github.com/CRaulD/Nuvio-DirectMux"
 
 private sealed interface LicenseLogo {
     data class Drawable(@param:DrawableRes val resId: Int) : LicenseLogo
@@ -453,6 +454,11 @@ private fun playbackLicenseItems() = listOf(
         title = stringResource(R.string.licenses_attributions_libmpv_title),
         body = stringResource(R.string.licenses_attributions_libmpv_body),
         url = LibMpvAndroidUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_directmux_title),
+        body = stringResource(R.string.licenses_attributions_directmux_body),
+        url = DirectMuxUrl
     ),
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_audio_sync_title),

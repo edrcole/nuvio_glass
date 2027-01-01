@@ -21,28 +21,28 @@ public class ActionsService {
         Call<ActionResult> wrapper =
                 mActionsApi.setLike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Like", wrapper);
     }
 
     public void removeLike(String videoId) {
         Call<ActionResult> wrapper =
                 mActionsApi.removeLike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Unlike", wrapper);
     }
 
     public void setDislike(String videoId) {
         Call<ActionResult> wrapper =
                 mActionsApi.setDislike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Dislike", wrapper);
     }
 
     public void removeDislike(String videoId) {
         Call<ActionResult> wrapper =
                 mActionsApi.removeDislike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Remove dislike", wrapper);
     }
 
     /**
@@ -57,7 +57,7 @@ public class ActionsService {
         Call<ActionResult> wrapper =
                 mActionsApi.subscribe(ActionsApiHelper.getSubscribeActionQuery(channelId, params));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Subscribe", wrapper);
     }
 
     public void unsubscribe(String channelId) {
@@ -69,7 +69,16 @@ public class ActionsService {
         Call<ActionResult> wrapper =
                 mActionsApi.unsubscribe(ActionsApiHelper.getSubscribeActionQuery(channelId, null));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        requireResult("Unsubscribe", wrapper);
+    }
+
+    /** A write succeeds only when YouTube answers with a result; refusals and network errors throw. */
+    private static ActionResult requireResult(String action, Call<ActionResult> wrapper) {
+        ActionResult result = RetrofitHelper.getWithErrors(wrapper);
+        if (result == null) {
+            throw new IllegalStateException(action + " did not complete");
+        }
+        return result;
     }
 
     public void pauseWatchHistory() {

@@ -32,7 +32,7 @@
     <string name="settings_about_side_menu">Które strony są w menu bocznym i gdzie otwiera się aplikacja</string>
     <string name="settings_about_content_discovery">Dodatki, wtyczki i serwery mediów</string>
     <string name="settings_about_playback">Odtwarzacz, źródła, następne, dźwięk, napisy i wideo</string>
-    <string name="settings_about_remote_buttons">Co robi każdy przycisk na tym telewizorze</string>
+    <string name="settings_about_remote_buttons">Co robi każdy przycisk oraz telefony i zegarki używane jako pilot</string>
     <string name="settings_about_library">Pamięć i plakaty zapisanych tytułów</string>
     <string name="settings_about_live_tv">Playlisty, przewodnik, obraz i nagrania</string>
     <string name="settings_about_on_demand">Filmy i seriale twojego dostawcy</string>

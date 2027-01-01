@@ -19,9 +19,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.tv.material3.ButtonDefaults
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlin.math.roundToInt
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 /**
  * The speed test card for Play best. Three looks:
@@ -75,15 +81,42 @@ internal fun SpeedTestPrompt(
                 when {
                     running -> Unit
                     resultMbps == null -> {
-                        Button(onClick = onNotNow) {
+                        Button(onClick = onNotNow,
+                            colors = ButtonDefaults.colors(
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
+                        ) {
                             Text(stringResource(R.string.speed_test_prompt_not_now))
                         }
-                        Button(onClick = onRun) {
+                        Button(onClick = onRun,
+                            colors = ButtonDefaults.colors(
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
+                        ) {
                             Text(stringResource(R.string.speed_test_prompt_run))
                         }
                     }
                     else -> {
-                        Button(onClick = onContinue) {
+                        Button(onClick = onContinue,
+                            colors = ButtonDefaults.colors(
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
+                        ) {
                             Text(stringResource(R.string.speed_test_result_continue))
                         }
                     }

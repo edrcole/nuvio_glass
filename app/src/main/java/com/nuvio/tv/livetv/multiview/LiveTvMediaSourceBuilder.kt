@@ -84,6 +84,8 @@ internal class LiveTvMediaSourceBuilder(
     /** "Now playing" (channel name, logo) for the player's MediaSession: Android's media controls, Google Home. */
     private val mediaMetadata: androidx.media3.common.MediaMetadata? = null,
     private val customDts: Boolean = false,
+    /** Stop a progressive load whose answer is a playlist (see PlaylistAnswerDataSourceFactory). */
+    private val detectPlaylistAnswer: Boolean = false,
 ) {
     private fun captionExtractor(factory: DefaultHlsExtractorFactory): HlsExtractorFactory =
         if (observeCaptions) LiveCaptions.Hls(factory) else factory
@@ -122,7 +124,8 @@ internal class LiveTvMediaSourceBuilder(
         } else plainHeaders
         val baseHttp = httpFactoryOverride ?: stalkerPolicy?.httpFactory()
             ?: httpFactoryWithFallback(userAgent, requestHeaders, plainHeaders)
-        val http = httpDecorator?.invoke(baseHttp) ?: baseHttp
+        val routed = if (stalkerPolicy == null) com.nuvio.tv.livetv.player.XtreamMediaDataSourceFactory(baseHttp) else baseHttp
+        val http = httpDecorator?.invoke(routed) ?: routed
         val configuration = checkNotNull(item.localConfiguration)
         // Closed captions: TV channels usually carry them inside the video (CEA-608/708) without
         // announcing them, so the player never offered them and Subtitles only showed "Off".
@@ -156,7 +159,9 @@ internal class LiveTvMediaSourceBuilder(
                 (requireMediaPreparation && configuration.mimeType == null)) &&
             configuration.uri.scheme?.lowercase() in setOf("http", "https")
         val progressiveHttp = if (continuousTransport) ContinuousTsDataSourceFactory(http) else http
-        val transport = trackProgressiveHttp?.invoke(progressiveHttp) ?: progressiveHttp
+        val checkedHttp = if (detectPlaylistAnswer)
+            com.nuvio.tv.livetv.player.PlaylistAnswerDataSourceFactory(progressiveHttp) else progressiveHttp
+        val transport = trackProgressiveHttp?.invoke(checkedHttp) ?: checkedHttp
         val extractors = liveTsExtractors(observeCaptions, customDts)
         if (requireMediaPreparation &&
             Util.inferContentTypeForUriAndMimeType(configuration.uri, configuration.mimeType) == C.CONTENT_TYPE_OTHER

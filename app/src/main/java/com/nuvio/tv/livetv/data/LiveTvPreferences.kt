@@ -98,7 +98,7 @@ internal object SyncManifest {
         "id", "name", "url", "enabled", "enabledAt", "userAgent", "fallbackUserAgent", "useEmbeddedEpg",
         "xtreamServer", "xtreamUsername", "xtreamPassword", "linkServer", "linkUsername", "linkPassword",
         "vodInPlaylist", "catchupFormat", "dispatcharr", "lastUpdatedMs", "lastError", "channelCount",
-        "importVod", "importLive", "streamFormat", "serverTimezone", "catchupTimezone", "catchupNoHlsSince",
+        "importVod", "importLive", "streamFormat", "xtreamBackupHosts", "serverTimezone", "catchupTimezone", "catchupNoHlsSince",
         "logoSource", "guideShiftMinutes", "catchupShiftMinutes", "guidesOff", "sourceType", "addonType",
         "addonCatalog", "seriesId", "seriesType", "seriesPoster", "seriesAnchorMs", "seriesEntries", "stalkerConfig"
     )
@@ -310,7 +310,10 @@ class LiveTvPreferences @Inject constructor(
         val onDemandStreamsPosition = stringPreferencesKey("on_demand_streams_position")
         val onDemandAutoPlay = booleanPreferencesKey("on_demand_auto_play")
         val onDemandPlayDirect = booleanPreferencesKey("on_demand_play_direct")
-        val searchOrder = stringPreferencesKey("search_order")
+        // Before titles came first, every save also wrote the order nobody had picked.
+        val searchOrderBefore = stringPreferencesKey("search_order")
+        val searchOrder = stringPreferencesKey("search_order_2")
+        val searchEverything = booleanPreferencesKey("search_everything")
         val searchPreview = booleanPreferencesKey("search_preview")
         val searchResultsView = stringPreferencesKey("search_results_view")
         val onDemandAddonPosters = booleanPreferencesKey("on_demand_addon_posters")
@@ -352,7 +355,6 @@ class LiveTvPreferences @Inject constructor(
         val homeRowHidePlaceholders = booleanPreferencesKey("home_row_hide_placeholders")
         val homeRowOpensGuide = booleanPreferencesKey("home_row_opens_guide")
         val homeRowShowNext = booleanPreferencesKey("home_row_show_next_v2") // v2: default is now on
-        val homeRowCompact = booleanPreferencesKey("home_row_compact")
         val bufferSize = stringPreferencesKey("buffer_size")
         val groupSort = stringPreferencesKey("group_sort")
         val groupHoldJumpMs = intPreferencesKey("group_hold_jump_ms")
@@ -1099,7 +1101,8 @@ class LiveTvPreferences @Inject constructor(
             onDemandStreamsPosition = p[Keys.onDemandStreamsPosition] ?: d.onDemandStreamsPosition,
             onDemandAutoPlay = p[Keys.onDemandAutoPlay] ?: d.onDemandAutoPlay,
             onDemandPlayDirect = p[Keys.onDemandPlayDirect] ?: d.onDemandPlayDirect,
-            searchOrder = p[Keys.searchOrder] ?: d.searchOrder,
+            searchOrder = p[Keys.searchOrder] ?: p[Keys.searchOrderBefore]?.takeIf { it != "live,ondemand,catalog" } ?: d.searchOrder,
+            searchEverything = p[Keys.searchEverything] ?: d.searchEverything,
             searchPreview = p[Keys.searchPreview] ?: d.searchPreview,
             searchResultsView = p[Keys.searchResultsView] ?: d.searchResultsView,
             onDemandAddonPosters = p[Keys.onDemandAddonPosters] ?: d.onDemandAddonPosters,
@@ -1137,7 +1140,6 @@ class LiveTvPreferences @Inject constructor(
             homeRowHidePlaceholders = p[Keys.homeRowHidePlaceholders] ?: d.homeRowHidePlaceholders,
             homeRowOpensGuide = p[Keys.homeRowOpensGuide] ?: d.homeRowOpensGuide,
             homeRowShowNext = p[Keys.homeRowShowNext] ?: d.homeRowShowNext,
-            homeRowCompact = p[Keys.homeRowCompact] ?: d.homeRowCompact,
             bufferSize = p[Keys.bufferSize] ?: d.bufferSize,
             groupSort = p[Keys.groupSort] ?: d.groupSort,
             timeshiftEnabled = p[Keys.timeshiftEnabled] ?: d.timeshiftEnabled,
@@ -1763,6 +1765,7 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.onDemandAutoPlay] = s.onDemandAutoPlay
         p[Keys.onDemandPlayDirect] = s.onDemandPlayDirect
         p[Keys.searchOrder] = s.searchOrder
+        p[Keys.searchEverything] = s.searchEverything
         p[Keys.searchPreview] = s.searchPreview
         p[Keys.searchResultsView] = s.searchResultsView
         p[Keys.onDemandAddonPosters] = s.onDemandAddonPosters
@@ -1799,7 +1802,6 @@ class LiveTvPreferences @Inject constructor(
         p[Keys.homeRowHidePlaceholders] = s.homeRowHidePlaceholders
         p[Keys.homeRowOpensGuide] = s.homeRowOpensGuide
         p[Keys.homeRowShowNext] = s.homeRowShowNext
-        p[Keys.homeRowCompact] = s.homeRowCompact
         p[Keys.bufferSize] = s.bufferSize
         p[Keys.groupSort] = s.groupSort
         p[Keys.groupHoldJumpMs] = s.groupHoldJumpMs
@@ -2165,20 +2167,23 @@ class LiveTvPreferences @Inject constructor(
     }
 
     /**
-     * Takes out everything kept for channels and groups of playlists that no longer exist: hidden
+     * Takes out everything kept for channels and groups of the deleted playlists [deletedIds]: hidden
      * groups and channels, favorites, recents, custom groups' channels, channel copies and orders,
      * group order, reminders, renames and per-channel choices, for every profile. Deleting a
      * playlist used to leave all of it behind (hundreds of hidden groups still listed in
      * Settings, custom groups counting channels that were gone).
+     *
+     * Never "every playlist this device doesn't have": with playlists left out of sync, another
+     * device's favorites are for playlists only it has, and taking them out here wiped them there.
      *
      * Only what clearly belongs to a deleted playlist goes: channel keys start with the
      * playlist's id ("<id>|…") and its group ids with "<id>::" when there is more than one
      * playlist. Group names without a playlist id (a single playlist's) can't be told apart and
      * are left alone. Returns how many entries were taken out.
      */
-    suspend fun forgetDeletedPlaylists(existingIds: Set<String>): Int {
+    suspend fun forgetDeletedPlaylists(deletedIds: Set<String>): Int {
         var removed = 0
-        fun deadOwner(owner: String) = owner.isNotEmpty() && owner !in existingIds && PLAYLIST_ID.matches(owner)
+        fun deadOwner(owner: String) = owner in deletedIds
         fun deadChannel(key: String) = deadOwner(key.substringBefore('|', ""))
         fun deadGroup(id: String) = deadOwner(id.substringBefore("::", ""))
         fun <T> keep(list: List<T>, dead: (T) -> Boolean): List<T> = list.filterNot(dead).also { removed += list.size - it.size }
@@ -2887,14 +2892,18 @@ class LiveTvPreferences @Inject constructor(
                                     // blank, so the test is isSeries, not an entry list.
                                     val senderWritesSeries = manifest != null &&
                                         SyncManifest.SERIES_FIELDS.all { it in manifest.playlistFields }
+                                    // The same for backup servers: a sender that doesn't know them keeps this TV's.
+                                    val sent = if (manifest?.playlistFields?.contains("xtreamBackupHosts") == true ||
+                                        l.xtreamServer != r.xtreamServer || l.xtreamUsername != r.xtreamUsername
+                                    ) r else r.copy(xtreamBackupHosts = l.xtreamBackupHosts)
                                     val base = if (!senderWritesSeries && l.isSeries) {
-                                        r.copy(
+                                        sent.copy(
                                             seriesId = l.seriesId, seriesType = l.seriesType, seriesPoster = l.seriesPoster,
                                             seriesAnchorMs = l.seriesAnchorMs, seriesEntries = l.seriesEntries
                                         )
-                                    } else r
+                                    } else sent
                                     if (l.url != base.url || l.xtreamServer != base.xtreamServer || l.xtreamUsername != base.xtreamUsername ||
-                                        l.xtreamPassword != base.xtreamPassword || l.sourceType != base.sourceType || l.stalkerConfig != base.stalkerConfig || l.userAgent != base.userAgent || l.streamFormat != base.streamFormat ||
+                                        l.xtreamPassword != base.xtreamPassword || l.xtreamBackupHosts != base.xtreamBackupHosts || l.sourceType != base.sourceType || l.stalkerConfig != base.stalkerConfig || l.userAgent != base.userAgent || l.streamFormat != base.streamFormat ||
                                         l.seriesId != base.seriesId || l.seriesAnchorMs != base.seriesAnchorMs || l.seriesType != base.seriesType || l.seriesEntries != base.seriesEntries
                                     ) changed += r.id
                                     val switch = localPlaylists[r.id]?.let { l ->
@@ -2993,6 +3002,9 @@ class LiveTvPreferences @Inject constructor(
                     xtreamServer = o.optString("xtreamServer"),
                     xtreamUsername = o.optString("xtreamUsername"),
                     xtreamPassword = o.optString("xtreamPassword"),
+                    xtreamBackupHosts = o.optJSONArray("xtreamBackupHosts")?.let { hosts ->
+                        (0 until hosts.length()).map { hosts.optString(it) }.filter { it.isNotBlank() }
+                    }.orEmpty(),
                     lastUpdatedMs = o.optLong("lastUpdatedMs"),
                     lastError = o.optString("lastError").ifBlank { null },
                     channelCount = o.optInt("channelCount"),
@@ -3056,6 +3068,7 @@ class LiveTvPreferences @Inject constructor(
                     .put("guideShiftMinutes", s.guideShiftMinutes)
                     .put("catchupShiftMinutes", s.catchupShiftMinutes)
                     .apply {
+                        if (s.xtreamBackupHosts.isNotEmpty()) put("xtreamBackupHosts", JSONArray(s.xtreamBackupHosts))
                         if (s.guidesOff.isNotEmpty()) put("guidesOff", JSONArray(s.guidesOff.sorted()))
                         val type = if (s.isStalker) "stalker" else s.sourceType
                         if (type.isNotBlank()) put("sourceType", type)
@@ -3207,11 +3220,10 @@ class LiveTvPreferences @Inject constructor(
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
         private val SYNC_EXCLUDED_BASE = setOf("detect_recording_commercials", "last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage", "remote_buttons_v1", "custom_channels_wake",
+            com.nuvio.tv.kids.KidsDrive.KEY,
             // Written by the Drive sync itself, to their own encrypted store (UsenetSync).
             com.nuvio.tv.core.usenet.UsenetSync.SERVERS, com.nuvio.tv.core.usenet.UsenetSync.INDEXERS)
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
-        /** A playlist id (they are random UUIDs). */
-        private val PLAYLIST_ID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
         /** Also matches each profile's own copy ("recent_p2"). */
         val SYNC_EXCLUDED = object : AbstractSet<String>() {
             override val size get() = SYNC_EXCLUDED_BASE.size
@@ -3383,6 +3395,10 @@ class LiveTvPreferences @Inject constructor(
     }
 
     /** Moves [groupId] within [currentOrder] (the order currently shown) and saves the result. */
+    suspend fun replaceGroupOrder(order: List<String>) {
+        store.edit { it[my(Keys.groupOrder)] = encodeStringList(order) }
+    }
+
     suspend fun moveGroup(groupId: String, delta: Int, currentOrder: List<String>) {
         val order = currentOrder.toMutableList()
         val i = order.indexOf(groupId)

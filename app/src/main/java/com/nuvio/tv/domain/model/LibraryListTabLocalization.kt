@@ -14,6 +14,7 @@ fun LibraryListTab.localizedMembershipTitle(): String {
         TrackingProviderId.MDBLIST -> stringResource(R.string.mdblist_name)
         TrackingProviderId.WETRAKR -> stringResource(R.string.wetrakr_name)
         TrackingProviderId.ANILIST -> stringResource(R.string.anilist_name)
+        TrackingProviderId.FLOPPY -> stringResource(R.string.floppy_name)
         null -> null
     }
     return provider?.let { "$it · ${localizedTitle()}" } ?: localizedTitle()

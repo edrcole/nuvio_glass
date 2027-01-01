@@ -60,6 +60,10 @@ internal fun liveLinkAs(url: String, form: LiveLinkForm): String? {
     return host + (if (form.short) "/" else "/live/") + channel + form.ending + url.substring(path.length)
 }
 
+/** The provider's own id for the channel, from its live link; null when it isn't a full live link. */
+internal fun liveStreamId(url: String): String? =
+    liveEndpoint.find(url.substringBefore('?'))?.groupValues?.get(2)?.substringAfterLast('/')
+
 /** Which form of the channel link [url] is [playing]; null when it is none of them. */
 internal fun liveLinkForm(url: String, playing: String): LiveLinkForm? =
     LiveLinkForm.entries.firstOrNull { liveLinkAs(url, it) == playing }

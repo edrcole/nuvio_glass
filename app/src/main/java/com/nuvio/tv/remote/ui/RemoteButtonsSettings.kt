@@ -88,6 +88,7 @@ import com.nuvio.tv.ui.screens.settings.SettingsPickerOption
 import com.nuvio.tv.ui.screens.settings.SettingsSingleChoiceDialog
 import com.nuvio.tv.ui.screens.settings.settingsParts
 import com.nuvio.tv.ui.screens.settings.settingsRowShape
+import com.nuvio.tv.link.ui.watchLinkRows
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -147,6 +148,7 @@ fun RemoteButtonsSettingsContent(
     // On the Settings page each button is one box, and what it does opens on the right.
     val onSettingsPage = LocalSettingsHost.current != null
     var openButton by remember { mutableStateOf<RemoteButton?>(null) }
+    var openGroup by remember { mutableStateOf<RemoteButtonGroup?>(null) }
     var pickScreen by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
@@ -176,6 +178,8 @@ fun RemoteButtonsSettingsContent(
         null -> null
     }
 
+    fun isChanged(button: RemoteButton) =
+        configuration.bindings.any { it.screen == screen && it.button.canonical() == button.canonical() }
     fun actionTitle(action: RemoteAction?, target: RemoteScreen, press: RemotePress, button: RemoteButton): String = when {
         action != null -> context.getString(action.titleRes(target))
         press == RemotePress.ONCE -> navigationTitle(target, button)?.let(context::getString) ?: context.getString(R.string.remote_buttons_normal)
@@ -422,12 +426,34 @@ fun RemoteButtonsSettingsContent(
         focusTarget = null
     }
 
+    val watch = viewModel.watch
+    val watchOn by watch.on.collectAsStateWithLifecycle()
+    val watchPortTaken by watch.portTaken.collectAsStateWithLifecycle()
+    val watchKnown by watch.known.collectAsStateWithLifecycle()
+    var removing by remember { mutableStateOf<com.nuvio.tv.link.WatchRemote.Known?>(null) }
+
+    removing?.let { gone ->
+        com.nuvio.tv.link.ui.WatchRemoveDialog(gone.name, { watch.forget(gone.id); removing = null }, { removing = null })
+    }
+    val installer = viewModel.watchInstaller
+    val watchUpdate by installer.update.collectAsStateWithLifecycle()
+    var installing by remember { mutableStateOf(false) }
+    if (onSettingsPage) LaunchedEffect(Unit) { installer.checkUpdate() }
+    if (installing) com.nuvio.tv.link.ui.WatchInstallDialog(installer) { installing = false }
+    var showingQr by remember { mutableStateOf(false) }
+    if (showingQr) com.nuvio.tv.link.ui.WatchQrDialog(watch) { showingQr = false }
     if (onSettingsPage) SettingsPageList(
         sections = settingsParts(
-            "buttons" to SettingsPart(stringResource(R.string.remote_buttons_list), stringResource(R.string.remote_buttons_subtitle)),
-            "more" to SettingsPart(stringResource(R.string.remote_buttons_more))
+            "link" to SettingsPart(stringResource(R.string.watch_link_title), stringResource(R.string.watch_link_help), heading = true),
+            "buttons" to SettingsPart(stringResource(R.string.remote_buttons_list), stringResource(R.string.remote_buttons_subtitle), heading = true),
+            "find" to SettingsPart(stringResource(R.string.remote_find_fix), heading = true)
         )
     ) {
+        watchLinkRows(watchOn, watchPortTaken, watchKnown, { watch.setOn(!watchOn) }, watch::address,
+            onInstall = if (!installer.available) null else { { installer.open(); installing = true } },
+            updateFor = watchUpdate?.name, onUpdate = { watchUpdate?.let { installer.startUpdate(it); installing = true } },
+            onQr = { showingQr = true }
+        ) { removing = it }
         item(key = "buttons") {
             SettingsActionRow(
                 title = stringResource(R.string.remote_buttons_where),
@@ -436,6 +462,20 @@ fun RemoteButtonsSettingsContent(
                 onClick = { pickScreen = true },
                 modifier = Modifier.focusRequester(firstFocus).testTag("remote_where")
             )
+        }
+        RemoteButtonGroup.entries.forEach { group ->
+            val own = buttons.filter { groupOf(it) == group }
+            if (own.isNotEmpty()) item(key = "group_${group.name}") {
+                val changed = own.count(::isChanged)
+                SettingsActionRow(
+                    title = stringResource(group.title),
+                    subtitle = own.joinToString(", ") { remoteButtonName(context, it, configuration) },
+                    value = if (changed > 0) stringResource(R.string.remote_group_changed, changed) else null,
+                    enabled = !state.loading,
+                    onClick = { openGroup = group },
+                    modifier = Modifier.testTag("remote_group_${group.name}")
+                )
+            }
         }
         item(key = "find") {
             SettingsActionRow(
@@ -465,25 +505,8 @@ fun RemoteButtonsSettingsContent(
                     style = MaterialTheme.typography.bodySmall)
             }
         }
-        items(buttons, key = { it.identity }) { button ->
-            fun doing(press: RemotePress) =
-                actionTitle(RemoteCatalog.effectiveAction(configuration, screen, press, button, defaults), screen, press, button)
-            val changed = configuration.bindings.any { it.screen == screen && it.button.canonical() == button.canonical() }
-            SettingsActionRow(
-                title = remoteButtonName(context, button, configuration),
-                subtitle = listOfNotNull(
-                    stringResource(R.string.remote_press_once) + ": " + doing(RemotePress.ONCE),
-                    stringResource(R.string.remote_press_hold) + ": " + doing(RemotePress.HOLD),
-                    if (changed) stringResource(R.string.remote_buttons_changed) else null
-                ).joinToString("\n"),
-                value = doing(RemotePress.ONCE),
-                enabled = !state.loading && !RemoteCatalog.isProtected(screen, button),
-                onClick = { openButton = button },
-                modifier = Modifier.testTag("remote_button_${button.keyCode}")
-            )
-        }
         item(key = "more") {
-            SettingsGroupCard(title = stringResource(R.string.remote_buttons_more)) {
+            SettingsGroupCard {
                 SettingsActionRow(
                     title = stringResource(R.string.remote_guide_check_buttons), subtitle = null, leadingIcon = Icons.Default.Rule,
                     onClick = { pane = GuidePane.CHECK }, modifier = Modifier.testTag("remote_check")
@@ -608,6 +631,34 @@ fun RemoteButtonsSettingsContent(
         onOptionSelected = { screen = it; status = null; pickScreen = false },
         onDismiss = { pickScreen = false }
     )
+    openGroup?.let { group ->
+        NuvioDialog(
+            onDismiss = { openGroup = null },
+            title = stringResource(group.title),
+            subtitle = stringResource(screen.titleRes()),
+            suppressFirstKeyUp = false,
+            compact = true
+        ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+                items(buttons.filter { groupOf(it) == group }, key = { it.identity }) { button ->
+                    fun doing(press: RemotePress) =
+                        actionTitle(RemoteCatalog.effectiveAction(configuration, screen, press, button, defaults), screen, press, button)
+                    SettingsActionRow(
+                        title = remoteButtonName(context, button, configuration),
+                        subtitle = listOfNotNull(
+                            stringResource(R.string.remote_press_once) + ": " + doing(RemotePress.ONCE),
+                            stringResource(R.string.remote_press_hold) + ": " + doing(RemotePress.HOLD),
+                            if (isChanged(button)) stringResource(R.string.remote_buttons_changed) else null
+                        ).joinToString("\n"),
+                        value = doing(RemotePress.ONCE),
+                        enabled = !state.loading && !RemoteCatalog.isProtected(screen, button),
+                        onClick = { openButton = button },
+                        modifier = Modifier.testTag("remote_button_${button.keyCode}")
+                    )
+                }
+            }
+        }
+    }
     openButton?.let { button ->
         NuvioDialog(
             onDismiss = { openButton = null },

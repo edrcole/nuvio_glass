@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Fernbedienung per Handy und Uhr</string>
+    <string name="watch_link_help">Ein Handy oder eine Uhr in deinem Heimnetz kann diesen TV steuern. Neue Geräte müssen zuerst einen Code eingeben, der auf diesem Bildschirm erscheint.</string>
+    <string name="watch_link_address">TV-Adresse</string>
+    <string name="watch_link_address_help">Handy oder Uhr finden diesen TV von selbst. Falls nicht, gib diese Adresse dort ein.</string>
+    <string name="watch_link_unavailable">Nicht verfügbar</string>
+    <string name="watch_link_taken_help">Eine andere App auf diesem TV nutzt die Verbindung, die Handy oder Uhr brauchen. Schließe sie und schalte dies dann aus und wieder ein.</string>
+    <string name="watch_link_connected">Verbundene Handys und Uhren</string>
+    <string name="watch_link_none">Noch nichts verbunden. Öffne Nuvio One auf dem Handy oder der Uhr und wähle diesen TV.</string>
+    <string name="watch_link_now">Jetzt verbunden</string>
+    <string name="watch_link_last">Zuletzt verwendet: %1$s</string>
+    <string name="watch_link_remove_help">Nach dem Entfernen kann es diesen TV erst wieder steuern, wenn ein neuer Code eingegeben wurde.</string>
+    <string name="watch_link_remove_title">%1$s entfernen?</string>
+    <string name="watch_link_remove_message">Dieser TV lässt sich damit erst wieder steuern, wenn ein neuer Code eingegeben wurde.</string>
+    <string name="watch_link_remove">Entfernen</string>
+    <string name="watch_link_keep">Behalten</string>
+    <string name="watch_link_ask">%1$s verbinden?</string>
+    <string name="watch_link_enter">Gib diesen Code auf dem Handy oder der Uhr ein.</string>
+    <string name="watch_link_wrong">Der Code stimmt nicht. Verbleibende Versuche: %1$d</string>
+    <string name="watch_link_refuse">Nicht verbinden</string>
+    <string name="watch_link_done">%1$s ist verbunden</string>
+    <string name="watch_link_done_help">Dieser TV lässt sich jetzt damit steuern.</string>
+    <string name="watch_web_row">Mit einem QR-Code verbinden</string>
+    <string name="watch_web_row_help">Öffnet die Fernbedienung im Browser des Handys, ohne App-Installation.</string>
+    <string name="watch_web_title">Handy oder Tablet verbinden</string>
+    <string name="watch_web_steps">Scanne das mit der Kamera des Handys. Die Fernbedienung öffnet sich im Browser.</string>
+    <string name="watch_web_home">Scanne das mit der Kamera deines Handys. Die Seite führt dich durch die Einrichtung.</string>
+    <string name="watch_web_app">Ist Nuvio One auf dem Handy? Dann öffne dort die TV-Fernbedienung.</string>
+    <string name="watch_web_wifi">Das Handy muss im selben WLAN sein. Es funktioniert, solange Nuvio One auf diesem Fernseher geöffnet ist.</string>
+    <string name="watch_web_address_help">Für die TV-Fernbedienung auf dem Handy. Drücke OK für einen QR-Code.</string>
+    <string name="watch_web_show">QR-Code anzeigen</string>
+</resources>

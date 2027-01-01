@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_external_source_choose">Audio aus anderer Quelle</string>
+    <string name="audio_external_source_choose_help">Andere Sprache oder besserer Ton</string>
+    <string name="audio_external_source_other">Andere Quelle wählen</string>
+    <string name="audio_in_this_video">In diesem Video</string>
+    <string name="audio_from_other_source">Aus anderer Quelle: %1$s</string>
+    <string name="audio_external_source_all">Alle</string>
+    <string name="audio_external_source_no_language">Sprache nicht angegeben</string>
+    <string name="audio_external_source_same_version">Gleiche Version</string>
+    <string name="audio_external_source_getting">Der Ton wird geholt. Dein Video läuft weiter.</string>
+    <string name="audio_external_source_not_opened">Konnte nicht geöffnet werden. Versuche eine andere.</string>
+    <string name="audio_external_source_looking">Quellen werden gesucht...</string>
+    <string name="audio_external_source_none">Keine Quellen mit nutzbarem Ton gefunden.</string>
+    <string name="audio_auto_sync">Automatisch synchronisieren</string>
+    <string name="audio_auto_sync_help">Passt ihn an den eigenen Ton des Videos an</string>
+    <string name="audio_auto_sync_running">Die beiden Tonspuren werden verglichen...</string>
+    <string name="audio_auto_sync_matched">Abgeglichen. Um %1$d ms verschoben.</string>
+    <string name="audio_auto_sync_failed">Abgleich nicht möglich. Stelle es von Hand ein.</string>
+    <string name="audio_merge_length_warning_shorter">Diese Quelle ist %1$s kürzer als dein Video, daher kann der Ton auseinanderlaufen. Eine Quelle mit „Gleiche Version“ passt besser.</string>
+    <string name="audio_merge_length_warning_longer">Diese Quelle ist %1$s länger als dein Video, daher kann der Ton auseinanderlaufen. Eine Quelle mit „Gleiche Version“ passt besser.</string>
+    <plurals name="audio_external_source_left_out">
+        <item quantity="one">%1$d Link wird nicht angezeigt, weil sein Ton nicht einzeln nutzbar ist (Torrents, Livestreams).</item>
+        <item quantity="other">%1$d Links werden nicht angezeigt, weil ihr Ton nicht einzeln nutzbar ist (Torrents, Livestreams).</item>
+    </plurals>
+    <string name="audio_external_source_addon">Externes Audio</string>
+    <string name="audio_external_source_failed">Diese Audioquelle konnte nicht abgespielt werden. Das eigene Audio dieses Videos wird verwendet.</string>
+    <string name="audio_external_source_unsupported">Diese Quelle kann mit dem aktiven Player nicht als Audio verwendet werden. Verwende eine gewöhnliche Videodatei mit dem Standardplayer.</string>
+    <string name="licenses_attributions_directmux_title">Nuvio-DirectMux</string>
+    <string name="licenses_attributions_directmux_body">Unterstützung für getrennte Audioquellen angepasst von Nuvio-DirectMux von CRaulD, verwendet unter der GNU General Public License v3.0 und für Nuvio TV geändert.</string>
+    <string name="audio_external_source_surround">5.1 oder 7.1</string>
+    <string name="audio_external_source_stereo">Stereo</string>
+    <string name="audio_external_source_lossless">Verlustfrei</string>
+    <string name="audio_external_source_every">Alle %1$d Quellen anzeigen</string>
+    <string name="audio_external_source_every_help">Weitere Kopien mit gleichen Sprachen und gleichem Ton</string>
+    <string name="audio_external_source_clear">Filter löschen</string>
+    <string name="audio_external_source_no_match">Keine Quelle passt zu diesen Filtern.</string>
+    <string name="audio_external_source_not_in_it">Diese Quelle hat doch keinen Ton in dieser Sprache: %1$s. Vorhanden: %2$s.</string>
+    <string name="audio_external_source_unnamed">Diese Quelle nennt %1$s, hat aber nicht für alle Sprachen Ton und gibt nicht an, welche vorhanden ist.</string>
+</resources>

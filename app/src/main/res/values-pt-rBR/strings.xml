@@ -1502,7 +1502,7 @@
     <string name="trakt_description">Sincronize sua Biblioteca, progresso, histórico de assistidos e listas pessoais com o Trakt.</string>
     <string name="trakt_connected_as">Conectado como %1$s</string>
     <string name="trakt_account_login">Login da Conta</string>
-    <string name="trakt_awaiting_instruction">Acesse trakt.tv/activate e insira este código:</string>
+    <string name="trakt_awaiting_instruction">Acesse auth.trakt.tv/activate e insira este código:</string>
     <string name="trakt_waiting_approval">Aguardando aprovação…</string>
     <string name="qr_login_approved">Login aprovado. Finalizando acesso…</string>
     <string name="qr_login_pending">Aguardando aprovação no seu celular…</string>
@@ -1950,7 +1950,7 @@
     <string name="audio_dialog_tab_mix">Mixagem</string>
     <string name="audio_delay_label">Atraso de áudio</string>
     <string name="audio_delay_range">Intervalo: %1$.2fs a %2$.2fs</string>
-    <string name="audio_mix_label">Amplificação (PCM)</string>
+    <string name="audio_mix_label">Reforço de volume</string>
     <string name="audio_mix_value_db">%1$d dB</string>
     <string name="audio_mix_persist_on">Persistir entre sessões: ATIVADO</string>
     <string name="audio_mix_persist_off">Persistir entre sessões: DESATIVADO</string>
@@ -2512,7 +2512,7 @@
     <string name="trakt_error_public_request_failed">Falha na requisição ao Trakt</string>
     <string name="trakt_error_list_not_found_or_private">Lista do Trakt não encontrada ou não é pública</string>
     <string name="trakt_error_rate_limit_reached">Limite de taxa do Trakt atingido</string>
-    <string name="trakt_status_enter_activation_code">Insira o código em trakt.tv/activate</string>
+    <string name="trakt_status_enter_activation_code">Insira o código em auth.trakt.tv/activate</string>
     <string name="trakt_status_syncing">Sincronizando...</string>
     <string name="trakt_status_sync_completed">Sincronização concluída</string>
     <string name="trakt_status_disconnected">Desconectado do Trakt</string>
@@ -3587,10 +3587,9 @@
     <string name="play_best_addon_order_title">Seguir sempre a ordem dos add-ons</string>
     <string name="play_best_addon_order_subtitle">Ligado: a escolha vem sempre do seu primeiro add-on com links. Desligado: vence um link claramente melhor de outro add-on.</string>
     <string name="play_best_waiting">Aguardando os últimos add-ons. Pressione de novo para reproduzir agora.</string>
-    <string name="lighter_link_title">Este link fica carregando</string>
-    <string name="lighter_link_body">Há um menor que deve rodar melhor. Ele começa do mesmo ponto.</string>
-    <string name="lighter_link_body_detail">Um menor deve rodar melhor, do mesmo ponto: %1$s</string>
-    <string name="lighter_link_switch">Trocar link</string>
+    <string name="play_best_moved_on">Essa fonte não estava pronta. Reproduzindo a próxima melhor.</string>
+    <string name="play_best_lighter">Essa fonte ficava carregando. Trocada por uma mais leve.</string>
+    <string name="play_best_lighter_in_sources">Esta fonte fica carregando. Há uma mais leve em Fontes.</string>
     <string name="detail_best_searching">Procurando a melhor fonte\u2026</string>
     <string name="detail_best_none">Nenhuma fonte encontrada ainda</string>
     <string name="detail_best_found">Melhor fonte: %1$s</string>
@@ -3637,8 +3636,6 @@
     <string name="sub_shadow_size">Tamanho da sombra</string>
     <string name="sub_reset_appearance">Redefinir aparência</string>
     <string name="layout_tile_size">Tamanho do bloco</string>
-    <string name="layout_live_tv_row_width">Largura da fileira de TV ao vivo</string>
-    <string name="layout_upcoming_row_width">Largura da fileira de Próximos</string>
     <string name="layout_upcoming_row_enabled">Mostrar fileira de Próximos</string>
     <string name="layout_upcoming_row_enabled_sub">Mostra ou oculta toda a fileira de Próximos na tela inicial.</string>
     <string name="appearance_section_scaling">Escalonamento da seção</string>
@@ -3813,10 +3810,6 @@
     <string name="curio_level_title_7">Cinéfilo</string>
     <string name="curio_level_title_8">Conhecedor do Curio</string>
     <string name="curio_level_title_9">Lenda do sofá</string>
-    <string name="dead_link_title">Este link não está funcionando</string>
-    <string name="dead_link_body">Parou depois de alguns minutos, então parece ser um espaço reservado. Ele não será escolhido novamente.</string>
-    <string name="dead_link_play_next_best">Reproduzir próxima melhor correspondência</string>
-    <string name="dead_link_keep_watching">Continuar assistindo</string>
     <string name="library_empty_title">Nenhum item para exibir</string>
     <string name="library_empty_local_hint">Altere seus filtros ou comece a salvar seus favoritos para vê-los aqui</string>
     <string name="library_empty_trakt_hint">Altere seus filtros ou use + nos detalhes para adicionar itens à lista de acompanhamento ou às listas</string>
@@ -4129,4 +4122,26 @@
     <string name="performance_offer_text">Ativar o Modo de desempenho para uma navegação mais fluida? O visual fica mais simples e as linhas longas da Tela inicial terminam com Ver tudo. Tudo continua funcionando. Você pode mudar isso a qualquer momento em Configurações, em Avançado.</string>
     <string name="performance_offer_yes">Ativar</string>
     <string name="performance_offer_no">Agora não</string>
+    <string name="watch_no_channel">Nenhum canal aqui transmite este jogo.</string>
+    <string name="watch_no_highlights">Ainda não há melhores momentos.</string>
+    <string name="watch_multi_full">A multitela está cheia.</string>
+    <string name="music_menu_go_album">Ir para o álbum</string>
+    <string name="music_menu_go_artist">Ir para o artista</string>
+    <string name="music_menu_no_page">Esta música não tem uma página para abrir.</string>
+    <string name="music_liked_sort_button">Ordenar: %1$s</string>
+    <string name="music_liked_sort_heading">Ordenar músicas curtidas</string>
+    <string name="music_liked_sort_hint">Pressione OK na opção em uso para inverter a ordem.</string>
+    <string name="music_liked_sort_recent">Curtidas recentemente</string>
+    <string name="music_liked_sort_title">Título</string>
+    <string name="music_liked_sort_artist">Artista</string>
+    <string name="music_liked_sort_album">Álbum</string>
+    <string name="music_liked_sort_asc">A a Z</string>
+    <string name="music_liked_sort_desc">Z a A</string>
+    <string name="music_liked_sort_newest">Mais recentes primeiro</string>
+    <string name="music_liked_sort_oldest">Mais antigas primeiro</string>
+    <string name="music_liked_filter_button">Mostrar: %1$s</string>
+    <string name="music_liked_filter_heading">Mostrar</string>
+    <string name="music_liked_filter_all">Todas as músicas</string>
+    <string name="music_liked_filter_downloaded">Baixadas</string>
+    <string name="music_liked_filter_none">Nenhuma música curtida corresponde a este filtro.</string>
 </resources>

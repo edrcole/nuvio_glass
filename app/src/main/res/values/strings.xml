@@ -1063,10 +1063,9 @@
     <string name="play_best_addon_order_title">Always follow add-on order</string>
     <string name="play_best_addon_order_subtitle">On: Play best always takes its pick from your first add-on that has links. Off: a clearly better link from a lower add-on wins.</string>
     <string name="play_best_waiting">Waiting for the last add-ons. Press again to play now.</string>
-    <string name="lighter_link_title">This link keeps buffering</string>
-    <string name="lighter_link_body">There\'s a smaller one that should play more smoothly. It starts from the same spot.</string>
-    <string name="lighter_link_body_detail">A smaller one should play more smoothly, from the same spot: %1$s</string>
-    <string name="lighter_link_switch">Switch link</string>
+    <string name="play_best_moved_on">That source wasn\'t ready. Playing the next best one.</string>
+    <string name="play_best_lighter">That source kept buffering. Switched to a lighter one.</string>
+    <string name="play_best_lighter_in_sources">This source keeps buffering. There\'s a lighter one in Sources.</string>
     <string name="detail_best_searching">Finding the best source\u2026</string>
     <string name="detail_best_none">No sources found yet</string>
     <string name="detail_best_found">Best source: %1$s</string>
@@ -1274,8 +1273,6 @@
     <string name="layout_section_home">Home Layout</string>
     <string name="layout_section_home_desc">Choose structure and hero source.</string>
     <string name="layout_tile_size">Tile Size</string>
-    <string name="layout_live_tv_row_width">Live TV Row Width</string>
-    <string name="layout_upcoming_row_width">Upcoming Row Width</string>
     <string name="layout_upcoming_row_enabled">Show Upcoming Row</string>
     <string name="layout_upcoming_row_enabled_sub">Show or hide the entire Upcoming row on Home.</string>
     <string name="appearance_section_scaling">Section scaling</string>
@@ -1813,7 +1810,7 @@
     <string name="trakt_description">Sync your watchlist, watch progress, continue watching, scrobbles, and personal lists with Trakt.</string>
     <string name="trakt_connected_as">Connected as %1$s</string>
     <string name="trakt_account_login">Account Login</string>
-    <string name="trakt_awaiting_instruction">Go to trakt.tv/activate and enter this code:</string>
+    <string name="trakt_awaiting_instruction">Go to auth.trakt.tv/activate and enter this code:</string>
     <string name="trakt_waiting_approval">Waiting for approval…</string>
     <string name="qr_login_approved">Login approved. Finishing sign in…</string>
     <string name="qr_login_pending">Waiting for approval on your phone…</string>
@@ -2283,7 +2280,7 @@
     <string name="audio_dialog_tab_mix">Mix</string>
     <string name="audio_delay_label">Audio Delay</string>
     <string name="audio_delay_range">Range: %1$.2fs to %2$.2fs</string>
-    <string name="audio_mix_label">Amplification (PCM)</string>
+    <string name="audio_mix_label">Volume Boost</string>
     <string name="audio_mix_value_db">%1$d dB</string>
     <string name="audio_mix_persist_on">Persist between sessions: ON</string>
     <string name="audio_mix_persist_off">Persist between sessions: OFF</string>
@@ -2478,10 +2475,6 @@
     <string name="still_watching_title">Are you still watching?</string>
     <string name="still_watching_continue">Play</string>
     <string name="still_watching_exit">Exit</string>
-    <string name="dead_link_title">This link isn\'t working</string>
-    <string name="dead_link_body">It stopped after a few minutes, so it looks like a placeholder. It won\'t be picked again.</string>
-    <string name="dead_link_play_next_best">Play next best match</string>
-    <string name="dead_link_keep_watching">Keep watching</string>
     <string name="still_watching_countdown">Stopping in %1$d</string>
     <string name="still_watching_setting_title">Are You Still Watching?</string>
     <string name="still_watching_setting_sub">Prompt after consecutive auto-played episodes.</string>
@@ -2981,7 +2974,7 @@
     <string name="trakt_error_public_request_failed">Trakt request failed</string>
     <string name="trakt_error_list_not_found_or_private">Trakt list not found or not public</string>
     <string name="trakt_error_rate_limit_reached">Trakt rate limit reached</string>
-    <string name="trakt_status_enter_activation_code">Enter code on trakt.tv/activate</string>
+    <string name="trakt_status_enter_activation_code">Enter code on auth.trakt.tv/activate</string>
     <string name="trakt_status_syncing">Syncing...</string>
     <string name="trakt_status_sync_completed">Sync completed</string>
     <string name="trakt_status_disconnected">Disconnected from Trakt</string>
@@ -4132,4 +4125,26 @@
     <string name="performance_offer_text">Turn on Performance mode for smoother browsing? Visuals get plainer and long Home rows end with See All. Everything still works. You can change this any time in Settings, under Advanced.</string>
     <string name="performance_offer_yes">Turn on</string>
     <string name="performance_offer_no">Not now</string>
+    <string name="watch_no_channel">No channel here shows this game.</string>
+    <string name="watch_no_highlights">No highlights yet.</string>
+    <string name="watch_multi_full">Multiview is full.</string>
+    <string name="music_menu_go_album">Go to album</string>
+    <string name="music_menu_go_artist">Go to artist</string>
+    <string name="music_menu_no_page">This song has no page to open.</string>
+    <string name="music_liked_sort_button">Sort: %1$s</string>
+    <string name="music_liked_sort_heading">Sort liked songs</string>
+    <string name="music_liked_sort_hint">Press OK on the one in use to turn it round.</string>
+    <string name="music_liked_sort_recent">Recently liked</string>
+    <string name="music_liked_sort_title">Song name</string>
+    <string name="music_liked_sort_artist">Artist</string>
+    <string name="music_liked_sort_album">Album</string>
+    <string name="music_liked_sort_asc">A to Z</string>
+    <string name="music_liked_sort_desc">Z to A</string>
+    <string name="music_liked_sort_newest">Newest first</string>
+    <string name="music_liked_sort_oldest">Oldest first</string>
+    <string name="music_liked_filter_button">Show: %1$s</string>
+    <string name="music_liked_filter_heading">Show</string>
+    <string name="music_liked_filter_all">All songs</string>
+    <string name="music_liked_filter_downloaded">Downloaded</string>
+    <string name="music_liked_filter_none">No liked songs match this filter.</string>
 </resources>

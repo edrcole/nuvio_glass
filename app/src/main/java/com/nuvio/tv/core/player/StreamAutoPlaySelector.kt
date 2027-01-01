@@ -24,6 +24,9 @@ object StreamAutoPlaySelector {
             val (first, rest) = streams.partition { isFromAddon(it, firstAddonName) }
             if (first.isNotEmpty()) return first + orderAddonStreams(rest, installedOrder, preferredNames)
         }
+        // The viewer's own files come before anything from the internet.
+        val own = streams.firstOrNull { it.addonName == com.nuvio.tv.myfiles.MyFiles.GROUP }
+        if (own != null) return listOf(own) + orderAddonStreams(streams.filter { it !== own }, installedOrder, preferredNames)
         // Live TV fork: the On Demand tab goes where it's set in Live TV settings (first, after
         // the first addon, or last), not wherever sorting by installed addons would put it.
         val onDemand = streams.firstOrNull { it.addonName == com.nuvio.tv.livetv.ondemand.OnDemandStreams.GROUP_NAME }
@@ -128,6 +131,11 @@ object StreamAutoPlaySelector {
         lowQualityGroups: LowQualityGroups = LowQualityGroups.PUSH_DOWN
     ): Stream? {
         if (streams.isEmpty()) return null
+        // The viewer's own copy, unless another source was chosen for the show and the next episode carries on with it.
+        val fromMine = preferredBingeGroup?.trim() == com.nuvio.tv.myfiles.MyFiles.BINGE_GROUP
+        if (fromMine || (mode != StreamAutoPlayMode.MANUAL && !(preferBingeGroupInSelection && !preferredBingeGroup.isNullOrBlank()))) {
+            streams.firstOrNull { it.addonName == com.nuvio.tv.myfiles.MyFiles.GROUP }?.let { return it }
+        }
 
         val effectiveSource = if (!AppFeaturePolicy.pluginsEnabled && source == StreamAutoPlaySource.ENABLED_PLUGINS_ONLY) {
             StreamAutoPlaySource.INSTALLED_ADDONS_ONLY
@@ -137,7 +145,8 @@ object StreamAutoPlaySelector {
 
         // Built-in Usenet is a source the user set up like an addon, not a plugin.
         fun isAddonStream(stream: Stream) =
-            stream.addonName in installedAddonNames || stream.addonName == BuiltInUsenetService.GROUP_NAME
+            stream.addonName in installedAddonNames || stream.addonName == BuiltInUsenetService.GROUP_NAME ||
+                stream.addonName == com.nuvio.tv.myfiles.MyFiles.GROUP
         val sourceScopedStreams = when (effectiveSource) {
             StreamAutoPlaySource.ALL_SOURCES -> streams
             StreamAutoPlaySource.INSTALLED_ADDONS_ONLY -> streams.filter { it.serverTarget != null || isAddonStream(it) }

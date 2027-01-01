@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onetube_row_continue">Continuar assistindo</string>
+    <string name="onetube_row_suggested">Sugestões para você</string>
+    <string name="onetube_row_because">Porque você assistiu a %1$s</string>
+    <string name="onetube_row_more_from">Mais de %1$s</string>
+    <string name="onetube_without_account">Usar sem conta</string>
+    <string name="onetube_without_account_sub">O início vai seguir o que você assiste nesta TV. As inscrições e playlists também ficam nesta TV.</string>
+    <string name="onetube_new_code">Obter um novo código</string>
+    <string name="onetube_preview_side">Lado da prévia</string>
+    <string name="onetube_preview_side_sub">Onde a prévia fica no Início. O título ocupa o outro lado.</string>
+    <string name="onetube_side_left">Esquerda</string>
+    <string name="onetube_side_right">Direita</string>
+    <string name="onetube_shorts_view">Exibição de Shorts</string>
+    <string name="onetube_shorts_view_sub">Tela cheia ocupa toda a altura da TV. Janela mantém as abas visíveis.</string>
+    <string name="onetube_shorts_window">Janela</string>
+    <string name="onetube_full_screen">Tela cheia</string>
+    <string name="onetube_exit_full_screen">Sair</string>
+    <string name="onetube_clear_history">Limpar o histórico nesta TV</string>
+    <string name="onetube_clear_history_sub">Esquece o que este perfil assistiu aqui no OneTube. Sua conta não muda.</string>
+    <string name="onetube_watch_later">Assistir mais tarde</string>
+    <string name="onetube_local_channels_empty">Inscreva-se em um canal e os vídeos novos dele aparecem aqui. Não precisa de conta. Você também pode entrar para ver suas inscrições do YouTube.</string>
+    <string name="onetube_local_playlists_empty">Salve um vídeo em uma playlist e ela aparece aqui. Não precisa de conta. Você também pode entrar para ver suas playlists do YouTube.</string>
+</resources>

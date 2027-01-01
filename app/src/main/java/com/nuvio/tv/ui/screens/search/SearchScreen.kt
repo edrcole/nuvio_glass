@@ -1,65 +1,50 @@
 package com.nuvio.tv.ui.screens.search
 
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.screens.home.HeroBackdropState
-
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Bundle
+import android.content.Context
 import android.view.KeyEvent
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.util.Log
+import android.view.inputmethod.CompletionInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.focusGroup
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -68,1558 +53,670 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import com.nuvio.tv.ui.util.recompositionHighlighter
-import com.nuvio.tv.ui.util.dpadRepeatThrottle
-import com.nuvio.tv.ui.util.ImeTeardownKeyBypass
-import com.nuvio.tv.ui.util.imeTeardownKeyBypass
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
-import com.nuvio.tv.ui.util.RtlKeyUtils
-import com.nuvio.tv.ui.util.uiText
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.IconButton as TvIconButton
-import androidx.tv.material3.IconButtonDefaults as TvIconButtonDefaults
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Text
+import com.nuvio.tv.R
+import com.nuvio.tv.domain.model.CatalogRow
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.DiscoverLocation
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
+import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.livetv.ondemand.OnDemandSearchResults
+import com.nuvio.tv.livetv.ondemand.OnDemandSearchRow
+import com.nuvio.tv.livetv.ondemand.rememberOnDemandSearchResults
+import com.nuvio.tv.livetv.ui.LiveTvSearchBridge
+import com.nuvio.tv.livetv.ui.LiveTvSearchPreview
+import com.nuvio.tv.livetv.ui.LiveTvSearchResults
+import com.nuvio.tv.livetv.ui.LiveTvSearchRow
+import com.nuvio.tv.livetv.ui.rememberLiveTvSearchResults
+import com.nuvio.tv.livetv.ui.rememberSearchScope
+import com.nuvio.tv.music.MusicPlayer
 import com.nuvio.tv.ui.components.CatalogRowSection
-import com.nuvio.tv.ui.components.EmptyScreenState
 import com.nuvio.tv.ui.components.ErrorState
-import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
-import com.nuvio.tv.domain.model.DiscoverLocation
-import com.nuvio.tv.domain.model.stableKey
-import android.view.inputmethod.CompletionInfo
-import android.view.inputmethod.InputMethodManager
-import androidx.compose.ui.platform.LocalView
+import com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost
+import com.nuvio.tv.ui.screens.home.HeroBackdropState
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.ImeTeardownKeyBypass
+import com.nuvio.tv.ui.util.dpadRepeatThrottle
+import com.nuvio.tv.ui.util.imeTeardownKeyBypass
+import com.nuvio.tv.ui.util.recompositionHighlighter
+import com.nuvio.tv.youtube.YtPlayable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
-import androidx.compose.ui.res.stringResource
-import com.nuvio.tv.R
 
-/** Skeleton rows shown while a search is pending, matching the two mobile renders. */
-private const val SEARCH_SKELETON_ROW_COUNT = 2
+/** Room at the start of the results for the ring around the first card. */
+internal val PANE_EDGE = 10.dp
+private val MARGIN = 36.dp
+private val TOP = 26.dp
+/** How far everything moves when the keyboard makes way for the results. */
+private val SLIDE = 232.dp
+private const val ALL = "all"
+private const val LIVE = "live"
+private const val ON_DEMAND = "ondemand"
+private const val VIDEOS = "onetube"
+private const val SONGS = "music"
+private const val DISCOVER = "discover"
+private const val ROW_IS_LONG = 15
 
-private val NAVIGATION_KEYS = setOf(
-    KeyEvent.KEYCODE_DPAD_UP,
-    KeyEvent.KEYCODE_DPAD_DOWN,
-    KeyEvent.KEYCODE_DPAD_LEFT,
-    KeyEvent.KEYCODE_DPAD_RIGHT,
-    KeyEvent.KEYCODE_DPAD_CENTER,
-    KeyEvent.KEYCODE_ENTER,
-    KeyEvent.KEYCODE_NUMPAD_ENTER
+private fun waitingRow(id: String) = CatalogRow(
+    addonId = "__skeleton", addonName = "", addonBaseUrl = "", catalogId = "skeleton_$id", catalogName = "", type = ContentType.MOVIE, isLoading = true,
+    items = (0 until 8).map { i ->
+        MetaPreview(
+            id = "__placeholder_skeleton_${id}_$i", type = ContentType.MOVIE, name = " ", poster = PLACEHOLDER_IMAGE_URL, posterShape = PosterShape.POSTER,
+            background = null, logo = null, description = null, releaseInfo = " ", imdbRating = null, genres = emptyList()
+        )
+    }
 )
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** What one search found in the add-ons, the channels and On Demand. They change together. */
+private class SearchPage(val groups: List<SearchGroup>, val live: LiveTvSearchResults, val onDemand: OnDemandSearchResults)
+
+/** The longest the page waits for all of them. */
+private const val TOGETHER_MS = 1_500L
+
+/** Skipped for as long as it is given the same [content]. */
+@Composable
+private fun Kept(content: @Composable () -> Unit) = content()
+
+/**
+ * Search and Discover on one page: a keyboard next to posters to browse, which make way for the results as you type. Moving to
+ * the posters slides the keyboard away.
+ */
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
     onNavigateToDetail: (String, String, String) -> Unit,
-    onNavigateToSeeAll: (catalogId: String, addonId: String, type: String) -> Unit = { _, _, _ -> },
-    onOpenDiscover: () -> Unit = {},
     onOpenLiveTv: () -> Unit = {},
     // Live TV fork: your provider's On Demand titles (the On Demand row).
     onOpenOnDemand: (itemId: String, itemType: String, addonBaseUrl: String?, onDemandUid: String) -> Unit = { _, _, _, _ -> },
-    onPlayOnDemand: (url: String, title: String, type: String, poster: String?, contentId: String, contentName: String, season: Int?, episode: Int?, episodeName: String?) -> Unit = { _, _, _, _, _, _, _, _, _ -> }
+    onPlayOnDemand: (url: String, title: String, type: String, poster: String?, contentId: String, contentName: String, season: Int?, episode: Int?, episodeName: String?) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onPlayVideo: (YtPlayable) -> Unit = {},
+    onOpenMusic: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
     val context = LocalContext.current
     val view = LocalView.current
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val systemKeyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    // Leaving Search for a detail page or the player: a keyboard left open used to follow
-    // the user and sit over the video, where Back went to the player instead of closing it.
-    fun hideSearchKeyboard() {
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
-        (context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(view.windowToken, 0)
-    }
-    val strVoiceNoSpeech = stringResource(R.string.search_voice_no_speech)
-    val strVoiceMicPermission = stringResource(R.string.search_voice_mic_permission)
-    val strVoiceFailed = stringResource(R.string.search_voice_failed)
-    val strVoiceUnavailable = stringResource(R.string.search_voice_unavailable)
-    val voiceFocusRequester = remember { FocusRequester() }
-    val searchFocusRequester = remember { FocusRequester() }
-    val discoverFirstItemFocusRequester = remember { FocusRequester() }
-    val recentClearHistoryFocusRequester = remember { FocusRequester() }
-    val discoverButtonFocusRequester = remember { FocusRequester() }
-    var isSearchFieldFocused by remember { mutableStateOf(false) }
-    // Track the whole input row, including voice and Discover.
-    var inputRowHasFocus by remember { mutableStateOf(false) }
-    var isRecentSearchSectionFocused by remember { mutableStateOf(false) }
-    var focusResults by remember { mutableStateOf(false) }
-    var pendingFocusMoveToResultsQuery by remember { mutableStateOf<String?>(null) }
-    var pendingFocusMoveSawSearching by remember { mutableStateOf(false) }
-    var pendingFocusMoveHadExistingSearchRows by remember { mutableStateOf(false) }
-    var isVoiceListening by remember { mutableStateOf(false) }
-    var voiceRmsLevel by remember { mutableStateOf(0f) }
-    var discoverFocusedItemIndex by rememberSaveable { mutableStateOf(0) }
-    var restoreDiscoverFocus by rememberSaveable { mutableStateOf(false) }
-    var pendingDiscoverRestoreOnResume by rememberSaveable { mutableStateOf(false) }
-    val restoringSearchFocus = remember { mutableStateOf(viewModel.hasSavedSearchFocus) }
-    val didRestoreSearchFocus = remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val coroutineScope = rememberCoroutineScope()
-    // Latches the Back-to-field step until the user navigates, types or submits. Focus alone cannot
-    // lift it: closing the Fire TV keyboard moves focus into the recent searches with no key press,
-    // which would otherwise re-enable this handler.
-    var backToFieldLatched by remember { mutableStateOf(false) }
-    val onVoiceQueryResultState = rememberUpdatedState<(String) -> Unit> { recognized ->
-        if (recognized.isNotBlank()) {
-            backToFieldLatched = false
-            viewModel.onEvent(SearchEvent.QueryChanged(recognized))
-            viewModel.onEvent(SearchEvent.SubmitSearch)
-            focusResults = false
-            pendingFocusMoveToResultsQuery = recognized
-            pendingFocusMoveSawSearching = false
-            pendingFocusMoveHadExistingSearchRows =
-                uiState.submittedQuery.trim().length >= MIN_SEARCH_QUERY_LENGTH &&
-                    uiState.catalogRows.any { it.items.isNotEmpty() }
-        } else {
-            Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
-        }
-    }
-    val isVoiceSearchAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
-    val topInputFocusRequester = remember(isVoiceSearchAvailable) {
-        if (isVoiceSearchAvailable) voiceFocusRequester else searchFocusRequester
-    }
-    // Whichever of voice/text field was focused last is where Up or Back from results returns to.
-    var lastInputWasVoice by remember { mutableStateOf(isVoiceSearchAvailable) }
-    val lastInputFocusRequester =
-        if (isVoiceSearchAvailable && lastInputWasVoice) voiceFocusRequester else searchFocusRequester
-    val speechRecognizer = remember(context, isVoiceSearchAvailable) {
-        if (isVoiceSearchAvailable) {
-            runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
-        } else {
-            null
-        }
-    }
-    val buildRecognizeIntent: () -> Intent = {
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        }
-    }
-    val hasRecordAudioPermission by remember(context) {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
-    var recordAudioPermissionGranted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
-    val requestAudioPermission = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        recordAudioPermissionGranted = granted
-        if (granted) {
-            isVoiceListening = true
-            runCatching {
-                speechRecognizer?.cancel()
-                speechRecognizer?.startListening(buildRecognizeIntent())
-            }.onFailure {
-                isVoiceListening = false
-                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
-        }
-    }
-    LaunchedEffect(hasRecordAudioPermission) {
-        recordAudioPermissionGranted = hasRecordAudioPermission
-    }
-    DisposableEffect(speechRecognizer) {
-        val listener = object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) {
-                // Normalize RMS dB to 0..1 range. Typical values: -2 (silence) to 10 (loud).
-                voiceRmsLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-            }
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
-            override fun onError(error: Int) {
-                isVoiceListening = false
-                voiceRmsLevel = 0f
-                Log.w("SearchScreen", "Voice recognition error: $error")
-                when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                    SpeechRecognizer.ERROR_CLIENT -> Unit
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
-                    else ->
-                        Toast.makeText(context, strVoiceFailed, Toast.LENGTH_SHORT).show()
-                }
-            }
+    var editing by remember { mutableStateOf(false) }
 
-            override fun onResults(results: Bundle?) {
-                isVoiceListening = false
-                voiceRmsLevel = 0f
-                val recognized = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    .orEmpty()
-                    .replace("\u200E", "")
-                    .replace("\u200F", "")
-                    .trim()
-                onVoiceQueryResultState.value(recognized)
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) = Unit
-        }
-
-        speechRecognizer?.setRecognitionListener(listener)
-        onDispose {
-            speechRecognizer?.setRecognitionListener(null)
-            speechRecognizer?.destroy()
-        }
+    // A keyboard left open would follow the viewer to the next page and sit over the video.
+    fun hideSystemKeyboard() {
+        // Only the text box is let go: without a highlight at all Android gives it to the first thing on the page, and the way back is lost.
+        if (editing) focusManager.clearFocus(force = true)
+        systemKeyboard?.hide()
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(view.windowToken, 0)
     }
-    val launchVoiceSearch: () -> Unit = {
-        if (!isVoiceSearchAvailable || speechRecognizer == null) {
-            Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
-        } else if (!recordAudioPermissionGranted) {
-            requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-        } else {
-            isVoiceListening = true
-            runCatching {
-                speechRecognizer.cancel()
-                speechRecognizer.startListening(buildRecognizeIntent())
-            }.onFailure {
-                isVoiceListening = false
-                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+
+    val spot = remember { SearchKeySpot() }
+    val bar = remember { FocusRequester() }
+    val pane = remember { FocusRequester() }
+    val gridFirst = remember { FocusRequester() }
+    val liveFirst = remember { FocusRequester() }
+    val onDemandFirst = remember { FocusRequester() }
+    val videosFirst = remember { FocusRequester() }
+    val songsFirst = remember { FocusRequester() }
+    val mediaBack = remember { FocusRequester() }
+    val rowFirst = remember { mutableMapOf<String, FocusRequester>() }
+    val rowSelf = remember { mutableMapOf<String, FocusRequester>() }
+    val rowAt = remember { mutableMapOf<String, Int>() }
+    val rowScroll = remember { mutableMapOf<String, LazyListState>() }
+
+    /** The results have the whole width, with the keyboard out of the way. */
+    var away by rememberSaveable { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf(ALL) }
+    /** The part of the page the highlight was in, and its card there. */
+    var place by rememberSaveable { mutableStateOf("") }
+    var card by rememberSaveable { mutableIntStateOf(0) }
+    var discoverCard by rememberSaveable { mutableIntStateOf(0) }
+    /** This page was left for another from its results, and is back. */
+    val returning = remember { away }
+    var restoring by remember { mutableStateOf(returning) }
+    var hasFocus by remember { mutableStateOf(false) }
+    /** Nothing in these results has had the highlight yet. */
+    var fresh by remember { mutableStateOf(!returning) }
+    /** A search that goes to its results by itself as soon as there are some. */
+    var going by remember { mutableStateOf<String?>(null) }
+    var goingSawSearch by remember { mutableStateOf(false) }
+
+    val query = uiState.query.trim()
+    val submitted = uiState.submittedQuery.trim()
+    val typed = query.length >= MIN_SEARCH_QUERY_LENGTH
+    val searchScope = rememberSearchScope()
+    val asked = if (typed) submitted else ""
+    val liveNow = rememberLiveTvSearchResults(query = asked, onOpened = { hideSystemKeyboard(); onOpenLiveTv() }, enabled = searchScope.live)
+    val onDemandNow = rememberOnDemandSearchResults(query = asked, enabled = searchScope.onDemand)
+    val videos = rememberVideoResults(asked, searchScope.oneTube)
+    val songs = rememberSongResults(asked, searchScope.music)
+    // Sorted away from the screen, for the search the rows came from: the ones still up don't change places when the next begins.
+    val rowsFor = uiState.catalogQuery.ifBlank { submitted }
+    val merged by produceState(remember { uiState.catalogRows to mergeSearchRows(uiState.catalogRows, rowsFor) }, uiState.catalogRows, rowsFor) {
+        val rows = uiState.catalogRows
+        if (value.first !== rows) value = rows to withContext(Dispatchers.Default) { mergeSearchRows(rows, rowsFor, value.second) }
+    }
+    val found = SearchPage(if (!searchScope.catalog || !typed) emptyList() else merged.second, liveNow, onDemandNow)
+    // While typing, the page before stays until everything for the new one is here. One change then, and nothing is pushed up or down after it.
+    val together = (!searchScope.catalog || (uiState.catalogQuery.trim() == asked && merged.first === uiState.catalogRows)) && !liveNow.searching && !onDemandNow.searching
+    var waited by remember(asked) { mutableStateOf(false) }
+    LaunchedEffect(asked) { delay(TOGETHER_MS); waited = true }
+    val holding = typed && fresh && !together && !waited
+    val before = remember { arrayOf(SearchPage(emptyList(), LiveTvSearchResults(emptyList(), false, {}, { null }), OnDemandSearchResults(emptyList(), null))) }
+    if (!holding) before[0] = found
+    val page = before[0]
+    val groups = page.groups
+    val live = page.live
+    val onDemand = page.onDemand
+    val discovering = shouldShowDiscoverInSearch(uiState.discoverLocation, query, submitted)
+    LaunchedEffect(uiState.discoverLocation) { viewModel.ensureDiscoverLoaded() }
+
+    // The kinds with results, in the order set in Live TV settings (Search & Streams).
+    val sections = if (!typed) emptyList() else buildList {
+        searchScope.order.forEach { s ->
+            when (s) {
+                LIVE -> if (live.hits.isNotEmpty()) add(LIVE)
+                ON_DEMAND -> if (onDemand.items.isNotEmpty()) add(ON_DEMAND)
+                else -> groups.forEach { add(it.type) }
             }
         }
+        if (videos.items.isNotEmpty()) add(VIDEOS)
+        if (songs.items.isNotEmpty()) add(SONGS)
     }
+    val showing = kind.takeIf { it in sections } ?: ALL
+    val lookingForTitles = typed && (holding || query != submitted || (searchScope.catalog && (uiState.isSearching || merged.first !== uiState.catalogRows)))
+    val looking = lookingForTitles || (typed && (onDemandNow.searching || videos.loading || songs.loading))
 
-    val posterCardStyle = remember(uiState.posterCardCornerRadiusDp) {
-        PosterCardStyle(
-            cornerRadius = uiState.posterCardCornerRadiusDp.dp,
-            focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth,
-            focusedScale = PosterCardDefaults.Style.focusedScale
-        )
+    fun ask(r: FocusRequester?): Boolean = r != null && runCatching { r.requestFocus() }.getOrDefault(false)
+    fun firstOf(section: String): FocusRequester? = when (section) {
+        LIVE -> liveFirst
+        ON_DEMAND -> onDemandFirst
+        VIDEOS -> videosFirst
+        SONGS -> songsFirst
+        else -> if (showing == ALL) rowFirst[section] else gridFirst
     }
-
-    val trimmedQuery = remember(uiState.query) { uiState.query.trim() }
-    val trimmedSubmittedQuery = remember(uiState.submittedQuery) { uiState.submittedQuery.trim() }
-    // Live TV fork: what this search shows (by where it was opened from: the guide and On Demand
-    // as set in Live TV settings; from anywhere else, everything).
-    val searchScope = com.nuvio.tv.livetv.ui.rememberSearchScope()
-    // Live TV fork: matching IPTV channels and programmes.
-    val liveTvResults = com.nuvio.tv.livetv.ui.rememberLiveTvSearchResults(
-        query = trimmedSubmittedQuery,
-        onOpened = onOpenLiveTv,
-        enabled = searchScope.live
-    )
-    val liveTvRowFocusRequester = remember { FocusRequester() }
-    val hasLiveTvResults = trimmedSubmittedQuery.length >= MIN_SEARCH_QUERY_LENGTH && liveTvResults.hits.isNotEmpty()
-    // Live TV fork: your provider's own movies and series (also ones none of your addons have).
-    val onDemandResults = com.nuvio.tv.livetv.ondemand.rememberOnDemandSearchResults(
-        query = trimmedSubmittedQuery,
-        enabled = searchScope.onDemand
-    )
-    val onDemandRowFocusRequester = remember { FocusRequester() }
-    val hasOnDemandResults = trimmedSubmittedQuery.length >= MIN_SEARCH_QUERY_LENGTH && onDemandResults.items.isNotEmpty()
-    // The first of the fork's rows (above the addon rows): where Down from the field goes.
-    val hasForkResults = hasLiveTvResults || hasOnDemandResults
-    val forkEntryFocusRequester = if (hasLiveTvResults) liveTvRowFocusRequester else onDemandRowFocusRequester
-
-    // Stable per-row state maps — mirrors ClassicHomeContent pattern so
-    // CatalogRowSection keeps focus when placeholder→real data transitions.
-    val searchRowStates = remember { mutableMapOf<String, LazyListState>() }
-    val searchRowFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    val searchRowEntryFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    val searchRowFocusedItemIndex = remember { mutableMapOf<String, Int>() }
-    // Clears the row-local focus index so the row's entry requester moves to the first card.
-    // Scoped to one row so a Back in one does not reset what the others remember.
-    var focusResetCounter by remember { mutableIntStateOf(0) }
-    var focusResetRowKey by remember { mutableStateOf<String?>(null) }
-    // Mirrors the focused index for the active row. The map above is a plain MutableMap,
-    // so its values cannot drive recomposition of the Back handler.
-    val focusedResultItemIndex = remember { mutableIntStateOf(viewModel.savedFocusItemIndex.coerceAtLeast(0)) }
-    var lastFocusedRowKey by remember { mutableStateOf(viewModel.savedFocusRowKey) }
-    var posterOptionsRowKey by remember { mutableStateOf<String?>(null) }
-
-    val saveSearchFocusForDetail: (String) -> Unit = { rowKey ->
-        viewModel.savedFocusRowKey = rowKey
-        viewModel.savedFocusItemIndex = searchRowFocusedItemIndex[rowKey] ?: 0
-        viewModel.savedRowScrollPositions = searchRowStates.mapValues {
-            it.value.firstVisibleItemIndex to it.value.firstVisibleItemScrollOffset
-        }
-        viewModel.hasSavedSearchFocus = true
-    }
-
-    // Clean up stale keys when the catalog rows change.
-    val visibleRowKeys = remember(uiState.catalogRows) {
-        uiState.catalogRows.mapTo(mutableSetOf()) {
-            it.stableKey()
+    fun toKeyboard() { spot.focus() }
+    fun toResults(): Boolean {
+        if (typed) viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
+        if (!fresh && ask(pane)) return true
+        return when {
+            discovering -> (uiState.discoverResults.isNotEmpty() && ask(gridFirst)) || ask(bar)
+            else -> sections.firstOrNull()?.let { ask(firstOf(if (showing == ALL) it else showing)) } == true || (sections.isNotEmpty() && ask(bar))
         }
     }
-    // Stable list of non-empty catalog rows — mirrors ClassicHomeContent's
-    // visibleHomeRows pattern so the LazyColumn receives a remember'd list.
-    // Live TV fork: every search shows everything (Live TV, movies and series), wherever it
-    // was opened from, unless set otherwise for the guide and On Demand in Live TV settings.
-    // Back to "everything" once this search is closed for good (not while a details page it
-    // opened is on top, so coming back keeps the same results).
-    val searchLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    remember(searchLifecycle) {
-        searchLifecycle.lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) {
-                com.nuvio.tv.livetv.ui.LiveTvSearchBridge.origin.value = com.nuvio.tv.livetv.ui.LiveTvSearchBridge.HOME
-            }
+    fun searched(q: String) {
+        going = q.trim().takeIf { it.length >= MIN_SEARCH_QUERY_LENGTH }
+        goingSawSearch = viewModel.uiState.value.submittedQuery.trim() == going
+        viewModel.onEvent(SearchEvent.SubmitSearch)
+    }
+    fun write(q: String) {
+        if (q == viewModel.uiState.value.query) return
+        going = null
+        fresh = true
+        kind = ALL
+        if (q.isEmpty()) viewModel.onEvent(SearchEvent.ClearQuery) else viewModel.onEvent(SearchEvent.QueryChanged(q))
+    }
+    fun search(q: String) { write(q); searched(q) }
+    fun stopEditing() {
+        editing = false
+        systemKeyboard?.hide()
+        scope.launch { repeat(2) { withFrameNanos { } }; spot.focus("box") }
+    }
+
+    // ---- voice
+    val voice = rememberVoiceSearch(onKeyboard = { editing = true }, onHeard = ::search)
+
+    // ---- coming and going
+    LaunchedEffect(going, uiState.isSearching, submitted, sections, holding) {
+        val q = going ?: return@LaunchedEffect
+        if (holding) return@LaunchedEffect
+        if (submitted != q) return@LaunchedEffect
+        if (uiState.isSearching) { goingSawSearch = true; if (sections.isEmpty()) return@LaunchedEffect }
+        if (sections.isEmpty()) return@LaunchedEffect
+        // Quick answers can be here before the page was ever drawn searching. A moment longer then, in case
+        // what is on screen is still from the search before.
+        delay(if (goingSawSearch) 120 else 450)
+        editing = false
+        repeat(10) {
+            if (toResults()) { going = null; return@LaunchedEffect }
+            delay(60)
+        }
+    }
+    // A programme sent from the TV guide ("Find & stream in Nuvio").
+    LaunchedEffect(Unit) {
+        LiveTvSearchBridge.pending.collect { title ->
+            if (title == null) return@collect
+            LiveTvSearchBridge.consume()
+            search(title)
+        }
+    }
+    // Back to "everything" once this search is closed for good, not while a page it opened is on top.
+    remember(lifecycleOwner) {
+        lifecycleOwner.lifecycle.addObserver(LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_DESTROY) LiveTvSearchBridge.origin.value = LiveTvSearchBridge.HOME
         })
         true
     }
-    val visibleCatalogRows = remember(uiState.catalogRows, searchScope.catalog) {
-        if (!searchScope.catalog) emptyList() else uiState.catalogRows.filter { it.items.isNotEmpty() }
-    }
-    // Live TV fork: the sections in the order set in Live TV settings (Search & Streams), only
-    // the ones with results. Down from the field goes to the first; Up from each to the one above.
-    val presentSections = searchScope.order.filter { kind ->
-        when (kind) {
-            "live" -> hasLiveTvResults
-            "ondemand" -> hasOnDemandResults
-            else -> visibleCatalogRows.isNotEmpty()
-        }
-    }
-    fun sectionEntry(kind: String): FocusRequester? = when (kind) {
-        "live" -> liveTvRowFocusRequester
-        "ondemand" -> onDemandRowFocusRequester
-        else -> null // the addon rows: their own focus handling
-    }
-    /** What Up from a section's first row goes to: the section above it, or the search field. */
-    fun sectionUp(kind: String): FocusRequester? {
-        val i = presentSections.indexOf(kind)
-        if (i <= 0) return lastInputFocusRequester
-        // Below the addon rows: plain Up reaches their last row.
-        return sectionEntry(presentSections[i - 1])
-    }
-    val catalogIndexInOrder = searchScope.order.indexOf("catalog").coerceAtLeast(0)
-    val forkBeforeCatalog = searchScope.order.take(catalogIndexInOrder)
-    val forkAfterCatalog = searchScope.order.drop(catalogIndexInOrder + 1)
-    LaunchedEffect(visibleRowKeys) {
-        searchRowStates.keys.retainAll(visibleRowKeys)
-        searchRowFocusRequesters.keys.retainAll(visibleRowKeys)
-        searchRowEntryFocusRequesters.keys.retainAll(visibleRowKeys)
-        searchRowFocusedItemIndex.keys.retainAll(visibleRowKeys)
-    }
-
-    val isDiscoverMode = remember(uiState.discoverLocation, trimmedQuery, trimmedSubmittedQuery) {
-        shouldShowDiscoverInSearch(
-            discoverLocation = uiState.discoverLocation,
-            query = trimmedQuery,
-            submittedQuery = trimmedSubmittedQuery
-        )
-    }
-    LaunchedEffect(isDiscoverMode) {
-        if (isDiscoverMode) viewModel.ensureDiscoverLoaded()
-    }
-    val hasPendingUnsubmittedQuery = remember(isDiscoverMode, trimmedQuery, trimmedSubmittedQuery) {
-        !isDiscoverMode &&
-            trimmedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
-            trimmedQuery != trimmedSubmittedQuery
-    }
-    val showRecentSearches = remember(
-        trimmedQuery,
-        uiState.recentSearches
-    ) {
-        trimmedQuery.isEmpty() &&
-            uiState.recentSearches.isNotEmpty()
-    }
-    val canMoveToResults = remember(
-        isDiscoverMode,
-        uiState.discoverResults,
-        trimmedSubmittedQuery,
-        uiState.catalogRows
-    ) {
-        if (isDiscoverMode) {
-            false
-        } else {
-            trimmedSubmittedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
-                uiState.catalogRows.any { it.items.isNotEmpty() }
-        }
-    }
-    val submitCurrentQuery: (String) -> Unit = { submittedQuery ->
-        viewModel.onEvent(SearchEvent.SubmitSearch)
-        // Submitting moves focus into the results without a key event on an on-screen keyboard.
-        backToFieldLatched = false
-        focusResults = false
-        if (submittedQuery.length >= MIN_SEARCH_QUERY_LENGTH) {
-            pendingFocusMoveToResultsQuery = submittedQuery
-            pendingFocusMoveSawSearching = false
-            pendingFocusMoveHadExistingSearchRows =
-                trimmedSubmittedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
-                    uiState.catalogRows.any { row -> row.items.isNotEmpty() }
-        } else {
-            pendingFocusMoveToResultsQuery = null
-            pendingFocusMoveSawSearching = false
-            pendingFocusMoveHadExistingSearchRows = false
-        }
-    }
-    // Live TV fork: a programme sent from the TV guide ("Find & stream in Nuvio").
     LaunchedEffect(Unit) {
-        com.nuvio.tv.livetv.ui.LiveTvSearchBridge.pending.collect { title ->
-            if (title == null) return@collect
-            com.nuvio.tv.livetv.ui.LiveTvSearchBridge.consume()
-            viewModel.onEvent(SearchEvent.QueryChanged(title))
-            submitCurrentQuery(title)
-        }
-    }
-    val handleQueryChanged: (String) -> Unit = { nextQuery ->
-        // A real edit is user intent. An IME that re-commits the same text on dismiss is not.
-        if (nextQuery != uiState.query) backToFieldLatched = false
-        val previousQuery = uiState.query.trim()
-        val trimmedNextQuery = nextQuery.trim()
-        val selectedSuggestion = trimmedNextQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
-            trimmedNextQuery != trimmedSubmittedQuery &&
-            uiState.suggestions.any { it.equals(trimmedNextQuery, ignoreCase = true) } &&
-            trimmedNextQuery.startsWith(previousQuery, ignoreCase = true) &&
-            trimmedNextQuery.length - previousQuery.length > 1
-
-        focusResults = false
-        pendingFocusMoveToResultsQuery = null
-        pendingFocusMoveSawSearching = false
-        pendingFocusMoveHadExistingSearchRows = false
-        viewModel.onEvent(SearchEvent.QueryChanged(nextQuery))
-        if (selectedSuggestion) {
-            submitCurrentQuery(trimmedNextQuery)
-        }
-    }
-    val handleQueryCleared: () -> Unit = {
-        backToFieldLatched = false
-        focusResults = false
-        pendingFocusMoveToResultsQuery = null
-        pendingFocusMoveSawSearching = false
-        pendingFocusMoveHadExistingSearchRows = false
-        viewModel.onEvent(SearchEvent.ClearQuery)
-    }
-    val submitRecentSearch: (String) -> Unit = { recentQuery ->
-        val trimmedRecentQuery = recentQuery.trim()
-        if (trimmedRecentQuery.isNotEmpty()) {
-            runCatching { topInputFocusRequester.requestFocus() }
-            viewModel.onEvent(SearchEvent.QueryChanged(trimmedRecentQuery))
-            submitCurrentQuery(trimmedRecentQuery)
-        }
-    }
-
-    LaunchedEffect(focusResults, isDiscoverMode, uiState.discoverResults.size) {
-        if (focusResults && isDiscoverMode && uiState.discoverResults.isNotEmpty()) {
-            delay(100)
-            runCatching { discoverFirstItemFocusRequester.requestFocus() }
-            focusResults = false
-            pendingFocusMoveToResultsQuery = null
-            pendingFocusMoveSawSearching = false
-            pendingFocusMoveHadExistingSearchRows = false
-        }
-    }
-
-    LaunchedEffect(
-        pendingFocusMoveToResultsQuery,
-        pendingFocusMoveSawSearching,
-        pendingFocusMoveHadExistingSearchRows,
-        uiState.isSearching,
-        uiState.submittedQuery,
-        canMoveToResults,
-        isDiscoverMode
-    ) {
-        val pendingQuery = pendingFocusMoveToResultsQuery ?: return@LaunchedEffect
-        val currentSubmittedQuery = uiState.submittedQuery.trim()
-        if (currentSubmittedQuery != pendingQuery) return@LaunchedEffect
-
-        if (uiState.isSearching) {
-            pendingFocusMoveSawSearching = true
-            return@LaunchedEffect
-        }
-
-        val shouldRequireSeenSearching = pendingFocusMoveHadExistingSearchRows
-        if ((shouldRequireSeenSearching && !pendingFocusMoveSawSearching) || !canMoveToResults) {
-            return@LaunchedEffect
-        }
-
-        if (isDiscoverMode) {
-            focusResults = true
-        } else {
-            // Use explicit first-item focus for deterministic landing on row 1 / column 1.
-            delay(80)
-            focusResults = true
-        }
-        pendingFocusMoveToResultsQuery = null
-        pendingFocusMoveSawSearching = false
-        pendingFocusMoveHadExistingSearchRows = false
-    }
-
-    val initialFocusRequester = topInputFocusRequester
-
-    LaunchedEffect(Unit) {
-        if (viewModel.hasSavedSearchFocus) return@LaunchedEffect
-        if (pendingDiscoverRestoreOnResume || restoreDiscoverFocus) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
-        runCatching { initialFocusRequester.requestFocus() }
+        if (!returning) { toKeyboard(); return@LaunchedEffect }
+        // The card it was left from, once it is there again.
+        for (attempt in 0 until 30) {
+            if (!restoring) return@LaunchedEffect
+            val there = when (place) {
+                VIDEOS, SONGS -> ask(mediaBack)
+                LIVE -> ask(liveFirst)
+                ON_DEMAND -> ask(onDemandFirst)
+                else -> false
+            }
+            if (there) { restoring = false; return@LaunchedEffect }
+            delay(60)
+        }
+        restoring = false
+        if (!hasFocus && !toResults()) toKeyboard()
     }
-
-    // Restore the Discover button after returning.
-    LaunchedEffect(restoreDiscoverFocus) {
-        if (!restoreDiscoverFocus) return@LaunchedEffect
-        repeat(2) { withFrameNanos { } }
-        runCatching { discoverButtonFocusRequester.requestFocus() }
-        restoreDiscoverFocus = false
-    }
-
-    // Push search suggestions to the native keyboard suggestion bar. Keyed on the query as well
-    // as the list: the keyboard rebuilds its strip as the query changes, so completions have to
-    // be pushed again even when the list is unchanged.
-    LaunchedEffect(uiState.query, uiState.suggestions) {
-        val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            ?: return@LaunchedEffect
-        val completions = uiState.suggestions.mapIndexed { index, name ->
-            CompletionInfo(index.toLong(), index, name)
-        }.toTypedArray()
-        imm.displayCompletions(view, completions)
-    }
-
-    var isScreenActive by remember { mutableStateOf(true) }
-    val latestPendingDiscoverRestore by rememberUpdatedState(pendingDiscoverRestoreOnResume)
-    val latestInitialFocusRequester by rememberUpdatedState(initialFocusRequester)
-    val latestShouldKeepSearchFocus by rememberUpdatedState(
-        focusResults || uiState.isSearching || isVoiceListening
-    )
+    val latestHasFocus by rememberUpdatedState(hasFocus)
+    val latestAway by rememberUpdatedState(away)
     DisposableEffect(lifecycleOwner) {
+        var paused = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                isScreenActive = true
-                if (latestPendingDiscoverRestore) {
-                    restoreDiscoverFocus = true
-                    pendingDiscoverRestoreOnResume = false
-                } else if (viewModel.hasSavedSearchFocus || didRestoreSearchFocus.value) {
-                    // Returning from details — don't steal focus, CatalogRowSection
-                    // already restored it or will restore it via focusedItemIndex.
-                    didRestoreSearchFocus.value = false
-                } else if (!latestShouldKeepSearchFocus) {
-                    // Keep resume and entry consistent; ON_RESUME also fires on entry.
-                    coroutineScope.launch {
-                        repeat(2) { withFrameNanos { } }
-                        runCatching { latestInitialFocusRequester.requestFocus() }
-                    }
-                }
-            } else if (event == Lifecycle.Event.ON_PAUSE) {
-                isScreenActive = false
-                keyboardController?.hide()
+            if (event == Lifecycle.Event.ON_PAUSE) { paused = true; systemKeyboard?.hide() }
+            else if (event == Lifecycle.Event.ON_RESUME && paused) scope.launch {
+                repeat(3) { withFrameNanos { } }
+                if (!latestHasFocus && !(latestAway && ask(pane))) toKeyboard()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // The TV's own keyboard shows the suggestions too. It drops them as the text changes, so they are sent each time.
+    LaunchedEffect(editing, uiState.query, uiState.suggestions) {
+        if (!editing) return@LaunchedEffect
+        val names = uiState.suggestions.mapIndexed { i, name -> CompletionInfo(i.toLong(), i, name) }.toTypedArray()
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.displayCompletions(view, names)
+    }
+    // The phone writes here as it would in any search box.
+    val phone = remember {
+        object : com.nuvio.tv.link.RemoteTyping.Page {
+            override var text = ""
+            var write: (String) -> Unit = {}
+            var done: () -> Unit = {}
+            override fun type(text: String) = write(text)
+            override fun done() = done.invoke()
+        }
+    }
+    phone.text = uiState.query
+    phone.write = { write(it.take(MAX_QUERY)); if (away) toKeyboard() }
+    // Its last letters and its search button can arrive together, before the page is drawn again.
+    phone.done = { searched(viewModel.uiState.value.query) }
+    DisposableEffect(phone) {
+        com.nuvio.tv.link.RemoteTyping.page = phone
+        onDispose { if (com.nuvio.tv.link.RemoteTyping.page === phone) com.nuvio.tv.link.RemoteTyping.page = null }
+    }
+
+    BackHandler(enabled = voice.listening || editing || away || uiState.query.isNotEmpty()) {
+        when {
+            voice.listening -> voice.cancel()
+            editing -> stopEditing()
+            away -> { going = null; toKeyboard() }
+            else -> { write(""); spot.focus(if (spot.last.startsWith("line:")) "box" else spot.last) }
         }
     }
 
-    val imeTeardownKeyBypass = remember { ImeTeardownKeyBypass() }
+    // ---- the page
+    fun open(type: String, item: MetaPreview, base: String) {
+        HeroBackdropState.update(viewModel.getCachedBackdrop(item.id, type) ?: item.backdropUrl)
+        hideSystemKeyboard()
+        onNavigateToDetail(item.id, type, base)
+    }
+    fun leaveFromRow(key: String) {
+        viewModel.savedFocusRowKey = key
+        viewModel.savedFocusItemIndex = rowAt[key] ?: 0
+        viewModel.savedRowScrollPositions = rowScroll.mapValues { it.value.firstVisibleItemIndex to it.value.firstVisibleItemScrollOffset }
+        viewModel.hasSavedSearchFocus = true
+    }
+    fun landed(where: String, at: Int) {
+        // While a page is coming back its first card may get the highlight on the way to the right one.
+        if (restoring && (where != place || (where != DISCOVER && at != card))) return
+        restoring = false
+        fresh = false
+        going = null
+        place = where
+        card = at
+    }
+    val rowStyle = remember(uiState.posterCardCornerRadiusDp) {
+        PosterCardStyle(
+            cornerRadius = uiState.posterCardCornerRadiusDp.dp, focusedBorderWidth = PosterCardDefaults.Style.focusedBorderWidth, focusedScale = PosterCardDefaults.Style.focusedScale
+        )
+    }
+    val gridStyle = remember(uiState.posterCardWidthDp, uiState.posterCardCornerRadiusDp) {
+        rowStyle.copy(width = uiState.posterCardWidthDp.dp, height = (uiState.posterCardWidthDp * 1.5f).roundToInt().dp)
+    }
+    val resolving = videos.viewModel?.resolving?.collectAsState()?.value
+    val videoError = videos.viewModel?.error?.collectAsState()?.value
+    LaunchedEffect(videoError) {
+        if (videoError != null) {
+            Toast.makeText(context, videoError, Toast.LENGTH_LONG).show()
+            videos.viewModel?.clearError()
+        }
+    }
+    val columnState = rememberLazyListState()
+    LaunchedEffect(submitted) {
+        if (returning && restoring) return@LaunchedEffect
+        rowAt.clear()
+        viewModel.savedRowScrollPositions = emptyMap()
+        rowScroll.values.forEach { it.requestScrollToItem(0) }
+        columnState.requestScrollToItem(0)
+    }
+    // A list stays with the card it was on, wherever that ends up. Until somebody has been in the results their start is what matters.
+    DisposableEffect(groups, live.hits, onDemand.items, videos.items, songs.items) {
+        if (fresh && !(returning && restoring)) {
+            rowScroll.values.forEach { it.requestScrollToItem(0) }
+            columnState.requestScrollToItem(0)
+        }
+        onDispose { }
+    }
 
-    Box(
+    @Composable
+    fun Media(section: String, grid: Boolean) {
+        val video = section == VIDEOS
+        val cards = if (video) remember(videos.items, resolving) {
+            videos.items.map { MediaCard(it.videoId.orEmpty(), it.title, listOfNotNull(it.author, it.badge).joinToString(" · "), it.thumbnail, it.videoId == resolving) }
+        } else remember(songs.items) { songs.items.map { MediaCard(it.videoId, it.title, it.artist, it.thumbnailUrl) } }
+        MediaResults(
+            title = sectionName(section), cards = if (grid) cards else cards.take(20), width = if (video) 176.dp else 112.dp, height = if (video) 99.dp else 112.dp, grid = grid,
+            first = if (video) videosFirst else songsFirst, back = mediaBack, backTo = if (place == section) card else -1,
+            onFocused = { i -> landed(section, i); if (video) videos.items.getOrNull(i)?.let { videos.viewModel?.prefetch(it) } },
+            onOpen = { i ->
+                viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
+                if (video) videos.items.getOrNull(i)?.let { v -> videos.viewModel?.activate(v, videos.items) { hideSystemKeyboard(); onPlayVideo(it) } }
+                else {
+                    MusicPlayer.init(context)
+                    MusicPlayer.playQueue(songs.items, i)
+                    hideSystemKeyboard()
+                    onOpenMusic()
+                }
+            }
+        )
+    }
+
+    @Composable
+    fun Titles(group: SearchGroup) {
+        val key = group.type
+        val saved = viewModel.savedRowScrollPositions[key]
+        val back = restoring && viewModel.hasSavedSearchFocus && key == viewModel.savedFocusRowKey
+        CatalogRowSection(
+            catalogRow = remember(group) {
+                CatalogRow(
+                    addonId = "__search", addonName = "", addonBaseUrl = "", catalogId = key, catalogName = "", type = group.sources.first().type,
+                    rawType = group.sources.first().rawType, items = group.items, isLoading = false, hasMore = false
+                )
+            }.copy(catalogName = titleKindName(key)),
+            posterCardStyle = rowStyle,
+            showSeeAll = group.items.size >= ROW_IS_LONG,
+            onSeeAll = { kind = key; fresh = true; scope.launch { repeat(3) { withFrameNanos { } }; if (!ask(gridFirst)) ask(bar) } },
+            showPosterLabels = uiState.posterLabelsEnabled,
+            showAddonName = false,
+            showCatalogTypeSuffix = false,
+            rowFocusRequester = rowSelf.getOrPut(key) { FocusRequester() },
+            entryFocusRequester = rowFirst.getOrPut(key) { FocusRequester() },
+            listState = rowScroll.getOrPut(key) { LazyListState(saved?.first ?: 0, saved?.second ?: 0) },
+            restorerFocusedIndex = if (back) viewModel.savedFocusItemIndex else rowAt[key] ?: -1,
+            focusedItemIndex = if (back) viewModel.savedFocusItemIndex else -1,
+            focusResetToken = submitted,
+            isItemWatched = { if (it.apiType.equals("movie", true)) it.id in watchedMovieIds else it.id in watchedSeriesIds },
+            onItemFocused = { i ->
+                if (back) viewModel.hasSavedSearchFocus = false
+                rowAt[key] = i
+                landed(key, i)
+                group.items.getOrNull(i)?.let { viewModel.prefetchMetaOnFocus(it.id, it.rawType) }
+            },
+            onItemClick = { id, type, _ -> group.items.firstOrNull { it.id == id }?.let { leaveFromRow(key); open(type, it, group.addonOf[id].orEmpty()) } },
+            onItemLongPress = { item, _ -> leaveFromRow(key); viewModel.posterOptions.show(item, group.addonOf[item.id].orEmpty()) }
+        )
+    }
+
+    fun LazyListScope.section(section: String) = item(key = "section_$section") {
+        Box(Modifier.nextToKeyboard(::toKeyboard).onFocusChanged { if (it.hasFocus && (section == LIVE || section == ON_DEMAND)) landed(section, 0) }) {
+            when (section) {
+                LIVE -> LiveTvSearchRow(live, entryFocusRequester = liveFirst, posterCardStyle = rowStyle)
+                ON_DEMAND -> OnDemandSearchRow(
+                    results = onDemand, entryFocusRequester = onDemandFirst, upFocusRequester = null, posterCardStyle = rowStyle,
+                    onOpenDetail = { id, type, base, uid -> hideSystemKeyboard(); onOpenOnDemand(id, type, base, uid) },
+                    onPlay = { url, title, type, poster, id, name, season, episode, episodeName ->
+                        hideSystemKeyboard()
+                        onPlayOnDemand(url, title, type, poster, id, name, season, episode, episodeName)
+                    }
+                )
+                VIDEOS, SONGS -> Media(section, grid = false)
+                else -> groups.firstOrNull { it.type == section }?.let { Titles(it) }
+            }
+        }
+    }
+
+    /** The rows were made for the full page: here they start a little further in than the pane does. */
+    @Composable
+    fun Rows(which: List<String>, waiting: Int) = LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .imeTeardownKeyBypass(imeTeardownKeyBypass)
-            .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                    keyEvent.nativeKeyEvent.keyCode in NAVIGATION_KEYS
-                ) {
-                    backToFieldLatched = false
-                }
-                false
+            .layout { m, c ->
+                val shift = (48.dp - PANE_EDGE).roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + shift, maxWidth = c.maxWidth + shift))
+                layout(c.maxWidth, p.height) { p.placeRelative(-shift, 0) }
             }
-            .background(NuvioTheme.colors.Background),
-        contentAlignment = Alignment.TopCenter
+            .recompositionHighlighter()
+            .dpadRepeatThrottle(),
+        state = columnState,
+        contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
     ) {
-        // Live TV fork: a channel picked in the results plays behind them (TiviMate style).
-        com.nuvio.tv.livetv.ui.LiveTvSearchPreview(liveTvResults, Modifier.matchParentSize())
-        val listState = rememberLazyListState()
+        // The titles' place is kept above the videos and songs, which can be here first.
+        val media = setOf(VIDEOS, SONGS)
+        which.filter { it !in media }.forEach { section(it) }
+        if (which.size != 1 || which.first() in setOf("movie", "series")) items(waiting, key = { "waiting_$it" }) { i ->
+            CatalogRowSection(remember(i) { waitingRow("$i") }, onItemClick = { _, _, _ -> }, posterCardStyle = rowStyle, showAddonName = false, showSeeAll = false)
+        }
+        which.filter { it in media }.forEach { section(it) }
+    }
 
-        // Step back within Search before falling through to the root handler.
-        val focusedRowKey = lastFocusedRowKey
-        val focusedItemIndex = focusedResultItemIndex.intValue
-        BackHandler(
-            enabled = !inputRowHasFocus && !backToFieldLatched &&
-                (isRecentSearchSectionFocused || (!isDiscoverMode && focusedRowKey != null))
-        ) {
-            if (!isRecentSearchSectionFocused && focusedItemIndex > 0 && focusedRowKey != null) {
-                searchRowFocusedItemIndex[focusedRowKey] = 0
-                focusedResultItemIndex.intValue = 0
-                focusResetRowKey = focusedRowKey
-                focusResetCounter++
-                coroutineScope.launch {
-                    // Let the reset take effect so the entry requester moves to the first card.
-                    repeat(2) { withFrameNanos { } }
-                    searchRowStates[focusedRowKey]?.scrollToItem(0)
-                    searchRowEntryFocusRequesters[focusedRowKey]
-                        ?.let { runCatching { it.requestFocus() } }
+    // Existing results stay while more catalogs answer, so letters typed on a remote don't make the page flicker.
+    val waiting = if (searchScope.catalog && groups.isEmpty() && (lookingForTitles || (looking && sections.isEmpty()))) 2 else 0
+    val shown = if (showing == ALL) sections else listOf(showing)
+    // Typing changes this page with every letter; the results are only drawn again when they are different themselves.
+    val rows = remember(
+        shown, waiting, groups, live.hits, live.previewKey, live.playlistNames, live.use24h, onDemand.items, videos.items, videos.viewModel, songs.items, resolving, submitted,
+        rowStyle, uiState.posterLabelsEnabled, watchedMovieIds, watchedSeriesIds
+    ) { @Composable { Rows(shown, waiting) } }
+
+    val imeTeardown = remember { ImeTeardownKeyBypass() }
+    val slide by animateFloatAsState(if (away) 1f else 0f, tween(280, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "searchSlide")
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .imeTeardownKeyBypass(imeTeardown)
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .onPreviewKeyEvent { e ->
+                // A real keyboard writes from anywhere on the page.
+                val key = e.nativeKeyEvent
+                if (editing || key.isCtrlPressed || key.isAltPressed || key.isMetaPressed) return@onPreviewKeyEvent false
+                val letter = letterOf(key.unicodeChar)
+                val delete = key.keyCode == KeyEvent.KEYCODE_DEL && uiState.query.isNotEmpty()
+                if (letter == null && !delete) return@onPreviewKeyEvent false
+                if (key.action == KeyEvent.ACTION_DOWN) {
+                    write(if (delete) uiState.query.dropLast(1) else typeInto(uiState.query, letter.orEmpty()))
+                    if (away) toKeyboard()
                 }
-            } else {
-                backToFieldLatched = true
-                coroutineScope.launch {
-                    listState.scrollToItem(0)
-                    runCatching { lastInputFocusRequester.requestFocus() }
-                    // The focus request can start an input session and show the keyboard.
-                    keyboardController?.hide()
-                }
+                true
             }
-        }
+            .background(NuvioTheme.colors.Background)
+            .clipToBounds()
+    ) {
+        // A channel picked in the results plays behind them.
+        LiveTvSearchPreview(liveNow, Modifier.matchParentSize())
+        val paneWidth = maxWidth - MARGIN * 2 + PANE_EDGE
 
-        // Skip the initial composition; there is nothing stale to reset yet.
-        var lastScrollResetQuery by remember { mutableStateOf(uiState.query) }
-        LaunchedEffect(uiState.query) {
-            if (uiState.query == lastScrollResetQuery) return@LaunchedEffect
-            lastScrollResetQuery = uiState.query
-            // Clear stale focus so the restorer cannot return to an item from the previous query.
-            searchRowFocusedItemIndex.clear()
-            focusedResultItemIndex.intValue = 0
-            // Clear saved offsets too; rebuilt rows can otherwise inherit the old query's position.
-            viewModel.savedRowScrollPositions = emptyMap()
-            listState.scrollToItem(0)
-            // Snapshot the states because scrollToItem suspends.
-            searchRowStates.values.toList().forEach { it.scrollToItem(0) }
-        }
-
-        LazyColumn(
+        SearchKeyboard(
+            query = uiState.query,
+            lines = if (query.isEmpty()) uiState.recentSearches else if (typed) uiState.suggestions else emptyList(),
+            recent = query.isEmpty(),
+            spot = spot,
+            editing = editing,
+            onEditing = { editing = it },
+            onFieldFocus = imeTeardown::onTextFieldFocusChanged,
+            onQuery = ::write,
+            onClear = { write("") },
+            onSubmit = { searched(uiState.query); stopEditing() },
+            onVoice = voice::start,
+            onPick = ::search,
+            onForget = { viewModel.onEvent(SearchEvent.RemoveRecentSearch(it)) },
+            onForgetAll = { viewModel.onEvent(SearchEvent.ClearRecentSearches) },
+            onward = { toResults() },
             modifier = Modifier
-                .fillMaxSize()
-                .recompositionHighlighter()
-                .dpadRepeatThrottle(),
-            state = listState,
-            contentPadding = PaddingValues(
-                top = if (isDiscoverMode) 10.dp else NuvioTheme.spacing.lg,
-                bottom = NuvioTheme.spacing.lg
-            ),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+                .offset { IntOffset((MARGIN - SLIDE * slide).roundToPx(), 0) }
+                .graphicsLayer { alpha = 1f - slide }
+                .padding(top = TOP)
+                .fillMaxHeight()
+                .onFocusChanged { if (it.hasFocus) away = false }
+        )
+
+        Column(
+            Modifier
+                .offset { IntOffset((MARGIN + SLIDE - PANE_EDGE - SLIDE * slide).roundToPx(), 0) }
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(paneWidth)
+                .fillMaxHeight()
+                .padding(top = TOP)
+                .onFocusChanged { if (it.hasFocus) away = true }
         ) {
-            item(key = "search_input") {
-                SearchInputField(
-                    modifier = Modifier.onFocusChanged { inputRowHasFocus = it.hasFocus },
-                    query = uiState.query,
-                    canMoveToResults = (canMoveToResults && searchScope.catalog) || hasForkResults,
-                    voiceFocusRequester = if (isVoiceSearchAvailable) voiceFocusRequester else null,
-                    searchFocusRequester = searchFocusRequester,
-                    onSearchFieldFocusChanged = { focused ->
-                        isSearchFieldFocused = focused
-                        imeTeardownKeyBypass.onTextFieldFocusChanged(focused)
-                        if (focused) lastInputWasVoice = false
-                    },
-                    onVoiceFocusChanged = { focused -> if (focused) lastInputWasVoice = true },
-                    onQueryChanged = handleQueryChanged,
-                    onQueryCleared = handleQueryCleared,
-                    onSubmit = {
-                        submitCurrentQuery(uiState.query.trim())
-                    },
-                    showVoiceSearch = isVoiceSearchAvailable,
-                    isVoiceListening = isVoiceListening,
-                    voiceRmsLevel = voiceRmsLevel,
-                    onVoiceSearch = launchVoiceSearch,
-                    onMoveToResults = {
-                        // D-pad down from the text field is the user's confirmation that the
-                        // live-search results are useful, even before a particular card opens.
-                        viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
-                        // Live TV fork: to the first section in the set order (Live TV or On Demand
-                        // when they come first; otherwise the addon rows, as usual).
-                        val firstEntry = presentSections.firstOrNull()?.let { sectionEntry(it) }
-                        if (firstEntry != null && runCatching { firstEntry.requestFocus() }.isSuccess) {
-                            focusResults = false
-                        } else {
-                            focusResults = true
-                        }
-                    },
-                    onOpenDiscover = {
-                        // Arm the restore so coming back lands on this button rather than the
-                        // default entry focus.
-                        pendingDiscoverRestoreOnResume = true
-                        onOpenDiscover()
-                    },
-                    discoverFocusRequester = discoverButtonFocusRequester,
-                    showDiscoverButton = uiState.discoverLocation == DiscoverLocation.IN_SEARCH,
-                    keyboardController = keyboardController,
-                    clearHistoryFocusRequester = if (showRecentSearches) recentClearHistoryFocusRequester else null,
-                    isScreenActive = isScreenActive
-                )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .focusRequester(bar)
+                    .nextToKeyboard(::toKeyboard)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = PANE_EDGE),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (away) SearchPill(uiState.query.ifBlank { stringResource(R.string.nav_search) }, Modifier.widthIn(max = 220.dp).padding(end = 6.dp), before = Icons.Default.Keyboard) { toKeyboard() }
+                if (discovering) DiscoverFilters(uiState) { fresh = true; discoverCard = 0; viewModel.onEvent(it) }
+                else if (sections.isNotEmpty()) (listOf(ALL) + sections).forEach { s ->
+                    SearchPill(sectionName(s), selected = s == showing) { if (s != showing) { kind = s; fresh = true } }
+                }
             }
-
-            if (isDiscoverMode) {
-                if (showRecentSearches) {
-                    item(key = "recent_searches") {
-                        RecentSearchesSection(
-                            recentSearches = uiState.recentSearches,
-                            onSearchSelected = submitRecentSearch,
-                            onClearHistory = {
-                                viewModel.onEvent(SearchEvent.ClearRecentSearches)
-                            },
-                            onRemoveSearch = { query ->
-                                viewModel.onEvent(SearchEvent.RemoveRecentSearch(query))
-                            },
-                            onSectionFocusChanged = { focused -> isRecentSearchSectionFocused = focused },
-                            clearHistoryFocusRequester = recentClearHistoryFocusRequester,
-                            emptyHistoryFocusRequester = searchFocusRequester,
-                            modifier = Modifier.padding(horizontal = 52.dp)
-                        )
-                    }
-                } else {
-                    item(key = "search_start") {
-                        EmptyScreenState(
-                            title = stringResource(R.string.search_start_title),
-                            subtitle = stringResource(R.string.search_start_subtitle),
-                            icon = Icons.Default.Search
-                        )
-                    }
-                }
-            } else {
-                // The "press Done to search" hint is gone: search now runs as you type, so the
-                // instruction is wrong, and it was re-appearing on every keystroke. Neither the
-                // mobile nor the desktop client shows an equivalent message.
-
-                // Live TV fork: the Live TV and On Demand rows, above or below the addon rows as
-                // set in Live TV settings (Search & Streams).
-                fun androidx.compose.foundation.lazy.LazyListScope.forkSection(kind: String) {
-                    when (kind) {
-                        "live" -> if (hasLiveTvResults) {
-                            item(key = "live_tv_results") {
-                                com.nuvio.tv.livetv.ui.LiveTvSearchRow(
-                                    results = liveTvResults,
-                                    entryFocusRequester = liveTvRowFocusRequester,
-                                    upFocusRequester = sectionUp("live"),
-                                    posterCardStyle = posterCardStyle
-                                )
-                            }
-                        }
-                        "ondemand" -> if (hasOnDemandResults) {
-                            item(key = "on_demand_results") {
-                                com.nuvio.tv.livetv.ondemand.OnDemandSearchRow(
-                                    results = onDemandResults,
-                                    entryFocusRequester = onDemandRowFocusRequester,
-                                    upFocusRequester = sectionUp("ondemand"),
-                                    onOpenDetail = { id, type, addonBaseUrl, uid ->
-                                        hideSearchKeyboard()
-                                        onOpenOnDemand(id, type, addonBaseUrl, uid)
-                                    },
-                                    onPlay = { url, title, type, poster, contentId, contentName, season, episode, episodeName ->
-                                        hideSearchKeyboard()
-                                        onPlayOnDemand(url, title, type, poster, contentId, contentName, season, episode, episodeName)
-                                    },
-                                    posterCardStyle = posterCardStyle
-                                )
-                            }
-                        }
-                    }
-                }
-                forkBeforeCatalog.forEach { forkSection(it) }
-
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = 8.dp)
+                    .clipToBounds()
+                    // A group of its own, outside the one that remembers its card: that one has its own rule for leaving.
+                    .nextToKeyboard(::toKeyboard)
+                    .focusRequester(pane)
+                    .focusRestorer()
+                    .focusGroup()
+            ) {
+                val onlyTitles = groups.firstOrNull { it.type == showing }
                 when {
-                    trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH && !hasPendingUnsubmittedQuery -> {
-                        item {
-                            if (showRecentSearches) {
-                                RecentSearchesSection(
-                                    recentSearches = uiState.recentSearches,
-                                    onSearchSelected = submitRecentSearch,
-                                    onClearHistory = {
-                                        viewModel.onEvent(SearchEvent.ClearRecentSearches)
-                                    },
-                                    onRemoveSearch = { query ->
-                                        viewModel.onEvent(SearchEvent.RemoveRecentSearch(query))
-                                    },
-                                    onSectionFocusChanged = { focused ->
-                                        isRecentSearchSectionFocused = focused
-                                    },
-                                    clearHistoryFocusRequester = recentClearHistoryFocusRequester,
-                                    emptyHistoryFocusRequester = searchFocusRequester,
-                                    modifier = Modifier.padding(horizontal = 52.dp)
-                                )
-                            } else {
-                                EmptyScreenState(
-                                    title = stringResource(R.string.search_start_title),
-                                    subtitle = if (uiState.discoverLocation == DiscoverLocation.OFF) {
-                                        stringResource(R.string.search_start_subtitle_no_discover)
-                                    } else {
-                                        stringResource(R.string.search_start_subtitle)
-                                    },
-                                    icon = Icons.Default.Search
-                                )
-                            }
-                        }
-                    }
-
-                    // Nothing to show yet, either still waiting on the debounce or on the first
-                    // responses. Mobile renders skeleton rows for both, so this does too. Unlike
-                    // mobile it only applies with an empty screen: mobile swaps results out for
-                    // skeletons on every keystroke, which on a remote reads as flicker because each
-                    // letter outlasts the debounce, so existing results are kept instead.
-                    searchScope.catalog && (hasPendingUnsubmittedQuery || uiState.isSearching) && visibleCatalogRows.isEmpty() -> {
-                        items(SEARCH_SKELETON_ROW_COUNT, key = { "search_skeleton_$it" }) { index ->
-                            val skeletonRow = remember(index) {
-                                com.nuvio.tv.domain.model.CatalogRow(
-                                    addonId = "__skeleton",
-                                    addonName = "",
-                                    addonBaseUrl = "",
-                                    catalogId = "skeleton_$index",
-                                    catalogName = "",
-                                    type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                    items = (0 until 8).map { i ->
-                                        com.nuvio.tv.domain.model.MetaPreview(
-                                            id = "__placeholder_skeleton_${index}_$i",
-                                            type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                            name = " ",
-                                            poster = com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL,
-                                            posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
-                                            background = null,
-                                            logo = null,
-                                            description = null,
-                                            releaseInfo = " ",
-                                            imdbRating = null,
-                                            genres = emptyList()
-                                        )
-                                    },
-                                    isLoading = true
-                                )
-                            }
-                            CatalogRowSection(
-                                catalogRow = skeletonRow,
-                                onItemClick = { _, _, _ -> },
-                                posterCardStyle = posterCardStyle,
-                                showAddonName = uiState.catalogAddonNameEnabled,
-                                modifier = Modifier.padding(bottom = 24.dp)
-                            )
-                        }
-                    }
-
-                    searchScope.catalog && uiState.error != null && uiState.catalogRows.isEmpty() -> {
-                        item {
-                            ErrorState(
-                                message = uiState.error ?: stringResource(R.string.search_error_failed),
-                                onRetry = { viewModel.onEvent(SearchEvent.Retry) }
-                            )
-                        }
-                    }
-
-                    // Live TV fork: On Demand is still looking (big providers take a few seconds):
-                    // say so, instead of "no results" until its row turns up.
-                    (!searchScope.catalog || (!uiState.isSearching && !hasPendingUnsubmittedQuery)) &&
-                        visibleCatalogRows.isEmpty() &&
-                        liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() && onDemandResults.searching -> {
-                        item {
-                            EmptyScreenState(
-                                title = uiText(context, "Still searching…"),
-                                subtitle = uiText(context, "Looking through your On Demand movies and series"),
-                                icon = Icons.Default.Search
-                            )
-                        }
-                    }
-
-                    (!searchScope.catalog || (!uiState.isSearching && !hasPendingUnsubmittedQuery)) &&
-                        visibleCatalogRows.isEmpty() &&
-                        liveTvResults.hits.isEmpty() && onDemandResults.items.isEmpty() -> {
-                        item {
-                            EmptyScreenState(
-                                title = stringResource(R.string.search_no_results_title),
-                                subtitle = stringResource(R.string.search_no_results_subtitle),
-                                icon = Icons.Default.Search
-                            )
-                        }
-                    }
-
-                    else -> {
-                        itemsIndexed(
-                            items = visibleCatalogRows,
-                            key = { index, item ->
-                                "${item.stableKey()}_$index"
-                            },
-                            contentType = { _, _ -> "catalog_row" }
-                        ) { index, catalogRow ->
-                            val catalogKey = catalogRow.stableKey()
-                            val isPlaceholder = catalogRow.isLoading &&
-                                catalogRow.items.firstOrNull()?.id?.startsWith("__placeholder_") == true
-                            val hasEnoughForSeeAll = !isPlaceholder && catalogRow.items.size >= 15
-
-                            val listState = searchRowStates.getOrPut(catalogKey) {
-                                val saved = viewModel.savedRowScrollPositions[catalogKey]
-                                LazyListState(
-                                    firstVisibleItemIndex = saved?.first ?: 0,
-                                    firstVisibleItemScrollOffset = saved?.second ?: 0
-                                )
-                            }
-                            val rowFocusRequester = searchRowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
-                            val entryFocusRequester = searchRowEntryFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
-
-                            CatalogRowSection(
-                                catalogRow = catalogRow,
-                                posterCardStyle = posterCardStyle,
-                                showSeeAll = hasEnoughForSeeAll,
-                                showPosterLabels = uiState.posterLabelsEnabled,
-                                showAddonName = uiState.catalogAddonNameEnabled,
-                                showCatalogTypeSuffix = uiState.catalogTypeSuffixEnabled,
-                                enableRowFocusRestorer = true,
-                                rowFocusRequester = rowFocusRequester,
-                                entryFocusRequester = entryFocusRequester,
-                                // Anchor Up to the field; geometric focus varies with the card.
-                                upFocusRequester = if (index == 0) sectionUp("catalog") else null,
-                                listState = listState,
-                                restorerFocusedIndex = if (restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey) {
-                                    viewModel.savedFocusItemIndex
-                                } else {
-                                    searchRowFocusedItemIndex[catalogKey] ?: -1
-                                },
-                                focusResetToken = if (catalogKey == focusResetRowKey) {
-                                    "${uiState.query}#$focusResetCounter"
-                                } else {
-                                    uiState.query
-                                },
-                                isItemWatched = { item ->
-                                    val isSeries = item.apiType.equals("series", ignoreCase = true) || item.apiType.equals("tv", ignoreCase = true)
-                                    if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds
-                                },
-                                focusedItemIndex = when {
-                                    restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey ->
-                                        viewModel.savedFocusItemIndex
-                                    // The remembered card, not item 0. A query change clears
-                                    // the map, so a new search still lands on the first item.
-                                    focusResults && index == 0 ->
-                                        searchRowFocusedItemIndex[catalogKey] ?: 0
-                                    else -> -1
-                                },
-                                onItemFocused = { itemIndex ->
-                                    if (focusResults) {
-                                        focusResults = false
-                                    }
-                                    if (restoringSearchFocus.value) {
-                                        restoringSearchFocus.value = false
-                                        didRestoreSearchFocus.value = true
-                                        viewModel.hasSavedSearchFocus = false
-                                    }
-                                    // User manually navigated to a row — cancel any
-                                    // pending auto-focus so it doesn't steal focus later.
-                                    pendingFocusMoveToResultsQuery = null
-                                    searchRowFocusedItemIndex[catalogKey] = itemIndex
-                                    focusedResultItemIndex.intValue = itemIndex
-                                    // Prefetch meta for the focused item to warm cache for detail screen.
-                                    catalogRow.items.getOrNull(itemIndex)?.let { item ->
-                                        viewModel.prefetchMetaOnFocus(item.id, item.rawType)
-                                    }
-                                    lastFocusedRowKey = catalogKey
-                                },
-                                onItemClick = { id, type, addonBaseUrl ->
-                                    lastFocusedRowKey = catalogKey
-                                    saveSearchFocusForDetail(catalogKey)
-                                    val clickedItem = catalogRow.items.firstOrNull { it.id == id }
-                                    val backdrop = viewModel.getCachedBackdrop(id, type)
-                                        ?: clickedItem?.backdropUrl
-                                    HeroBackdropState.update(backdrop)
-                                    hideSearchKeyboard()
-                                    onNavigateToDetail(id, type, addonBaseUrl)
-                                },
-                                onItemLongPress = { item, addonBaseUrl ->
-                                    posterOptionsRowKey = catalogKey
-                                    viewModel.posterOptions.show(item, addonBaseUrl)
-                                },
-                                onSeeAll = {
-                                    onNavigateToSeeAll(
-                                        catalogRow.catalogId,
-                                        catalogRow.addonId,
-                                        catalogRow.apiType
-                                    )
-                                }
-                            )
-                        }
-
-                        // Results are up but more catalogs are still answering, as on mobile.
-                        if (uiState.isSearching || hasPendingUnsubmittedQuery) {
-                            item(key = "search_loading_more") {
-                                val skeletonRow = remember {
-                                    com.nuvio.tv.domain.model.CatalogRow(
-                                        addonId = "__skeleton",
-                                        addonName = "",
-                                        addonBaseUrl = "",
-                                        catalogId = "skeleton_more",
-                                        catalogName = "",
-                                        type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                        items = (0 until 8).map { i ->
-                                            com.nuvio.tv.domain.model.MetaPreview(
-                                                id = "__placeholder_skeleton_more_$i",
-                                                type = com.nuvio.tv.domain.model.ContentType.MOVIE,
-                                                name = " ",
-                                                poster = com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL,
-                                                posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER,
-                                                background = null,
-                                                logo = null,
-                                                description = null,
-                                                releaseInfo = " ",
-                                                imdbRating = null,
-                                                genres = emptyList()
-                                            )
-                                        },
-                                        isLoading = true
-                                    )
-                                }
-                                CatalogRowSection(
-                                    catalogRow = skeletonRow,
-                                    onItemClick = { _, _, _ -> },
-                                    posterCardStyle = posterCardStyle,
-                                    showAddonName = uiState.catalogAddonNameEnabled,
-                                    modifier = Modifier.padding(bottom = 24.dp)
-                                )
-                            }
-                        }
-                    }
+                    discovering -> DiscoverPosters(
+                        uiState = uiState, posterCardStyle = gridStyle, watchedMovieIds = watchedMovieIds, watchedSeriesIds = watchedSeriesIds,
+                        firstItemFocusRequester = gridFirst, focusedItemIndex = discoverCard, shouldRestoreFocusedItem = restoring && place == DISCOVER,
+                        onRestoreFocusedItemHandled = { restoring = false },
+                        onItemFocused = { i ->
+                            landed(DISCOVER, i)
+                            discoverCard = i
+                            uiState.discoverResults.getOrNull(i)?.let { viewModel.prefetchMetaOnFocus(it.id, it.rawType) }
+                        },
+                        onLoadMore = { viewModel.onEvent(SearchEvent.LoadNextDiscoverResults) },
+                        onOpen = { item, base -> open(item.apiType, item, base) },
+                        onItemLongPress = { item, base -> viewModel.posterOptions.show(item, base) }
+                    )
+                    !typed -> SearchMessage(
+                        stringResource(R.string.search_anything_title),
+                        stringResource(if (searchScope.oneTube || searchScope.music || searchScope.live) R.string.search_anything_text else R.string.search_anything_titles)
+                    )
+                    showing == VIDEOS || showing == SONGS -> Media(showing, grid = true)
+                    onlyTitles != null -> DiscoverGrid(
+                        items = onlyTitles.items, posterCardStyle = gridStyle, watchedMovieIds = watchedMovieIds, watchedSeriesIds = watchedSeriesIds,
+                        firstItemFocusRequester = gridFirst, focusedItemIndex = card, shouldRestoreFocusedItem = restoring && place == showing,
+                        onRestoreFocusedItemHandled = { restoring = false },
+                        onItemFocused = { i ->
+                            landed(showing, i)
+                            onlyTitles.items.getOrNull(i)?.let { viewModel.prefetchMetaOnFocus(it.id, it.rawType) }
+                        },
+                        pendingCount = 0, canLoadMore = onlyTitles.canLoadMore, isLoadingMore = onlyTitles.loading,
+                        onLoadMore = {
+                            onlyTitles.sources.filter { it.hasMore && !it.isLoading }
+                                .forEach { viewModel.onEvent(SearchEvent.LoadMoreCatalog(it.catalogId, it.addonId, it.apiType)) }
+                        },
+                        onItemClick = { _, item -> open(item.apiType, item, onlyTitles.addonOf[item.id].orEmpty()) },
+                        onItemLongPress = { item -> viewModel.posterOptions.show(item, onlyTitles.addonOf[item.id].orEmpty()) },
+                        filterKey = "$submitted|$showing"
+                    )
+                    sections.isNotEmpty() -> Kept(rows)
+                    looking -> if (searchScope.catalog) Kept(rows) else SearchMessage(stringResource(R.string.search_looking), "")
+                    searchScope.catalog && uiState.error != null -> ErrorState(
+                        message = uiState.error ?: stringResource(R.string.search_error_failed), onRetry = { viewModel.onEvent(SearchEvent.Retry) }
+                    )
+                    else -> SearchMessage(
+                        stringResource(R.string.search_nothing_title, uiState.query.trim()),
+                        stringResource(if (uiState.discoverLocation == DiscoverLocation.OFF) R.string.search_nothing_text else R.string.search_nothing_text_discover)
+                    )
                 }
-                // Live TV fork: sections set to come after the addon rows.
-                forkAfterCatalog.forEach { forkSection(it) }
             }
         }
+        if (voice.listening) Listening { voice.level }
     }
 
     val posterOptionsState by viewModel.posterOptions.state.collectAsState()
-    com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost(
+    PosterOptionsHost(
         calendarBell = true,
         state = posterOptionsState,
         controller = viewModel.posterOptions,
-        onNavigateToDetail = { id, type, addonBaseUrl ->
-            // Consume it, so a later navigation cannot reuse this row.
-            posterOptionsRowKey?.let(saveSearchFocusForDetail)
-            posterOptionsRowKey = null
-            val clickedItem = uiState.catalogRows
-                .flatMap { it.items }
-                .firstOrNull { it.id == id }
-                ?: uiState.discoverResults.firstOrNull { it.id == id }
-            HeroBackdropState.update(clickedItem?.backdropUrl)
-            hideSearchKeyboard()
-            onNavigateToDetail(id, type, addonBaseUrl)
+        onNavigateToDetail = { id, type, base ->
+            val item = groups.flatMap { it.items }.firstOrNull { it.id == id } ?: uiState.discoverResults.firstOrNull { it.id == id }
+            HeroBackdropState.update(item?.backdropUrl)
+            hideSystemKeyboard()
+            onNavigateToDetail(id, type, base)
         }
     )
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun RecentSearchesSection(
-    recentSearches: List<String>,
-    onSearchSelected: (String) -> Unit,
-    onClearHistory: () -> Unit,
-    onRemoveSearch: (String) -> Unit,
-    onSectionFocusChanged: (Boolean) -> Unit,
-    clearHistoryFocusRequester: FocusRequester,
-    emptyHistoryFocusRequester: FocusRequester,
-    modifier: Modifier = Modifier
-) {
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val searchFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    val removeFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    var pendingDownwardFocus by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // Downward focus enters the query column. The remove buttons are reached with right.
-    val firstSearchFocusRequester = searchFocusRequesters.getOrPut(recentSearches.first()) {
-        FocusRequester()
-    }
-    LaunchedEffect(recentSearches, pendingDownwardFocus) {
-        val visibleQueries = recentSearches.toSet()
-        searchFocusRequesters.keys.retainAll(visibleQueries)
-        removeFocusRequesters.keys.retainAll(visibleQueries)
-
-        val (removedQuery, replacementQuery) = pendingDownwardFocus
-            ?: return@LaunchedEffect
-        if (removedQuery !in visibleQueries) {
-            removeFocusRequesters[replacementQuery]?.let { requester ->
-                runCatching { requester.requestFocus() }
-            }
-            pendingDownwardFocus = null
-        }
-    }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .focusGroup()
-            .onFocusChanged { state ->
-                onSectionFocusChanged(state.hasFocus || state.isFocused)
-            },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.search_recent_title),
-                style = androidx.tv.material3.MaterialTheme.typography.titleMedium,
-                color = NuvioTheme.colors.TextPrimary
-            )
-            Button(
-                onClick = onClearHistory,
-                modifier = Modifier
-                    .focusRequester(clearHistoryFocusRequester)
-                    .focusProperties {
-                        down = firstSearchFocusRequester
-                    },
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                    focusedContentColor = NuvioTheme.colors.Primary
-                ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-            ) {
-                Text(text = stringResource(R.string.search_recent_clear))
-            }
-        }
-
-        recentSearches.forEachIndexed { index, recentQuery ->
-            key(recentQuery) {
-                val searchFocusRequester = searchFocusRequesters.getOrPut(recentQuery) {
-                    FocusRequester()
-                }
-                val removeFocusRequester = removeFocusRequesters.getOrPut(recentQuery) {
-                    FocusRequester()
-                }
-                val previousRemoveFocusRequester = if (index == 0) {
-                    clearHistoryFocusRequester
-                } else {
-                    removeFocusRequesters.getOrPut(recentSearches[index - 1]) { FocusRequester() }
-                }
-                val nextRemoveFocusRequester = recentSearches.getOrNull(index + 1)?.let {
-                    removeFocusRequesters.getOrPut(it) { FocusRequester() }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    var isSearchFocused by remember(recentQuery) { mutableStateOf(false) }
-                    val searchScale by animateFloatAsState(
-                        targetValue = if (isSearchFocused) 1.02f else 1f,
-                        animationSpec = tween(durationMillis = 140),
-                        label = "recentSearchScale"
-                    )
-                    Button(
-                        onClick = { onSearchSelected(recentQuery) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(searchFocusRequester)
-                            .focusProperties {
-                                if (isRtl) {
-                                    left = removeFocusRequester
-                                } else {
-                                    right = removeFocusRequester
-                                }
-                            }
-                            .onFocusChanged { isSearchFocused = it.isFocused }
-                            .graphicsLayer {
-                                scaleX = searchScale
-                                scaleY = searchScale
-                                transformOrigin = TransformOrigin(
-                                    pivotFractionX = if (isRtl) 1f else 0f,
-                                    pivotFractionY = 0.5f
-                                )
-                            },
-                        colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
-                        ),
-                        scale = ButtonDefaults.scale(focusedScale = 1f),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-                    ) {
-                        Text(
-                            text = recentQuery,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    var isRemoveFocused by remember(recentQuery) { mutableStateOf(false) }
-                    TvIconButton(
-                        onClick = {
-                            val nextQuery = recentSearches.getOrNull(index + 1)
-                            val previousQuery = recentSearches.getOrNull(index - 1)
-                            when {
-                                nextQuery != null -> {
-                                    pendingDownwardFocus = recentQuery to nextQuery
-                                }
-                                previousQuery != null -> {
-                                    runCatching {
-                                        removeFocusRequesters.getValue(previousQuery).requestFocus()
-                                    }
-                                }
-                                else -> {
-                                    runCatching { emptyHistoryFocusRequester.requestFocus() }
-                                }
-                            }
-                            onRemoveSearch(recentQuery)
-                        },
-                        modifier = Modifier
-                            .focusRequester(removeFocusRequester)
-                            .focusProperties {
-                                up = previousRemoveFocusRequester
-                                down = nextRemoveFocusRequester ?: FocusRequester.Cancel
-                                if (isRtl) {
-                                    right = searchFocusRequester
-                                } else {
-                                    left = searchFocusRequester
-                                }
-                            }
-                            .onFocusChanged { isRemoveFocused = it.isFocused }
-                            .size(36.dp)
-                            .then(
-                                if (isRemoveFocused) {
-                                    Modifier.border(
-                                        width = NuvioTheme.spacing.xxs,
-                                        color = NuvioTheme.colors.FocusRing,
-                                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        colors = TvIconButtonDefaults.colors(
-                            containerColor = Color.Transparent,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            contentColor = NuvioTheme.colors.TextPrimary,
-                            focusedContentColor = NuvioTheme.colors.TextPrimary
-                        ),
-                        scale = TvIconButtonDefaults.scale(focusedScale = 1f),
-                        shape = TvIconButtonDefaults.shape(
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(
-                                R.string.cd_remove_recent_search,
-                                recentQuery
-                            ),
-                            modifier = Modifier.size(18.dp),
-                            tint = NuvioTheme.colors.TextPrimary
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchInputField(
-    modifier: Modifier = Modifier,
-    query: String,
-    canMoveToResults: Boolean,
-    voiceFocusRequester: FocusRequester?,
-    searchFocusRequester: FocusRequester,
-    onSearchFieldFocusChanged: (Boolean) -> Unit,
-    onVoiceFocusChanged: (Boolean) -> Unit,
-    onQueryChanged: (String) -> Unit,
-    onQueryCleared: () -> Unit,
-    onSubmit: () -> Unit,
-    showVoiceSearch: Boolean,
-    isVoiceListening: Boolean,
-    voiceRmsLevel: Float,
-    onVoiceSearch: () -> Unit,
-    onMoveToResults: () -> Unit,
-    onOpenDiscover: () -> Unit,
-    discoverFocusRequester: FocusRequester? = null,
-    showDiscoverButton: Boolean,
-    keyboardController: androidx.compose.ui.platform.SoftwareKeyboardController?,
-    clearHistoryFocusRequester: FocusRequester?,
-    isScreenActive: Boolean = true
-) {
-    var isDiscoverButtonFocused by remember { mutableStateOf(false) }
-    var isVoiceButtonFocused by remember { mutableStateOf(false) }
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = NuvioTheme.spacing.xxxl)
-            .focusGroup(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (showDiscoverButton) {
-            IconButton(
-                onClick = onOpenDiscover,
-                modifier = Modifier
-                    .then(
-                        discoverFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier
-                    )
-                    .onFocusChanged { isDiscoverButtonFocused = it.isFocused }
-                    .size(NuvioTheme.spacing.huge)
-                    .border(
-                        width = if (isDiscoverButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isDiscoverButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                    .background(
-                        color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Explore,
-                    contentDescription = stringResource(R.string.cd_open_discover),
-                    tint = NuvioTheme.colors.TextPrimary
-                )
-            }
-
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-        }
-
-        if (showVoiceSearch) {
-            val themeAccent = NuvioTheme.colors.Secondary
-
-            // Pulsating animation (constant rhythm while listening)
-            val pulseTransition = rememberInfiniteTransition(label = "voicePulse")
-            val pulseScale by pulseTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 1.35f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(800, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "pulseScale"
-            )
-            val pulseAlpha by pulseTransition.animateFloat(
-                initialValue = 0.5f,
-                targetValue = 0f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(800, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "pulseAlpha"
-            )
-
-            // RMS-based ring — smoothly follows mic input level
-            val animatedRms by animateFloatAsState(
-                targetValue = if (isVoiceListening) voiceRmsLevel else 0f,
-                animationSpec = tween(100),
-                label = "rmsRing"
-            )
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(72.dp) // extra room for rings
-            ) {
-                // Layer 1: Pulsating ring (constant rhythm)
-                if (isVoiceListening) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val radius = (size.minDimension / 2f) * pulseScale
-                        drawCircle(
-                            color = themeAccent.copy(alpha = pulseAlpha * 0.4f),
-                            radius = radius
-                        )
-                    }
-                }
-
-                // Layer 2: RMS level ring (voice-reactive)
-                if (isVoiceListening && animatedRms > 0.01f) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val rmsRadius = (size.minDimension / 2f) * (1f + animatedRms * 0.35f)
-                        drawCircle(
-                            color = themeAccent.copy(alpha = 0.25f + animatedRms * 0.25f),
-                            radius = rmsRadius,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = 2.5f + animatedRms * 3f
-                            )
-                        )
-                    }
-                }
-
-                // Layer 3: Actual button
-                IconButton(
-                    onClick = onVoiceSearch,
-                    modifier = Modifier
-                        .then(
-                            if (voiceFocusRequester != null) {
-                                Modifier.focusRequester(voiceFocusRequester)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .onFocusChanged {
-                            isVoiceButtonFocused = it.isFocused
-                            onVoiceFocusChanged(it.isFocused)
-                        }
-                        .size(NuvioTheme.spacing.huge)
-                        .border(
-                            width = if (isVoiceButtonFocused || isVoiceListening) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                            color = if (isVoiceListening) themeAccent else if (isVoiceButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                        .background(
-                            color = if (isVoiceListening) themeAccent.copy(alpha = 0.15f) else NuvioTheme.colors.BackgroundCard,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
-                        )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = stringResource(R.string.cd_voice_search),
-                        tint = if (isVoiceListening) themeAccent else NuvioTheme.colors.TextPrimary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-        }
-
-        // Hold the TextFieldValue here instead of using the String overload. That overload starts
-        // its selection at 0 whenever the field is recreated, which happens each time this
-        // LazyColumn item scrolls out and back in, so the cursor landed before the query.
-        var fieldValue by remember {
-            mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
-        }
-        if (fieldValue.text != query) {
-            // External change (voice, recent search, clear): keep the cursor at the end.
-            fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
-        }
-
-        OutlinedTextField(
-            value = fieldValue,
-            onValueChange = { newValue ->
-                fieldValue = newValue
-                if (newValue.text != query) onQueryChanged(newValue.text)
-            },
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(searchFocusRequester)
-                .focusProperties {
-                    canFocus = isScreenActive
-                }
-                .onFocusChanged { focusState ->
-                    onSearchFieldFocusChanged(focusState.isFocused)
-                }
-                .onPreviewKeyEvent { keyEvent ->
-                    when (keyEvent.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_ENTER,
-                        KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                onSubmit()
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            if (canMoveToResults) {
-                                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                    keyboardController?.hide()
-                                    onMoveToResults()
-                                }
-                                return@onPreviewKeyEvent true
-                            }
-                        }
-
-                        else -> {
-                            val clearHistoryKey = RtlKeyUtils.getClearHistoryDpadKey(isRtl)
-                            if (keyEvent.nativeKeyEvent.keyCode == clearHistoryKey) {
-                                if (clearHistoryFocusRequester != null) {
-                                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                                        keyboardController?.hide()
-                                        runCatching { clearHistoryFocusRequester.requestFocus() }
-                                    }
-                                    return@onPreviewKeyEvent true
-                                }
-                            }
-                        }
-                    }
-                    false
-                },
-            keyboardOptions = KeyboardOptions.Default.copy(
-                 imeAction = ImeAction.Done,
-                 autoCorrectEnabled = false
-             ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    onSubmit()
-                    keyboardController?.hide()
-                }
-            ),
-            singleLine = true,
-            shape = RoundedCornerShape(NuvioTheme.radii.md),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.search_placeholder),
-                    color = NuvioTheme.colors.TextTertiary
-                )
-            },
-            textStyle = TextStyle(
-                textDirection = TextDirection.Content
-            ),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                unfocusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                focusedIndicatorColor = NuvioTheme.colors.FocusRing,
-                unfocusedIndicatorColor = NuvioTheme.colors.Border,
-                focusedTextColor = NuvioTheme.colors.TextPrimary,
-                unfocusedTextColor = NuvioTheme.colors.TextPrimary,
-                cursorColor = NuvioTheme.colors.FocusRing
-            )
-        )
-
-        // Clear button, requested in review. Placed beside the field rather than as a trailing
-        // icon so it is reachable with the D-pad, matching the voice button's treatment.
-        if (query.isNotEmpty()) {
-            var isClearButtonFocused by remember { mutableStateOf(false) }
-            Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
-            IconButton(
-                onClick = {
-                    // Clearing drops this button from the row, so hand focus back first.
-                    runCatching { searchFocusRequester.requestFocus() }
-                    onQueryCleared()
-                },
-                modifier = Modifier
-                    .onFocusChanged { isClearButtonFocused = it.isFocused }
-                    .size(NuvioTheme.spacing.huge)
-                    .border(
-                        width = if (isClearButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                        color = if (isClearButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-                    .background(
-                        color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.cd_clear_search),
-                    tint = NuvioTheme.colors.TextPrimary
-                )
-            }
-        }
-    }
+private fun sectionName(section: String): String = when (section) {
+    ALL -> stringResource(R.string.library_type_all)
+    LIVE -> stringResource(R.string.iptv_settings_live_tv)
+    ON_DEMAND -> stringResource(R.string.iptv_settings_on_demand)
+    VIDEOS -> "OneTube"
+    SONGS -> stringResource(R.string.music_nav_label)
+    else -> titleKindName(section)
 }

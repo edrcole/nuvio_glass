@@ -300,9 +300,9 @@ class LiveTvSettingsViewModel @Inject constructor(
     fun addPlaylist(name: String, url: String, userAgent: String, epgUrl: String = "") =
         viewModelScope.launch { repository.addPlaylist(name, url, userAgent, epgUrl) }
 
-    fun addXtream(name: String, server: String, user: String, pass: String, importVod: Boolean = true, importLive: Boolean = true, epgUrl: String = "") =
+    fun addXtream(name: String, server: String, user: String, pass: String, importVod: Boolean = true, importLive: Boolean = true, epgUrl: String = "", backupHosts: List<String> = emptyList()) =
         viewModelScope.launch {
-            repository.addXtream(name, server, user, pass, importVod, importLive, epgUrl)
+            repository.addXtream(name, server, user, pass, importVod, importLive, epgUrl, backupHosts)
             onDemand.refreshSoon()
         }
 
@@ -377,20 +377,13 @@ class LiveTvSettingsViewModel @Inject constructor(
     fun addEpg(name: String, url: String) = viewModelScope.launch { repository.addEpg(name, url) }
 
     /**
-     * A guide uploaded from a phone. Blocks until the bytes are stored, because the caller has to
-     * answer the phone before the connection closes; the read that follows runs in the background
-     * like any other guide's.
+     * A file sent from a phone: an M3U playlist or, without [playlist], a guide. Waits until it is stored, because the phone is
+     * waiting for the answer on this connection. False: it can't be used.
      */
-    fun importEpgFile(
-        name: String,
-        fileName: String?,
-        bytes: java.io.InputStream,
-        onDone: (Result<Unit>) -> Unit
-    ) {
-        // Phone guide upload is not carried over yet (see the phone backup server cut); refuse cleanly.
-        runCatching { bytes.close() }
-        onDone(Result.failure(IllegalStateException("Guide upload from a phone isn't available yet")))
+    fun addFile(playlist: Boolean, name: String, bytes: java.io.InputStream, length: Long): Boolean = kotlinx.coroutines.runBlocking {
+        if (playlist) repository.addPlaylistFile(name, bytes, length) else repository.addGuideFile(name, bytes, length)
     }
+
     fun saveEpg(source: EpgSource) = viewModelScope.launch { repository.updateEpg(source) }
     fun removeEpg(id: String) = viewModelScope.launch { repository.removeEpg(id) }
     fun setEpgEnabled(id: String, enabled: Boolean) = viewModelScope.launch { repository.setEpgEnabled(id, enabled) }

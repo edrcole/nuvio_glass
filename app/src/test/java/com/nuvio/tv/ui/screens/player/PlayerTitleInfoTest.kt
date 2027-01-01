@@ -71,7 +71,6 @@ class PlayerTitleInfoTest {
         assertFalse(movie.copy(isLive = true).titleInfoAvailable)
         assertFalse(movie.copy(error = "x").titleInfoAvailable)
         assertFalse(movie.copy(showLoadingOverlay = true).titleInfoAvailable)
-        assertFalse(movie.copy(deadLinkCardVisible = true).titleInfoAvailable)
     }
 
     @Test

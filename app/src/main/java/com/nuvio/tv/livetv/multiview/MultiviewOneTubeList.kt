@@ -54,9 +54,9 @@ import com.nuvio.tv.youtube.YtUiState
 /** The feeds the picker leaves out: they list channels, playlists or tall clips, not videos for a pane. */
 private val FEEDS_WITHOUT_VIDEOS = setOf(YtTab.CHANNELS, YtTab.PLAYLISTS, YtTab.SHORTS)
 
-/** The OneTube feeds offered over the list, in your own order; account feeds only when signed in. */
-internal fun multiviewOneTubeFeeds(visible: List<YtTab>, signedIn: Boolean): List<YtTab> =
-    visible.filter { it !in FEEDS_WITHOUT_VIDEOS && (signedIn || !it.needsSignIn) }.ifEmpty { listOf(YtTab.HOME) }
+/** The OneTube feeds offered over the list, in your own order; account feeds only when signed in, or when channels are [followed] on this TV. */
+internal fun multiviewOneTubeFeeds(visible: List<YtTab>, signedIn: Boolean, followed: Boolean = false): List<YtTab> =
+    visible.filter { it !in FEEDS_WITHOUT_VIDEOS && (signedIn || !it.needsSignIn || (followed && it == YtTab.SUBSCRIPTIONS)) }.ifEmpty { listOf(YtTab.HOME) }
 
 /** The page's videos as one list, each once, without channels, playlists or Shorts. */
 internal fun multiviewOneTubeVideos(state: YtUiState): List<YtItem> =
@@ -87,7 +87,7 @@ internal fun rememberMultiviewOneTubeList(viewModel: YouTubeViewModel): Multivie
     val context = LocalContext.current.applicationContext
     val state by viewModel.state.collectAsState()
     val visible = remember { YouTubeSettings.visibleTabs(context) }
-    val feeds = remember(visible, state.signedIn) { multiviewOneTubeFeeds(visible, state.signedIn) }
+    val feeds = remember(visible, state.signedIn) { multiviewOneTubeFeeds(visible, state.signedIn, com.nuvio.tv.youtube.OneTubeLibrary.library(context).channels.isNotEmpty()) }
     LaunchedEffect(viewModel) { viewModel.startForPane(multiviewOneTubeFeeds(visible, signedIn = true)) }
     val videos = remember(state.rows, state.grid) { multiviewOneTubeVideos(state) }
     return remember(viewModel, state, feeds, videos) { MultiviewOneTubeList(viewModel, state, feeds, videos) }

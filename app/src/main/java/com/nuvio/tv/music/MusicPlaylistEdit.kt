@@ -69,46 +69,78 @@ internal object MusicAccountPlaylists {
         _playlists.value = playlists.filterNot { it.id.startsWith(MusicSaved.ALBUM_PREFIX) }
     }
 
-    fun create(context: Context, name: String, song: Song) = send(context, Change.Added, R.string.music_lib_created, name) {
-        MusicAccountRepository.createPlaylist(name, song.videoId)
+    /** Whether [kind] is a playlist change whose result belongs in [changes]. */
+    internal fun owns(kind: MusicWriteKind): Boolean = when (kind) {
+        MusicWriteKind.ADD_TO_PLAYLIST,
+        MusicWriteKind.REMOVE_FROM_PLAYLIST,
+        MusicWriteKind.RENAME_PLAYLIST,
+        MusicWriteKind.DELETE_PLAYLIST,
+        MusicWriteKind.CREATE_PLAYLIST,
+        MusicWriteKind.SEND_PLAYLIST -> true
+        else -> false
     }
 
-    fun add(context: Context, playlist: MusicAccountPlaylist, song: Song) =
-        send(context, Change.Added, R.string.music_lib_added, playlist.title) {
-            MusicAccountRepository.addToPlaylist(playlist.id, song.videoId)
-        }
-
-    fun removeSong(context: Context, playlistId: String, song: Song) =
-        send(context, Change.SongRemoved(playlistId, song.videoId)) {
-            MusicAccountRepository.removeFromPlaylist(playlistId, song.videoId)
-        }
-
-    fun rename(context: Context, playlistId: String, name: String) = send(context, Change.Renamed(playlistId, name)) {
-        MusicAccountRepository.renamePlaylist(playlistId, name)
+    fun create(context: Context, name: String, song: Song) {
+        MusicAccountQueue.enqueue(
+            context.applicationContext,
+            MusicWrite(kind = MusicWriteKind.CREATE_PLAYLIST, name = name, videoId = song.videoId)
+        )
     }
 
-    fun delete(context: Context, playlistId: String) = send(context, Change.Deleted(playlistId)) {
-        MusicAccountRepository.deletePlaylist(playlistId)
+    fun add(context: Context, playlist: MusicAccountPlaylist, song: Song) {
+        MusicAccountQueue.enqueue(
+            context.applicationContext,
+            MusicWrite(
+                kind = MusicWriteKind.ADD_TO_PLAYLIST,
+                playlistId = playlist.id,
+                videoId = song.videoId,
+                name = playlist.title
+            )
+        )
     }
 
-    private fun send(
-        context: Context,
-        change: Change,
-        @StringRes done: Int? = null,
-        name: String = "",
-        call: () -> Result<Unit>
-    ) {
-        val app = context.applicationContext
-        scope.launch {
-            // Building the call can fail too (signed out in between), so all of it is guarded.
-            val result = runCatching { call().getOrThrow() }
-            if (result.isSuccess) {
-                _changes.emit(change)
-                if (done != null) say(app, app.withAppLocale().getString(done, name))
-            } else {
-                android.util.Log.w("MusicPlaylists", "change refused: ${result.exceptionOrNull()?.javaClass?.simpleName}")
-                say(app, app.withAppLocale().getString(R.string.music_lib_failed))
+    fun removeSong(context: Context, playlistId: String, song: Song) {
+        MusicAccountQueue.enqueue(
+            context.applicationContext,
+            MusicWrite(
+                kind = MusicWriteKind.REMOVE_FROM_PLAYLIST,
+                playlistId = playlistId,
+                videoId = song.videoId
+            )
+        )
+    }
+
+    fun rename(context: Context, playlistId: String, name: String) {
+        MusicAccountQueue.enqueue(
+            context.applicationContext,
+            MusicWrite(kind = MusicWriteKind.RENAME_PLAYLIST, playlistId = playlistId, name = name)
+        )
+    }
+
+    fun delete(context: Context, playlistId: String) {
+        MusicAccountQueue.enqueue(
+            context.applicationContext,
+            MusicWrite(kind = MusicWriteKind.DELETE_PLAYLIST, playlistId = playlistId)
+        )
+    }
+
+    /** Called by the queue once YouTube accepted one of its playlist writes. */
+    internal suspend fun completed(context: Context?, write: MusicWrite) {
+        val app = context?.applicationContext
+        when (write.kind) {
+            MusicWriteKind.CREATE_PLAYLIST -> {
+                _changes.emit(Change.Added)
+                if (app != null) say(app, app.withAppLocale().getString(R.string.music_lib_created, write.name))
             }
+            MusicWriteKind.ADD_TO_PLAYLIST -> {
+                _changes.emit(Change.Added)
+                if (app != null) say(app, app.withAppLocale().getString(R.string.music_lib_added, write.name))
+            }
+            MusicWriteKind.REMOVE_FROM_PLAYLIST -> _changes.emit(Change.SongRemoved(write.playlistId, write.videoId))
+            MusicWriteKind.RENAME_PLAYLIST -> _changes.emit(Change.Renamed(write.playlistId, write.name))
+            MusicWriteKind.DELETE_PLAYLIST -> _changes.emit(Change.Deleted(write.playlistId))
+            MusicWriteKind.SEND_PLAYLIST -> _changes.emit(Change.Added)
+            else -> Unit
         }
     }
 

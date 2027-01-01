@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.nuvio.tv.R
+import com.nuvio.tv.launcher.asHero
+import com.nuvio.tv.launcher.isLauncherRowKey
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -156,7 +158,13 @@ fun ModernHomeContent(
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
     val sidebarExpanded = LocalSidebarExpanded.current
-    val isSidebarExpanded = remember(sidebarExpanded) { derivedStateOf { sidebarExpanded } }
+    // The launcher's look: its banner, bar and rows. Null keeps Home as it was.
+    val launcher = com.nuvio.tv.launcher.rememberLauncherHome(modernPresentation)
+    // Its bar and banner count as the menu here: no card may grow or start a trailer meanwhile.
+    val isSidebarExpanded = remember(sidebarExpanded, launcher) {
+        derivedStateOf { sidebarExpanded || launcher?.state?.let { it.awayFromRows || it.wantsBanner || it.movingRow != null } == true }
+    }
+    val menuOpen = rememberUpdatedState(sidebarExpanded)
     val lifecycleOwner = LocalLifecycleOwner.current
     val useLandscapePosters = uiState.modernLandscapePostersEnabled
     val alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo
@@ -176,7 +184,9 @@ fun ModernHomeContent(
         effectiveExpandEnabled ||
             (effectiveAutoplayEnabled &&
                 trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD)
-    val presentation = modernPresentation
+    // The rows of the profile that was open before, for the moment until these are arranged.
+    if (launcher != null && launcher.presentation.kidsRules != modernPresentation.kidsRules) return
+    val presentation = launcher?.presentation ?: modernPresentation
     val carouselRows = presentation.rows
 
     val hasCollections = remember(uiState.homeRows) {
@@ -301,6 +311,7 @@ fun ModernHomeContent(
                 return@BackHandler
             }
             val rowKey = activeRowKey.value ?: return@BackHandler
+            com.nuvio.tv.launcher.LauncherRowMemory.clear(rowKey)
             val listState = rowListStates[rowKey]
             focusedItemByRow[rowKey] = 0
             pendingRowFocusKey.value = rowKey
@@ -314,6 +325,7 @@ fun ModernHomeContent(
 
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
+            com.nuvio.tv.launcher.LauncherRowMemory.clear()
             verticalRowListState.scrollToItem(0, 0)
         }
     }
@@ -711,34 +723,23 @@ fun ModernHomeContent(
     val landscapeCatalogCardWidth = portraitBaseWidth * 1.24f * landscapeModernPosterScale
     val landscapeCatalogCardHeight = landscapeCatalogCardWidth / 1.77f
     // Poster style reuses the portrait catalog dimensions so its artwork matches the catalogs below it.
-    val continueWatchingStyle = uiState.continueWatchingCardStyle
-    val continueWatchingScale = 1.34f
-    // The user's Tile size (Layout settings) applies to the tile every Home row shares.
-    val userTileScale = com.nuvio.tv.ui.components.rememberHomeTileScale()
-    val continueWatchingCardWidth = when (continueWatchingStyle) {
-        ContinueWatchingCardStyle.POSTER -> portraitCatalogCardWidth
-        // Wide still scales with the poster width setting so it matches the rest of the row.
-        ContinueWatchingCardStyle.WIDE -> portraitBaseWidth * 2.1f * userTileScale
-        ContinueWatchingCardStyle.CARD -> portraitBaseWidth * 1.24f * continueWatchingScale * userTileScale
-    }
-    val continueWatchingCardHeight = when (continueWatchingStyle) {
-        ContinueWatchingCardStyle.POSTER -> portraitCatalogCardHeight
-        ContinueWatchingCardStyle.WIDE -> continueWatchingCardWidth * WIDE_CARD_HEIGHT_RATIO
-        ContinueWatchingCardStyle.CARD -> continueWatchingCardWidth / 1.77f
-    }
-
-    // The tile every row shares: Continue Watching's 16:9 card size, whatever style it is set to.
-    val modernTileWidth = portraitBaseWidth * 1.24f * continueWatchingScale
     val modernTileGap = NuvioTheme.spacing.md
-    androidx.compose.runtime.SideEffect {
-        com.nuvio.tv.ui.components.HomeTiles.publish(
-            com.nuvio.tv.ui.components.HomeTile(
-                modernTileWidth,
-                modernTileWidth / 1.77f,
-                modernTileGap
-            )
+    val cardSizes = remember(uiState.posterCardWidthDp, uiState.posterCardHeightDp, modernTileGap) {
+        val card = portraitBaseWidth * 1.24f * 1.34f
+        val wide = portraitBaseWidth * 2.1f
+        com.nuvio.tv.ui.components.HomeCardSizes(
+            card = androidx.compose.ui.unit.DpSize(card, card / 1.77f),
+            wide = androidx.compose.ui.unit.DpSize(wide, wide * WIDE_CARD_HEIGHT_RATIO),
+            poster = androidx.compose.ui.unit.DpSize(portraitCatalogCardWidth, portraitCatalogCardHeight),
+            gap = modernTileGap,
+            posterAt = uiState.posterCardWidthDp
         )
     }
+    val homeCardChoices by com.nuvio.tv.ui.components.HomeTiles.choices.collectAsState()
+    val continueWatchingCard = cardSizes.of(com.nuvio.tv.ui.components.HomeCardChoice(uiState.continueWatchingCardStyle), homeCardChoices)
+    val continueWatchingCardWidth = continueWatchingCard.width
+    val continueWatchingCardHeight = continueWatchingCard.height
+    androidx.compose.runtime.SideEffect { com.nuvio.tv.ui.components.HomeTiles.publish(cardSizes) }
 
     val localConfiguration = LocalConfiguration.current
     val screenWidth = localConfiguration.screenWidthDp.dp
@@ -754,7 +755,7 @@ fun ModernHomeContent(
             }
     ) {
             val posterCardCornerRadius = remember(uiState.posterCardCornerRadiusDp) { uiState.posterCardCornerRadiusDp.dp }
-            val rowHorizontalPadding = 52.dp
+            val rowHorizontalPadding = launcher?.rowStart ?: 52.dp
 
             val activeCarouselItemState = remember(carouselRows, rowByKey) {
                 derivedStateOf {
@@ -1028,9 +1029,34 @@ fun ModernHomeContent(
                     }
                 }
             }
-            val heroSceneStateLambda = remember(fullScreenBackdrop) {
+            // The launcher's banner, while it has the top of the page. With the banner switched off,
+            // its own rows (channels, apps) borrow the first title on Home, so the top isn't bare.
+            val bannerShowing = launcher?.let {
+                com.nuvio.tv.launcher.rememberBannerShowing(it, activeRowKey, shouldPlayHeroTrailerState)
+            }
+            val firstHeroOnHome = remember(carouselRows) {
+                carouselRows.list.firstNotNullOfOrNull { row -> row.items.list.firstOrNull()?.heroPreview?.takeIf { it.title.isNotBlank() } }
+            }
+            val launcherHeroNow = remember(launcher, bannerShowing, firstHeroOnHome) {
+                {
+                    if (launcher == null || bannerShowing == null) null
+                    else if (bannerShowing.value) launcher.title?.asHero()
+                    else firstHeroOnHome?.takeIf { activeRowKey.value?.let { isLauncherRowKey(it) } == true }
+                }
+            }
+            if (launcher != null && bannerShowing != null) {
+                val holdForTrailer = remember(effectiveAutoplayEnabled, isSidebarExpanded, heroTrailerUrlsState) {
+                    derivedStateOf {
+                        val selection = focusedCatalogSelection.value
+                        effectiveAutoplayEnabled && !isSidebarExpanded.value && selection != null &&
+                            (expandedCatalogFocusKey.value != selection.focusKey || !heroTrailerUrlsState.value.first.isNullOrBlank())
+                    }
+                }
+                com.nuvio.tv.launcher.RunBanner(launcher, bannerShowing, holdForTrailer, menuOpen)
+            }
+            val heroSceneStateLambda = remember(fullScreenBackdrop, launcherHeroNow) {
                 franchise@{
-                    franchiseHeroNow()?.let { preview ->
+                    (launcherHeroNow() ?: franchiseHeroNow())?.let { preview ->
                         return@franchise ModernHeroSceneState(
                             heroBackdrop = preview.backdrop, preview = preview, enrichmentActive = false,
                             shouldPlayTrailer = false, trailerFirstFrameRendered = false, trailerUrl = null,
@@ -1092,7 +1118,7 @@ fun ModernHomeContent(
             // the section interface scale sizes everything else: it is measured and laid out at
             // the base density, so its pixels never move when the scale changes under it.
             val baseDensity = com.nuvio.tv.ui.scale.LocalSectionBaseDensity.current ?: localDensity
-            val rowsViewportHeightFraction = if (useLandscapePosters) 0.49f else 0.52f
+            val rowsViewportHeightFraction = if (launcher != null) 0.476f else if (useLandscapePosters) 0.49f else 0.52f
             val rowsViewportHeight = remember(screenHeight, rowsViewportHeightFraction) { screenHeight * rowsViewportHeightFraction }
             // The rows viewport keeps a constant pixel height at every interface scale: its
             // height is the base-density rows height re-expressed in scaled dp. The hero media
@@ -1111,13 +1137,17 @@ fun ModernHomeContent(
                 }
             }
             val heroBackdropHeight = remember(screenHeight, rowsViewportHeight, rowTitleHeight) { (screenHeight - rowsViewportHeight + rowTitleHeight + 14.dp).coerceAtMost(screenHeight) }
-            val verticalRowBringIntoViewSpec = remember(localDensity, defaultBringIntoViewSpec) {
+            val latestLauncherRows = rememberUpdatedState(carouselRows)
+            val verticalRowBringIntoViewSpec = remember(localDensity, defaultBringIntoViewSpec, launcher) {
                 val topInsetPx = with(localDensity) { MODERN_ROW_HEADER_FOCUS_INSET.toPx() }
                 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
                 object : BringIntoViewSpec {
                     override val scrollAnimationSpec: AnimationSpec<Float> = defaultBringIntoViewSpec.scrollAnimationSpec
                     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                         val currentLeadingEdge = offset
+                        if (launcher != null) firstPageDistance(
+                            launcher.rowHeights, latestLauncherRows.value.list, verticalRowListState, offset, size
+                        )?.let { return it }
                         if (abs(currentLeadingEdge - topInsetPx) < 1f) return 0f
                         val distance = currentLeadingEdge - topInsetPx
                         if (distance < 0f && !verticalRowListState.canScrollBackward) return 0f
@@ -1126,22 +1156,25 @@ fun ModernHomeContent(
                 }
             }
             val contentFocusRequester = LocalContentFocusRequester.current
-            val heroMediaWidthPx = remember(screenWidth, baseDensity, fullScreenBackdrop) {
+            val heroMediaWidthPx = remember(screenWidth, baseDensity, fullScreenBackdrop, launcher != null) {
                 with(baseDensity) {
                     if (fullScreenBackdrop) screenWidth.roundToPx()
-                    else (screenWidth * MODERN_HERO_MEDIA_WIDTH_FRACTION).roundToPx()
+                    else (screenWidth * if (launcher != null) LAUNCHER_HERO_WIDTH else MODERN_HERO_MEDIA_WIDTH_FRACTION).roundToPx()
                 }.coerceAtLeast(1)
             }
-            val heroMediaHeightPx = remember(heroBackdropHeight, screenHeight, baseDensity, fullScreenBackdrop) {
+            val heroMediaHeightPx = remember(heroBackdropHeight, screenHeight, baseDensity, fullScreenBackdrop, launcher != null) {
                 with(baseDensity) {
                     if (fullScreenBackdrop) screenHeight.roundToPx()
+                    else if (launcher != null) (screenHeight * LAUNCHER_HERO_WIDTH).roundToPx()
                     else heroBackdropHeight.roundToPx()
                 }.coerceAtLeast(1)
             }
 
-            val heroMediaModifier = remember(heroBackdropHeight, screenHeight, fullScreenBackdrop) {
+            val heroMediaModifier = remember(heroBackdropHeight, screenHeight, fullScreenBackdrop, launcher != null) {
                 if (fullScreenBackdrop) {
                     Modifier.align(Alignment.TopStart).fillMaxWidth().height(screenHeight)
+                } else if (launcher != null) {
+                    Modifier.align(Alignment.TopEnd).fillMaxWidth(LAUNCHER_HERO_WIDTH).height(screenHeight * LAUNCHER_HERO_WIDTH)
                 } else {
                     Modifier.align(Alignment.TopEnd).offset(x = NuvioTheme.spacing.huge).fillMaxWidth(MODERN_HERO_MEDIA_WIDTH_FRACTION).height(heroBackdropHeight)
                 }
@@ -1186,6 +1219,10 @@ fun ModernHomeContent(
                     onTrailerEnded = onTrailerEndedLambda,
                     onFirstFrameRendered = onFirstFrameRenderedLambda
                 )
+                com.nuvio.tv.season.NewYearHome(
+                    if (fullScreenBackdrop) com.nuvio.tv.season.NewYearPlace.Wide else com.nuvio.tv.season.NewYearPlace.Side,
+                    if (fullScreenBackdrop) Modifier.align(Alignment.TopStart).fillMaxWidth().height(heroBackdropHeight) else heroMediaModifier
+                )
             }
 
             val heroMetadataModifier = remember(rowHorizontalPadding, rowsViewportHeightBaseDp) {
@@ -1195,16 +1232,41 @@ fun ModernHomeContent(
                     .fillMaxWidth(MODERN_HERO_TEXT_WIDTH_FRACTION)
             }
 
+            // Its own scope: the banner coming and going must not redraw all of Home.
+            if (launcher != null && bannerShowing != null) IsolatedReadScope {
+                val bannerTitle = launcher.title
+                if (bannerShowing.value && bannerTitle != null) {
+                    val bannerActions = com.nuvio.tv.livetv.home.LocalLiveTvHomeActions.current
+                    com.nuvio.tv.launcher.LauncherBannerBlock(
+                        state = launcher.state,
+                        title = bannerTitle,
+                        count = launcher.titles.size,
+                        onPlay = { bannerActions.openTitle(it.id, it.type, true) },
+                        onDetails = { bannerActions.openTitle(it.id, it.type, false) },
+                        onDown = { runCatching { contentFocusRequester.requestFocus() } },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = rowHorizontalPadding, bottom = rowsViewportHeightBaseDp + 14.dp)
+                    )
+                    com.nuvio.tv.launcher.LauncherBannerDots(
+                        launcher.titles.size,
+                        Math.floorMod(launcher.state.bannerIndex, launcher.titles.size.coerceAtLeast(1)),
+                        Modifier.align(Alignment.BottomEnd).padding(end = rowHorizontalPadding, bottom = rowsViewportHeightBaseDp - 10.dp)
+                    )
+                }
+            }
             HeroTitleBlock(
+                compact = launcher != null,
+                hidden = { bannerShowing?.value == true },
                 previewProvider = {
                     val state = heroSceneStateLambda()
-                    val franchise = franchiseHeroNow()
+                    val franchise = launcherHeroNow() ?: franchiseHeroNow()
                     if (franchise != null) franchise
                     else if (isRapidHorizontalNav.value || state.enrichmentActive) null
                     else state.preview
                 },
                 enrichmentActive = {
-                    if (isRapidHorizontalNav.value || franchiseHeroNow() != null) false
+                    if (isRapidHorizontalNav.value || launcherHeroNow() != null || franchiseHeroNow() != null) false
                     else heroSceneStateLambda().enrichmentActive
                 },
                 portraitMode = !useLandscapePosters,
@@ -1259,7 +1321,15 @@ fun ModernHomeContent(
             val stableOnItemFocus = remember(onItemFocus) { { item: MetaPreview -> onItemFocus(item) } }
             val stableOnPreloadAdjacentItem = remember(onPreloadAdjacentItem) { { item: MetaPreview -> onPreloadAdjacentItem(item) } }
 
+            if (launcher != null) {
+                // Rows that arrive above the highlight before any button was pressed are brought into view.
+                LaunchedEffect(carouselRows.list.firstOrNull()?.key) {
+                    if (launcher.state.moves == 0 && !focusState.hasSavedFocus) verticalRowListState.scrollToItem(0, 0)
+                }
+            }
+            CompositionLocalProvider(com.nuvio.tv.launcher.LocalHomeRowStart provides rowHorizontalPadding) {
             ModernHomeRowsList(
+                launcher = launcher,
                 carouselRows = carouselRows,
                 verticalRowListState = verticalRowListState,
                 focusedItemByRow = stableFocusedItemByRow,
@@ -1311,7 +1381,7 @@ fun ModernHomeContent(
                 continueWatchingCardHeight = continueWatchingCardHeight,
                 blurUnwatchedEpisodes = uiState.blurUnwatchedEpisodes,
                 useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
-                continueWatchingCardStyle = continueWatchingStyle,
+                continueWatchingCardStyle = continueWatchingCard.style,
                 continueWatchingCornerRadius = uiState.posterCardCornerRadiusDp.dp,
                 pendingRowFocusKey = pendingRowFocusKey,
                 pendingRowFocusIndex = pendingRowFocusIndex,
@@ -1335,6 +1405,78 @@ fun ModernHomeContent(
                     .align(Alignment.BottomStart)
                     .onFocusChanged { contentHasFocus.value = it.hasFocus }
             )
+            }
+            if (launcher != null) com.nuvio.tv.launcher.LauncherTopBar(
+                state = launcher.state,
+                currentRoute = com.nuvio.tv.ui.navigation.Screen.Home.route,
+                use24h = launcher.use24h,
+                onDown = {
+                    if (launcher.state.cameFromBanner && launcher.title != null) launcher.state.openBanner()
+                    else runCatching { contentFocusRequester.requestFocus() }
+                },
+                modifier = Modifier.align(Alignment.TopStart),
+                trailerOn = { shouldPlayHeroTrailerState.value }
+            )
+            if (launcher != null) IsolatedReadScope {
+                val launcherChoices by com.nuvio.tv.launcher.LauncherSettings.state.collectAsState()
+                if (launcherChoices.arrangesRows) {
+                    val rowMenuOpen = remember { mutableStateOf(false) }
+                    val hintContext = LocalContext.current
+                    val rowMenu = remember(launcher) {
+                        com.nuvio.tv.launcher.LauncherRowMenu(
+                            title = {
+                                val key = activeRowKey.value
+                                if (key == com.nuvio.tv.launcher.LAUNCHER_LIVE_ROW_KEY) launcher.liveTitle
+                                else launcher.presentation.rows.list.firstOrNull { it.key == key }?.title.orEmpty()
+                            },
+                            move = { launcher.state.movingRow = activeRowKey.value },
+                            hide = hide@{
+                                val rows = launcher.presentation.rows.list
+                                val at = rows.indexOfFirst { it.key == activeRowKey.value }
+                                if (at < 0) return@hide
+                                if (rows.size < 2) {
+                                    com.nuvio.tv.launcher.toast(hintContext, com.nuvio.tv.R.string.launcher_row_keep_one)
+                                    return@hide
+                                }
+                                val gone = rows[at]
+                                val name = if (gone.key == com.nuvio.tv.launcher.LAUNCHER_LIVE_ROW_KEY) launcher.liveTitle else gone.title
+                                // The highlight goes to the row that takes its place.
+                                val next = rows.getOrNull(at + 1) ?: rows[at - 1]
+                                pendingRowFocusKey.value = next.key
+                                pendingRowFocusIndex.value = focusedItemByRow[next.key] ?: 0
+                                pendingRowFocusNonce.intValue++
+                                com.nuvio.tv.launcher.LauncherSettings.update { it.copy(hiddenRows = it.hiddenRows + gone.key) }
+                                android.widget.Toast.makeText(
+                                    hintContext, hintContext.getString(com.nuvio.tv.R.string.launcher_row_hidden, name), android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            },
+                            open = { rowMenuOpen.value = true }
+                        )
+                    }
+                    androidx.compose.runtime.DisposableEffect(rowMenu) {
+                        com.nuvio.tv.launcher.LauncherRowActions.current = rowMenu
+                        onDispose {
+                            if (com.nuvio.tv.launcher.LauncherRowActions.current === rowMenu) com.nuvio.tv.launcher.LauncherRowActions.current = null
+                            launcher.state.movingRow = null
+                        }
+                    }
+                    if (rowMenuOpen.value) com.nuvio.tv.launcher.LauncherMenu(rowMenu.title(), com.nuvio.tv.launcher.launcherRowChoices()) {
+                        rowMenuOpen.value = false
+                    }
+                    val moving = launcher.state.movingRow
+                    BackHandler(moving != null) { launcher.state.movingRow = null }
+                    // The row being moved stays on screen, with the rows above it when they fit.
+                    val rowsNow = launcher.presentation.rows.list
+                    LaunchedEffect(moving, rowsNow) {
+                        val at = rowsNow.indexOfFirst { it.key == moving }
+                        if (at < 0) return@LaunchedEffect
+                        val info = verticalRowListState.layoutInfo
+                        val upTo = (0..at).sumOf { (launcher.rowHeights[rowsNow[it].key] ?: info.viewportSize.height) + info.mainAxisItemSpacing }
+                        verticalRowListState.scrollToItem(if (upTo <= info.viewportSize.height * 1.05f) 0 else at)
+                    }
+                    if (moving != null) com.nuvio.tv.launcher.MovingRowHint(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
+                }
+            }
     }
 
     val selectedOptionsItem = optionsItem.value
@@ -1426,6 +1568,27 @@ private fun ModernHeroSection(
         onTrailerEnded = onTrailerEnded,
         onFirstFrameRendered = onFirstFrameRendered,
     )
+}
+
+/** How much of the screen the picture at the top takes in the launcher's look, 16:9. */
+private const val LAUNCHER_HERO_WIDTH = 0.78f
+
+/**
+ * For the launcher's look: how far to scroll when the highlighted row belongs to Home's first page,
+ * which then shows from its top. Null for a row further down, which lines up as it always has.
+ */
+private fun firstPageDistance(
+    heights: Map<String, Int>, rows: List<HeroCarouselRow>, list: LazyListState, offset: Float, size: Float
+): Float? {
+    val info = list.layoutInfo
+    val middle = offset + size / 2f
+    val item = info.visibleItemsInfo.firstOrNull { middle >= it.offset && middle < it.offset + it.size } ?: return null
+    var above = 0
+    for (index in 0 until item.index) above += (heights[rows.getOrNull(index)?.key] ?: return null) + info.mainAxisItemSpacing
+    // A row that misses by a sliver still counts: the page slides up by that much.
+    val over = (above + item.size - info.viewportSize.height).toFloat()
+    if (over > item.size * 0.2f) return null
+    return item.offset - above + over.coerceAtLeast(0f)
 }
 
 /**

@@ -32,7 +32,7 @@
     <string name="settings_about_side_menu">الصفحات الظاهرة في القائمة الجانبية ومكان فتح التطبيق</string>
     <string name="settings_about_content_discovery">الإضافات والملحقات وخوادم الوسائط</string>
     <string name="settings_about_playback">المشغّل والمصادر والتالي والصوت والترجمة والفيديو</string>
-    <string name="settings_about_remote_buttons">وظيفة كل زر على هذا التلفاز</string>
+    <string name="settings_about_remote_buttons">وظيفة كل زر، والهواتف والساعات التي تستخدمها كجهاز تحكم</string>
     <string name="settings_about_library">التخزين والملصقات للعناوين المحفوظة</string>
     <string name="settings_about_live_tv">قوائم التشغيل والدليل والصورة والتسجيلات</string>
     <string name="settings_about_on_demand">أفلام ومسلسلات المزوّد</string>

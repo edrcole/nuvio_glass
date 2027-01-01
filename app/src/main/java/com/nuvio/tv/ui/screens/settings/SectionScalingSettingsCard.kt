@@ -173,7 +173,6 @@ private fun LowRamScalingWarning() {
 @Composable
 private fun sectionLabel(section: String): String = when (section) {
     SectionScales.HOME -> stringResource(R.string.nav_home)
-    SectionScales.DISCOVER -> stringResource(R.string.nav_discover)
     SectionScales.SEARCH -> stringResource(R.string.nav_search)
     SectionScales.LIBRARY -> stringResource(R.string.nav_library)
     SectionScales.CALENDAR -> uiText("Calendar")

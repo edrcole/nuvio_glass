@@ -140,6 +140,12 @@ internal fun PlayerRuntimeController.isAudioProcessingDisabledByTunneling(): Boo
 /** Audio panel change: [delayMs] is the new total delay shown to the user. */
 internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
     if (isAudioProcessingDisabledByTunneling()) return
+    if (isExternalAudioHeard()) {
+        externalAudioDelayMs = delayMs.coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS)
+        applyEffectiveAudioDelay()
+        persistExternalAudioPairDelay()
+        return
+    }
     audioDelayParts = audioDelayParts.withManualTotal(delayMs)
     applyEffectiveAudioDelay()
     audioDelayParts.persistableDeviceMs?.let { persistAudioDelayForCurrentRoute(it) }
@@ -154,7 +160,7 @@ internal fun PlayerRuntimeController.applyEffectiveAudioDelay() {
         applyStreamSubtitleOffset()
         return
     }
-    val totalMs = audioDelayParts.totalMs
+    val totalMs = if (isExternalAudioHeard()) externalAudioDelayMs else audioDelayParts.totalMs
     val newDelayUs = totalMs.toLong() * 1000L
     audioDelayUs.set(newDelayUs)
     _exoPlayer?.getAssHandlerCompat()?.let { it.audioDelayUs = newDelayUs }
@@ -246,9 +252,18 @@ internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boole
     return true
 }
 
-internal fun PlayerRuntimeController.effectiveAudioGainDb(baseDb: Int): Int {
-    val isOneTube = contentType?.equals("youtube", ignoreCase = true) == true ||
+private fun PlayerRuntimeController.isPlayingOneTube(): Boolean =
+    contentType?.equals("youtube", ignoreCase = true) == true ||
         (contentId?.let { com.nuvio.tv.youtube.YouTubeProgress.isYouTubeId(it) } == true)
+
+internal fun PlayerRuntimeController.evenVolumeWanted(): Boolean = when (EvenVolumeSetting.mode) {
+    com.nuvio.tv.data.local.EvenVolume.OFF -> false
+    com.nuvio.tv.data.local.EvenVolume.LIVE -> isPlayingOneTube()
+    com.nuvio.tv.data.local.EvenVolume.ALL -> true
+} && !isAudioProcessingDisabledByTunneling()
+
+internal fun PlayerRuntimeController.effectiveAudioGainDb(baseDb: Int): Int {
+    val isOneTube = isPlayingOneTube()
     val offset = if (isOneTube) com.nuvio.tv.youtube.YouTubeSettings.volumeOffsetDb(context) else 0
     return (baseDb + offset).coerceIn(AUDIO_GAIN_MIN_DB, AUDIO_GAIN_MAX_DB)
 }
@@ -821,128 +836,43 @@ internal fun PlayerRuntimeController.stopWatchProgressSaving() {
     watchProgressSaveJob = null
 }
 
-internal fun PlayerRuntimeController.submitPlaybackIssueReport() {
+/** What is known about this playback, for the debug report. Web addresses are left out. */
+internal fun PlayerRuntimeController.playbackReportNote(): String {
     val state = _uiState.value
-    if (!state.playbackIssueReportsEnabled) return
-    if (state.playbackIssueReportStatus == PlaybackIssueReportStatus.Sending ||
-        state.playbackIssueReportStatus == PlaybackIssueReportStatus.Sent
-    ) return
     val timeline = _playbackTimeline.value
-    val isStalker = com.nuvio.tv.core.player.isStalkerPlaybackAddress(currentStreamUrl) || mediaSourceFactory.stalkerMediaPolicy != null
-    val diagnosticSnapshot = lastPlaybackDiagnosticsForReport.takeIf { it.timestampMs > 0L }
-        ?: LastPlaybackDiagnostics(
-            timestampMs = System.currentTimeMillis(),
-            host = currentStreamUrl.reportSafeHost(),
-            result = state.error?.let { "Error: $it" } ?: "Pending"
+    val stalker = com.nuvio.tv.core.player.isStalkerPlaybackAddress(currentStreamUrl) || mediaSourceFactory.stalkerMediaPolicy != null
+    val loading = buildPlaybackIssueLoadingInput(
+        PlayerStartupLoadingPolicy.loadingStallReportReason(
+            showLoadingOverlay = state.showLoadingOverlay,
+            hasRenderedFirstFrame = hasRenderedFirstFrame,
+            error = state.error,
         )
-    val diagnostics = if (isStalker) diagnosticSnapshot.copy(host = "stalker", streamUrl = null, headersJson = null,
-        result = diagnosticSnapshot.result.takeIf { it in setOf("Pending", "Played") } ?: "Stalker playback failed") else diagnosticSnapshot
-    val rawReportError = lastPlaybackIssueError
-        ?: PlaybackIssueErrorInput(
-            displayMessage = state.error,
-            errorCode = null,
-            errorCodeName = null,
-            exceptionClass = null,
-            causeClass = null,
-            causeMessage = null,
-            httpStatus = null
-        )
-    val reportError = if (isStalker) rawReportError.copy(
-        displayMessage = if (state.error == null) null else "Stalker playback failed",
-        causeMessage = null
-    ) else rawReportError
-    val audioTrack = state.audioTracks.reportTrackLabel(state.selectedAudioTrackIndex)
-    val subtitleTrack = state.subtitleTracks.reportTrackLabel(state.selectedSubtitleTrackIndex)
-    val reportReason = PlayerStartupLoadingPolicy.loadingStallReportReason(
-        showLoadingOverlay = state.showLoadingOverlay,
-        hasRenderedFirstFrame = hasRenderedFirstFrame,
-        error = state.error,
     )
-    val loadingInput = buildPlaybackIssueLoadingInput(reportReason)
-    val playbackAnalyticsInput = playbackAnalyticsDiagnostics.snapshot(
+    val analytics = playbackAnalyticsDiagnostics.snapshot(
         player = _exoPlayer,
         hasRenderedFirstFrame = hasRenderedFirstFrame,
         rebufferCount = rebufferCount,
         rebufferTotalMs = rebufferTotalMs,
         rebufferStartedAtMs = rebufferStartedAtMs
-    ).let { snapshot ->
-        snapshot.copy(
-            startupStages = loadingInput.events,
-            rawEventLines = snapshot.rawEventLines + listOf(
-                "audio_passthrough_state surroundMode=${currentPlayerSettingsForReport.surroundFormatMode.name} " +
-                    "iecActive=${playbackSpeedAwareAudioSink?.isIecHbrActive()} " +
-                    "forceOptical=${currentPlayerSettingsForReport.forceOpticalPassthrough} " +
-                    "tunnelingEffective=${state.tunnelingEnabled}"
-            )
-        )
-    }
-    val input = PlaybackIssueReportInput(
-        diagnostics = diagnostics,
-        error = reportError,
-        title = title,
-        contentName = contentName,
-        contentId = contentId,
-        contentType = contentType,
-        videoId = currentVideoId,
-        season = currentSeason,
-        episode = currentEpisode,
-        episodeTitle = currentEpisodeTitle,
-        releaseYear = year,
-        streamUrl = if (isStalker) "" else currentStreamUrl,
-        streamMimeType = currentStreamMimeType,
-        streamName = state.currentStreamName,
-        addonName = currentAddonName,
-        videoHash = currentVideoHash,
-        videoSize = currentVideoSize,
-        requestHeaders = if (isStalker) emptyMap() else currentHeaders,
-        responseHeaders = if (isStalker) emptyMap() else currentStreamResponseHeaders,
-        playerEngine = currentInternalPlayerEngine.name,
-        loading = loadingInput,
-        positionMs = timeline.currentPosition.takeIf { it > 0L },
-        durationMs = timeline.duration.takeIf { it > 0L },
-        bufferedPositionMs = timeline.bufferedPosition.takeIf { it > 0L },
-        selectedAudioTrack = if (isStalker) null else audioTrack,
-        selectedSubtitleTrack = if (isStalker) null else subtitleTrack,
-        isTorrentStream = isTorrentStream,
-        playbackSettings = buildPlaybackIssuePlaybackSettingsInput(),
-        playbackAnalytics = playbackAnalyticsInput
     )
-
-    val requestVersion = playbackIssueReportRequestVersion.incrementAndGet()
-    _uiState.update {
-        it.copy(
-            playbackIssueReportStatus = PlaybackIssueReportStatus.Sending,
-            playbackIssueReportId = null,
-            playbackIssueReportError = null
-        )
-    }
-    scope.launch {
-        val result = playbackIssueReportRepository.submit(input)
-        _uiState.update { current ->
-            if (playbackIssueReportRequestVersion.get() != requestVersion ||
-                current.playbackIssueReportStatus != PlaybackIssueReportStatus.Sending
-            ) {
-                current
-            } else {
-                result.fold(
-                    onSuccess = { reportId ->
-                        current.copy(
-                            playbackIssueReportStatus = PlaybackIssueReportStatus.Sent,
-                            playbackIssueReportId = reportId,
-                            playbackIssueReportError = null
-                        )
-                    },
-                    onFailure = { error ->
-                        current.copy(
-                            playbackIssueReportStatus = PlaybackIssueReportStatus.Failed,
-                            playbackIssueReportId = null,
-                            playbackIssueReportError = error.message ?: uiText(context, "Unable to send report")
-                        )
-                    }
-                )
-            }
+    return buildString {
+        appendLine("engine=${currentInternalPlayerEngine.name}")
+        appendLine("contentType=$contentType season=$currentSeason episode=$currentEpisode")
+        appendLine("addon=$currentAddonName mimeType=$currentStreamMimeType torrent=$isTorrentStream")
+        appendLine("positionMs=${timeline.currentPosition} durationMs=${timeline.duration} bufferedMs=${timeline.bufferedPosition}")
+        appendLine("rebuffers=$rebufferCount rebufferTotalMs=$rebufferTotalMs firstFrame=$hasRenderedFirstFrame")
+        // A portal's own error text can hold the address of the box it was sold for.
+        appendLine("error=" + if (stalker) state.error?.let { "portal playback failed" } else state.error)
+        if (!stalker) {
+            lastPlaybackIssueError?.let { appendLine("errorDetail=$it") }
+            appendLine("audio=${state.audioTracks.reportTrackLabel(state.selectedAudioTrackIndex)}")
+            appendLine("subtitle=${state.subtitleTracks.reportTrackLabel(state.selectedSubtitleTrackIndex)}")
         }
-    }
+        appendLine("surround=${currentPlayerSettingsForReport.surroundFormatMode.name} iecActive=${playbackSpeedAwareAudioSink?.isIecHbrActive()} tunneling=${state.tunnelingEnabled}")
+        appendLine("loading phase=${loading.phase} message=${loading.message} elapsedMs=${loading.elapsedMs} reason=${loading.reportReason} retries=${loading.startupRetryCount}/${loading.errorRetryCount}")
+        appendLine("settings=${buildPlaybackIssuePlaybackSettingsInput()}")
+        if (!stalker) (loading.rawEventLines + analytics.rawEventLines).takeLast(80).forEach(::appendLine)
+    }.replace(Regex("""\b[a-zA-Z]{3,6}://\S+"""), "[address]")
 }
 
 private fun PlayerRuntimeController.buildPlaybackIssuePlaybackSettingsInput(): PlaybackIssuePlaybackSettingsInput {
@@ -1335,7 +1265,11 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(
         duration = sample.durationMs,
         lastWatched = System.currentTimeMillis()
     )
-    val requestCompletion = completedByEndOfMedia || progress.isCompleted()
+    // Past the app's own bar, a progress source that counts a watch only from a higher point
+    // decides whether this stop finished the item. The source's bar travels on the saved row, so
+    // the repository and later reads agree with the stop that was sent.
+    val asksSourceBar = !completedByEndOfMedia &&
+        progress.progressPercentage >= WatchProgress.COMPLETED_THRESHOLD
     val guardKey = "$capturedSessionId|$capturedProfileId|$parentContentId|" +
         "${capturedSeason ?: -1}|${capturedEpisode ?: -1}|$capturedVideoId"
     val itemKey = "$capturedProfileId|$parentContentId|${capturedSeason ?: -1}|${capturedEpisode ?: -1}"
@@ -1347,7 +1281,15 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(
                 videoId = progress.videoId,
                 profileId = capturedProfileId
             )
-            val normalizedProgress = progress.copy(contentId = effectiveContentId)
+            val normalizedProgress = progress.copy(
+                contentId = effectiveContentId,
+                completionThresholdOverride = if (asksSourceBar) {
+                    watchProgressRepository.sourceCompletionThreshold(null)
+                } else {
+                    null
+                }
+            )
+            val requestCompletion = completedByEndOfMedia || normalizedProgress.isCompleted()
             val alreadyCompleted = playbackProgressWriteCoordinator.isCompletionRecorded(guardKey)
             if (requestCompletion) {
                 if (!alreadyCompleted) {
@@ -1468,6 +1410,24 @@ internal fun PlayerRuntimeController.emitAddonPlayerEvent(
     addonEventDispatcher.player(target, action, positionMs, durationMs)
 }
 
+/** Adds the real position and duration when the player has them, so a tracker need not guess from a percent. */
+internal fun PlayerRuntimeController.scrobbleEventFor(
+    item: TrackingMediaReference,
+    progressPercent: Float
+): TrackingScrobbleEvent {
+    val durationMs = currentPlaybackDurationMs()?.takeIf { it > 0L }
+        ?: lastKnownDuration?.takeIf { it > 0L }
+        ?: 0L
+    val positionMs = currentPlaybackPositionMs()
+    val known = hasRenderedFirstFrame && durationMs > 0L && positionMs != null
+    return TrackingScrobbleEvent(
+        media = item,
+        progressPercent = progressPercent.toDouble(),
+        positionSeconds = if (known) positionMs!! / 1000L else null,
+        durationSeconds = if (known) durationMs / 1000L else null
+    )
+}
+
 internal fun PlayerRuntimeController.emitScrobbleStart() {
     emitAddonPlayerEvent(AddonPlayerAction.START)
     logScrobbleDiagnostic("start_evaluated")
@@ -1511,7 +1471,7 @@ internal fun PlayerRuntimeController.emitScrobbleStart() {
         logScrobbleDiagnostic("start_dispatching", "requestGeneration=$requestGeneration progress=$progressPercent")
         val failures = trackingScrobbleCoordinator.scrobble(
             action = TrackingScrobbleAction.START,
-            event = TrackingScrobbleEvent(item, progressPercent.toDouble())
+            event = scrobbleEventFor(item, progressPercent)
         )
         logScrobbleDiagnostic(
             "start_dispatched",
@@ -1546,11 +1506,13 @@ internal fun PlayerRuntimeController.emitScrobbleStop(progressPercent: Float? = 
 
     val percent = provided ?: currentPlaybackProgressPercent()
     logScrobbleDiagnostic("stop_queued", "progress=$percent")
+    // Read now: by the time the stop is sent the player can already be on the next item.
+    val event = scrobbleEventFor(item, percent)
     scope.launch(kotlinx.coroutines.NonCancellable) {
         logScrobbleDiagnostic("stop_dispatching", "progress=$percent")
         val failures = trackingScrobbleCoordinator.scrobble(
             action = TrackingScrobbleAction.STOP,
-            event = TrackingScrobbleEvent(item, percent.toDouble())
+            event = event
         )
         logScrobbleDiagnostic("stop_dispatched", "progress=$percent failures=${failures.map { it.providerId.storageId }}")
     }
@@ -1581,11 +1543,12 @@ internal fun PlayerRuntimeController.emitScrobblePause(progressPercent: Float? =
         return
     }
     logScrobbleDiagnostic("pause_queued", "progress=$percent")
+    val event = scrobbleEventFor(item, percent)
     scope.launch(kotlinx.coroutines.NonCancellable) {
         logScrobbleDiagnostic("pause_dispatching", "progress=$percent")
         val failures = trackingScrobbleCoordinator.scrobble(
             action = TrackingScrobbleAction.PAUSE,
-            event = TrackingScrobbleEvent(item, percent.toDouble())
+            event = event
         )
         logScrobbleDiagnostic("pause_dispatched", "progress=$percent failures=${failures.map { it.providerId.storageId }}")
     }
@@ -1631,12 +1594,12 @@ internal fun PlayerRuntimeController.emitSeekScrobbleRestart(progressPercent: Fl
     scope.launch {
         trackingScrobbleCoordinator.scrobbleSeek(
             action = TrackingScrobbleAction.STOP,
-            event = TrackingScrobbleEvent(item, progressPercent.toDouble())
+            event = scrobbleEventFor(item, progressPercent)
         )
         if (isPlaybackCurrentlyPlaying()) {
             trackingScrobbleCoordinator.scrobbleSeek(
                 action = TrackingScrobbleAction.START,
-                event = TrackingScrobbleEvent(item, currentPlaybackProgressPercent().toDouble())
+                event = scrobbleEventFor(item, currentPlaybackProgressPercent())
             )
         }
     }
@@ -2012,12 +1975,22 @@ fun PlayerRuntimeController.onEvent(
             if (_uiState.value.serverAudioTracks.isNotEmpty()) {
                 selectServerAudio(event.index)
             } else {
+                val selectedTrack = _uiState.value.audioTracks.getOrNull(event.index)
+                if (currentAudioUrl != null && selectedTrack != null) {
+                    if (externalAudioOriginalChosen == selectedTrack.isExternalAudio) {
+                        // Each sound has its own delay.
+                        externalAudioOriginalChosen = !selectedTrack.isExternalAudio
+                        if (externalAudioOriginalChosen) cancelExternalAudioSync()
+                        applyEffectiveAudioDelay()
+                    }
+                }
                 rememberAudioSelection(event.index)
                 selectAudioTrack(event.index)
             }
             _uiState.update {
                 it.copy(
                     showAudioOverlay = false,
+                    showExternalAudioPanel = false,
                     showSubtitleDelayOverlay = false,
                     showSubtitleTimingDialog = false
                 )
@@ -2025,6 +1998,8 @@ fun PlayerRuntimeController.onEvent(
         }
         is PlayerEvent.OnSetAudioDelayMs -> {
             if (!isAudioProcessingDisabledByTunneling()) {
+                // Adjusted by hand from here on.
+                cancelExternalAudioSync()
                 applyAudioDelay(event.delayMs)
             }
         }
@@ -2064,6 +2039,11 @@ fun PlayerRuntimeController.onEvent(
                 hasTriedAudioPcmFallback = false
                 scheduleDeferredPlayerReinitialize(fromPositionMs = positionMs, startPaused = userPausedManually)
             }
+        }
+        is PlayerEvent.OnSetEvenVolume -> {
+            EvenVolumeSetting.mode = event.mode
+            _uiState.update { it.copy(evenVolume = event.mode) }
+            scope.launch { playerSettingsDataStore.setEvenVolume(event.mode) }
         }
         is PlayerEvent.OnSetNightMode -> {
             if (!isAudioProcessingDisabledByTunneling()) {
@@ -2287,6 +2267,7 @@ fun PlayerRuntimeController.onEvent(
             _uiState.update {
                 it.copy(
                     showAudioOverlay = true,
+                    showExternalAudioPanel = false,
                     showSubtitleOverlay = false,
                     showSubtitleStylePanel = false,
                     showMoreDialog = false,
@@ -2296,6 +2277,10 @@ fun PlayerRuntimeController.onEvent(
                 )
             }
         }
+        PlayerEvent.OnShowExternalAudioPanel -> showExternalAudioPanel()
+        PlayerEvent.OnDismissExternalAudioPanel -> dismissExternalAudioPanel()
+        is PlayerEvent.OnExternalAudioSourceSelected -> selectExternalAudioSource(event.stream, event.languages)
+        PlayerEvent.OnSyncAudioAutomatically -> syncExternalAudioAutomatically()
         PlayerEvent.OnShowSubtitleOverlay -> {
             _uiState.update {
                 it.copy(
@@ -2477,10 +2462,6 @@ fun PlayerRuntimeController.onEvent(
                 }
             }
         }
-        PlayerEvent.OnDeadLinkPlayNextBest -> playNextBestMatchAfterDeadLink()
-        PlayerEvent.OnDeadLinkKeepWatching -> dismissDeadLinkCard()
-        PlayerEvent.OnSwitchToLighterLink -> switchToLighterLink()
-        PlayerEvent.OnDismissLighterLink -> dismissLighterLinkOffer()
         is PlayerEvent.OnSourceStreamSelected -> {
             beginStreamFallbackSession(event.stream, _uiState.value.sourceFilteredStreams.ifEmpty { _uiState.value.sourceAllStreams })
             switchToSourceStream(event.stream)
@@ -2491,6 +2472,7 @@ fun PlayerRuntimeController.onEvent(
                     showQualityOverlay = false,
                     showYouTubePanel = false,
                     showAudioOverlay = false,
+                    showExternalAudioPanel = false,
                     showSubtitleOverlay = false,
                     showSubtitleStylePanel = false,
                     showSubtitleTimingDialog = false,
@@ -2553,17 +2535,7 @@ fun PlayerRuntimeController.onEvent(
         }
         PlayerEvent.OnReportPlaybackIssue -> {
             // Ask first: a stray press on the bug button used to send a report straight away.
-            val state = _uiState.value
-            if (state.playbackIssueReportsEnabled &&
-                state.playbackIssueReportStatus != PlaybackIssueReportStatus.Sending &&
-                state.playbackIssueReportStatus != PlaybackIssueReportStatus.Sent
-            ) {
-                _uiState.update { it.copy(showReportConfirm = true) }
-            }
-        }
-        PlayerEvent.OnConfirmPlaybackIssueReport -> {
-            _uiState.update { it.copy(showReportConfirm = false) }
-            submitPlaybackIssueReport()
+            _uiState.update { it.copy(showReportConfirm = it.playbackIssueReportsEnabled) }
         }
         PlayerEvent.OnDismissPlaybackIssueReport -> {
             _uiState.update { it.copy(showReportConfirm = false) }

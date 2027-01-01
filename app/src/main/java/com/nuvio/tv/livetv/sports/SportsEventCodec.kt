@@ -123,7 +123,7 @@ internal object SportsEventCodec {
         winner = o.optBoolean("w", false),
         home = o.optBoolean("h", false),
         periods = strings(o.optJSONArray("pe")),
-        collegeRank = o.optInt("rk", 0).takeIf { league == "football/college-football" && it in 1..25 },
+        collegeRank = o.optInt("rk", 0).takeIf { SportsRankings.isRankedLeague(league) && it in 1..25 },
         onOffense = o.optBoolean("of", false)
     )
 

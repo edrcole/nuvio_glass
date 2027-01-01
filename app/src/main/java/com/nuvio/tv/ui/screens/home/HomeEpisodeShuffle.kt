@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.kids.forKids
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.data.local.EpisodeShuffleProfile
 import com.nuvio.tv.domain.model.ContinueWatchingSortMode
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
 internal data class HomeShuffleRefresh(val visit: Long = System.nanoTime(), val metadata: Int = 0)
@@ -49,7 +51,21 @@ internal fun HomeViewModel.createShuffleHomeState(): StateFlow<HomeUiState> =
                 }
             }
         }
-    }.buffer(0).stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
+    }.combine(com.nuvio.tv.myfiles.HomeVideos.started(appContext).onStart { emit(emptyList()) }) { state, home ->
+        // Only while "Home videos in Continue Watching" is on; they stay out of the saved progress itself.
+        if (home.isEmpty()) state
+        else state.copy(continueWatchingItems = withHomeVideos(state.continueWatchingItems, home))
+    }.forKids().buffer(0).stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
+
+/** Each home video goes in front of the first card that was watched before it. */
+internal fun withHomeVideos(items: List<ContinueWatchingItem>, home: List<WatchProgress>): List<ContinueWatchingItem> {
+    val all = items.toMutableList()
+    home.forEach { p ->
+        val at = all.indexOfFirst { it is ContinueWatchingItem.InProgress && it.progress.lastWatched < p.lastWatched }
+        all.add(if (at < 0) all.size else at, ContinueWatchingItem.InProgress(progress = p))
+    }
+    return all
+}
 
 internal fun EpisodeShuffleProfile.enabledShuffleIds(): Set<String> =
     if (available) shows.filterValues { it.enabled }.keys else emptySet()

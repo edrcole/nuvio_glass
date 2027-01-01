@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_song">Lecture en cours</string>
+    <string name="launcher_song_help">Affiche en haut de l’accueil la chanson en cours dans Musique. Rien ne s’affiche sans lecture.</string>
+    <string name="launcher_song_previous">Chanson précédente</string>
+    <string name="launcher_song_play">Lire</string>
+    <string name="launcher_song_pause">Pause</string>
+    <string name="launcher_song_next">Chanson suivante</string>
+    <string name="launcher_song_open">Ouvrir Musique</string>
+    <string name="launcher_song_time">Masquer la chanson après</string>
+    <string name="launcher_song_time_help">Durée pendant laquelle la chanson reste en haut de l’accueil après l’arrêt de la musique. Elle revient dès que vous lancez une lecture.</string>
+    <string name="launcher_song_always">Toujours afficher</string>
+    <string name="launcher_minutes">%1$d min</string>
+</resources>

@@ -1,5 +1,13 @@
 package com.nuvio.tv.youtube
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.activity.compose.BackHandler
 import android.view.LayoutInflater
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,6 +94,8 @@ internal fun ShortsViewer(
     firstFocus: FocusRequester?,
     feedFocusRequested: Boolean,
     onFeedFocusHandled: () -> Unit,
+    full: Boolean,
+    onFull: (Boolean) -> Unit,
     onInitialFocus: () -> Unit
 ) {
     val shorts = remember(items) { items.filter { it.videoId != null } }
@@ -93,6 +103,7 @@ internal fun ShortsViewer(
     var index by remember { mutableIntStateOf(0) }
     val current = index.coerceIn(0, shorts.lastIndex)
     val item = shorts[current]
+    com.nuvio.tv.smallwindow.CoverSmallWindow(true)
     var paused by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     // Bumped by the rail's Restart so the playing Short starts again.
@@ -105,8 +116,9 @@ internal fun ShortsViewer(
         progress = 0f
     }
     // Keep the list growing as you near its end.
-    LaunchedEffect(current, shorts.size) {
-        if (current >= shorts.size - 3) viewModel.loadMore()
+    val feed by viewModel.state.collectAsState()
+    LaunchedEffect(current, shorts.size, feed.loadingMore, feed.canLoadMore) {
+        if (current >= shorts.size - 5 && feed.canLoadMore && !feed.loadingMore) viewModel.loadMore()
     }
     LaunchedEffect(needsInitialFocus) {
         if (needsInitialFocus) {
@@ -115,9 +127,11 @@ internal fun ShortsViewer(
             onInitialFocus()
         }
     }
+    val openFull = YouTubeSettings.shortsFullScreen(LocalContext.current)
     // Down from a tab brings the focus into the video.
     LaunchedEffect(feedFocusRequested) {
         if (feedFocusRequested) {
+            if (openFull) onFull(true)
             delay(80)
             runCatching { frameFocus.requestFocus() }
             onFeedFocusHandled()
@@ -141,23 +155,45 @@ internal fun ShortsViewer(
             // Moving quickly through Shorts should not look up every one it passes.
             delay(350)
             playable = viewModel.previewVideo(item)
+            // Have the next one ready, so moving on does not wait for a lookup.
+            if (playable != null) shorts.getOrNull(current + 1)?.let(viewModel::prefetch)
         }
     }
     DisposableEffect(item.videoId) {
         onDispose { viewModel.cancelPreview(item) }
     }
 
-    val frameShape = RoundedCornerShape(30.mpx)
-    Box(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.align(Alignment.Center),
-            horizontalArrangement = Arrangement.spacedBy(40.mpx),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    val firstButton = remember { FocusRequester() }
+    var railFocused by remember { mutableStateOf(false) }
+    // Full screen, the title shows for a moment on each Short, then only while paused or on the buttons.
+    var titleShown by remember { mutableStateOf(true) }
+    LaunchedEffect(item.videoId, full, paused, railFocused) {
+        titleShown = true
+        if (full && !paused && !railFocused) {
+            delay(3_500)
+            titleShown = false
+        }
+    }
+    val titleAlpha by androidx.compose.animation.core.animateFloatAsState(if (titleShown || !full) 1f else 0f, label = "otShortTitle")
+    val railAlpha by androidx.compose.animation.core.animateFloatAsState(if (!full || paused || railFocused) 1f else 0f, label = "otShortRail")
+    BackHandler(enabled = full) {
+        if (railFocused) runCatching { frameFocus.requestFocus() } else onFull(false)
+    }
+
+    val frameShape = RoundedCornerShape(if (full) 0.mpx else 30.mpx)
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (full) Modifier.background(Color.Black) else Modifier)) {
+        // The same video in both sizes, so changing the size never starts it again.
+        val frameHeight = if (full) maxHeight else 736.mpx
+        val frameWidth = frameHeight * 9f / 16f
+        val railWidth = 190.mpx
+        val gap = 24.mpx
+        val shift = if (full) 0.mpx else (railWidth + gap) / 2
+        Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
-                    .height(736.mpx)
-                    .aspectRatio(9f / 16f)
+                    .align(Alignment.Center)
+                    .offset(x = -shift)
+                    .size(frameWidth, frameHeight)
                     .focusRequester(frameFocus)
                     .onFocusChanged { frameFocused = it.isFocused }
                     .onPreviewKeyEvent { event ->
@@ -173,9 +209,12 @@ internal fun ShortsViewer(
                                     index = current - 1
                                     true
                                 } else {
-                                    false
+                                    full
                                 }
                             }
+                            Key.DirectionRight -> runCatching { firstButton.requestFocus() }.isSuccess
+                            // The side menu stays away while the video fills the screen.
+                            Key.DirectionLeft -> full
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                                 paused = !paused
                                 true
@@ -184,8 +223,8 @@ internal fun ShortsViewer(
                         }
                     }
                     .focusable()
-                    .otDepth(frameShape, frameFocused, elevation = 24.dp)
-                    .otFocusRing(frameFocused, 30.mpx)
+                    .then(if (full) Modifier else Modifier.otDepth(frameShape, frameFocused, elevation = 24.dp))
+                    .otFocusRing(frameFocused && !full, 30.mpx)
                     .clip(frameShape)
                     .background(Color(0xFF16161A))
             ) {
@@ -215,6 +254,7 @@ internal fun ShortsViewer(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
+                        .alpha(titleAlpha)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))))
                         .padding(start = 28.mpx, end = 28.mpx, top = 90.mpx, bottom = 26.mpx)
                 ) {
@@ -251,22 +291,38 @@ internal fun ShortsViewer(
                 }
             }
             Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .offset(x = -shift + frameWidth / 2 + gap + railWidth / 2)
+                    .width(railWidth)
+                    .alpha(railAlpha)
+                    .onFocusChanged { railFocused = it.hasFocus }
+                    .onPreviewKeyEvent { event ->
+                        full && event.key == Key.DirectionRight
+                    },
                 verticalArrangement = Arrangement.spacedBy(18.mpx),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                ShortsRailButton(
+                    if (full) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                    stringResource(if (full) R.string.onetube_exit_full_screen else R.string.onetube_full_screen),
+                    Modifier.focusRequester(firstButton)
+                ) {
+                    runCatching { frameFocus.requestFocus() }
+                    onFull(!full)
+                }
                 ShortsRailButton(Icons.Default.BookmarkBorder, stringResourceSave()) { viewModel.openMenu(item) }
                 ShortsRailButton(Icons.Default.PlayArrow, stringResourceWatch()) { viewModel.activate(item, shorts, onPlay) }
                 ShortsRailButton(Icons.Default.Replay, stringResourceRestart()) { paused = false; progress = 0f; restartTick++ }
             }
         }
-        Column(
+        if (!full) Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 6.mpx),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.mpx)
         ) {
-            Text(androidx.compose.ui.res.stringResource(R.string.onetube_up_previous), color = OtInk3, fontSize = 22.msp)
-            Text("${current + 1} / ${shorts.size}", color = OtInk3, fontSize = 22.msp, fontWeight = FontWeight.SemiBold)
-            Text(androidx.compose.ui.res.stringResource(R.string.onetube_down_next), color = OtInk3, fontSize = 22.msp)
+            Text(stringResource(R.string.onetube_up_previous), color = OtInk3, fontSize = 22.msp)
+            Text(stringResource(R.string.onetube_down_next), color = OtInk3, fontSize = 22.msp)
         }
     }
 }
@@ -281,11 +337,11 @@ private fun stringResourceWatch(): String = androidx.compose.ui.res.stringResour
 private fun stringResourceRestart(): String = androidx.compose.ui.res.stringResource(R.string.onetube_restart)
 
 @Composable
-private fun ShortsRailButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ShortsRailButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.mpx)) {
         Box(
-            Modifier
+            modifier
                 .size(92.mpx)
                 .otDepth(CircleShape, focused)
                 .clip(CircleShape)
@@ -297,7 +353,7 @@ private fun ShortsRailButton(icon: ImageVector, label: String, onClick: () -> Un
         ) {
             Icon(icon, contentDescription = label, tint = if (focused) OtFocusInk else OtInk, modifier = Modifier.size(44.mpx))
         }
-        Text(label, color = OtInk3, fontSize = 21.msp)
+        Text(label, color = OtInk3, fontSize = 21.msp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -309,7 +365,7 @@ private fun ShortsSurface(video: YtPlayable, paused: Boolean, restartTick: Int, 
     var ready by remember(video.url) { mutableStateOf(false) }
     val player = remember(video.url) {
         val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(video.headers)
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context, com.nuvio.tv.ui.screens.player.EvenVolumeSetting.renderers(context))
             .setLoadControl(com.nuvio.tv.core.player.sideVideoLoadControl())
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
             .build().apply {

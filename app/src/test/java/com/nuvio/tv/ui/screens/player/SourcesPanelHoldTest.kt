@@ -109,7 +109,8 @@ class SourcesPanelHoldTest {
         open()
         repeat(2) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         hold()
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        // Play, use for audio, not working.
+        repeat(2) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("b"), played)
@@ -148,7 +149,8 @@ class SourcesPanelHoldTest {
     private fun hideTheMiddleOne() {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         hold()
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        // Play, use for audio, not working.
+        repeat(2) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertFalse(menuOpen())
         assertEquals(listOf("a", "c"), state.sourceFilteredStreams.map { it.name })

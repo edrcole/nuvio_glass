@@ -306,8 +306,8 @@ private fun StageAccount(name: String?, avatar: String?, onClick: () -> Unit, mo
 }
 
 /**
- * The player bar that sits under every page: cover and title (OK opens Now Playing, hold stops
- * and clears), Now Playing, dislike, like, previous, play or pause, next, and a seek bar.
+ * The player bar that sits under every page, or under the tabs with [onTop]: cover and title (OK opens
+ * Now Playing, hold stops and clears), Now Playing, dislike, like, previous, play or pause, next, and a seek bar.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -316,7 +316,8 @@ internal fun StageDock(
     onOpenNowPlaying: () -> Unit,
     onStopAndClear: () -> Unit,
     playFocus: FocusRequester,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTop: Boolean = false
 ) {
     val song = playback.song ?: return
     val scope = rememberCoroutineScope()
@@ -328,7 +329,7 @@ internal fun StageDock(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = StageFrameX, end = StageFrameX, top = 10.mpx, bottom = StageFrameY)
+            .padding(start = StageFrameX, end = StageFrameX, top = if (onTop) 0.mpx else 10.mpx, bottom = if (onTop) 10.mpx else StageFrameY)
             .height(94.mpx)
             .stagePanel(26.mpx)
             .padding(start = 14.mpx, end = 20.mpx),
@@ -342,10 +343,14 @@ internal fun StageDock(
             onClick = onOpenNowPlaying,
             onHold = onStopAndClear
         )
-        // Beside the song, not after the seek bar: reaching it never means crossing the bar,
-        // where Left and Right seek.
-        StageDockNowPlaying(onClick = onOpenNowPlaying)
         Row(horizontalArrangement = Arrangement.spacedBy(8.mpx), verticalAlignment = Alignment.CenterVertically) {
+            // Beside the song, not after the seek bar: reaching it never means crossing the bar,
+            // where Left and Right seek.
+            StageDockButton(
+                icon = Icons.Default.Fullscreen,
+                label = stringResource(R.string.music_stage_now_playing),
+                onClick = onOpenNowPlaying
+            )
             StageDockButton(
                 icon = Icons.Default.ThumbDown,
                 label = stringResource(R.string.music_np_dislike),
@@ -417,9 +422,11 @@ private fun StageDockInfo(
     onHold: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    // A long title slides by itself, except where moving things are kept to a minimum: there, when selected.
+    val scrolls = focused || !(MusicLowMemoryGraphics || com.nuvio.tv.core.performance.LocalLighterLooks.current)
     Row(
         Modifier
-            .width(330.mpx)
+            .width(520.mpx)
             .height(78.mpx)
             .clip(RoundedCornerShape(22.mpx))
             .background(if (focused) Color.White else Color.Transparent)
@@ -443,7 +450,9 @@ private fun StageDockInfo(
                 fontSize = 27.msp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = !scrolls,
+                overflow = if (scrolls) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = Modifier.stageMarquee(scrolls)
             )
             Text(
                 text = artist,
@@ -546,40 +555,6 @@ private fun StageDockProgress(
             text = "-" + formatMusicTime((durationMs - positionMs).coerceAtLeast(0L)),
             color = StageInk2,
             fontSize = 23.msp,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun StageDockNowPlaying(onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(140), label = "stageDockNpScale")
-    Row(
-        Modifier
-            .height(64.mpx)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .stageRaised(focused, RoundedCornerShape(50))
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 30.mpx),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.mpx)
-    ) {
-        Icon(
-            Icons.Default.Fullscreen,
-            contentDescription = null,
-            tint = if (focused) StageFocusInk else StageInk,
-            modifier = Modifier.size(34.mpx)
-        )
-        Text(
-            text = stringResource(R.string.music_stage_now_playing),
-            color = if (focused) StageFocusInk else StageInk,
-            fontSize = 26.msp,
-            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }

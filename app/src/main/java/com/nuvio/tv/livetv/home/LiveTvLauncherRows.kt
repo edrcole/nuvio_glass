@@ -162,7 +162,7 @@ object LiveTvLauncherRows {
         liveGames.forEach { ev -> matches[ev.id].orEmpty().filter { it.sure }.forEach { m -> gameOnChannel.putIfAbsent(m.channel.key, ev) } }
 
         fun team(side: com.nuvio.tv.livetv.sports.Side) = CardSpec.Team(
-            name = side.team.name.ifBlank { side.team.fullName },
+            name = side.rankedName(side.team.name.ifBlank { side.team.fullName }),
             abbr = side.team.abbr,
             // The same colour the app's own cards use for this team.
             color = side.team.takeIf { it.color != null || it.altColor != null }
@@ -400,6 +400,16 @@ object LiveTvLauncherRows {
         val arg = uri.pathSegments.getOrNull(1)
         val entry = EntryPointAccessors.fromApplication(app, LiveTvStartupEntryPoint::class.java)
         val sportsEntry = EntryPointAccessors.fromApplication(app, SportsEntryPoint::class.java)
+        // Something was already put on: only its picture has to be opened.
+        if (kind == "playing") {
+            openLiveTvFullscreen(navController)
+            return
+        }
+        // The channels for it were set aside before.
+        if (kind == "multiview") {
+            navController.navigate(Screen.LiveTvMultiview.route) { launchSingleTop = true }
+            return
+        }
         if (kind == null || arg == null) {
             navController.navigate(Screen.LiveTv.route) { launchSingleTop = true }
             return

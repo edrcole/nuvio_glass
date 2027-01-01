@@ -4,10 +4,17 @@ package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.runtime.key
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import com.nuvio.tv.ui.components.GlassFill
 import com.nuvio.tv.ui.components.GlassRimColor
@@ -25,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,7 +46,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +83,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.data.local.EvenVolume
 import com.nuvio.tv.data.local.NightMode
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.util.dpadRepeatThrottle
@@ -78,6 +92,7 @@ import com.nuvio.tv.ui.util.uiText
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun AudioSelectionOverlay(
@@ -107,7 +122,17 @@ internal fun AudioSelectionOverlay(
     showEqualizer: Boolean = false,
     /** Null when the playing engine has no such choice. */
     soundOutput: com.nuvio.tv.data.local.SoundOutput? = null,
-    onSoundOutputChange: (com.nuvio.tv.data.local.SoundOutput) -> Unit = {}
+    onSoundOutputChange: (com.nuvio.tv.data.local.SoundOutput) -> Unit = {},
+    externalAudioSourceName: String? = null,
+    audioLengthWarning: String? = null,
+    externalAudioNotice: String? = null,
+    onChooseExternalAudioSource: (() -> Unit)? = null,
+    /** The list of other sources, in place of the menu, while one is being chosen. */
+    sources: AudioSourcePage? = null,
+    autoSync: AudioAutoSync = AudioAutoSync.IDLE,
+    onAutoSync: () -> Unit = {},
+    evenVolume: EvenVolume = EvenVolume.OFF,
+    onEvenVolumeChange: (EvenVolume) -> Unit = {}
 ) {
     var soundOutputOpen by remember { mutableStateOf(false) }
     if (visible && soundOutputOpen && soundOutput != null) {
@@ -127,6 +152,11 @@ internal fun AudioSelectionOverlay(
     }
     val onOpenEqualizer: (() -> Unit)? = if (showEqualizer) ({ equalizerOpen = true }) else null
     val tracksFocusRequester = remember { FocusRequester() }
+    val pickFocusRequester = remember { FocusRequester() }
+    val heardElsewhere = tracks.firstOrNull { it.index == selectedIndex }?.isExternalAudio == true
+    val onSyncAutomatically: (() -> Unit)? = onAutoSync.takeIf { heardElsewhere }
+    // Back from the list without a choice lands on the row that opened it.
+    var leftListWith by remember { mutableStateOf<Int?>(null) }
     val delayMinusFocusRequester = remember { FocusRequester() }
     val delayPlusFocusRequester = remember { FocusRequester() }
     val ampMinusFocusRequester = remember { FocusRequester() }
@@ -135,7 +165,6 @@ internal fun AudioSelectionOverlay(
     val centerPlusFocusRequester = remember { FocusRequester() }
     val nightModeFocusRequester = remember { FocusRequester() }
     val persistFocusRequester = remember { FocusRequester() }
-    val listState = rememberLazyListState()
     val currentDelayMs = audioDelayMs.coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS)
     val canDecreaseDelay = isAudioDelayAvailable && currentDelayMs > AUDIO_DELAY_MIN_MS
     val canIncreaseDelay = isAudioDelayAvailable && currentDelayMs < AUDIO_DELAY_MAX_MS
@@ -162,12 +191,21 @@ internal fun AudioSelectionOverlay(
         mutableStateOf<AudioControlFocusTarget?>(null)
     }
 
-    LaunchedEffect(visible, tracks, selectedIndex) {
-        if (!visible) return@LaunchedEffect
-
-        if (tracks.isNotEmpty()) {
-            val selectedListIndex = tracks.indexOfFirst { it.index == selectedIndex }.takeIf { it >= 0 } ?: 0
-            listState.scrollToItem(selectedListIndex)
+    LaunchedEffect(visible, sources != null, tracks, selectedIndex) {
+        if (!visible) {
+            leftListWith = null
+            return@LaunchedEffect
+        }
+        if (sources != null) {
+            leftListWith = selectedIndex
+            return@LaunchedEffect
+        }
+        val backWithoutChoice = leftListWith == selectedIndex && onChooseExternalAudioSource != null
+        leftListWith = null
+        if (backWithoutChoice) {
+            delay(120)
+            runCatching { pickFocusRequester.requestFocus() }
+        } else if (tracks.isNotEmpty()) {
             delay(120)
             runCatching { tracksFocusRequester.requestFocus() }
         } else {
@@ -229,16 +267,17 @@ internal fun AudioSelectionOverlay(
             ) {
                 Column(modifier = Modifier.weight(0.4f).fillMaxHeight()) {
                     Text(
-                        text = stringResource(R.string.audio_dialog_title),
+                        text = stringResource(if (sources != null) R.string.audio_external_source_choose else R.string.audio_dialog_title),
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                         modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
                     )
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (sources != null) {
+                        AudioSourcePageContent(sources, externalAudioNotice, Modifier.weight(1f))
+                    } else Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                         AudioTracksContent(
                             tracks = tracks,
                             selectedIndex = selectedIndex,
-                            listState = listState,
                             initialFocusRequester = tracksFocusRequester,
                             rightFocusRequester = when {
                                 canDecreaseDelay -> delayMinusFocusRequester
@@ -250,7 +289,11 @@ internal fun AudioSelectionOverlay(
                                 else -> persistFocusRequester
                             },
                             onTrackFocused = { lastFocusedAudioIndex = it },
-                            onTrackSelected = onTrackSelected
+                            onTrackSelected = onTrackSelected,
+                            externalAudioSourceName = externalAudioSourceName,
+                            onChooseExternalAudioSource = onChooseExternalAudioSource,
+                            pickFocusRequester = pickFocusRequester,
+                            lengthWarning = audioLengthWarning
                         )
                     }
                 }
@@ -264,6 +307,9 @@ internal fun AudioSelectionOverlay(
                         audioDelayMs = audioDelayMs,
                         isAudioDelayAvailable = isAudioDelayAvailable,
                         isTunnelingEnabled = isTunnelingEnabled,
+                        externalAudioNotice = externalAudioNotice.takeIf { sources == null },
+                        autoSync = autoSync,
+                        onAutoSync = onSyncAutomatically,
                         audioAmplificationDb = audioAmplificationDb,
                         isAmplificationAvailable = isAmplificationAvailable,
                         centerMixLevelDb = centerMixLevelDb,
@@ -287,6 +333,8 @@ internal fun AudioSelectionOverlay(
                         },
                         onCenterMixLevelChange = onCenterMixLevelChange,
                         onNightModeChange = onNightModeChange,
+                        evenVolume = evenVolume,
+                        onEvenVolumeChange = onEvenVolumeChange,
                         onPersistAmplificationChange = onPersistAmplificationChange,
                         onOpenEqualizer = onOpenEqualizer,
                         soundOutputLabel = soundOutputLabel,
@@ -298,7 +346,7 @@ internal fun AudioSelectionOverlay(
         // A narrow, shorter liquid-glass card, the same look as the subtitle menu.
         Column(
             modifier = Modifier
-                .width(250.dp)
+                .width(360.dp)
                 .align(Alignment.CenterEnd)
                 .background(GlassFill, RoundedCornerShape(22.dp))
                 .border(NuvioTheme.spacing.hairline, GlassRimColor, RoundedCornerShape(22.dp))
@@ -306,34 +354,40 @@ internal fun AudioSelectionOverlay(
             verticalArrangement = Arrangement.Top
         ) {
             Text(
-                text = stringResource(R.string.audio_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
+                text = stringResource(if (sources != null) R.string.audio_external_source_choose else R.string.audio_dialog_title),
+                style = if (sources != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
                 color = Color.White,
                 modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
             )
 
-            // One small scrolling card: the tracks first, then the audio controls (sync and the rest) below.
-            Column(
+            // One scrolling card: the tracks first, then the audio controls (sync and the rest) below.
+            if (sources != null) AudioSourcePageContent(sources, externalAudioNotice, Modifier.heightIn(max = 420.dp)) else Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                Box(modifier = Modifier.fillMaxWidth().height(150.dp)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     AudioTracksContent(
                         tracks = tracks,
                         selectedIndex = selectedIndex,
-                        listState = listState,
                         initialFocusRequester = tracksFocusRequester,
                         rightFocusRequester = firstControlFocusRequester,
                         onTrackFocused = { lastFocusedAudioIndex = it },
-                        onTrackSelected = onTrackSelected
+                        onTrackSelected = onTrackSelected,
+                        externalAudioSourceName = externalAudioSourceName,
+                        onChooseExternalAudioSource = onChooseExternalAudioSource,
+                        pickFocusRequester = pickFocusRequester,
+                        lengthWarning = audioLengthWarning
                     )
                 }
                 Column(modifier = Modifier.fillMaxWidth().padding(top = NuvioTheme.spacing.sm)) {
                     AudioControlsContent(
                         audioDelayMs = audioDelayMs,
                         isAudioDelayAvailable = isAudioDelayAvailable,
+                        externalAudioNotice = externalAudioNotice.takeIf { sources == null },
+                        autoSync = autoSync,
+                        onAutoSync = onSyncAutomatically,
                         audioAmplificationDb = audioAmplificationDb,
                         isAmplificationAvailable = isAmplificationAvailable,
                         centerMixLevelDb = centerMixLevelDb,
@@ -358,6 +412,8 @@ internal fun AudioSelectionOverlay(
                         },
                         onCenterMixLevelChange = onCenterMixLevelChange,
                         onNightModeChange = onNightModeChange,
+                        evenVolume = evenVolume,
+                        onEvenVolumeChange = onEvenVolumeChange,
                         onPersistAmplificationChange = onPersistAmplificationChange,
                         onOpenEqualizer = onOpenEqualizer,
                         soundOutputLabel = soundOutputLabel,
@@ -374,48 +430,416 @@ internal fun AudioSelectionOverlay(
 private fun AudioTracksContent(
     tracks: List<TrackInfo>,
     selectedIndex: Int,
-    listState: androidx.compose.foundation.lazy.LazyListState,
     initialFocusRequester: FocusRequester,
     rightFocusRequester: FocusRequester?,
     onTrackFocused: (Int) -> Unit,
-    onTrackSelected: (Int) -> Unit
+    onTrackSelected: (Int) -> Unit,
+    externalAudioSourceName: String? = null,
+    onChooseExternalAudioSource: (() -> Unit)? = null,
+    pickFocusRequester: FocusRequester = remember { FocusRequester() },
+    lengthWarning: String? = null
 ) {
-    if (tracks.isEmpty()) {
-        Text(
-            text = stringResource(R.string.audio_lang_default),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.7f),
-            modifier = Modifier.padding(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.md)
-        )
-        return
-    }
-
-    LazyColumn(
-        state = listState,
+    val own = tracks.filterNot { it.isExternalAudio }
+    val other = tracks.filter { it.isExternalAudio }
+    Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
         modifier = Modifier
-            .heightIn(max = 620.dp)
             .fillMaxWidth()
+            .padding(vertical = NuvioTheme.spacing.sm)
             // A held key repeats faster than a slow box moves focus here over playback, which
             // starves frames: the list freezes, then jumps on release.
             .dpadRepeatThrottle()
     ) {
-        items(items = tracks, key = { track -> track.index }) { track ->
-            AudioTrackCard(
-                track = track,
-                isSelected = track.index == selectedIndex,
-                onFocused = { onTrackFocused(track.index) },
-                onClick = { onTrackSelected(track.index) },
-                rightFocusRequester = rightFocusRequester,
-                focusRequester = if (
-                    track.index == selectedIndex || (selectedIndex < 0 && track == tracks.firstOrNull())
-                ) {
-                    initialFocusRequester
-                } else {
-                    null
-                }
+        @Composable
+        fun rows(list: List<TrackInfo>) = list.forEach { track ->
+            key(track.index) {
+                AudioTrackCard(
+                    track = track,
+                    isSelected = track.index == selectedIndex,
+                    onFocused = { onTrackFocused(track.index) },
+                    onClick = { onTrackSelected(track.index) },
+                    rightFocusRequester = rightFocusRequester,
+                    focusRequester = if (track.index == selectedIndex || (selectedIndex < 0 && track == tracks.firstOrNull())) {
+                        initialFocusRequester
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+        if (tracks.isEmpty()) {
+            Text(
+                text = stringResource(R.string.audio_lang_default),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(vertical = NuvioTheme.spacing.sm)
             )
+        }
+        if (other.isNotEmpty()) AudioMenuHeading(stringResource(R.string.audio_in_this_video))
+        rows(own)
+        if (other.isNotEmpty()) {
+            AudioMenuHeading(
+                stringResource(
+                    R.string.audio_from_other_source,
+                    externalAudioSourceName ?: stringResource(R.string.audio_external_source_addon)
+                )
+            )
+            rows(other)
+        }
+        if (lengthWarning != null) AudioNote(lengthWarning)
+        if (onChooseExternalAudioSource != null) {
+            AudioActionCard(
+                text = stringResource(if (other.isEmpty()) R.string.audio_external_source_choose else R.string.audio_external_source_other),
+                detail = if (other.isEmpty()) stringResource(R.string.audio_external_source_choose_help) else null,
+                arrow = true,
+                onClick = onChooseExternalAudioSource,
+                rightFocusRequester = rightFocusRequester,
+                focusRequester = pickFocusRequester
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioMenuHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color.White.copy(alpha = 0.72f),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = NuvioTheme.spacing.md, top = NuvioTheme.spacing.sm)
+    )
+}
+
+@Composable
+private fun AudioNote(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = Color(0xFFFFE7A3),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0x22FFC400), RoundedCornerShape(NuvioTheme.radii.md))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    )
+}
+
+private const val AUDIO_STATUS_ROW = "status"
+private const val AUDIO_EVERY_ROW = "every"
+
+/** What the list of other sources shows. */
+internal class AudioSourcePage(
+    val choices: AudioSourceChoices,
+    val loading: Boolean,
+    val pickingKey: String?,
+    val failedKey: String?,
+    /** The source, and the languages it was picked for. */
+    val onPick: (AudioSourceChoice, List<String>) -> Unit,
+    val onReload: () -> Unit,
+    /** The list opens on the first of these that a source has. */
+    val wantedLanguages: List<String> = emptyList()
+)
+
+/** Other sources to take the sound from, by language and kind of sound. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun AudioSourcePageContent(page: AudioSourcePage, notice: String?, modifier: Modifier = Modifier) {
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    val languages = page.choices.languages
+    // Until a language is picked, or the remote has moved into the list, it follows the viewer's own.
+    var settledLanguage by rememberSaveable { mutableStateOf(false) }
+    val chosen = if (settledLanguage) language?.takeIf { it in languages } else page.wantedLanguages.firstOrNull { it in languages }
+    var filters by remember { mutableStateOf(emptySet<AudioSourceFilter>()) }
+    var everything by remember { mutableStateOf(false) }
+    val offeredFilters = page.choices.filters
+    val scope = rememberCoroutineScope()
+    val languageRow = androidx.compose.foundation.lazy.rememberLazyListState()
+    val chosenFocusRequester = remember { FocusRequester() }
+    val filterFocusRequester = remember { FocusRequester() }
+    // The remote always has a place on this page: the row it was on, or the first one when that row has gone.
+    val rowFocusRequester = remember { FocusRequester() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var lastRow by remember { mutableStateOf<String?>(null) }
+    var inside by remember { mutableStateOf(false) }
+    val matching = remember(page.choices, chosen, filters) { page.choices.matching(chosen, filters) }
+    val shown = remember(matching, everything, lastRow, page.pickingKey, page.failedKey) {
+        if (everything) matching else AudioSourceChoices.fewOfEach(matching, setOf(lastRow, page.pickingKey, page.failedKey))
+    }
+    val rows = shown.map { it.key }
+    val home = lastRow?.takeIf { it in rows } ?: rows.firstOrNull() ?: AUDIO_STATUS_ROW
+    LaunchedEffect(inside, home, page.pickingKey, page.failedKey) {
+        if (inside) return@LaunchedEffect
+        delay(120)
+        val at = rows.indexOf(home)
+        if (at >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.key == home }) listState.scrollToItem(at)
+        repeat(5) {
+            if (inside) return@LaunchedEffect
+            runCatching { rowFocusRequester.requestFocus() }
+            delay(60)
+        }
+    }
+    // Looking starts a moment after the page opens, and its first answers take a moment to be listed.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(page.loading, page.choices) {
+        settled = false
+        if (page.loading) return@LaunchedEffect
+        delay(1_000)
+        settled = true
+    }
+    Column(modifier.fillMaxWidth().onFocusChanged { inside = it.hasFocus }) {
+        if (notice != null) AudioNote(notice)
+        if (languages.size > 1) {
+            LazyRow(
+                state = languageRow,
+                // Up from the list goes to the language that is on, not to whichever is nearest.
+                modifier = Modifier.focusProperties {
+                    onEnter = {
+                        if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up) runCatching { chosenFocusRequester.requestFocus() }
+                    }
+                }.focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 6.dp, horizontal = 2.dp)
+            ) {
+                items(listOf<String?>(null) + languages) { name ->
+                    AudioLanguagePill(
+                        text = name ?: stringResource(R.string.audio_external_source_all),
+                        selected = name == chosen,
+                        modifier = if (name == chosen) Modifier.focusRequester(chosenFocusRequester) else Modifier,
+                        onClick = {
+                            settledLanguage = true
+                            language = name
+                            // Kept in place, the list would hide what is new above its old first row.
+                            lastRow = null
+                            listState.requestScrollToItem(0)
+                        }
+                    )
+                }
+            }
+        }
+        if (offeredFilters.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 6.dp)
+            ) {
+                items(offeredFilters, key = { it.name }) { filter ->
+                    AudioLanguagePill(
+                        text = when (filter) {
+                            AudioSourceFilter.SAME_VERSION -> stringResource(R.string.audio_external_source_same_version)
+                            AudioSourceFilter.ATMOS -> "Atmos"
+                            AudioSourceFilter.SURROUND -> stringResource(R.string.audio_external_source_surround)
+                            AudioSourceFilter.STEREO -> stringResource(R.string.audio_external_source_stereo)
+                            AudioSourceFilter.LOSSLESS -> stringResource(R.string.audio_external_source_lossless)
+                        },
+                        selected = filter in filters,
+                        checked = filter in filters,
+                        modifier = if (filter == offeredFilters.first()) Modifier.focusRequester(filterFocusRequester) else Modifier,
+                        onClick = {
+                            filters = filter.pressed(filters)
+                            lastRow = null
+                            listState.requestScrollToItem(0)
+                        }
+                    )
+                }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs),
+            modifier = Modifier.fillMaxWidth().dpadRepeatThrottle().onPreviewKeyEvent { event ->
+                // Left goes back to the top, to the buttons there: the list can be long.
+                if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 && shown.isNotEmpty()) scope.launch {
+                    if (languages.size > 1) {
+                        languageRow.scrollToItem(if (chosen == null) 0 else languages.indexOf(chosen) + 1)
+                        withFrameNanos { }
+                        runCatching { chosenFocusRequester.requestFocus() }
+                    } else if (offeredFilters.isNotEmpty()) {
+                        runCatching { filterFocusRequester.requestFocus() }
+                    }
+                    lastRow = null
+                    listState.scrollToItem(0)
+                    if (languages.size <= 1 && offeredFilters.isEmpty()) {
+                        withFrameNanos { }
+                        runCatching { rowFocusRequester.requestFocus() }
+                    }
+                }
+                true
+            }
+        ) {
+            items(shown, key = { it.key }) { choice ->
+                val picking = page.pickingKey == choice.key
+                AudioActionCard(
+                    text = choice.languages.joinToString(", ").ifEmpty { stringResource(R.string.audio_external_source_no_language) },
+                    detail = when {
+                        picking -> stringResource(R.string.audio_external_source_getting)
+                        page.failedKey == choice.key -> stringResource(R.string.audio_external_source_not_opened)
+                        choice.lossless -> stringResource(R.string.audio_external_source_lossless) + ", " + choice.detail
+                        else -> choice.detail
+                    },
+                    tag = if (choice.sameVersion && !picking) stringResource(R.string.audio_external_source_same_version) else null,
+                    busy = picking,
+                    onClick = { if (page.pickingKey == null) page.onPick(choice, chosen?.let(::listOf) ?: choice.languages) },
+                    rightFocusRequester = null,
+                    focusRequester = if (choice.key == home) rowFocusRequester else null,
+                    onFocused = {
+                        lastRow = choice.key
+                        // Another language must not take the list away from under the remote.
+                        if (!settledLanguage && choice.key != rows.first()) {
+                            language = chosen
+                            settledLanguage = true
+                        }
+                    }
+                )
+            }
+            if (matching.size > shown.size) item(key = AUDIO_EVERY_ROW) {
+                AudioActionCard(
+                    text = stringResource(R.string.audio_external_source_every, matching.size),
+                    detail = stringResource(R.string.audio_external_source_every_help),
+                    onClick = {
+                        // This row goes away, so the remote moves to the one above it first.
+                        scope.launch {
+                            lastRow = rows.last()
+                            repeat(2) { withFrameNanos { } }
+                            runCatching { rowFocusRequester.requestFocus() }
+                            everything = true
+                        }
+                    },
+                    rightFocusRequester = null,
+                    focusRequester = null
+                )
+            }
+            if (matching.isEmpty() && page.choices.list.isNotEmpty()) item(key = AUDIO_STATUS_ROW) {
+                AudioActionCard(
+                    text = stringResource(R.string.audio_external_source_clear),
+                    detail = stringResource(R.string.audio_external_source_no_match),
+                    onClick = {
+                        filters = emptySet()
+                        language = null
+                        settledLanguage = true
+                        lastRow = null
+                        // This row goes away too, and the first source takes its place.
+                        scope.launch {
+                            repeat(3) {
+                                withFrameNanos { }
+                                runCatching { rowFocusRequester.requestFocus() }
+                            }
+                        }
+                    },
+                    rightFocusRequester = null,
+                    focusRequester = rowFocusRequester
+                )
+            }
+            if (page.choices.list.isEmpty()) {
+                item(key = AUDIO_STATUS_ROW) {
+                    AudioActionCard(
+                        text = stringResource(if (settled) R.string.sources_reload else R.string.audio_external_source_looking),
+                        detail = if (settled) stringResource(R.string.audio_external_source_none) else null,
+                        busy = !settled,
+                        onClick = { if (settled) page.onReload() },
+                        rightFocusRequester = null,
+                        focusRequester = rowFocusRequester
+                    )
+                }
+            }
+            if (page.choices.leftOut > 0) item {
+                Text(
+                    text = pluralStringResource(R.plurals.audio_external_source_left_out, page.choices.leftOut, page.choices.leftOut),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.66f),
+                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioLanguagePill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, checked: Boolean = false) {
+    val shape = RoundedCornerShape(50)
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.colors(
+            containerColor = Color.White.copy(alpha = if (selected) 0.2f else 0.06f),
+            contentColor = Color.White,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary
+        ),
+        shape = CardDefaults.shape(shape),
+        border = CardDefaults.border(focusedBorder = Border(NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape)),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+        modifier = modifier.semantics { this.selected = selected }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
+            if (checked) Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** A row that does something: a name, a line under it, and a mark at the end. */
+@Composable
+private fun AudioActionCard(
+    text: String,
+    onClick: () -> Unit,
+    rightFocusRequester: FocusRequester?,
+    focusRequester: FocusRequester?,
+    detail: String? = null,
+    tag: String? = null,
+    arrow: Boolean = false,
+    busy: Boolean = false,
+    onFocused: () -> Unit = {}
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .onFocusChanged { if (it.isFocused) onFocused() }
+            .focusProperties { right = rightFocusRequester ?: FocusRequester.Cancel },
+        colors = CardDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.06f),
+            contentColor = Color.White,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary
+        ),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            ),
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        val color = androidx.tv.material3.LocalContentColor.current
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(text, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!detail.isNullOrBlank()) {
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = color.copy(alpha = 0.76f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (tag != null) {
+                Text(
+                    text = tag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = color,
+                    modifier = Modifier.background(color.copy(alpha = 0.16f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            if (busy) androidx.compose.material3.CircularProgressIndicator(color = color, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            if (arrow) Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = color)
         }
     }
 }
@@ -522,6 +946,10 @@ private fun AudioTrackCard(
 private fun AudioControlsContent(
     audioDelayMs: Int,
     isAudioDelayAvailable: Boolean,
+    externalAudioNotice: String? = null,
+    autoSync: AudioAutoSync = AudioAutoSync.IDLE,
+    /** Null when there is no second sound to line up. */
+    onAutoSync: (() -> Unit)? = null,
     audioAmplificationDb: Int,
     isAmplificationAvailable: Boolean,
     centerMixLevelDb: Int,
@@ -543,12 +971,15 @@ private fun AudioControlsContent(
     onAmplificationChange: (Int, AudioControlFocusTarget) -> Unit,
     onCenterMixLevelChange: (Int) -> Unit,
     onNightModeChange: (NightMode) -> Unit,
+    evenVolume: EvenVolume,
+    onEvenVolumeChange: (EvenVolume) -> Unit,
     onPersistAmplificationChange: (Boolean) -> Unit,
     onOpenEqualizer: (() -> Unit)?,
     soundOutputLabel: String?,
     onOpenSoundOutput: () -> Unit
 ) {
     val equalizerFocusRequester = remember { FocusRequester() }
+    val evenVolumeFocusRequester = remember { FocusRequester() }
     val soundOutputFocusRequester = remember { FocusRequester() }
     // The rows at the bottom that open a page of their own, whichever of them are there.
     val firstPageRowFocusRequester = when {
@@ -600,7 +1031,7 @@ private fun AudioControlsContent(
         else -> null
     }
     val persistUpFocusRequester = if (isNightModeAvailable) {
-        nightModeFocusRequester
+        evenVolumeFocusRequester
     } else {
         aboveNightModeFocusRequester
     }
@@ -662,6 +1093,32 @@ private fun AudioControlsContent(
             .padding(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.sm),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        externalAudioNotice?.let { notice ->
+            Text(
+                text = notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFFE7A3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0x22FFC400), RoundedCornerShape(NuvioTheme.radii.md))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            )
+        }
+        if (onAutoSync != null) {
+            AudioActionCard(
+                text = stringResource(R.string.audio_auto_sync),
+                detail = when (autoSync) {
+                    AudioAutoSync.IDLE -> stringResource(R.string.audio_auto_sync_help)
+                    AudioAutoSync.RUNNING -> stringResource(R.string.audio_auto_sync_running)
+                    AudioAutoSync.MATCHED -> stringResource(R.string.audio_auto_sync_matched, currentDelayMs)
+                    AudioAutoSync.FAILED -> stringResource(R.string.audio_auto_sync_failed)
+                },
+                busy = autoSync == AudioAutoSync.RUNNING,
+                onClick = onAutoSync,
+                rightFocusRequester = null,
+                focusRequester = null
+            )
+        }
         AdjustmentSection(
             title = stringResource(R.string.audio_delay_label),
             valueText = formatAudioDelay(if (isAudioDelayAvailable) currentDelayMs else 0),
@@ -800,7 +1257,7 @@ private fun AudioControlsContent(
                             canFocus = isNightModeAvailable
                             left = persistLeftFocusRequester
                             aboveNightModeFocusRequester?.let { up = it }
-                            (if (canPersistAmp) persistFocusRequester else firstPageRowFocusRequester)?.let { down = it }
+                            down = evenVolumeFocusRequester
                         },
                     colors = CardDefaults.colors(
                         containerColor = when {
@@ -841,6 +1298,45 @@ private fun AudioControlsContent(
                             nightModeOn -> NuvioTheme.colors.OnSecondary
                             else -> Color.White
                         },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            // Works on the same sound as night mode, so it is there whenever night mode is.
+            if (isNightModeAvailable) {
+                val evenOn = evenVolume != EvenVolume.OFF
+                Card(
+                    onClick = { onEvenVolumeChange(EvenVolume.entries[(evenVolume.ordinal + 1) % EvenVolume.entries.size]) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(evenVolumeFocusRequester)
+                        .focusProperties {
+                            left = persistLeftFocusRequester
+                            up = nightModeFocusRequester
+                            (if (canPersistAmp) persistFocusRequester else firstPageRowFocusRequester)?.let { down = it }
+                        },
+                    colors = CardDefaults.colors(
+                        containerColor = if (evenOn) NuvioTheme.colors.Secondary else Color.Transparent,
+                        focusedContainerColor = if (evenOn) NuvioTheme.colors.Secondary else Color.Transparent
+                    ),
+                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    border = CardDefaults.border(
+                        border = Border(
+                            border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
+                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        ),
+                        focusedBorder = Border(
+                            border = NuvioTheme.focusRing.border(width = NuvioTheme.spacing.xxs, alpha = 1f),
+                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        )
+                    ),
+                    scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+                ) {
+                    Text(
+                        text = stringResource(R.string.volume_even_value, evenVolumeLabel(evenVolume)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (evenOn) NuvioTheme.colors.OnSecondary else Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )
                 }
@@ -917,7 +1413,7 @@ private fun AudioControlsContent(
 
             val aboveFirstPageRow = when {
                 canPersistAmp -> persistFocusRequester
-                isNightModeAvailable -> nightModeFocusRequester
+                isNightModeAvailable -> evenVolumeFocusRequester
                 else -> aboveNightModeFocusRequester
             }
             if (soundOutputLabel != null) {
@@ -1145,6 +1641,13 @@ private fun StepCard(
             )
         }
     }
+}
+
+@Composable
+internal fun evenVolumeLabel(mode: EvenVolume): String = when (mode) {
+    EvenVolume.OFF -> stringResource(R.string.audio_night_mode_off)
+    EvenVolume.LIVE -> stringResource(R.string.volume_even_live)
+    EvenVolume.ALL -> stringResource(R.string.volume_even_all)
 }
 
 @Composable

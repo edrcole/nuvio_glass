@@ -212,6 +212,14 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setSkipSilence(enabled)
     }
 
+    suspend fun setEvenVolume(mode: com.nuvio.tv.data.local.EvenVolume) = playerSettingsDataStore.setEvenVolume(mode)
+
+    suspend fun setAudioAmplificationDb(db: Int) = playerSettingsDataStore.setAudioAmplificationDb(db)
+
+    suspend fun setPersistAudioAmplification(keep: Boolean, db: Int? = null) {
+        if (db == null) playerSettingsDataStore.setPersistAudioAmplification(keep) else playerSettingsDataStore.setPersistAudioAmplification(keep, db)
+    }
+
     suspend fun setNightMode(mode: NightMode) {
         playerSettingsDataStore.setNightMode(mode)
     }

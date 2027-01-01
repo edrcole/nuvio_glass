@@ -533,11 +533,7 @@ internal fun YouTubeSettingsContent(
                 val onlyOneLeft = shown && YtTab.entries.count { it.name !in hiddenTabs } <= 1
                 SettingsToggleRow(
                     title = stringResource(tab.titleRes),
-                    subtitle = when {
-                        onlyOneLeft -> "At least one tab has to stay on"
-                        tab.needsSignIn -> "Needs a signed-in account"
-                        else -> null
-                    }?.let { uiText(it) },
+                    subtitle = if (onlyOneLeft) uiText("At least one tab has to stay on") else null,
                     checked = shown,
                     enabled = !onlyOneLeft,
                     onToggle = {

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_external_source_choose">Áudio de outra fonte</string>
+    <string name="audio_external_source_choose_help">Outro idioma ou som melhor</string>
+    <string name="audio_external_source_other">Escolher outra fonte</string>
+    <string name="audio_in_this_video">Neste vídeo</string>
+    <string name="audio_from_other_source">De outra fonte: %1$s</string>
+    <string name="audio_external_source_all">Todos</string>
+    <string name="audio_external_source_no_language">Idioma não informado</string>
+    <string name="audio_external_source_same_version">Mesma versão</string>
+    <string name="audio_external_source_getting">Obtendo o som. Seu vídeo continua tocando.</string>
+    <string name="audio_external_source_not_opened">Não foi possível abrir. Tente outra.</string>
+    <string name="audio_external_source_looking">Procurando fontes...</string>
+    <string name="audio_external_source_none">Nenhuma fonte com som utilizável foi encontrada.</string>
+    <string name="audio_auto_sync">Sincronizar automaticamente</string>
+    <string name="audio_auto_sync_help">Alinha com o som do próprio vídeo</string>
+    <string name="audio_auto_sync_running">Comparando os dois sons...</string>
+    <string name="audio_auto_sync_matched">Sincronizado. Movido %1$d ms.</string>
+    <string name="audio_auto_sync_failed">Não foi possível sincronizar. Ajuste manualmente.</string>
+    <string name="audio_merge_length_warning_shorter">Esta fonte é %1$s mais curta que o vídeo, então o som pode sair de sincronia. Uma fonte marcada como Mesma versão funciona melhor.</string>
+    <string name="audio_merge_length_warning_longer">Esta fonte é %1$s mais longa que o vídeo, então o som pode sair de sincronia. Uma fonte marcada como Mesma versão funciona melhor.</string>
+    <plurals name="audio_external_source_left_out">
+        <item quantity="one">%1$d link não é mostrado porque o som não pode ser usado separadamente (torrents, transmissões ao vivo).</item>
+        <item quantity="many">%1$d links não são mostrados porque o som não pode ser usado separadamente (torrents, transmissões ao vivo).</item>
+        <item quantity="other">%1$d links não são mostrados porque o som não pode ser usado separadamente (torrents, transmissões ao vivo).</item>
+    </plurals>
+    <string name="audio_external_source_addon">Áudio externo</string>
+    <string name="audio_external_source_failed">Não foi possível reproduzir essa fonte de áudio. O áudio deste vídeo está sendo usado.</string>
+    <string name="audio_external_source_unsupported">Esta fonte não pode ser usada para áudio no player ativo. Use um arquivo de vídeo comum com o player padrão.</string>
+    <string name="licenses_attributions_directmux_title">Nuvio-DirectMux</string>
+    <string name="licenses_attributions_directmux_body">Suporte a fonte de áudio separada adaptado do Nuvio-DirectMux de CRaulD, usado sob a GNU General Public License v3.0 e modificado para o Nuvio TV.</string>
+    <string name="audio_external_source_surround">5.1 ou 7.1</string>
+    <string name="audio_external_source_stereo">Estéreo</string>
+    <string name="audio_external_source_lossless">Sem perdas</string>
+    <string name="audio_external_source_every">Mostrar todas as %1$d fontes</string>
+    <string name="audio_external_source_every_help">Mais cópias com os mesmos idiomas e som</string>
+    <string name="audio_external_source_clear">Limpar filtros</string>
+    <string name="audio_external_source_no_match">Nenhuma fonte corresponde a estes filtros.</string>
+    <string name="audio_external_source_not_in_it">Esta fonte não tem áudio neste idioma: %1$s. Ela tem: %2$s.</string>
+    <string name="audio_external_source_unnamed">Esta fonte indica %1$s, mas não tem áudio em todos esses idiomas e não informa qual deles tem.</string>
+</resources>

@@ -59,11 +59,23 @@ class CatalogOrderViewModel @Inject constructor(
 
     init {
         observeCatalogs()
+        viewModelScope.launch {
+            layoutPreferenceDataStore.showDisabledCatalogs.collect { show -> _uiState.update { it.copy(showDisabled = show) } }
+        }
     }
+
+    fun setShowDisabled(show: Boolean) {
+        if (_uiState.value.movingKey != null) return
+        _uiState.update { it.copy(showDisabled = show) }
+        viewModelScope.launch { withContext(NonCancellable) { layoutPreferenceDataStore.setShowDisabledCatalogs(show) } }
+    }
+
+    /** The page was left: what was turned off on it is hidden from now on. */
+    fun left() = _uiState.update { it.copy(keptKeys = emptySet()) }
 
     fun enterMoveMode(key: String) {
         val items = _uiState.value.items
-        val item = items.firstOrNull { it.key == key } ?: return
+        val item = _uiState.value.visible.firstOrNull { it.key == key } ?: return
         if (!item.canMove) return
         moveBaselineItems = items
         draftOrderKeys = items.map { it.key }
@@ -72,12 +84,19 @@ class CatalogOrderViewModel @Inject constructor(
 
     fun moveDuringDrag(key: String, direction: Int): Int? {
         val draft = draftOrderKeys ?: return null
-        val reordered = if (_uiState.value.followAddonsOrder) {
-            reorderCollectionInDraft(draft, key, direction) ?: return null
-        } else {
-            reorderInDraft(draft, key, direction) ?: return null
-        }
-        val toIndex = reordered.indexOf(key)
+        val shown = _uiState.value.visible.mapTo(HashSet()) { it.key }
+        val before = draft.filter { it in shown }
+        // One press moves it past the next catalog on screen, however many hidden ones are in between.
+        var reordered: List<String> = draft
+        do {
+            reordered = if (_uiState.value.followAddonsOrder) {
+                reorderCollectionInDraft(reordered, key, direction) ?: return null
+            } else {
+                reorderInDraft(reordered, key, direction) ?: return null
+            }
+        } while (withPinned(reordered).filter { it in shown } == before)
+        reordered = withPinned(reordered)
+        val toIndex = reordered.filter { it in shown }.indexOf(key)
         draftOrderKeys = reordered
         applyDraftOrder(reordered)
         return toIndex.takeIf { it >= 0 }
@@ -173,56 +192,21 @@ class CatalogOrderViewModel @Inject constructor(
     ): List<CatalogOrderItem> {
         if (source.isEmpty()) return emptyList()
         val map = source.associateBy { it.key }
-        val seen = LinkedHashSet<String>()
-        val ordered = ArrayList<CatalogOrderItem>(source.size)
-        for (item in source) {
-            if (item.isPinnedToTop && seen.add(item.key)) {
-                ordered.add(item)
-            }
-        }
-        val firstUnpinnedIndex = ordered.size
-        for (key in orderKeys) {
-            val item = map[key] ?: continue
-            if (seen.add(key)) ordered.add(item)
-        }
-        for (item in source) {
-            if (seen.add(item.key)) ordered.add(item)
-        }
+        val keys = source.filter { it.isPinnedToTop }.map { it.key } + orderKeys + source.map { it.key }
+        val ordered = withPinned(keys.distinct().filter { it in map }, source).mapNotNull { map[it] }
+        val firstUnpinnedIndex = ordered.firstMovable()
         return ordered.mapIndexed { index, item ->
             item.withMoveFlags(index, ordered.size, firstUnpinnedIndex, followAddonsOrder)
         }
     }
 
-    private fun CatalogOrderItem.withMoveFlags(
-        index: Int,
-        size: Int,
-        firstUnpinnedIndex: Int,
-        followAddonsOrder: Boolean,
-    ): CatalogOrderItem {
-        val isCollection = key.isMovableKey()
-        val canMoveUp: Boolean
-        val canMoveDown: Boolean
-        if (isPinnedToTop) {
-            canMoveUp = false
-            canMoveDown = false
-        } else if (followAddonsOrder) {
-            if (isCollection) {
-                canMoveUp = index > firstUnpinnedIndex
-                canMoveDown = index < size - 1
-            } else {
-                canMoveUp = false
-                canMoveDown = false
-            }
-        } else {
-            canMoveUp = index > firstUnpinnedIndex
-            canMoveDown = index < size - 1
-        }
-        return copy(
-            canMoveUp = canMoveUp,
-            canMoveDown = canMoveDown,
-            canMove = canMoveUp || canMoveDown,
+    /** [order] with the pinned collections where Home shows them. */
+    private fun withPinned(order: List<String>, source: List<CatalogOrderItem> = _uiState.value.items): List<String> =
+        com.nuvio.tv.livetv.home.HomeLiveRow.placePinned(
+            order,
+            pinned = source.filter { it.isPinnedToTop }.mapTo(HashSet()) { it.key },
+            hidden = source.filter { it.isDisabled }.mapTo(HashSet()) { it.key },
         )
-    }
 
     private fun pinnedItemKeys(): Set<String> =
         _uiState.value.items.asSequence()
@@ -241,7 +225,12 @@ class CatalogOrderViewModel @Inject constructor(
         if (currentIndex == -1) return null
         val newIndex = currentIndex + direction
         if (newIndex !in draft.indices) return null
-        if (draft[newIndex] in pinnedKeys) return null
+        if (draft[newIndex] in pinnedKeys) {
+            // The franchise row can be above the pinned ones. Down from there is past all of them.
+            if (direction < 0 || key != com.nuvio.tv.livetv.home.HomeLiveRow.FRANCHISES.key) return null
+            val (pins, rest) = (draft - key).partition { it in pinnedKeys }
+            return pins + key + rest
+        }
         return draft.toMutableList().apply {
             val item = removeAt(currentIndex)
             add(newIndex, item)
@@ -301,12 +290,13 @@ class CatalogOrderViewModel @Inject constructor(
     fun toggleFollowAddonsOrder(enabled: Boolean) {
         pendingSavedOrderKeys = null
         val current = _uiState.value.items
+        val byKey = current.associateBy { it.key }
         val reordered = if (enabled) {
-            orderItemsByAddonManifest(current, lastManifestAddonKeys)
+            withPinned(orderItemsByAddonManifest(current, lastManifestAddonKeys).map { it.key }, current).mapNotNull { byKey[it] }
         } else {
             current
         }
-        val firstUnpinnedIndex = reordered.count { it.isPinnedToTop }
+        val firstUnpinnedIndex = reordered.firstMovable()
         val flagged = reordered.mapIndexed { index, item ->
             item.withMoveFlags(index, reordered.size, firstUnpinnedIndex, enabled)
         }
@@ -348,6 +338,8 @@ class CatalogOrderViewModel @Inject constructor(
         val updatedDisabled = persistedDisabledKeys.toMutableSet().apply {
             if (disableKey in this) remove(disableKey) else add(disableKey)
         }
+        // One turned off just now stays where it is until the page is left, so it can be turned on again.
+        _uiState.update { it.copy(keptKeys = if (disableKey in updatedDisabled) it.keptKeys + disableKey else it.keptKeys - disableKey) }
         persistedDisabledKeys = updatedDisabled
         viewModelScope.launch {
             withContext(NonCancellable) {
@@ -539,9 +531,13 @@ class CatalogOrderViewModel @Inject constructor(
             val missing = unpinnedDefaultOrderKeys.filterNot { it in savedKeySet || it in curioKeySet }
             unpinnedEffectiveOrder = missingCurio + savedValidUnpinned + missing
         }
-        val effectiveOrder = pinnedKeys +
-            com.nuvio.tv.livetv.home.HomeLiveRow.placeFranchises(unpinnedEffectiveOrder, savedOrderKeys.filter { it in unpinnedKeySet })
-        val firstUnpinnedIndex = pinnedKeySet.size
+        val hiddenKeys = allEntries.filter { it.disableKey in disabledKeys || (it.legacyDisableKey != null && it.legacyDisableKey in disabledKeys) }
+            .mapTo(HashSet()) { it.key }
+        val effectiveOrder = com.nuvio.tv.livetv.home.HomeLiveRow.placePinned(
+            pinnedKeys + com.nuvio.tv.livetv.home.HomeLiveRow.placeFranchises(unpinnedEffectiveOrder, savedOrderKeys.filter { it in unpinnedKeySet }),
+            pinnedKeySet, hiddenKeys
+        )
+        val firstUnpinnedIndex = pinnedKeySet.size + if (pinnedKeySet.isNotEmpty() && effectiveOrder.firstOrNull() !in pinnedKeySet) 1 else 0
 
         return effectiveOrder.mapIndexedNotNull { index, key ->
             val entry = availableMap[key] ?: return@mapIndexedNotNull null
@@ -746,7 +742,19 @@ data class CatalogOrderUiState(
     val items: List<CatalogOrderItem> = emptyList(),
     val followAddonsOrder: Boolean = false,
     val movingKey: String? = null,
-)
+    val showDisabled: Boolean = false,
+    /** Turned off since the page was opened. */
+    val keptKeys: Set<String> = emptySet(),
+) {
+    val disabledCount: Int = items.count { it.isDisabled }
+
+    /** The catalogs on the page. The ones turned off on Home are left out unless asked for. */
+    val visible: List<CatalogOrderItem> = if (showDisabled || disabledCount == 0) items else {
+        val shown = items.filter { !it.isDisabled || it.disableKey in keptKeys }
+        val firstUnpinned = shown.firstMovable()
+        shown.mapIndexed { index, item -> item.withMoveFlags(index, shown.size, firstUnpinned, followAddonsOrder) }
+    }
+}
 
 data class CatalogOrderItem(
     val key: String,
@@ -762,6 +770,43 @@ data class CatalogOrderItem(
     val canMove: Boolean,
     val liveRow: com.nuvio.tv.livetv.home.HomeLiveRow? = null,
 )
+
+/** The first place a row can be moved up to: under the pinned ones, and the franchise row if that is above them. */
+private fun List<CatalogOrderItem>.firstMovable(): Int {
+    val pinned = count { it.isPinnedToTop }
+    return if (pinned > 0 && !first().isPinnedToTop) pinned + 1 else pinned
+}
+
+private fun CatalogOrderItem.withMoveFlags(
+    index: Int,
+    size: Int,
+    firstUnpinnedIndex: Int,
+    followAddonsOrder: Boolean,
+): CatalogOrderItem {
+    val isCollection = key.isMovableKey()
+    val canMoveUp: Boolean
+    val canMoveDown: Boolean
+    if (isPinnedToTop) {
+        canMoveUp = false
+        canMoveDown = false
+    } else if (followAddonsOrder) {
+        if (isCollection) {
+            canMoveUp = index > firstUnpinnedIndex
+            canMoveDown = index < size - 1
+        } else {
+            canMoveUp = false
+            canMoveDown = false
+        }
+    } else {
+        canMoveUp = index > firstUnpinnedIndex
+        canMoveDown = index < size - 1
+    }
+    return copy(
+        canMoveUp = canMoveUp,
+        canMoveDown = canMoveDown,
+        canMove = canMoveUp || canMoveDown,
+    )
+}
 
 private data class CatalogOrderEntry(
     val key: String,

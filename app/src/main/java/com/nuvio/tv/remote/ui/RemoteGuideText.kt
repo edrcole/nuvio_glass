@@ -48,6 +48,8 @@ internal fun RemoteAction.titleRes(screen: RemoteScreen? = null): Int = when {
     RemoteAction.GAME_PANEL -> R.string.remote_action_game_panel
     RemoteAction.TOGGLE_FAVORITE -> R.string.remote_action_toggle_favorite
     RemoteAction.STOP_PLAYBACK -> R.string.remote_action_stop_playback
+    RemoteAction.NEXT_BACKUP -> R.string.remote_action_next_backup
+    RemoteAction.PREVIOUS_BACKUP -> R.string.remote_action_previous_backup
     RemoteAction.SEEK_BACK -> R.string.remote_action_seek_back
     RemoteAction.SEEK_FORWARD -> R.string.remote_action_seek_forward
     RemoteAction.RETURN -> R.string.remote_action_return
@@ -98,6 +100,8 @@ internal fun RemoteAction.helpRes(screen: RemoteScreen? = null): Int = when {
     RemoteAction.GAME_PANEL -> R.string.remote_action_game_panel_help
     RemoteAction.TOGGLE_FAVORITE -> R.string.remote_action_toggle_favorite_help
     RemoteAction.STOP_PLAYBACK -> R.string.remote_action_stop_playback_help
+    RemoteAction.NEXT_BACKUP -> R.string.remote_action_next_backup_help
+    RemoteAction.PREVIOUS_BACKUP -> R.string.remote_action_previous_backup_help
     RemoteAction.SEEK_BACK -> R.string.remote_action_seek_back_help
     RemoteAction.SEEK_FORWARD -> R.string.remote_action_seek_forward_help
     RemoteAction.RETURN -> R.string.remote_action_return_help

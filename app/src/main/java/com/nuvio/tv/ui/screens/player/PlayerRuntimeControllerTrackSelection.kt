@@ -1,3 +1,4 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
@@ -701,7 +702,9 @@ internal fun PlayerRuntimeController.attachAddonSubtitleViaMediaReload(subtitle:
             responseHeaders = currentStreamResponseHeaders,
             mimeTypeOverride = currentStreamMimeType,
             cacheKey = currentStreamCacheKey,
-            clearKeys = currentClearKeys
+            clearKeys = currentClearKeys,
+            audioUrl = currentAudioUrl,
+            audioHeaders = currentAudioHeaders
         ),
         currentPosition
     )

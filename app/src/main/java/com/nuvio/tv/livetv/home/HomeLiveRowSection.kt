@@ -142,10 +142,13 @@ fun HomeLiveRowSection(
         HomeLiveRow.SHAPE_LANDSCAPE -> true
         else -> style.landscape
     }
-    val width = if (landscape) style.landscapeWidth else style.portraitWidth
-    val height = if (landscape) style.landscapeHeight else style.portraitHeight
+    // Asked for upright: Home's own posters. The layouts give this row the size of their 16:9 tile either way.
+    val upright = com.nuvio.tv.ui.components.rememberHomeCard { com.nuvio.tv.ui.components.HomeCardChoice(com.nuvio.tv.domain.model.ContinueWatchingCardStyle.POSTER) }
+        ?.takeIf { row.shape == HomeLiveRow.SHAPE_PORTRAIT && it.height > it.width }
+    val width = upright?.width ?: if (landscape) style.landscapeWidth else style.portraitWidth
+    val height = upright?.height ?: if (landscape) style.landscapeHeight else style.portraitHeight
     when (row.kind) {
-        HomeLiveRow.KIND_SPORTS -> SportsRow(row, title, style, landscape, width, height, modifier, viewModel)
+        HomeLiveRow.KIND_SPORTS -> if (!com.nuvio.tv.kids.KidsProfiles.on) SportsRow(row, title, style, landscape, width, height, modifier, viewModel)
         // On Demand rows are drawn by Home itself, as poster rows.
         HomeLiveRow.KIND_VOD -> Unit
         HomeLiveRow.KIND_FRANCHISES ->
@@ -216,7 +219,7 @@ private fun ChannelsRow(
 ) {
     val windows by viewModel.rowWindows.collectAsStateWithLifecycle()
     val window = windows[row.id] ?: return
-    val entries = window.entries
+    val entries = com.nuvio.tv.kids.kidsChannels(window.entries)
     if (entries.isEmpty()) return
     val now by viewModel.now.collectAsStateWithLifecycle()
     val playback by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -484,8 +487,10 @@ private fun SportsRowContent(
     }
     val all by sports.games.collectAsStateWithLifecycle()
     val sportsSettings by sports.settings.collectAsStateWithLifecycle()
+    val follows by sports.follows.collectAsStateWithLifecycle()
+    val rankings by sports.rankings.collectAsStateWithLifecycle()
     val fallbackAll by viewModel.sportsFallback.collectAsStateWithLifecycle()
-    val live = remember(all, row) { homeRowGames(all, row) }
+    val live = remember(all, row, follows, rankings) { homeRowGames(all, row, follows, rankings) }
     // Nothing with a channel on now or about to start: what's on and what's coming up next.
     val fallback = live.isEmpty()
     val games = if (!fallback) live else remember(fallbackAll, row.id) {
@@ -588,7 +593,7 @@ private fun DrawnGameCard(
         val sides = league?.sport?.let { ev.ordered(it) } ?: ev.sides
         if (sides.size == 2) {
             fun team(side: com.nuvio.tv.livetv.sports.Side) = CardSpec.Team(
-                name = side.team.name.ifBlank { side.team.fullName },
+                name = side.rankedName(side.team.name.ifBlank { side.team.fullName }),
                 abbr = side.team.abbr,
                 color = side.team.takeIf { it.color != null || it.altColor != null }
                     ?.let { com.nuvio.tv.livetv.sports.teamColor(it).copy(alpha = 1f).toArgb() },
@@ -656,10 +661,16 @@ private fun DrawnGameCard(
 }
 
 /** The games a Sports row shows: its sport or league, live first, then starting soon (if on). */
-internal fun homeRowGames(all: List<SportsWatchGame>, row: HomeLiveRow): List<SportsWatchGame> {
+internal fun homeRowGames(
+    all: List<SportsWatchGame>,
+    row: HomeLiveRow,
+    follows: com.nuvio.tv.livetv.sports.SportsFollows = com.nuvio.tv.livetv.sports.SportsFollows(),
+    rankings: com.nuvio.tv.livetv.sports.TeamRankings = emptyMap()
+): List<SportsWatchGame> {
     val source = row.source
     return all.asSequence()
         .filter { it.channels.isNotEmpty() }
+        .filter { com.nuvio.tv.livetv.sports.SportsRankings.visibleForFollows(it.event, follows, rankings) }
         .filter { g ->
             when {
                 HomeSportsSource.isLeagues(source) -> g.event.leagueId in HomeSportsSource.leagueIds(source)
@@ -682,13 +693,16 @@ internal fun homeRowFallbackEvents(
     events: List<com.nuvio.tv.livetv.sports.SportsEvent>,
     settings: com.nuvio.tv.livetv.sports.SportsSettings,
     row: HomeLiveRow,
-    now: Long
+    now: Long,
+    follows: com.nuvio.tv.livetv.sports.SportsFollows = com.nuvio.tv.livetv.sports.SportsFollows(),
+    rankings: com.nuvio.tv.livetv.sports.TeamRankings = emptyMap()
 ): List<com.nuvio.tv.livetv.sports.SportsEvent> {
     if (!settings.showInSidebar) return emptyList()
     val source = row.source
     val until = now + UPCOMING_DAYS * 24 * 3_600_000L
     return events.asSequence()
         .filter { it.leagueId !in settings.hiddenLeagues }
+        .filter { com.nuvio.tv.livetv.sports.SportsRankings.visibleForFollows(it, follows, rankings) }
         .filter { ev ->
             when {
                 HomeSportsSource.isLeagues(source) -> ev.leagueId in HomeSportsSource.leagueIds(source)

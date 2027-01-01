@@ -429,6 +429,10 @@ class HomeViewModel @Inject constructor(
         get() = trailerPreviewAudioUrlsState
 
     init {
+        // The phone remote shows the same rows on its Movies page.
+        viewModelScope.launch {
+            _uiState.collect { s -> com.nuvio.tv.link.HomeShelves.rows.value = profileManager.activeProfileId.value to s.catalogRows }
+        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             com.nuvio.tv.livetv.data.PlaybackMemory.compact.collect { compact ->
                 if (compact) {

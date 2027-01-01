@@ -36,6 +36,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.data.mediaserver.ServerCapability
+import com.nuvio.tv.data.mediaserver.ServerMediaKind
 import com.nuvio.tv.data.mediaserver.messageRes
 import com.nuvio.tv.data.mediaserver.supports
 import com.nuvio.tv.ui.components.NuvioDialog
@@ -61,6 +62,7 @@ internal fun MediaServerSettingsContent(
     val providerName = provider?.displayName ?: connection.providerId
     var signIn by remember { mutableStateOf<ServerSignInRequest?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var pickCollections by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SettingsDetailHeader(
@@ -124,7 +126,7 @@ internal fun MediaServerSettingsContent(
                             )
                         }
                     }
-                    items(connection.libraries, key = { "library_${it.id}" }) { library ->
+                    items(connection.libraries.filterNot { it.isCollectionRow }, key = { "library_${it.id}" }) { library ->
                         SettingsToggleRow(
                             title = library.name,
                             subtitle = null,
@@ -132,6 +134,17 @@ internal fun MediaServerSettingsContent(
                             enabled = connection.enabled,
                             onToggle = { viewModel.setLibrarySelected(connection.id, library.id, !library.selected) }
                         )
+                    }
+                    if (connection.libraries.any { it.kind == ServerMediaKind.COLLECTION }) {
+                        item(key = "server_collections") {
+                            SettingsActionRow(
+                                title = stringResource(R.string.servers_collections),
+                                subtitle = stringResource(R.string.servers_collections_note),
+                                value = connection.libraries.count { it.isCollectionRow }.toString(),
+                                enabled = connection.enabled,
+                                onClick = { pickCollections = true }
+                            )
+                        }
                     }
                     item(key = "server_refresh") {
                         SettingsActionRow(
@@ -184,6 +197,8 @@ internal fun MediaServerSettingsContent(
             onDismiss = { signIn = null }
         )
     }
+
+    if (pickCollections) ServerCollectionsDialog(connection, viewModel) { pickCollections = false }
 
     if (confirmRemove) {
         NuvioDialog(

@@ -2,11 +2,13 @@ package com.nuvio.tv.music
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.LibraryAddCheck
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PushPin
@@ -47,6 +49,14 @@ internal data class StageCardMenuRequest(
     /** Actions of the list the row is in. */
     val extras: List<MusicChoice> = emptyList()
 )
+
+/** The song's own pages, opened from its menu. Null where they can't be, or the page is the one on screen. */
+internal class SongPages(val album: ((Song) -> Unit)?, val artist: ((Song) -> Unit)?)
+
+internal val LocalSongPages = staticCompositionLocalOf<SongPages?> { null }
+
+/** Songs whose album and artist can be looked up: not files, a server's or a drive's own songs. */
+internal fun Song.hasPages(): Boolean = localUri == null && videoId.isNotBlank() && ':' !in videoId
 
 /** Provided by the Music screen; cards call it on hold. Null where there is no menu host. */
 internal val LocalStageCardMenu = staticCompositionLocalOf<((StageCardMenuRequest) -> Unit)?> { null }
@@ -131,6 +141,9 @@ internal fun StageCardMenuOverlay(request: StageCardMenuRequest, onDismiss: () -
     val addAll = stringResource(R.string.music_menu_add_all_queue)
     val playAll = stringResource(R.string.music_menu_play_all)
     val radio = stringResource(R.string.music_p2_radio)
+    val goAlbum = stringResource(R.string.music_menu_go_album)
+    val goArtist = stringResource(R.string.music_menu_go_artist)
+    val pages = LocalSongPages.current
     val like = stringResource(if (trackLiked) R.string.music_p2_liked else R.string.music_p2_like)
     val dislike = stringResource(if (trackDisliked) R.string.music_np_disliked else R.string.music_np_dislike)
     val pin = stringResource(if (pinned) R.string.music_menu_unpin else R.string.music_menu_pin)
@@ -165,6 +178,20 @@ internal fun StageCardMenuOverlay(request: StageCardMenuRequest, onDismiss: () -
                     MusicPlayer.startRadio(track)
                     onDismiss()
                 })
+                if (track.hasPages()) {
+                    pages?.album?.let { go ->
+                        add(MusicChoice(goAlbum, Icons.Default.Album) {
+                            onDismiss()
+                            go(track)
+                        })
+                    }
+                    pages?.artist?.takeIf { track.artist.isNotBlank() }?.let { go ->
+                        add(MusicChoice(goArtist, Icons.Default.Person) {
+                            onDismiss()
+                            go(track)
+                        })
+                    }
+                }
                 add(MusicChoice(
                     like,
                     if (trackLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,

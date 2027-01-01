@@ -44,7 +44,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.domain.model.HomeLayout
+import com.nuvio.tv.ui.screens.settings.HomeLayoutChoice
 import com.nuvio.tv.ui.components.ClassicLayoutPreview
 import com.nuvio.tv.ui.components.GridLayoutPreview
 import com.nuvio.tv.ui.components.ModernLayoutPreview
@@ -59,11 +59,11 @@ fun LayoutSelectionScreen(
     onContinue: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var selectedLayout by remember { mutableStateOf(HomeLayout.MODERN) }
+    var selectedLayout by remember { mutableStateOf(HomeLayoutChoice.NUVIO_ONE) }
     val continueFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(uiState.selectedLayout) {
-        selectedLayout = uiState.selectedLayout
+    LaunchedEffect(uiState.selectedLayout, uiState.nuvioOneHome) {
+        selectedLayout = HomeLayoutChoice.of(uiState.selectedLayout, uiState.nuvioOneHome)
     }
 
     LaunchedEffect(Unit) {
@@ -104,26 +104,14 @@ fun LayoutSelectionScreen(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxl, Alignment.CenterHorizontally)
             ) {
-                LayoutOptionCard(
-                    layout = HomeLayout.MODERN,
-                    isSelected = selectedLayout == HomeLayout.MODERN,
-                    onSelect = { selectedLayout = HomeLayout.MODERN },
-                    modifier = Modifier.weight(1f)
-                )
-
-                LayoutOptionCard(
-                    layout = HomeLayout.GRID,
-                    isSelected = selectedLayout == HomeLayout.GRID,
-                    onSelect = { selectedLayout = HomeLayout.GRID },
-                    modifier = Modifier.weight(1f)
-                )
-
-                LayoutOptionCard(
-                    layout = HomeLayout.CLASSIC,
-                    isSelected = selectedLayout == HomeLayout.CLASSIC,
-                    onSelect = { selectedLayout = HomeLayout.CLASSIC },
-                    modifier = Modifier.weight(1f)
-                )
+                HomeLayoutChoice.entries.forEach { choice ->
+                    LayoutOptionCard(
+                        choice = choice,
+                        isSelected = selectedLayout == choice,
+                        onSelect = { selectedLayout = choice },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
@@ -169,7 +157,7 @@ fun LayoutSelectionScreen(
 
 @Composable
 private fun LayoutOptionCard(
-    layout: HomeLayout,
+    choice: HomeLayoutChoice,
     isSelected: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
@@ -207,14 +195,17 @@ private fun LayoutOptionCard(
                         .fillMaxWidth()
                         .height(200.dp)
                 ) {
-                    when (layout) {
-                        HomeLayout.CLASSIC -> ClassicLayoutPreview(
+                    when (choice) {
+                        HomeLayoutChoice.NUVIO_ONE -> com.nuvio.tv.ui.components.NuvioOneLayoutPreview(
                             modifier = Modifier.fillMaxSize()
                         )
-                        HomeLayout.GRID -> GridLayoutPreview(
+                        HomeLayoutChoice.CLASSIC -> ClassicLayoutPreview(
                             modifier = Modifier.fillMaxSize()
                         )
-                        HomeLayout.MODERN -> ModernLayoutPreview(
+                        HomeLayoutChoice.GRID -> GridLayoutPreview(
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        HomeLayoutChoice.MODERN -> ModernLayoutPreview(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -223,11 +214,7 @@ private fun LayoutOptionCard(
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
                 Text(
-                    text = when (layout) {
-                        HomeLayout.CLASSIC -> stringResource(R.string.layout_classic)
-                        HomeLayout.GRID -> stringResource(R.string.layout_grid)
-                        HomeLayout.MODERN -> stringResource(R.string.layout_modern)
-                    },
+                    text = stringResource(choice.title),
                     style = MaterialTheme.typography.titleLarge,
                     color = if (isSelected || isFocused) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary
                 )
@@ -235,11 +222,7 @@ private fun LayoutOptionCard(
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
 
             Text(
-                text = when (layout) {
-                    HomeLayout.CLASSIC -> stringResource(R.string.layout_classic_desc)
-                    HomeLayout.GRID -> stringResource(R.string.layout_grid_desc)
-                    HomeLayout.MODERN -> stringResource(R.string.layout_modern_desc)
-                },
+                text = stringResource(choice.description),
                 style = MaterialTheme.typography.bodySmall,
                 color = NuvioTheme.colors.TextTertiary
             )

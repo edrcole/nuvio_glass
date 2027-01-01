@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="small_window">Ventana pequeña</string>
+    <string name="small_window_hint">Mantén Atrás para ir a la ventana</string>
+    <string name="small_window_play">Reproducir</string>
+    <string name="small_window_pause">Pausar</string>
+    <string name="small_window_full">Pantalla completa</string>
+    <string name="small_window_move">Mover o cambiar tamaño</string>
+    <string name="small_window_close">Cerrar</string>
+    <string name="small_window_channels">Arriba y Abajo cambian de canal</string>
+    <string name="small_window_move_help">OK: tamaño %1$s · Atrás: listo</string>
+    <string name="small_window_size_small">pequeño</string>
+    <string name="small_window_size_medium">mediano</string>
+    <string name="small_window_size_large">grande</string>
+    <string name="small_window_problem">Esto no se está reproduciendo ahora</string>
+</resources>

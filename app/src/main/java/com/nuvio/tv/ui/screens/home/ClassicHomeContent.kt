@@ -136,48 +136,26 @@ fun ClassicHomeContent(
     val classicLandscapeCatalogWidth = classicCatalogPosterCardStyle.height
     val classicLandscapeCatalogHeight = classicLandscapeCatalogWidth / (16f / 9f)
     val globalLandscape = LocalLandscapePosterMode.current
-    // The user's Tile size (Layout settings) applies to the tile every Home row shares.
-    val userTileScale = com.nuvio.tv.ui.components.rememberHomeTileScale()
-    val upcomingRowWidthScale = com.nuvio.tv.ui.components.rememberUpcomingHomeRowScale()
-    val newUpcomingRow by com.nuvio.tv.livetv.calendar.CalendarHomeFeed.newUpcomingRowFlow.collectAsState()
-    val classicContinueWatchingCardWidth = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape, userTileScale) {
-        when (uiState.continueWatchingCardStyle) {
-            ContinueWatchingCardStyle.POSTER -> if (globalLandscape) classicLandscapeCatalogWidth else classicCatalogPosterCardStyle.width
-            ContinueWatchingCardStyle.WIDE -> (if (globalLandscape) classicLandscapeCatalogWidth else classicSecondaryPosterCardStyle.width * 2.5f) * userTileScale
-            ContinueWatchingCardStyle.CARD -> (if (globalLandscape) classicLandscapeCatalogWidth else classicSecondaryPosterCardStyle.width * (16f / 9f)) * userTileScale
-        }
-    }
-    val classicContinueWatchingImageHeight = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape, userTileScale) {
-        when (uiState.continueWatchingCardStyle) {
-            ContinueWatchingCardStyle.POSTER -> if (globalLandscape) classicLandscapeCatalogHeight else classicCatalogPosterCardStyle.height
-            ContinueWatchingCardStyle.WIDE -> (if (globalLandscape) classicLandscapeCatalogHeight else classicSecondaryPosterCardStyle.width * 2.5f * 0.4f) * userTileScale
-            ContinueWatchingCardStyle.CARD -> (if (globalLandscape) classicLandscapeCatalogHeight else classicSecondaryPosterCardStyle.width) * userTileScale
-        }
-    }
-    // The tile every row shares: Continue Watching's 16:9 card size, whatever style it is set to.
+    // The cards every row shares, at the poster Width they are drawn from.
     val classicTileGap = NuvioTheme.spacing.lg
-    val classicHomeTile = remember(
-        classicSecondaryPosterCardStyle,
-        classicLandscapeCatalogWidth,
-        classicLandscapeCatalogHeight,
-        globalLandscape,
-        classicTileGap
-    ) {
-        if (globalLandscape) {
-            com.nuvio.tv.ui.components.HomeTile(
-                classicLandscapeCatalogWidth,
-                classicLandscapeCatalogHeight,
-                classicTileGap
-            )
-        } else {
-            com.nuvio.tv.ui.components.HomeTile(
-                classicSecondaryPosterCardStyle.width * (16f / 9f),
-                classicSecondaryPosterCardStyle.width,
-                classicTileGap
-            )
-        }
+    val classicSizes = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, globalLandscape, classicTileGap, uiState.posterCardWidthDp) {
+        val landscape = androidx.compose.ui.unit.DpSize(classicLandscapeCatalogWidth, classicLandscapeCatalogHeight)
+        val base = classicSecondaryPosterCardStyle.width
+        com.nuvio.tv.ui.components.HomeCardSizes(
+            card = if (globalLandscape) landscape else androidx.compose.ui.unit.DpSize(base * (16f / 9f), base),
+            wide = if (globalLandscape) landscape else androidx.compose.ui.unit.DpSize(base * 2.5f, base * 2.5f * 0.4f),
+            poster = if (globalLandscape) landscape else androidx.compose.ui.unit.DpSize(classicCatalogPosterCardStyle.width, classicCatalogPosterCardStyle.height),
+            gap = classicTileGap,
+            posterAt = uiState.posterCardWidthDp
+        )
     }
-    SideEffect { com.nuvio.tv.ui.components.HomeTiles.publish(classicHomeTile) }
+    val homeCardChoices by com.nuvio.tv.ui.components.HomeTiles.choices.collectAsState()
+    val classicHomeTile = classicSizes.tile(homeCardChoices)
+    val classicUpcomingCard = classicSizes.of(homeCardChoices.upcoming, homeCardChoices)
+    val classicCard = classicSizes.of(com.nuvio.tv.ui.components.HomeCardChoice(uiState.continueWatchingCardStyle), homeCardChoices)
+    val classicContinueWatchingCardWidth = classicCard.width
+    val classicContinueWatchingImageHeight = classicCard.height
+    SideEffect { com.nuvio.tv.ui.components.HomeTiles.publish(classicSizes) }
     // Match catalog poster label style so CW poster titles look the same as catalog ones.
     val classicPosterTitleStyle = if (uiState.continueWatchingCardStyle == ContinueWatchingCardStyle.POSTER) {
         MaterialTheme.typography.titleMedium
@@ -899,17 +877,13 @@ fun ClassicHomeContent(
                                 ?.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled)
                         }
                     },
-                    cardWidth = (if (newUpcomingRow) {
-                        com.nuvio.tv.ui.components.UPCOMING_SCHEDULE_CARD_WIDTH
-                    } else {
-                        classicContinueWatchingCardWidth
-                    }) * upcomingRowWidthScale,
-                    imageHeight = classicContinueWatchingImageHeight,
-                    cardStyle = uiState.continueWatchingCardStyle,
+                    cardWidth = classicUpcomingCard.width,
+                    imageHeight = classicUpcomingCard.height,
+                    cardStyle = classicUpcomingCard.style,
                     cornerRadius = posterCardStyle.cornerRadius,
                     posterTitleOverride = classicPosterTitleStyle,
                     listState = upcomingListState,
-                    isUpcomingSection = newUpcomingRow,
+                    isUpcomingSection = true,
                     rowAlignmentKey = "upcoming_section",
                     rowAlignments = rowAlignments
                 )

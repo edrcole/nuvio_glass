@@ -36,7 +36,7 @@ class RecordingPlaybackBackgroundTest {
         val context = mockk<Context>()
         every { context.cacheDir } returns temporary.root
         every { context.applicationContext } returns context
-        every { context.getSharedPreferences("livetv_audio_sync", Context.MODE_PRIVATE) } returns
+        every { context.getSharedPreferences(any(), Context.MODE_PRIVATE) } returns
             mockk { every { all } returns emptyMap() }
         val subject = spyk(LiveTvPlaybackController(context, mockk(relaxed = true)))
         val player = mockk<ExoPlayer>(relaxed = true) { every { playWhenReady } returns true }

@@ -153,10 +153,12 @@ private fun SportsHostActive(
             val now = System.currentTimeMillis()
             val lead = s.remindMinutes.coerceAtLeast(0) * 60_000L
             val events = repo.events.value
+            val ranks = repo.rankings.value
             val manual = f.reminders.mapNotNull { r -> events.firstOrNull { it.id == r.eventId } }
             val auto = if (s.remindMyTeams) events.filter { ev ->
                 ev.state == GameState.PRE && ev.hasTime && ev.source != EventSource.GUIDE &&
-                    (ev.leagueId in f.leagues || ev.sides.any { f.followsTeam(ev.leagueId, it.team.id) } ||
+                    (SportsRankings.followedLeagueGame(ev, f, ranks, includePins = false) ||
+                        ev.sides.any { f.followsTeam(ev.leagueId, it.team.id) } ||
                         (ev.leagueId in f.pins && SportsCatalog.league(ev.leagueId)?.kind == LeagueKind.EVENT))
             } else emptyList()
             val next = (manual + auto).distinctBy { it.id }.firstOrNull { ev ->

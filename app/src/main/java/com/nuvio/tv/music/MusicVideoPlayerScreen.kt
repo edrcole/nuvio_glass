@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MusicVideo
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -111,6 +112,7 @@ internal fun MusicVideoPlayerScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    com.nuvio.tv.smallwindow.CoverSmallWindow(true)
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val musicState by MusicPlayer.stableState.collectAsState()
@@ -149,6 +151,11 @@ internal fun MusicVideoPlayerScreen(
         session?.start()
         session?.keepSharp()
     }
+
+    // The video's own sound, unless the listener keeps the song's. Closing the video goes back to the song.
+    val ownSound by MusicSettings.videoOwnSound.collectAsState()
+    LaunchedEffect(video?.videoId, ownSound) { if (video != null) MusicPlayer.useVideoSound(video.takeIf { ownSound }) }
+    DisposableEffect(Unit) { onDispose { MusicPlayer.useVideoSound(null) } }
 
     // The picture rests while the app is out of sight, whatever the music does.
     var inView by remember { mutableStateOf(true) }
@@ -496,6 +503,13 @@ internal fun MusicVideoPlayerScreen(
                         )
                     }
                     VideoCircleButton(
+                        icon = Icons.Default.MusicVideo,
+                        label = stringResource(R.string.music_video_own_sound),
+                        active = ownSound,
+                        modifier = Modifier.focusProperties { down = FocusRequester.Cancel },
+                        onClick = { MusicSettings.setVideoOwnSound(!ownSound) }
+                    )
+                    VideoCircleButton(
                         icon = Icons.Default.Headphones,
                         label = stringResource(R.string.music_video_switch_audio),
                         modifier = Modifier.focusProperties { down = FocusRequester.Cancel },
@@ -505,7 +519,8 @@ internal fun MusicVideoPlayerScreen(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                text = stringResource(if (keepPlayingOnBack) R.string.music_video_back_minimizes else R.string.music_video_back_resumes),
+                text = stringResource(if (ownSound) R.string.music_video_sound_video else R.string.music_video_sound_song) + " · " +
+                    stringResource(if (keepPlayingOnBack) R.string.music_video_back_minimizes else R.string.music_video_back_resumes),
                 color = Color.White.copy(alpha = 0.34f),
                 fontSize = 10.sp
             )
@@ -592,7 +607,7 @@ private fun musicVideoPlayerView(context: Context, player: ExoPlayer, layout: In
 /** The lyrics at the song's place, read here so the rest of the page is left alone. */
 @Composable
 private fun LiveVideoLyrics(song: Song, controlsVisible: Boolean, modifier: Modifier) =
-    VideoLyricsOverlay(song, rememberSongPlaceMs(), controlsVisible, modifier)
+    VideoLyricsOverlay(song, MusicPlayer.songPlaceMs(rememberSongPlaceMs()), controlsVisible, modifier)
 
 @Composable
 private fun MiniVideoPlayerSurface(

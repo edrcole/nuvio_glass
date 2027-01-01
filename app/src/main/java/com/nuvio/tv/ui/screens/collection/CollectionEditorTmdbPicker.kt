@@ -90,6 +90,11 @@ import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.uiText
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
@@ -195,13 +200,14 @@ fun TmdbSourcePickerContent(
                                     if (it.isFocused) lastFocusedMode = mode
                                 },
                             colors = ButtonDefaults.colors(
-                                containerColor = if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.3f) else NuvioTheme.colors.BackgroundCard,
+                                containerColor = if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.3f) else buttonGray(),
                                 contentColor = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextSecondary,
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                focusedContentColor = NuvioTheme.colors.Primary
+                                focusedContainerColor = buttonFocusFill(if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.3f) else buttonGray()),
+                                focusedContentColor = buttonFocusInk(if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextSecondary)
                             ),
-                            shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-                            scale = ButtonDefaults.scale(focusedScale = 1f)
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            scale = ButtonDefaults.scale(focusedScale = 1f),
+                            border = buttonBorder()
                         ) {
                             Text(tmdbModeLabel(mode))
                         }
@@ -785,7 +791,7 @@ fun TmdbActionButton(
         onClick = onClick,
         modifier = modifier,
         colors = ButtonDefaults.colors(
-            containerColor = if (primary) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundCard,
+            containerColor = if (primary) NuvioTheme.colors.Secondary else buttonGray(),
             contentColor = if (primary) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextSecondary,
             focusedContainerColor = if (primary) NuvioTheme.colors.SecondaryVariant else NuvioTheme.colors.FocusBackground,
             focusedContentColor = if (primary) NuvioTheme.colors.OnSecondaryVariant else NuvioTheme.colors.Primary
@@ -797,10 +803,10 @@ fun TmdbActionButton(
                 } else {
                     NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
                 },
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                shape = RoundButtonShape
             )
         ),
-        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = ButtonDefaults.shape(RoundButtonShape),
         scale = ButtonDefaults.scale(focusedScale = 1f)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1022,13 +1028,14 @@ fun TmdbChoiceButton(
             this.selected = selected
         },
         colors = ButtonDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.3f) else NuvioTheme.colors.BackgroundCard,
+            containerColor = if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.3f) else buttonGray(),
             contentColor = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextSecondary,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-            focusedContentColor = NuvioTheme.colors.Primary
+            focusedContainerColor = buttonFocusFill(if (selected) NuvioTheme.colors.Secondary.copy(alpha = 0.3f) else buttonGray()),
+            focusedContentColor = buttonFocusInk(if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextSecondary)
         ),
-        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
-        scale = ButtonDefaults.scale(focusedScale = 1f)
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        scale = ButtonDefaults.scale(focusedScale = 1f),
+        border = buttonBorder()
     ) {
         Text(label)
     }

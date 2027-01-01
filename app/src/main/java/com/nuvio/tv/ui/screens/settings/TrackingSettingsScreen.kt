@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingProviderId
+import com.nuvio.tv.data.floppy.FLOPPY_WATCHED_THRESHOLD_MAX_PERCENT
+import com.nuvio.tv.data.floppy.FLOPPY_WATCHED_THRESHOLD_MIN_PERCENT
 import com.nuvio.tv.data.local.MoreLikeThisSourcePreference
 import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.local.WatchProgressSource
@@ -70,6 +72,7 @@ fun TrackingSettingsContent(
     mdbListViewModel: MdbListTrackerViewModel = hiltViewModel(),
     trackingViewModel: TrackingSettingsViewModel = hiltViewModel(),
     extraViewModel: ExtraTrackersViewModel = hiltViewModel(),
+    floppyViewModel: FloppyTrackerViewModel = hiltViewModel(),
     initialFocusRequester: FocusRequester? = null
 ) {
     val traktState by traktViewModel.uiState.collectAsStateWithLifecycle()
@@ -78,12 +81,14 @@ fun TrackingSettingsContent(
     val mdbListLibraryLists by mdbListViewModel.libraryLists.collectAsStateWithLifecycle()
     val trackingState by trackingViewModel.uiState.collectAsStateWithLifecycle()
     val extraState by extraViewModel.uiState.collectAsStateWithLifecycle()
+    val floppyState by floppyViewModel.uiState.collectAsStateWithLifecycle()
     val ownTraktFocusRequester = remember { FocusRequester() }
     val traktFocusRequester = initialFocusRequester ?: ownTraktFocusRequester
     val simklFocusRequester = remember { FocusRequester() }
     val mdbListFocusRequester = remember { FocusRequester() }
     val weTrakrFocusRequester = remember { FocusRequester() }
     val aniListFocusRequester = remember { FocusRequester() }
+    val floppyFocusRequester = remember { FocusRequester() }
     val libraryFocusRequester = remember { FocusRequester() }
     val watchProgressFocusRequester = remember { FocusRequester() }
     val continueWatchingFocusRequester = remember { FocusRequester() }
@@ -119,7 +124,8 @@ fun TrackingSettingsContent(
         simklState.mode,
         mdbListState.isConnected,
         extraState.weTrakrConnected,
-        extraState.aniListConnected
+        extraState.aniListConnected,
+        floppyState.isConnected
     ) {
         val connected = when (dismissOnConnected) {
             TrackingProviderId.TRAKT -> traktState.mode == TraktConnectionMode.CONNECTED
@@ -127,6 +133,7 @@ fun TrackingSettingsContent(
             TrackingProviderId.MDBLIST -> mdbListState.isConnected
             TrackingProviderId.WETRAKR -> extraState.weTrakrConnected
             TrackingProviderId.ANILIST -> extraState.aniListConnected
+            TrackingProviderId.FLOPPY -> floppyState.isConnected
             null -> false
         }
         if (activeProvider == dismissOnConnected && connected) {
@@ -146,6 +153,7 @@ fun TrackingSettingsContent(
                 TrackingFocusTarget.MDBLIST -> mdbListFocusRequester.requestFocus()
                 TrackingFocusTarget.WETRAKR -> weTrakrFocusRequester.requestFocus()
                 TrackingFocusTarget.ANILIST -> aniListFocusRequester.requestFocus()
+                TrackingFocusTarget.FLOPPY -> floppyFocusRequester.requestFocus()
                 TrackingFocusTarget.LIBRARY -> libraryFocusRequester.requestFocus()
                 TrackingFocusTarget.WATCH_PROGRESS -> watchProgressFocusRequester.requestFocus()
                 TrackingFocusTarget.CONTINUE_WATCHING -> continueWatchingFocusRequester.requestFocus()
@@ -163,6 +171,7 @@ fun TrackingSettingsContent(
             TrackingProviderId.MDBLIST -> TrackingFocusTarget.MDBLIST
             TrackingProviderId.WETRAKR -> TrackingFocusTarget.WETRAKR
             TrackingProviderId.ANILIST -> TrackingFocusTarget.ANILIST
+            TrackingProviderId.FLOPPY -> TrackingFocusTarget.FLOPPY
         }
         activeProvider = provider
         disconnectProvider = null
@@ -212,6 +221,10 @@ fun TrackingSettingsContent(
                     extraViewModel.onAniListConnect()
                 }
             }
+            TrackingProviderId.FLOPPY -> {
+                dismissOnConnected = if (floppyState.isConnected) null else provider
+                floppyViewModel.onDialogOpened()
+            }
         }
     }
 
@@ -235,6 +248,10 @@ fun TrackingSettingsContent(
         aniListFocusRequester = aniListFocusRequester,
         onWeTrakrClick = { openProvider(TrackingProviderId.WETRAKR) },
         onAniListClick = { openProvider(TrackingProviderId.ANILIST) },
+        floppyState = floppyState,
+        floppyFocusRequester = floppyFocusRequester,
+        onFloppyClick = { openProvider(TrackingProviderId.FLOPPY) },
+        onFloppyWatchedThresholdChange = trackingViewModel::setFloppyWatchedThresholdPercent,
         onLibrarySourceClick = {
             restoreFocusTarget = TrackingFocusTarget.LIBRARY
             showLibrarySourceDialog = true
@@ -361,6 +378,24 @@ fun TrackingSettingsContent(
                 }
             )
         }
+        TrackingProviderId.FLOPPY -> {
+            FloppyAccountDialog(
+                state = floppyState,
+                onConnect = floppyViewModel::onConnect,
+                onConnectWithToken = floppyViewModel::onConnectWithToken,
+                onShowStep = floppyViewModel::onShowStep,
+                onDisconnect = {
+                    activeProvider = null
+                    dismissOnConnected = null
+                    disconnectProvider = TrackingProviderId.FLOPPY
+                },
+                onDismiss = {
+                    if (!floppyState.isConnected) floppyViewModel.onCancel()
+                    activeProvider = null
+                    dismissOnConnected = null
+                }
+            )
+        }
         null -> Unit
     }
 
@@ -377,6 +412,7 @@ fun TrackingSettingsContent(
                     TrackingProviderId.MDBLIST -> R.string.mdblist_disconnect_title
                     TrackingProviderId.WETRAKR -> R.string.wetrakr_disconnect_title
                     TrackingProviderId.ANILIST -> R.string.anilist_disconnect_title
+                    TrackingProviderId.FLOPPY -> R.string.floppy_disconnect_title
                 }
             ),
             subtitle = stringResource(
@@ -386,6 +422,7 @@ fun TrackingSettingsContent(
                     TrackingProviderId.MDBLIST -> R.string.mdblist_disconnect_subtitle
                     TrackingProviderId.WETRAKR -> R.string.wetrakr_disconnect_subtitle
                     TrackingProviderId.ANILIST -> R.string.anilist_disconnect_subtitle
+                    TrackingProviderId.FLOPPY -> R.string.floppy_disconnect_subtitle
                 }
             ),
             width = 520.dp,
@@ -410,6 +447,7 @@ fun TrackingSettingsContent(
                             TrackingProviderId.MDBLIST -> mdbListViewModel.onDisconnect()
                             TrackingProviderId.WETRAKR -> extraViewModel.onWeTrakrDisconnect()
                             TrackingProviderId.ANILIST -> extraViewModel.onAniListDisconnect()
+                            TrackingProviderId.FLOPPY -> floppyViewModel.onDisconnect()
                         }
                     },
                     primary = true
@@ -613,12 +651,17 @@ internal fun TrackingSettingsOverview(
     mdbListLibraryLists: MdbListLibraryListsUiState = MdbListLibraryListsUiState(),
     onMdbListLibraryListsClick: () -> Unit = {},
     ratingsFocusRequester: FocusRequester? = null,
-    onRatingsClick: () -> Unit = {}
+    onRatingsClick: () -> Unit = {},
+    floppyState: FloppyTrackerUiState = FloppyTrackerUiState(),
+    floppyFocusRequester: FocusRequester? = null,
+    onFloppyClick: () -> Unit = {},
+    onFloppyWatchedThresholdChange: (Int) -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val traktPresentation = traktConnectionPresentation(traktState)
     val simklPresentation = simklConnectionPresentation(simklState)
     val mdbListPresentation = mdbListConnectionPresentation(mdbListState)
+    val floppyPresentation = floppyConnectionPresentation(floppyState)
     val weTrakrPresentation = weTrakrConnectionPresentation(extraState)
     val aniListPresentation = aniListConnectionPresentation(extraState)
     val traktConnected = traktState.mode == TraktConnectionMode.CONNECTED
@@ -640,7 +683,8 @@ internal fun TrackingSettingsOverview(
                     "tracking_rating_prompt" to SettingsPart(uiText("Ratings")),
                     "tracking_trakt_features" to SettingsPart(stringResource(R.string.tracking_trakt_features_title), stringResource(R.string.tracking_trakt_features_subtitle)),
                     "tracking_simkl_features" to SettingsPart(stringResource(R.string.tracking_simkl_features_title), stringResource(R.string.tracking_simkl_features_subtitle)),
-                    "tracking_mdblist_features" to SettingsPart(stringResource(R.string.tracking_mdblist_features_title))
+                    "tracking_mdblist_features" to SettingsPart(stringResource(R.string.tracking_mdblist_features_title)),
+                    "tracking_floppy_features" to SettingsPart(stringResource(R.string.tracking_floppy_features_title), stringResource(R.string.tracking_floppy_features_subtitle))
                 ),
                 state = listState,
                 modifier = Modifier
@@ -713,6 +757,18 @@ internal fun TrackingSettingsOverview(
                             modifier = Modifier
                                 .then(if (aniListFocusRequester != null) Modifier.focusRequester(aniListFocusRequester) else Modifier)
                                 .testTag(TrackingSettingsTestTags.ANILIST_PROVIDER)
+                        )
+                        SettingsActionRow(
+                            title = stringResource(R.string.floppy_name),
+                            subtitle = floppyPresentation.subtitle,
+                            value = floppyPresentation.value,
+                            valueColor = floppyPresentation.color,
+                            leadingDrawableRes = R.drawable.floppy_logo,
+                            leadingArtworkSize = 40.dp,
+                            onClick = onFloppyClick,
+                            modifier = Modifier
+                                .then(if (floppyFocusRequester != null) Modifier.focusRequester(floppyFocusRequester) else Modifier)
+                                .testTag(TrackingSettingsTestTags.FLOPPY_PROVIDER)
                         )
                     }
                 }
@@ -848,6 +904,29 @@ internal fun TrackingSettingsOverview(
                         }
                     }
                 }
+                if (floppyState.isConnected) {
+                    item(key = "tracking_floppy_features") {
+                        SettingsGroupCard(
+                            title = stringResource(R.string.tracking_floppy_features_title),
+                            subtitle = stringResource(R.string.tracking_floppy_features_subtitle)
+                        ) {
+                            SliderSettingsItem(
+                                title = stringResource(R.string.settings_tracking_completion_title),
+                                subtitle = stringResource(R.string.settings_tracking_completion_subtitle),
+                                value = trackingState.floppyWatchedThresholdPercent,
+                                valueText = stringResource(
+                                    R.string.settings_tracking_completion_value,
+                                    trackingState.floppyWatchedThresholdPercent.toString()
+                                ),
+                                minValue = FLOPPY_WATCHED_THRESHOLD_MIN_PERCENT,
+                                maxValue = FLOPPY_WATCHED_THRESHOLD_MAX_PERCENT,
+                                step = 1,
+                                onValueChange = onFloppyWatchedThresholdChange,
+                                modifier = Modifier.testTag(TrackingSettingsTestTags.FLOPPY_WATCHED_THRESHOLD)
+                            )
+                        }
+                    }
+                }
             }
             SettingsVerticalScrollIndicators(state = listState)
         }
@@ -939,12 +1018,33 @@ private fun mdbListConnectionPresentation(state: MdbListTrackerUiState): Trackin
 }
 
 @Composable
+private fun floppyConnectionPresentation(state: FloppyTrackerUiState): TrackingConnectionPresentation = when {
+    state.isLoading && !state.isConnected -> TrackingConnectionPresentation(
+        stringResource(R.string.tracking_connecting_provider, stringResource(R.string.floppy_name)),
+        stringResource(R.string.tracking_status_connecting), NuvioTheme.colors.Info
+    )
+    state.isConnected -> TrackingConnectionPresentation(
+        stringResource(R.string.floppy_connected_to, state.serverLabel.orEmpty()),
+        stringResource(R.string.tracking_status_connected), NuvioTheme.colors.Success
+    )
+    state.needsReconnect -> TrackingConnectionPresentation(
+        stringResource(R.string.floppy_error_revoked),
+        stringResource(R.string.floppy_status_reconnect), NuvioTheme.colors.Error
+    )
+    else -> TrackingConnectionPresentation(
+        stringResource(R.string.floppy_tracking_description),
+        stringResource(R.string.tracking_status_disconnected), NuvioTheme.colors.TextSecondary
+    )
+}
+
+@Composable
 private fun watchProgressSourceLabel(source: WatchProgressSource): String = when (source) {
     WatchProgressSource.TRAKT -> stringResource(R.string.trakt_name)
     WatchProgressSource.SIMKL -> stringResource(R.string.simkl_name)
     WatchProgressSource.MDBLIST -> stringResource(R.string.mdblist_name)
     WatchProgressSource.WETRAKR -> stringResource(R.string.wetrakr_name)
     WatchProgressSource.ANILIST -> stringResource(R.string.anilist_name)
+    WatchProgressSource.FLOPPY -> stringResource(R.string.floppy_name)
     WatchProgressSource.NUVIO_SYNC -> stringResource(R.string.trakt_watch_progress_source_nuvio)
 }
 
@@ -955,6 +1055,7 @@ private fun librarySourceLabel(mode: LibrarySourceMode): String = when (mode) {
     LibrarySourceMode.MDBLIST -> stringResource(R.string.mdblist_name)
     LibrarySourceMode.WETRAKR -> stringResource(R.string.wetrakr_name)
     LibrarySourceMode.ANILIST -> stringResource(R.string.anilist_name)
+    LibrarySourceMode.FLOPPY -> stringResource(R.string.floppy_name)
     LibrarySourceMode.LOCAL -> stringResource(R.string.trakt_library_source_nuvio)
 }
 
@@ -972,6 +1073,7 @@ private fun ratingSourceLabel(source: TrackingProviderId?): String = when (sourc
     TrackingProviderId.MDBLIST -> stringResource(R.string.mdblist_name)
     TrackingProviderId.WETRAKR -> stringResource(R.string.wetrakr_name)
     TrackingProviderId.ANILIST -> stringResource(R.string.anilist_name)
+    TrackingProviderId.FLOPPY -> stringResource(R.string.floppy_name)
     null -> stringResource(R.string.trakt_setting_off)
 }
 
@@ -979,7 +1081,7 @@ private fun ratingSourceLabel(source: TrackingProviderId?): String = when (sourc
 private fun ratingSourceDescription(source: TrackingProviderId): String? = when (source) {
     TrackingProviderId.SIMKL -> stringResource(R.string.tracking_ratings_simkl_description)
     TrackingProviderId.MDBLIST -> stringResource(R.string.tracking_ratings_mdblist_description)
-    TrackingProviderId.WETRAKR, TrackingProviderId.ANILIST -> null
+    TrackingProviderId.WETRAKR, TrackingProviderId.ANILIST, TrackingProviderId.FLOPPY -> null
     TrackingProviderId.TRAKT -> stringResource(R.string.tracking_ratings_trakt_description)
 }
 
@@ -1006,6 +1108,7 @@ private enum class TrackingFocusTarget {
     MDBLIST,
     WETRAKR,
     ANILIST,
+    FLOPPY,
     LIBRARY,
     WATCH_PROGRESS,
     CONTINUE_WATCHING,
@@ -1020,6 +1123,7 @@ internal object TrackingSettingsTestTags {
     const val MDBLIST_PROVIDER = "tracking_provider_mdblist"
     const val WETRAKR_PROVIDER = "tracking_provider_wetrakr"
     const val ANILIST_PROVIDER = "tracking_provider_anilist"
+    const val FLOPPY_PROVIDER = "tracking_provider_floppy"
     const val MDBLIST_LIBRARY_LISTS = "tracking_mdblist_library_lists"
     const val LIBRARY_SOURCE = "tracking_source_library"
     const val WATCH_PROGRESS_SOURCE = "tracking_source_watch_progress"
@@ -1027,4 +1131,5 @@ internal object TrackingSettingsTestTags {
     const val COMMENTS = "tracking_trakt_comments"
     const val MORE_LIKE_THIS = "tracking_trakt_more_like_this"
     const val RATINGS = "tracking_source_ratings"
+    const val FLOPPY_WATCHED_THRESHOLD = "tracking_floppy_watched_threshold"
 }

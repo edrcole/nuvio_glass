@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Добавить на телевизор"</string>
     <string name="iptv_phone_instructions">"Заполните поля и нажмите «Отправить на ТВ». Всё сразу появится на телевизоре."</string>
     <string name="iptv_phone_what_to_add">"Что добавить"</string>
-    <string name="iptv_phone_m3u_tab">"Ссылка M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Только EPG"</string>
     <string name="iptv_phone_name_label">"Название (необязательно)"</string>
     <string name="iptv_phone_provider_placeholder">"Мой провайдер"</string>

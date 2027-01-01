@@ -71,6 +71,7 @@ internal data class RecordedShow(
     val episodes: List<LiveTvRecording>
 ) : RecordedEntry
 
+private val WHITE_SPACE_RUN = Regex("\\s+")
 private val EPISODE_NUMBERS = Regex("""(?i)s\s*0*(\d{1,3})\s*[.\- ]?\s*e\s*0*(\d{1,4})""")
 
 private fun episodeNumbers(episode: String?): Pair<Int, Int>? =
@@ -90,7 +91,7 @@ private val EPISODE_ORDER = compareBy<LiveTvRecording>(
  * is never put in a folder.
  */
 internal fun groupRecorded(done: List<LiveTvRecording>): List<RecordedEntry> {
-    fun norm(t: String) = t.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    fun norm(t: String) = t.trim().lowercase(Locale.ROOT).replace(WHITE_SPACE_RUN, " ")
     fun foldable(r: LiveTvRecording) = r.status == RecordingStatus.DONE && r.title.isNotBlank()
     val byTitle = done.filter { foldable(it) }.groupBy { norm(it.title) }.filterValues { it.size >= 2 }
     val placed = HashSet<String>()

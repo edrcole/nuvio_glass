@@ -207,7 +207,7 @@
     <string name="remote_action_next_audio_pane_help">Schaltet den Ton in Multiview auf das nächste Bild um.</string>
     <string name="remote_action_none">Nichts tun</string>
     <string name="remote_action_none_help">Dieser Tastendruck hat im ausgewählten Bildschirm keine Aktion.</string>
-    <string name="remote_buttons_title">Fernbedienungstasten</string>
+    <string name="remote_buttons_title">Fernbedienung</string>
     <string name="remote_buttons_subtitle">Was jede Taste auf diesem TV bewirkt. Wähle den Bereich und drücke dann OK auf einer Taste, um sie zu ändern.</string>
     <string name="remote_buttons_column_button">Taste</string>
     <string name="remote_buttons_changed">Geändert</string>
@@ -255,4 +255,9 @@
     <string name="remote_action_stop_playback_help">Beendet die Wiedergabe und verlässt den Player. Anders als bei Zurück läuft im Programmführer nichts in der Vorschau weiter.</string>
     <string name="remote_favorite_added">%1$s zu Favoriten hinzugefügt</string>
     <string name="remote_favorite_removed">%1$s aus Favoriten entfernt</string>
+    <string name="remote_action_next_backup">Nächster Ersatzkanal</string>
+    <string name="remote_action_next_backup_help">Zum nächsten Ersatzkanal für diesen Sender oder dieses Spiel wechseln.</string>
+    <string name="remote_action_previous_backup">Vorheriger Ersatzkanal</string>
+    <string name="remote_action_previous_backup_help">Zum vorherigen Ersatzkanal für diesen Sender oder dieses Spiel wechseln.</string>
+    <string name="remote_backup_step">Backup %1$d von %2$d: %3$s</string>
 </resources>

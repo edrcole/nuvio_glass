@@ -20,7 +20,6 @@ data class SectionScale(
 /** The sections that can be scaled, and the limits of their settings. */
 object SectionScales {
     const val HOME = "home"
-    const val DISCOVER = "discover"
     const val SEARCH = "search"
     const val LIBRARY = "library"
     const val CALENDAR = "calendar"
@@ -32,7 +31,7 @@ object SectionScales {
     const val MUSIC = "music"
 
     val ALL = listOf(
-        HOME, DISCOVER, SEARCH, LIBRARY, CALENDAR, LIVE_TV,
+        HOME, SEARCH, LIBRARY, CALENDAR, LIVE_TV,
         SPORTS, ON_DEMAND, RECORDINGS, YOUTUBE, MUSIC
     )
 

@@ -256,6 +256,29 @@ class PlayerRuntimeController(
     internal var currentHeaders: Map<String, String>
     // ClearKey DRM pairs of the current stream (`kid:key,kid:key`, hex).
     internal var currentClearKeys: String? = navigationArgs.clearKeys
+    // Separate audio source; adapted from CRaulD, Nuvio-DirectMux (GPL-3.0), changed for Nuvio TV.
+    internal var currentAudioUrl: String? = ExternalAudioMergePolicy.normalizeAudioUrl(navigationArgs.audioUrl)
+    internal var currentAudioHeaders: Map<String, String>? = navigationArgs.audioHeadersJson
+        ?.let { PlayerMediaSourceFactory.parseHeaders(it) }
+        ?.takeIf { it.isNotEmpty() }
+    internal var currentAudioSourceName: String? = navigationArgs.audioSourceName
+    internal var externalAudioOriginalChosen: Boolean = false
+    /** What the separate sound was just picked for, until its tracks are here. */
+    internal var externalAudioLanguages: List<String> = emptyList()
+    internal var externalAudioDelayMs: Int = 0
+    internal var currentExternalAudioPairKey: String? = null
+    internal var externalAudioVideoDurationForWarningMs: Long = 0L
+    internal var externalAudioDurationMs: Long? = null
+    internal var externalAudioLoadingJob: Job? = null
+    internal var externalAudioProbeJob: Job? = null
+    internal var externalAudioSyncJob: Job? = null
+    /** The player that was running when a source was picked: its tracks say nothing about that source. */
+    internal var externalAudioPickedOn: Any? = null
+    internal var externalAudioFallbackInProgress: Boolean = false
+    /** Chosen before the sound was changed in place, by their places in the video's own lists; put back once its tracks are there again. */
+    internal var subtitleBeforeSoundChange: Int? = null
+    internal var ownSoundBeforeChange: Int? = null
+    internal var externalAudioPickedAtMs: Long = 0L
     // The add-on's declared kind for the current stream ("hls"/"dash"), kept across in-player
     // switches so cache saves and restoration keep the MIME an extensionless URL needs.
     internal var currentDeclaredType: String? = navigationArgs.streamType
@@ -315,6 +338,8 @@ class PlayerRuntimeController(
     internal var sourceStartupTimeoutJob: Job? = null
     /** The link that is on was found to keep buffering; it is judged once. */
     internal var linkKeepsBuffering: Boolean = false
+    /** The title that is on, and how often it moved to a lighter link by itself. */
+    internal var lighterSwitches: Pair<String, Int> = "" to 0
 
     fun getCurrentStreamUrl(): String = currentStreamUrl
     fun getCurrentHeaders(): Map<String, String> = currentHeaders
@@ -330,7 +355,13 @@ class PlayerRuntimeController(
             val converted = diagnostics.dv7DoviSuccess > 0 &&
                 diagnostics.dvSourceProfile in CONVERTIBLE_DV_PROFILES
             val updated = diagnostics.copy(
+                // Most videos are left before their end; without these the report only has the first frame's zeros.
+                rebufferCount = rebufferCount,
+                rebufferTotalMs = rebufferTotalMs,
+                droppedFrames = droppedVideoFramesTotal,
+                renderedFrames = renderedVideoFramesTotal,
                 vodCacheStats = mediaSourceFactory.vodCacheStatsLabel(context),
+                soundTrail = soundTrail.text() ?: diagnostics.soundTrail,
                 dvConvertEndedAtMs = if (converted) {
                     System.currentTimeMillis()
                 } else {
@@ -383,6 +414,7 @@ class PlayerRuntimeController(
             backdrop = backdrop,
             logo = logo,
             showLoadingOverlay = true,
+            heldFrame = com.nuvio.tv.youtube.OneTubePreviewHandoff.frame(contentId?.removePrefix(com.nuvio.tv.youtube.YouTubeProgress.ID_PREFIX)),
             currentSeason = currentSeason,
             currentEpisode = currentEpisode,
             currentVideoId = currentVideoId,
@@ -392,6 +424,7 @@ class PlayerRuntimeController(
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     init {
+        com.nuvio.tv.link.WatchPlayers.opened(this)
         scope.launch {
             _uiState
                 .map { it.isPlaying }
@@ -756,6 +789,7 @@ class PlayerRuntimeController(
     internal var bufferLogJob: Job? = null
     internal val gainAudioProcessor = GainAudioProcessor()
     internal val nightModeAudioProcessor = NightModeAudioProcessor()
+    internal val evenVolumeAudioProcessor = EvenVolumeAudioProcessor { evenVolumeWanted() }
     internal val equalizerAudioProcessor = com.nuvio.tv.music.MusicEqAudioProcessor()
     internal var loudnessEnhancer: LoudnessEnhancer? = null
     internal var trackSelector: DefaultTrackSelector? = null
@@ -866,9 +900,12 @@ class PlayerRuntimeController(
     internal val preferFfmpegAudioStreamUrls: MutableSet<String> = mutableSetOf()
     internal val tunnelingDisabledStreamUrls: MutableSet<String> = mutableSetOf()
     internal val passthroughOpenRetry = PassthroughOpenRetryPolicy()
+    internal val losslessRoutes = LosslessRouteMemory.shared
+    internal val soundTrail = SoundTrail()
     internal val eac3Retry = Eac3RetryPolicy()
     internal var currentAudioPassthroughPolicy: com.nuvio.tv.core.player.AudioPassthroughPolicy? = null
     internal var surroundResolveInputs: SurroundResolveInputs? = null
+    @Volatile
     internal var lastAppliedSurroundResolve: SurroundResolveResult? = null
     /** False while the app's own decoders come first: they would then convert formats nobody refused, too. */
     internal var convertsRefusedAudio: Boolean = false
@@ -1095,6 +1132,7 @@ class PlayerRuntimeController(
     }
 
     fun onCleared() {
+        com.nuvio.tv.link.WatchPlayers.closed(this)
         com.nuvio.tv.music.VideoEqualizer.stopped(this)
         playerSession.close()
         stopServerPlayback()

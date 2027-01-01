@@ -66,7 +66,7 @@
     <string name="iptv_settings_playlists_guides">"Playlisty i przewodniki"</string>
     <string name="iptv_settings_playlists">"Playlisty"</string>
     <string name="iptv_settings_add_from_your_phone">"Dodaj z telefonu"</string>
-    <string name="iptv_settings_scan_a_qr_code_then_paste_your_playlist">"Zeskanuj kod QR, a potem wklej na telefonie link do playlisty, login Xtream lub link EPG zamiast wpisywać go pilotem"</string>
+    <string name="iptv_settings_scan_a_qr_code_then_paste_your_playlist">"Zeskanuj kod QR, a potem podaj na telefonie link do playlisty, plik M3U, login Xtream lub link EPG zamiast wpisywać go pilotem"</string>
     <string name="iptv_settings_stalker">" (Stalker)"</string>
     <string name="iptv_settings_xtream">" (Xtream)"</string>
     <string name="iptv_settings_movies_series_only_tv_channels_off">"Tylko filmy i seriale (kanały TV wyłączone)"</string>
@@ -598,7 +598,7 @@
     <string name="iptv_settings_playlist_1_s">"Playlista „%1$s”"</string>
     <string name="iptv_settings_added_1_s_it_s_loading_on_your">"Dodano: %1$s. Właśnie wczytuje się na telewizorze. Możesz dodać kolejne."</string>
     <string name="iptv_settings_connect_this_tv_to_your_home_wi_fi">"Połącz ten telewizor z domową siecią Wi-Fi, aby dodawać playlisty z telefonu."</string>
-    <string name="iptv_settings_1_put_your_phone_on_the_same_wi">"1. Połącz telefon z tą samą siecią Wi-Fi co ten telewizor.\n2. Zeskanuj kod aparatem telefonu.\n3. Wklej link do playlisty, login Xtream lub link EPG i stuknij Wyślij do TV."</string>
+    <string name="iptv_settings_1_put_your_phone_on_the_same_wi">"1. Połącz telefon z tą samą siecią Wi-Fi co ten telewizor.\n2. Zeskanuj kod aparatem telefonu.\n3. Wklej link do playlisty, wybierz plik M3U, login Xtream lub link EPG i stuknij Wyślij do TV."</string>
     <string name="iptv_settings_waiting_for_your_phone_you_can_add_more">"Czekam na telefon… możesz dodać więcej niż jedno."</string>
     <string name="iptv_settings_done">"Gotowe"</string>
     <string name="iptv_settings_add_stalker_ministra_portal_2">"Dodaj portal Stalker / Ministra"</string>
@@ -729,7 +729,7 @@
     <string name="iptv_settings_restore_phone_selected">"Wybrany plik: %1$s"</string>
     <string name="iptv_sync_host_title">"Skonfiguruj synchronizację"</string>
     <string name="iptv_sync_host_question">"Zachować konfigurację telewizji na żywo na wszystkich swoich urządzeniach?"</string>
-    <string name="iptv_sync_host_help">"Twoje playlisty (łącznie z loginami), przewodniki, ulubione, wybory sportowe i kalendarzowe oraz ustawienia telewizji na żywo są zapisywane, więc każdy telewizor, na którym się zalogujesz, ma tę samą konfigurację. Telefon zachowuje swój własny wygląd i układ. Możesz w dowolnej chwili zmienić zawartość usługi lub ją wyłączyć, wybierając Ustawienia → Telewizja na żywo → Synchronizacja ustawień."</string>
+    <string name="iptv_sync_host_help">"Twoje playlisty (łącznie z loginami), przewodniki, ulubione, wybory sportowe i kalendarzowe, profile dziecięce oraz ustawienia telewizji na żywo są zapisywane, więc każdy telewizor, na którym się zalogujesz, ma tę samą konfigurację. Telefon zachowuje swój własny wygląd i układ. Możesz w dowolnej chwili zmienić zawartość usługi lub ją wyłączyć, wybierając Ustawienia → Telewizja na żywo → Synchronizacja ustawień."</string>
     <string name="iptv_sync_host_save">"Zapisz moją konfigurację"</string>
     <string name="iptv_sync_host_not_now">"Nie teraz"</string>
     <string name="iptv_sync_host_saved_title">"Masz zapisaną konfigurację telewizji na żywo"</string>
@@ -848,4 +848,6 @@
     <string name="iptv_settings_sync_usenet_description">"Zapisuje ich loginy i klucze API również na Twoim Dysku Google. Włącz to na każdym urządzeniu"</string>
     <string name="iptv_settings_open_on_favorites">Otwieraj w Ulubionych</string>
     <string name="iptv_settings_open_on_favorites_line">Telewizja na żywo otwiera się na ulubionych kanałach zamiast na ostatniej grupie</string>
+    <string name="iptv_xtream_backup_hosts">Serwery zapasowe (opcjonalnie, rozdzielone przecinkami)</string>
+    <string name="iptv_xtream_backup_hosts_error">Wpisz do pięciu adresów serwerów HTTP lub HTTPS, bez danych logowania i bez tekstu po znaku zapytania.</string>
 </resources>

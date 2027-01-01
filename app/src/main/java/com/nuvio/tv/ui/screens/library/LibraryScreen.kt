@@ -111,6 +111,11 @@ import com.nuvio.tv.domain.model.localizedTitle
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import kotlinx.coroutines.delay
@@ -125,6 +130,8 @@ private enum class LibraryViewMode {
     Saved,
     /** Titles saved to this device for offline watching. */
     Downloads,
+    /** The viewer's own videos on drives and shared folders. */
+    MyFiles,
     Cloud,
     Servers
 }
@@ -145,6 +152,8 @@ fun LibraryScreen(
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
     onCloudPlaybackResolved: (CloudLibraryPlaybackInfo) -> Unit = {},
     onOpenDownloads: () -> Unit = {},
+    /** One of the viewer's own files was pressed: from the start, and with the rest of its folder after it, when asked. */
+    onPlayFile: (file: com.nuvio.tv.myfiles.MyFile, startOver: Boolean, wholeFolder: Boolean) -> Unit = { _, _, _ -> },
     /** A downloaded title was pressed: play it from the file on this device. */
     onPlayDownload: (com.nuvio.tv.core.downloads.VodDownloads.Item) -> Unit = {},
     /** A downloaded title was held: remove it. */
@@ -160,6 +169,8 @@ fun LibraryScreen(
     val libraryContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.nuvio.tv.core.downloads.VodDownloads.init(libraryContext)
+        com.nuvio.tv.myfiles.MyFiles.start(libraryContext)
+        com.nuvio.tv.myfiles.MyFiles.checkConnected()
     }
     val finishedDownloads = downloads.completed.sortedByDescending { it.startedAtMs }
     // The grid's cards: one per film, one per show with its episodes together. A card that is
@@ -180,6 +191,19 @@ fun LibraryScreen(
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     var selectedViewMode by rememberSaveable { mutableStateOf(LibraryViewMode.Saved) }
+    // Sent here from a My Files row on Home.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.nuvio.tv.livetv.home.MyFilesLaunch.take()?.let { to ->
+            selectedViewMode = LibraryViewMode.MyFiles
+            viewModel.myFiles.close()
+            viewModel.myFiles.folder = null
+            viewModel.myFiles.kind = if (to.home) MyFilesKind.HOME else MyFilesKind.ALL
+            to.file?.let { viewModel.myFiles.open(FileWindow.Video(it)) }
+        }
+    }
+    val filesState by com.nuvio.tv.myfiles.MyFiles.state.collectAsState()
+    val ownVideos by remember { ownVideos() }.collectAsState(OwnVideos())
+    val ownWatched by viewModel.ownWatched.collectAsState(emptyMap())
     val servers by serversViewModel.servers.collectAsState()
     val serverShelves by serversViewModel.shelves.collectAsState()
     val hasServers = servers.enabledConnections.isNotEmpty()
@@ -392,6 +416,7 @@ fun LibraryScreen(
                         uiState.sourceMode == LibrarySourceMode.MDBLIST -> "MDBLIST"
                         uiState.sourceMode == LibrarySourceMode.WETRAKR -> "WETRAKR"
                         uiState.sourceMode == LibrarySourceMode.ANILIST -> "ANILIST"
+                        uiState.sourceMode == LibrarySourceMode.FLOPPY -> "FLOPPY"
                         uiState.isNuvioAccount -> null
                         else -> stringResource(R.string.library_source_local)
                     }
@@ -407,9 +432,13 @@ fun LibraryScreen(
                     IconButton(
                         onClick = onOpenDownloads,
                         colors = IconButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = IconButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Icon(
                             Icons.Default.Download,
@@ -436,9 +465,13 @@ fun LibraryScreen(
                             onClick = viewModel::refreshCloudLibrary,
                             enabled = !uiState.cloudLibrary.isRefreshing,
                             colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
                         ) {
                             Text(
                                 if (uiState.cloudLibrary.isRefreshing) {
@@ -520,11 +553,13 @@ fun LibraryScreen(
                     val title = when {
                         uiState.sourceMode == LibrarySourceMode.TRAKT && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_trakt_not_auth_title)
                         uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_title)
+                        uiState.sourceMode == LibrarySourceMode.FLOPPY -> stringResource(R.string.library_empty_floppy_title)
                         else -> stringResource(R.string.library_empty_title)
                     }
                     val subtitle = when {
                         uiState.sourceMode == LibrarySourceMode.TRAKT && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_trakt_not_auth_subtitle)
                         uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_subtitle)
+                        uiState.sourceMode == LibrarySourceMode.FLOPPY -> stringResource(R.string.library_empty_floppy_subtitle)
                         uiState.sourceMode == LibrarySourceMode.TRAKT || uiState.sourceMode == LibrarySourceMode.MDBLIST ||
                             uiState.sourceMode == LibrarySourceMode.WETRAKR || uiState.sourceMode == LibrarySourceMode.ANILIST -> stringResource(R.string.library_empty_trakt_hint)
                         uiState.sourceMode == LibrarySourceMode.SIMKL -> stringResource(R.string.library_empty_simkl_hint)
@@ -601,6 +636,17 @@ fun LibraryScreen(
                     }
                 )
             }
+        } else if (viewMode == LibraryViewMode.MyFiles) {
+            libraryMyFiles(
+                state = filesState,
+                page = viewModel.myFiles,
+                titles = ownVideos.titles,
+                homes = ownVideos.homes,
+                watched = ownWatched,
+                corner = posterCardStyle.cornerRadius,
+                onOpenTitle = { onNavigateToDetail(it.title.contentId, it.title.type, null) },
+                onPlay = onPlayFile
+            )
         } else if (viewMode == LibraryViewMode.Servers) {
             libraryServerContent(
                 shelves = serverShelves,
@@ -735,6 +781,11 @@ fun LibraryScreen(
             },
             onCancel = { showDeleteConfirm = false }
         )
+    }
+
+    if (viewMode == LibraryViewMode.MyFiles) {
+        androidx.activity.compose.BackHandler(viewModel.myFiles.kind == MyFilesKind.FOLDERS && viewModel.myFiles.folder != null) { viewModel.myFiles.up() }
+        MyFilesWindows(filesState, viewModel.myFiles, onPlayFile)
     }
 
     // A downloads card that needs a question answered before it acts.
@@ -891,14 +942,19 @@ private fun LibraryViewModeRow(
                             this.selected = selected
                         },
                     colors = ButtonDefaults.colors(
-                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(if (selected) NuvioTheme.colors.FocusBackground else buttonGray()),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) {
                     Text(
                         text = when (mode) {
                             LibraryViewMode.Saved -> stringResource(R.string.library_source_saved)
                             LibraryViewMode.Downloads -> stringResource(R.string.vod_downloads_title)
+                            LibraryViewMode.MyFiles -> stringResource(R.string.my_files_tab)
                             LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
                             LibraryViewMode.Servers -> stringResource(R.string.library_source_servers)
                         }
@@ -1092,9 +1148,13 @@ private fun CloudLibrarySearchRow(
                     editing = false
                 },
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(stringResource(R.string.cloud_library_search_clear))
             }
@@ -1552,7 +1612,8 @@ private fun LibraryDropdownPicker(
                         text = value,
                         style = MaterialTheme.typography.titleMedium,
                         color = NuvioTheme.colors.TextPrimary,
-                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
@@ -1627,7 +1688,7 @@ private fun LibraryDropdownPicker(
                         Text(
                             text = option.label,
                             color = itemTextColor,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
@@ -1665,9 +1726,13 @@ private fun LibraryActionsRow(
                 onClick = onManageLists,
                 enabled = !pending && !isSyncing,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    containerColor = buttonGray(),
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = buttonFocusFill(),
+                    focusedContentColor = buttonFocusInk()
+                ),
+                shape = ButtonDefaults.shape(RoundButtonShape),
+                border = buttonBorder()
             ) {
                 Text(stringResource(R.string.library_manage_lists))
             }
@@ -1676,9 +1741,13 @@ private fun LibraryActionsRow(
             onClick = onRefresh,
             enabled = !pending && !isSyncing,
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(if (isSyncing) stringResource(R.string.library_syncing_btn) else stringResource(R.string.library_sync_btn))
         }

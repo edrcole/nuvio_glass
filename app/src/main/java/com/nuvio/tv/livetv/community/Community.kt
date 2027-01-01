@@ -8,18 +8,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,22 +23,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,24 +59,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -83,15 +79,16 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.SectionScales
-import com.nuvio.tv.franchise.Emblem
+import com.nuvio.tv.franchise.RoadCover
+import com.nuvio.tv.franchise.RoadLanguage
+import com.nuvio.tv.franchise.RoadLogo
 import com.nuvio.tv.franchise.ShareStatus
 import com.nuvio.tv.franchise.SharedCard
+import com.nuvio.tv.franchise.roadCoverWidth
 import com.nuvio.tv.livetv.data.CustomChannelDef
 import com.nuvio.tv.livetv.studio.ChannelStudio
 import com.nuvio.tv.livetv.studio.StudioButton
-import com.nuvio.tv.livetv.studio.StudioHint
 import com.nuvio.tv.livetv.studio.StudioIcon
-import com.nuvio.tv.livetv.studio.StudioItem
 import com.nuvio.tv.livetv.studio.StudioList
 import com.nuvio.tv.livetv.studio.StudioNotice
 import com.nuvio.tv.livetv.studio.StudioRow
@@ -100,11 +97,8 @@ import com.nuvio.tv.livetv.studio.entersOn
 import com.nuvio.tv.livetv.ui.LiveFocusRow
 import com.nuvio.tv.livetv.ui.LiveLookHost
 import com.nuvio.tv.livetv.ui.LiveText
-import com.nuvio.tv.livetv.ui.ThemeGlow
 import com.nuvio.tv.livetv.ui.focusedSecondaryTextColor
 import com.nuvio.tv.livetv.ui.focusedTextColor
-import com.nuvio.tv.livetv.ui.guideBackdrop
-import com.nuvio.tv.livetv.ui.guideSurface
 import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.ui.scale.SectionScaleHost
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -155,12 +149,10 @@ fun Community(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)
     ) {
         LiveLookHost(settings) {
-            Box(Modifier.fillMaxSize().background(NuvioTheme.colors.Background).guideBackdrop(settings.guideBackdrop)) {
-                ThemeGlow(settings.guideBackdrop, Modifier.fillMaxWidth().height(260.dp))
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
                 SectionScaleHost(SectionScales.LIVE_TV) {
-                    Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 26.dp, bottom = 18.dp)) {
-                        if (vm.card != null) ChannelPage(vm, actions, settings.use24HourClock) else BrowsePage(vm, actions, settings.use24HourClock)
-                    }
+                    if (vm.card != null) Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 26.dp, bottom = 18.dp)) { ChannelPage(vm, actions, settings.use24HourClock) }
+                    else BrowsePage(vm, actions)
                     s.notice?.let { StudioNotice(it, Modifier.align(Alignment.BottomCenter)) }
                 }
             }
@@ -195,9 +187,11 @@ internal class CommunityActions(
 
 /** Where the highlight goes when the wanted item is not there. */
 internal fun CommunityViewModel.fallback(): String = when {
+    window == CommunityWindow.Filters -> "p-go"
     window != null -> "close"
     card != null -> "report"
     start.with != null -> shown.items.firstOrNull()?.let { "c-${it.id}" } ?: "retry"
+    looking && searching -> "field"
     tab == CommunityTab.MINE && s.focused?.startsWith("y-") == true -> yours.firstOrNull()?.let { "y-${it.key}" } ?: "tab-$tab"
     else -> "tab-$tab"
 }
@@ -205,96 +199,116 @@ internal fun CommunityViewModel.fallback(): String = when {
 /** Where Down from the header goes. */
 private fun CommunityViewModel.firstItem(): String = when (tab) {
     CommunityTab.CHANNELS -> if (shown.spot.isNotEmpty()) "spot" else shown.items.firstOrNull()?.let { "c-${it.id}" }
-    CommunityTab.MAPS -> if (shownMaps.spot.isNotEmpty()) "spot" else shownMaps.items.firstOrNull()?.let { "r-${it.id}" }
+    CommunityTab.MAPS -> if (looking) foundFirst() else if (shownMaps.spot.isNotEmpty()) "spot" else shownMaps.items.firstOrNull()?.let { "r-${it.id}" }
     CommunityTab.MINE -> yours.firstOrNull()?.let { "y-${it.key}" }
 } ?: "retry"
 
+/** What is under the header while something is looked for: the filters that are on, the first one found, or the way out of nothing. */
+internal fun CommunityViewModel.foundFirst(): String? = if (filters.picked.isNotEmpty()) "x-0" else foundCard()
+private fun CommunityViewModel.foundCard(): String = shownMaps.items.firstOrNull()?.let { "r-${it.id}" } ?: if (filters.picked.isNotEmpty()) "none-clear" else "field"
+
 // ------------------------------------------------------------------ the first page
 
+private val SIDE = 38.dp
+private val HERO = 343.dp
+/** The picture runs on behind the first lines under it. */
+private val HERO_ART = 371.dp
+private val HEADER = 86.dp
+
 @Composable
-private fun ColumnScope.BrowsePage(vm: CommunityViewModel, actions: CommunityActions, use24h: Boolean) {
-    val s = vm.s
+private fun BrowsePage(vm: CommunityViewModel, actions: CommunityActions) {
     val with = vm.start.with
     var holding by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).height(42.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (with != null) LiveText(stringResource(R.string.community_with, vm.start.title), size = 22.sp, weight = FontWeight.SemiBold)
-        else {
-            LiveText(stringResource(R.string.community_title), size = 22.sp, weight = FontWeight.SemiBold)
-            Tabs(vm)
-            Spacer(Modifier.weight(1f))
-            val listed = if (vm.tab == CommunityTab.MAPS) vm.shownMaps.items.isNotEmpty() else vm.shown.items.isNotEmpty()
-            if (vm.tab != CommunityTab.MINE && listed) {
-                val picked = remember { FocusRequester() }
-                Row(
-                    Modifier.clip(RoundedCornerShape(17.dp)).background(guideSurface()).padding(2.dp).downTo(s) { vm.firstItem() }.entersOn(picked),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    listOf(true to R.string.community_popular, false to R.string.community_newest).forEach { (top, label) ->
-                        val on = vm.top == top
-                        StudioButton(
-                            s, "sort-$top", stringResource(label), if (on) Modifier.focusRequester(picked) else Modifier, idle = if (on) guideSurfaceVariant() else Color.Transparent,
-                            idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary, edge = on
-                        ) { vm.sortBy(top) }
-                    }
-                }
-                val label = stringResource(R.string.community_refresh)
-                StudioItem(s, "refresh", Modifier.size(36.dp).downTo(s) { vm.firstItem() }.semantics { contentDescription = label }, idle = guideSurfaceVariant(), edge = true, onClick = vm::refresh) { _, text ->
-                    val turn = if (vm.refreshing) rememberInfiniteTransition(label = "refresh").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "turn").value else 0f
-                    Box(Modifier.graphicsLayer { rotationZ = turn }) { StudioIcon(Icons.Default.Refresh, text, 17.dp) }
+    val state = rememberLazyListState()
+    val lists = with != null || vm.tab != CommunityTab.MINE
+    // Something else is looked for: from the top again. Coming back to the page isn't.
+    val asked = Triple(vm.query, vm.filters, vm.sort)
+    var answered by remember { mutableStateOf(asked) }
+    LaunchedEffect(asked) { if (answered != asked) { answered = asked; state.scrollToItem(0) } }
+    Box(Modifier.fillMaxSize()) {
+        when {
+            !lists -> Box(Modifier.fillMaxSize().padding(start = SIDE, end = SIDE, top = HEADER)) { YourChannels(vm) }
+            with == null && vm.tab == CommunityTab.MAPS -> Listed(vm, vm.shownMaps, 7, state, R.string.community_maps, R.string.community_empty_maps, { "r-${it.id}" }, { MapSpot(vm, it) }, { ChosenButton(R.string.community_see_map, it) }, actions, { holding = it }, vm.search?.takeIf { vm.looking }) { c, w ->
+                Column {
+                    MapCard(vm, c, w, actions) { holding = it }
+                    if (vm.query.isNotBlank()) WhyFound(vm.search?.hit(c.id))
                 }
             }
+            else -> Listed(vm, vm.shown, 3, state, R.string.community_channels, R.string.community_empty_channels, { "c-${it.id}" }, { ChannelSpot(vm, it) }, { ChosenButton(R.string.community_see_channel, it) }, actions, { holding = it }) { c, _ ->
+                ChannelTile(vm, c) { holding = it }
+            }
         }
+        Header(vm, solid = { !lists || vm.looking || state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0 })
+        if (lists) Hints(vm, holding, Modifier.align(Alignment.BottomCenter))
     }
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-        when {
-            with == null && vm.tab == CommunityTab.MINE -> YourChannels(vm)
-            with == null && vm.tab == CommunityTab.MAPS -> Listed(vm, vm.shownMaps, 7, R.string.community_empty_maps, { "r-${it.id}" }, { MapSpot(vm, it) }, actions, onHolding = { holding = it }) { MapCard(vm, it, actions) { h -> holding = h } }
-            else -> Listed(vm, vm.shown, 3, R.string.community_empty_channels, { "c-${it.id}" }, { ChannelSpot(vm, it) }, actions, onHolding = { holding = it }) { ChannelTile(vm, it, use24h) { h -> holding = h } }
-        }
-    }
-    if (with != null || vm.tab != CommunityTab.MINE) Hints(vm, holding)
 }
 
+/** Over the picture, and black once there is something else behind it. */
 @Composable
-private fun Tabs(vm: CommunityViewModel) {
+private fun Header(vm: CommunityViewModel, solid: () -> Boolean) {
     val s = vm.s
-    val picked = remember { FocusRequester() }
-    Row(Modifier.downTo(s) { vm.firstItem() }.entersOn(picked), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf(
-            Triple(CommunityTab.CHANNELS, R.string.community_channels, Icons.Default.LiveTv), Triple(CommunityTab.MAPS, R.string.community_maps, Icons.Default.Route),
-            Triple(CommunityTab.MINE, R.string.community_mine, Icons.Default.Person)
-        ).forEach { (tab, label, icon) ->
-            val on = vm.tab == tab
-            // They switch on OK, so what is to their right can be reached.
-            StudioItem(
-                s, "tab-$tab", if (on) Modifier.focusRequester(picked) else Modifier, idle = if (on) guideSurfaceVariant() else Color.Transparent,
-                idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary, edge = on, onClick = { vm.pickTab(tab) }
-            ) { _, text -> IconLabel(icon, stringResource(label), text) }
+    val dark by animateFloatAsState(if (solid()) 1f else .6f, tween(300), label = "header")
+    Row(
+        Modifier.fillMaxWidth().height(HEADER).drawBehind {
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = dark), .72f to Color.Black.copy(alpha = if (dark > .6f) dark else .4f), 1f to Color.Transparent))
+        }.padding(start = SIDE, end = SIDE, top = 23.dp, bottom = 31.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        if (vm.start.with != null) { LiveText(stringResource(R.string.community_with, vm.start.title), size = 21.sp, weight = FontWeight.SemiBold); return@Row }
+        if (vm.looking && vm.searching) {
+            SearchField(s, vm.query, vm::lookFor, Modifier.weight(1f), { vm.firstItem() }, "filters")
+            FindButtons(vm)
+            return@Row
         }
+        LiveText(stringResource(R.string.community_title), Modifier.padding(end = 7.dp), size = 21.sp, weight = FontWeight.SemiBold)
+        val picked = remember { FocusRequester() }
+        Row(Modifier.downTo(s) { vm.firstItem() }.entersOn(picked), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            listOf(
+                Triple(CommunityTab.CHANNELS, R.string.community_channels, Icons.Default.LiveTv), Triple(CommunityTab.MAPS, R.string.community_maps, Icons.Default.Route),
+                Triple(CommunityTab.MINE, R.string.community_mine, Icons.Default.Person)
+            ).forEach { (tab, label, icon) ->
+                val on = vm.tab == tab
+                // They switch on OK, so what is to their right can be reached.
+                Pill(s, "tab-$tab", stringResource(label), icon, if (on) Modifier.focusRequester(picked) else Modifier, on = on) { vm.pickTab(tab) }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (vm.tab == CommunityTab.MINE) return@Row
+        val down = Modifier.downTo(s) { vm.firstItem() }
+        if (vm.languages.isNotEmpty()) Pill(s, "lang", vm.only?.let(RoadLanguage::ownName) ?: stringResource(R.string.community_all_languages), Icons.Default.Language, down, box = true) { vm.openWindow(CommunityWindow.Language) }
+        val found = vm.tab == CommunityTab.MAPS && vm.search != null
+        if (found) {
+            Pill(s, "search", stringResource(R.string.community_search), Icons.Default.Search, down, box = true, onClick = vm::openSearch)
+            FindButtons(vm)
+        }
+        // One button for both orders: OK changes to the other one.
+        else Pill(s, "sort", stringResource(if (vm.top) R.string.community_popular else R.string.community_newest), Icons.Default.SwapVert, down, box = true) { vm.sortBy(!vm.top) }
+        val turn = if (vm.refreshing) rememberInfiniteTransition(label = "refresh").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "turn").value else 0f
+        Pill(s, "refresh", stringResource(R.string.community_refresh), Icons.Default.Refresh, down, box = true, bare = true, turn = turn, onClick = vm::refresh)
     }
 }
 
+/** The filters, and one button for every order: OK changes to the next one. */
 @Composable
-private fun IconLabel(icon: ImageVector, label: String, color: Color) = Row(
-    Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
-) {
-    StudioIcon(icon, color, 16.dp)
-    LiveText(label, color = color, size = 14.sp, weight = FontWeight.SemiBold)
+private fun FindButtons(vm: CommunityViewModel) {
+    val down = Modifier.downTo(vm.s) { vm.firstItem() }
+    Pill(vm.s, "filters", stringResource(R.string.community_filters), Icons.Default.Tune, down, box = true, badge = vm.filters.picked.size) { vm.openWindow(CommunityWindow.Filters) }
+    Pill(vm.s, "sort", stringResource(vm.sort.label()), Icons.Default.SwapVert, down, box = true, onClick = vm::nextSort)
 }
 
 /** The keys that do something with what is highlighted. The Hold OK one fills up while OK is held. */
 @Composable
-private fun Hints(vm: CommunityViewModel, holding: Boolean) {
+private fun Hints(vm: CommunityViewModel, holding: Boolean, modifier: Modifier) {
     val at = vm.s.focused.orEmpty()
     val id = when {
         at == "spot" -> if (vm.tab == CommunityTab.MAPS) vm.shownMaps.spot.at(vm.spotAt)?.id else vm.shown.spot.at(vm.spotAt)?.id
         at.startsWith("c-") || at.startsWith("r-") -> at.drop(2)
         else -> null
     }
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+    Row(
+        modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .55f to Color.Black)).padding(start = SIDE, end = SIDE, top = 22.dp, bottom = 11.dp).height(20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
         if (at != "retry") KeyHint(stringResource(R.string.community_hint_ok), stringResource(if (at == "refresh") R.string.community_refresh else R.string.community_open))
         if (id != null && vm.canShare && !vm.isMine(id)) {
             val liked = vm.isLiked(id)
@@ -318,73 +332,87 @@ private fun KeyHint(key: String, does: String, fill: () -> Float = { 0f }, icon:
 
 private fun <T> List<T>.at(i: Int): T? = if (isEmpty()) null else this[i.mod(size)]
 
-/** A list with this week's spotlight above it, or why there is none. */
+/** This week's spotlight across the top, and everything else in rows of [columns] under it. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun <T : Any> Listed(
-    vm: CommunityViewModel, l: Listing<T>, columns: Int, empty: Int, idOf: (T) -> String, spot: @Composable (T) -> Unit, actions: CommunityActions, onHolding: (Boolean) -> Unit,
-    tile: @Composable (T) -> Unit
+    vm: CommunityViewModel, l: Listing<T>, columns: Int, state: LazyListState, title: Int, empty: Int, idOf: (T) -> String, spot: @Composable (T) -> Unit,
+    button: @Composable (focused: Boolean) -> Unit, actions: CommunityActions, onHolding: (Boolean) -> Unit,
+    /** What was looked for, when these are what it found. */ search: RoadSearch? = null, tile: @Composable (T, Dp) -> Unit
 ) {
     val s = vm.s
-    if (l.items.isEmpty()) {
+    val spots = l.spot
+    if (l.items.isEmpty() && spots.isEmpty() && search == null) {
         if (l.loading) Bones(columns)
         else if (l.failed) Nothing(stringResource(R.string.community_failed), stringResource(R.string.community_failed_line)) { StudioButton(s, "retry", stringResource(R.string.community_retry)) { vm.load() } }
-        else Nothing(stringResource(R.string.community_empty), stringResource(empty)) {
+        else Nothing(stringResource(R.string.community_empty), stringResource(if (vm.only != null) R.string.community_lang_none else empty)) {
             if (vm.tab == CommunityTab.CHANNELS && vm.start.with == null) StudioButton(s, "retry", stringResource(R.string.community_go_mine)) { vm.pickTab(CommunityTab.MINE); s.focusOn(vm.yours.firstOrNull()?.let { "y-${it.key}" } ?: "tab-${CommunityTab.MINE}") }
         }
         return
     }
-    val spots = l.spot
-    val ids = remember(l.items, spots) { (if (spots.isEmpty()) emptyList() else listOf("spot")) + l.items.map(idOf) }
-    LaunchedEffect(s.want, ids) { if (s.want == "first") s.focusOn(ids.first()) }
-    val state = rememberLazyGridState((ids.indexOf(s.want)).coerceAtLeast(0))
-    LaunchedEffect(s.want, ids) {
-        val index = ids.indexOf(s.want)
+    val rows = remember(l.items, columns) { l.items.chunked(columns) }
+    // The spotlight (or the room for the header) and the heading come before the rows.
+    fun placeOf(id: String?): Int = if (id == "spot" || id?.startsWith("x-") == true) 0 else rows.indexOfFirst { r -> r.any { idOf(it) == id } }.let { if (it < 0) -1 else it + 2 }
+    LaunchedEffect(s.want, l.items, spots) {
+        if (s.want == "first") s.focusOn(if (spots.isNotEmpty()) "spot" else idOf(l.items.first()))
+        val index = placeOf(s.want)
         if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem(index)
     }
     // They take turns, and stand still while the spotlight is highlighted.
     if (spots.size > 1 && s.focused != "spot") LaunchedEffect(vm.tab) { while (true) { delay(7_000); vm.turn(1, spots.size) } }
-    val gap = if (columns > 3) 9.dp else 11.dp
-    // The highlighted card is brought clear of the faded edges.
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val clear = remember(density) { clearOfEdges(with(density) { 16.dp.toPx() }, with(density) { 48.dp.toPx() }) }
-    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides clear) { LazyVerticalGrid(
-        GridCells.Fixed(columns), Modifier.fillMaxSize().softEdges({ state.canScrollBackward }, { state.canScrollForward }), state, PaddingValues(bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)
-    ) {
-        if (spots.isNotEmpty()) item("spot", span = { GridItemSpan(maxLineSpan) }) {
-            PictureItem(
-                // It is as wide as the list, so Down would land in the middle.
-                s, "spot", Modifier.fillMaxWidth().height(163.dp).downTo(s) { idOf(l.items.first()) }, RoundedCornerShape(14.dp),
-                onClick = { spots.at(vm.spotAt)?.let { if (it is ChannelCard) vm.openChannel(it) else if (it is SharedCard) actions.road(it.id) } },
-                onHold = if (vm.canShare) ({ spots.at(vm.spotAt)?.let { if (it is ChannelCard) vm.like(it.id, false, "spot") else if (it is SharedCard) vm.like(it.id, true, "spot") } }) else null,
-                onHolding = onHolding, onSide = if (spots.size > 1) ({ by -> vm.turn(by, spots.size) }) else null
-            ) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D)))
-                Crossfade(vm.spotAt.mod(spots.size), Modifier.fillMaxSize(), tween(450), label = "spotlight") { at -> spots.at(at)?.let { spot(it) } }
-                if (spots.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    spots.indices.forEach { i ->
-                        val on = i == vm.spotAt.mod(spots.size)
-                        Box(Modifier.size(if (on) 17.dp else 6.dp, 6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else .38f)))
+    val density = LocalDensity.current
+    val gap = if (columns > 3) 13.dp else 14.dp
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cell = (maxWidth - SIDE * 2 - gap * (columns - 1)) / columns
+        // A highlighted card always sits just under the header, and the spotlight at the very top.
+        val still = remember(density) { underHeader(with(density) { (HEADER + 29.dp).toPx() }, with(density) { HERO.toPx() }) }
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides still) {
+            LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 62.dp)) {
+                item("spot") {
+                    if (spots.isEmpty()) Spacer(Modifier.height(HEADER))
+                    else Spotlight(vm, spots, l.items.firstOrNull()?.let(idOf), spot, button, onHolding) { if (it is ChannelCard) vm.openChannel(it) else if (it is SharedCard) actions.road(it.id) }
+                }
+                item("heading") {
+                    if (search != null) Box(Modifier.padding(start = SIDE, end = SIDE, bottom = 13.dp).downTo(s) { vm.foundCard() }) { FoundHeading(vm, search) }
+                    else Row(Modifier.padding(start = SIDE, end = SIDE, bottom = 13.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LiveText(stringResource(title), size = 15.sp, weight = FontWeight.SemiBold)
+                        if (vm.languages.isNotEmpty()) LiveText(
+                            vm.only?.let { stringResource(R.string.community_lang_only, RoadLanguage.ownName(it)) } ?: stringResource(R.string.community_lang_first, RoadLanguage.ownName(RoadLanguage.current)),
+                            color = NuvioTheme.colors.TextSecondary, size = 11.sp
+                        )
                     }
+                }
+                itemsIndexed(rows, key = { _, r -> idOf(r.first()) }) { i, row ->
+                    if (i == (rows.size - 2).coerceAtLeast(0)) LaunchedEffect(l.items.size) { vm.loadMore() }
+                    Row(
+                        Modifier.padding(start = SIDE, end = SIDE, bottom = gap).then(if (i > 0) Modifier else Modifier.upTo(s) { if (spots.isNotEmpty()) "spot" else if (search?.filters?.picked?.isNotEmpty() == true) "x-0" else if (search != null) "field" else "tab-${vm.tab}" }),
+                        horizontalArrangement = Arrangement.spacedBy(gap)
+                    ) { row.forEach { Box(Modifier.width(cell)) { tile(it, cell) } } }
+                }
+                if (rows.isEmpty()) item("none") {
+                    if (search != null) NoneFound(vm, search)
+                    else if (l.loading) Row(Modifier.padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(gap)) { BoneRow(columns, cell) }
+                    else LiveText(stringResource(if (vm.only != null) R.string.community_lang_none else empty), Modifier.padding(horizontal = SIDE, vertical = 10.dp), color = NuvioTheme.colors.TextSecondary, size = 14.sp)
                 }
             }
         }
-        itemsIndexed(l.items, key = { _, it -> idOf(it) }) { i, it ->
-            if (i == l.items.size - columns * 2 || i == 0 && l.items.size <= columns * 2) LaunchedEffect(l.items.size) { vm.loadMore() }
-            tile(it)
-        }
-    } }
+    }
 }
 
 @Composable
-private fun Bones(columns: Int) {
-    val dim by rememberInfiniteTransition(label = "loading").animateFloat(.55f, .28f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "dim")
-    val color = guideSurfaceVariant()
-    Column(Modifier.fillMaxSize().graphicsLayer { alpha = dim }, verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        Box(Modifier.fillMaxWidth().height(163.dp).clip(RoundedCornerShape(14.dp)).background(color))
-        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) { repeat(columns) { Box(Modifier.weight(1f).height(177.dp).clip(RoundedCornerShape(13.dp)).background(color)) } }
-    }
+private fun dimming(): Float = rememberInfiniteTransition(label = "loading").animateFloat(.55f, .28f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "dim").value
+
+@Composable
+private fun BoneRow(columns: Int, cell: Dp) {
+    val dim = dimming()
+    repeat(columns) { Box(Modifier.size(cell, if (columns > 3) cell * 1.5f else 170.dp).graphicsLayer { alpha = dim }.clip(RoundedCornerShape(if (columns > 3) 5.dp else 11.dp)).background(Color(0xFF232327))) }
+}
+
+@Composable
+private fun Bones(columns: Int) = BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = SIDE).padding(top = HERO + 30.dp)) {
+    val gap = 13.dp
+    val cell = (maxWidth - gap * (columns - 1)) / columns
+    Row(horizontalArrangement = Arrangement.spacedBy(gap)) { BoneRow(columns, cell) }
 }
 
 @Composable
@@ -398,23 +426,59 @@ private fun Nothing(title: String, line: String, button: @Composable () -> Unit)
 
 // ------------------------------------------------------------------ the spotlight
 
+/** One thing at a time, as large as the page. Left and Right go through them. */
 @Composable
-private fun Spot(vm: CommunityViewModel, id: String, name: String, by: String, likes: Int, adds: Int, why: Int?, line: String, art: String?, side: @Composable RowScope.() -> Unit) {
+private fun <T : Any> Spotlight(vm: CommunityViewModel, spots: List<T>, first: String?, spot: @Composable (T) -> Unit, button: @Composable (Boolean) -> Unit, onHolding: (Boolean) -> Unit, open: (T) -> Unit) {
+    val s = vm.s
+    PictureItem(
+        s, "spot", Modifier.fillMaxWidth().height(HERO).downTo(s) { first ?: "spot" }.upTo(s) { if (vm.start.with != null) "spot" else "tab-${vm.tab}" }, null,
+        onClick = { spots.at(vm.spotAt)?.let(open) },
+        onHold = if (vm.canShare) ({ spots.at(vm.spotAt)?.let { if (it is ChannelCard) vm.like(it.id, false, "spot") else if (it is SharedCard) vm.like(it.id, true, "spot") } }) else null,
+        onHolding = onHolding, onSide = if (spots.size > 1) ({ by -> vm.turn(by, spots.size) }) else null
+    ) { focused ->
+        Crossfade(vm.spotAt.mod(spots.size), Modifier.fillMaxSize(), tween(450), label = "spotlight") { at -> spots.at(at)?.let { spot(it) } }
+        Box(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 18.dp)) { button(focused) }
+        if (spots.size > 1) Row(Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            spots.indices.forEach { i ->
+                val on = i == vm.spotAt.mod(spots.size)
+                Box(Modifier.size(if (on) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else .4f)))
+            }
+        }
+    }
+}
+
+/** What OK does on the spotlight. The highlight shows here, as the whole picture is one item. */
+@Composable
+private fun ChosenButton(label: Int, focused: Boolean) = Box(
+    Modifier.height(30.dp).pillRing(focused, ringColor()).background(if (focused) Color.White else PillFill, CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center
+) { LiveText(stringResource(label), color = if (focused) Color.Black else Color.White, size = 13.sp, weight = FontWeight.SemiBold) }
+
+@Composable
+private fun Spot(vm: CommunityViewModel, id: String, name: String, logo: String?, by: String, likes: Int, adds: Int, what: String, lang: String?, art: String?) {
     val place = remember { HeartPlace() }
     Box(Modifier.fillMaxSize().onGloballyPositioned { place.card = it }) {
-        if (art != null) coil3.compose.AsyncImage(art, null, Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.66f), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.6f))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF0B0B0D), .34f to Color(0xFF0B0B0D), .62f to Color(0xB80B0B0D), 1f to Color(0x990B0B0D))))
-        Row(Modifier.fillMaxSize().padding(horizontal = 22.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LiveText(name, color = Color.White, size = 26.sp, weight = FontWeight.Bold, maxLines = 2, lineHeight = 28.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LiveText(by, color = Color.White, size = 14.sp, weight = FontWeight.SemiBold)
-                    Counts(likes, adds, vm.isLiked(id), Color.White, place, 14.sp)
-                }
-                val reason = when (why) { 0 -> R.string.community_spot_new; 1 -> R.string.community_spot_find; else -> R.string.community_spot_top }
-                LiveText(stringResource(reason) + " " + line, color = Color(0xFFD4D4D9), size = 13.sp)
+        if (art != null) coil3.compose.AsyncImage(
+            art, null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(HERO_ART), contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.56f)
+        )
+        Box(
+            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(HERO_ART + 1.dp).drawBehind {
+                drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = .86f), .38f to Color.Black.copy(alpha = .5f), .66f to Color.Transparent))
+                drawRect(Brush.verticalGradient(.6f to Color.Transparent, .97f to Color.Black, 1f to Color.Black))
             }
-            side()
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(start = SIDE, bottom = 61.dp).width(450.dp)) {
+            LiveText(stringResource(R.string.community_spot_this_week), Modifier.padding(bottom = 8.dp), color = Color.White, size = 12.sp, weight = FontWeight.SemiBold)
+            if (logo != null) {
+                var there by remember(logo) { mutableStateOf(true) }
+                if (there) coil3.compose.AsyncImage(logo, null, Modifier.padding(bottom = 10.dp).widthIn(max = 280.dp).height(60.dp), contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onError = { there = false })
+            }
+            LiveText(name, Modifier.padding(bottom = 7.dp), color = Color.White, size = 30.sp, weight = FontWeight.Bold, maxLines = 2, lineHeight = 32.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                LiveText(by, color = Color.White, size = 12.5.sp, weight = FontWeight.SemiBold)
+                Counts(likes, adds, vm.isLiked(id), Color.White, place, 12.5.sp)
+                LiveText(what, color = Color.White, size = 12.5.sp, weight = FontWeight.Medium)
+                if (lang != null && lang != RoadLanguage.current) LiveText(RoadLanguage.ownName(lang), color = Color.White, size = 12.5.sp, weight = FontWeight.Medium)
+            }
         }
         HeartBeat(vm, "spot", place)
     }
@@ -425,29 +489,74 @@ private fun byLine(vm: CommunityViewModel, id: String, by: String): String =
     if (vm.isMine(id)) stringResource(R.string.community_by_you) else stringResource(R.string.community_by, by)
 
 @Composable
-private fun ChannelSpot(vm: CommunityViewModel, c: ChannelCard) =
-    Spot(vm, c.id, c.name, byLine(vm, c.id, c.by), c.likes, c.adds, c.why, makeupWords(c.shows, c.movies), c.pics.firstOrNull()?.let { artOf(it.first, "background") }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { c.pics.forEach { (id, name) -> ChannelPicture(id, name, Modifier.size(82.dp, 123.dp)) } }
-    }
+private fun ChannelSpot(vm: CommunityViewModel, card: ChannelCard) {
+    val c = remember(card, vm.names) { vm.names.of(card) }
+    Spot(vm, c.id, c.name, null, byLine(vm, c.id, c.by), c.likes, c.adds, makeupWords(c.shows, c.movies), c.lang, c.pics.firstOrNull()?.let { artOf(it.first, "background") })
+}
 
 @Composable
-private fun MapSpot(vm: CommunityViewModel, c: SharedCard) =
-    Spot(vm, c.id, c.name, byLine(vm, c.id, c.by), c.likes, c.adds, c.why, pluralStringResource(R.plurals.community_titles, c.count, c.count), c.logo?.takeIf(ChannelPack::isImdb)?.let { artOf(it, "background") }) {
-        Box(Modifier.width(150.dp), contentAlignment = Alignment.Center) { Emblem(vm.emblem(c.emblem), 150f, androidx.compose.ui.graphics.SolidColor(Color(c.accent))) }
-    }
+private fun MapSpot(vm: CommunityViewModel, c: SharedCard) = Spot(
+    vm, c.id, vm.nameOf(c), RoadLogo.url(c.logo), byLine(vm, c.id, c.by), c.likes, c.adds, pluralStringResource(R.plurals.community_titles, c.count, c.count), c.lang,
+    c.logo?.takeIf(ChannelPack::isImdb)?.let { artOf(it, "background") }
+)
 
 // ------------------------------------------------------------------ cards
 
 @Composable
-private fun ChannelTile(vm: CommunityViewModel, c: ChannelCard, use24h: Boolean, onHolding: (Boolean) -> Unit) {
+private fun ChannelTile(vm: CommunityViewModel, card: ChannelCard, onHolding: (Boolean) -> Unit) {
+    val c = remember(card, vm.names) { vm.names.of(card) }
     val place = remember { HeartPlace() }
-    val open = { vm.openChannel(c) }
-    StudioItem(
-        vm.s, "c-${c.id}", Modifier.fillMaxWidth().holdsToLike(open, if (vm.canShare) ({ vm.like(c.id, false, c.id) }) else null, onHolding), idle = guideSurface(), shape = RoundedCornerShape(13.dp), onClick = open
-    ) { focused, _ ->
-        Box(Modifier.fillMaxWidth().onGloballyPositioned { place.card = it }) {
-            val by = if (vm.copyOf(c.id) != null && !vm.isMine(c.id)) stringResource(R.string.community_by_added, c.by) else byLine(vm, c.id, c.by)
-            ChannelCardFace(c, by, use24h, focused) { Counts(c.likes, c.adds, vm.isLiked(c.id), focusedSecondaryTextColor(focused), place, plainHeart = focused && com.nuvio.tv.livetv.ui.LocalLiveSolidHighlight.current) }
+    val shape = RoundedCornerShape(11.dp)
+    PictureItem(
+        vm.s, "c-${c.id}", Modifier.fillMaxWidth(), shape, onClick = { vm.openChannel(card) }, onHold = if (vm.canShare) ({ vm.like(c.id, false, c.id) }) else null, onHolding = onHolding
+    ) { focused ->
+        Box(Modifier.fillMaxWidth().background(Color(0xFF151517)).onGloballyPositioned { place.card = it }) {
+            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)) {
+                FourPictures(c.pics, Modifier.fillMaxWidth())
+                LiveText(c.name, Modifier.padding(top = 7.dp), color = Color.White, size = 14.sp, weight = FontWeight.SemiBold, marquee = focused)
+                LiveText(makeupWords(c.shows, c.movies), Modifier.padding(top = 1.dp), color = CardSoft, size = 11.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val by = if (vm.copyOf(c.id) != null && !vm.isMine(c.id)) stringResource(R.string.community_by_added, c.by) else byLine(vm, c.id, c.by)
+                    LiveText(by, Modifier.weight(1f), color = CardText, size = 11.sp, weight = FontWeight.Medium)
+                    Counts(c.likes, c.adds, vm.isLiked(c.id), CardText, place, 11.sp)
+                }
+            }
+            LanguageTag(c.lang, RoundedCornerShape(bottomStart = 6.dp), Modifier.align(Alignment.TopEnd))
+            HeartBeat(vm, c.id, place)
+        }
+    }
+}
+
+private val CardSoft = Color(0xFFA9ADB3)
+private val CardText = Color(0xFFDFE1E4)
+
+/** Only on what isn't in the viewer's own language. */
+@Composable
+private fun LanguageTag(lang: String?, shape: RoundedCornerShape, modifier: Modifier) {
+    if (lang == null || lang == RoadLanguage.current) return
+    Box(modifier.background(Color.Black.copy(alpha = .76f), shape).padding(horizontal = 6.dp, vertical = 2.dp)) { LiveText(RoadLanguage.ownName(lang), color = Color.White, size = 9.sp, weight = FontWeight.SemiBold) }
+}
+
+/** The same poster as under Pick a road. */
+@Composable
+private fun MapCard(vm: CommunityViewModel, c: SharedCard, width: Dp, actions: CommunityActions, onHolding: (Boolean) -> Unit) {
+    val place = remember { HeartPlace() }
+    val foreign = c.lang != null && c.lang != RoadLanguage.current
+    val liked = vm.isLiked(c.id)
+    PictureItem(
+        vm.s, "r-${c.id}", Modifier.size(width, width * 1.5f), RoundedCornerShape(5.dp), onClick = { actions.road(c.id) },
+        onHold = if (vm.canShare) ({ vm.like(c.id, true, c.id) }) else null, onHolding = onHolding, grows = true
+    ) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { place.card = it }) {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density * (width / roadCoverWidth), 1f)) {
+                RoadCover(
+                    remember(c, vm.names) { vm.nameOf(c) }, c.accent, vm.emblem(c.emblem), countWords(c.likes, c.adds), RoadLogo.url(c.logo)?.takeIf { RoadLogo.has(c.logo!!) }, by = byLine(vm, c.id, c.by),
+                    packId = RoadLogo.packId(c.logo), made = true, lower = foreign,
+                    counts = { Counts(c.likes, c.adds, liked, CardText, place, 12.sp) }
+                )
+            }
+            LanguageTag(c.lang, RoundedCornerShape(bottomStart = 5.dp), Modifier.align(Alignment.TopEnd))
             HeartBeat(vm, c.id, place)
         }
     }
@@ -462,39 +571,6 @@ internal fun ChannelCardFace(c: ChannelCard, sub: String, use24h: Boolean, focus
         counts()
     }
     LiveText(mainWords(c, use24h), Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp), color = focusedTextColor(focused), size = 12.sp, marquee = focused)
-}
-
-/** A road map in its own color, as on its own page. */
-@Composable
-private fun MapCard(vm: CommunityViewModel, c: SharedCard, actions: CommunityActions, onHolding: (Boolean) -> Unit) {
-    val place = remember { HeartPlace() }
-    val accent = Color(c.accent)
-    val ink = Color(0xFF0C0C0E)
-    PictureItem(
-        vm.s, "r-${c.id}", Modifier.fillMaxWidth().height(169.dp), RoundedCornerShape(10.dp), onClick = { actions.road(c.id) },
-        onHold = if (vm.canShare) ({ vm.like(c.id, true, c.id) }) else null, onHolding = onHolding
-    ) { focused ->
-        Box(
-            Modifier.fillMaxSize().onGloballyPositioned { place.card = it }.drawBehind {
-                drawRect(Brush.radialGradient(listOf(lerp(ink, accent, if (focused) .62f else .46f), lerp(ink, accent, if (focused) .24f else .15f)), Offset(size.width / 2, size.height * .18f), size.height * .8f))
-            }
-        ) {
-            Column(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Emblem(vm.emblem(c.emblem), 63f, androidx.compose.ui.graphics.SolidColor(lerp(Color.White, accent, .3f)))
-                Box(Modifier.fillMaxWidth().height(36.dp).padding(top = 2.dp), contentAlignment = Alignment.Center) {
-                    LiveText(c.name, color = Color.White, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 2, align = TextAlign.Center, lineHeight = 15.sp)
-                }
-                LiveText(byLine(vm, c.id, c.by), Modifier.padding(top = 2.dp, bottom = 3.dp), color = Color.White.copy(alpha = .86f), size = 11.sp)
-                Counts(c.likes, c.adds, vm.isLiked(c.id), Color.White.copy(alpha = .86f), place, 11.sp)
-            }
-            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 5.dp).height(14.dp)) {
-                val (w, h) = size.width / 188f to size.height / 40f
-                val road = Path().apply { moveTo(0f, 22 * h); cubicTo(30 * w, 14 * h, 48 * w, 30 * h, 78 * w, 26 * h); cubicTo(108 * w, 22 * h, 112 * w, 10 * h, 134 * w, 13 * h); cubicTo(156 * w, 16 * h, 166 * w, 36 * h, 188 * w, 30 * h) }
-                drawPath(road, accent.copy(alpha = .75f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.5.dp.toPx(), 3.dp.toPx()))))
-            }
-            HeartBeat(vm, c.id, place)
-        }
-    }
 }
 
 // ------------------------------------------------------------------ your channels

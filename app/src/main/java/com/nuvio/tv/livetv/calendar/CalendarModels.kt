@@ -26,6 +26,9 @@ data class CalendarFollow(
 ) {
     val isAiring: Boolean get() = type == TYPE_AIRING
 
+    fun isFor(e: CalendarEntry): Boolean =
+        e.contentId == id || e.contentId == imdbId || e.key == id || id in e.ids || (imdbId != null && imdbId in e.ids)
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("type", type).put("name", name)
         .put("poster", poster ?: "").put("background", background ?: "")
@@ -257,7 +260,9 @@ data class CalendarEntry(
     val score: String? = null,
     val live: Boolean = false,
     /** Games: both teams, in the order they're written (away first for most sports). */
-    val teams: List<CalendarTeam> = emptyList()
+    val teams: List<CalendarTeam> = emptyList(),
+    /** Every id its show came in under: a bell may be kept under another one than [contentId]. */
+    val ids: Set<String> = emptySet()
 ) {
     val episodeCode: String?
         get() = if (season == null || episode == null) null else buildString {
@@ -267,7 +272,10 @@ data class CalendarEntry(
 
     /** Nuvio's id for this episode ("tt123:2:5"). */
     val videoId: String?
-        get() = if (season != null && episode != null && contentId.startsWith("tt")) "$contentId:$season:$episode" else null
+        get() = if (season != null && episode != null && hasNuvioId) "$contentId:$season:$episode" else null
+
+    /** Its id is one that Nuvio's own pages and sources understand. */
+    val hasNuvioId: Boolean get() = contentId.startsWith("tt") || contentId.startsWith("tmdb:")
 
     val followed: Boolean get() = CalendarReason.BELL in reasons
 }

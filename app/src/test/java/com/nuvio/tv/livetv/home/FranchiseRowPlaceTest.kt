@@ -22,6 +22,16 @@ class FranchiseRowPlaceTest {
         assertEquals(listOf(d) + mine, place(listOf(d) + mine, mine))
     }
 
+    @Test fun pinnedCollectionsGoUnderItWhenItLeads() {
+        val pins = setOf("p", "q")
+        fun home(order: List<String>, hidden: Set<String> = emptySet()) = HomeLiveRow.placePinned(order, pins, hidden)
+        assertEquals(listOf(f, "p", "q", c, "a"), home(listOf("p", "q", f, c, "a")))
+        assertEquals(listOf(f, "p", "q", "off", "a"), home(listOf("p", "off", f, "a", "q"), setOf("off")))
+        // Moved down by the viewer, it stays there.
+        assertEquals(listOf("p", "q", "a", f), home(listOf("a", "p", f, "q")))
+        assertEquals(listOf("a", f), home(listOf("a", f)))
+    }
+
     @Test fun newCurioRowsGoUnderItWhenItLeads() {
         assertEquals(listOf(f, c, "a"), place(listOf(c, f, "a"), listOf(f, "a")))
         assertEquals(listOf("a"), place(listOf("a"), emptyList()))

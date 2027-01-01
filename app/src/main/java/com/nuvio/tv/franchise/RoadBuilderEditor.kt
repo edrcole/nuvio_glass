@@ -1,5 +1,8 @@
 package com.nuvio.tv.franchise
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -81,7 +84,7 @@ private val sideEase = CubicBezierEasing(.16f, 1f, .3f, 1f)
 internal fun RoadBuilder(vm: RoadBuilderViewModel) {
     val d = vm.draft
     val accent = Color(d.accent)
-    val wide = vm.side == RoadSide.ADD || vm.side == RoadSide.LOOK || vm.side == RoadSide.ICONS || vm.side == RoadSide.LOGOS || vm.side == RoadSide.CAST
+    val wide = vm.side == RoadSide.ADD || vm.side == RoadSide.LOOK || vm.side == RoadSide.ICONS || vm.side == RoadSide.LOGOS || vm.side == RoadSide.CAST || vm.side == RoadSide.PICKS
     val out by animateFloatAsState(if (wide) 1f else 0f, tween(380, easing = sideEase), label = "side")
     val spots = LocalRoadSpots.current
     val okDown = remember { booleanArrayOf(false) }
@@ -126,6 +129,21 @@ internal fun RoadBuilder(vm: RoadBuilderViewModel) {
                         RoadSide.CHAPTER_NAME -> ChapterName(vm)
                         RoadSide.SEASONS -> Seasons(vm, accent)
                         RoadSide.SPLIT -> Split(vm, accent)
+                        RoadSide.SETUP -> PickOrder(vm, "su", listOf(OrderKind.RELEASE, OrderKind.STORY, OrderKind.OWN), R.string.road_order_pick, R.string.road_order_pick_line) { vm.setup(it) }
+                        RoadSide.ORDERS -> PickOrder(vm, "no", vm.ordersLeft, R.string.road_order_add, R.string.road_order_add_line) { vm.addOrder(it) }
+                        RoadSide.PICKS -> Picks(vm, accent)
+                        RoadSide.ORDER_NAME -> {
+                            Column {
+                                Title(stringResource(R.string.road_order_name), stringResource(R.string.road_order_name_line))
+                                RoadField("on", vm.order.name, stringResource(R.string.road_order_name), vm::renameOrder, typeNow = true, onBack = { vm.back() }, onDone = { vm.orderNameDone() })
+                            }
+                        }
+                        RoadSide.ORDER_REMOVE -> Column {
+                            Title(stringResource(R.string.road_order_remove_ask, orderName(vm.order.kind, vm.order.name)), stringResource(R.string.road_order_remove_ask_line))
+                            RoadOption("og:no", stringResource(R.string.road_cancel)) { vm.back() }
+                            Spacer(Modifier.height(10.u))
+                            RoadOption("og:del", stringResource(R.string.road_order_remove), bad = true) { vm.removeOrder() }
+                        }
                         RoadSide.NONE -> About(vm, d)
                     }
                 }
@@ -153,7 +171,7 @@ private fun Head(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Row(
 private fun HeadTools(vm: RoadBuilderViewModel, d: RoadMap) = Row(
     Modifier.offset(930.u, 34.u).width(452.u).height(84.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.u, Alignment.End)
 ) {
-    val any = d.stops.isNotEmpty()
+    val any = d.size > 0
     Tool("t:pv", R.string.road_preview, vm, any) { vm.preview() }
     Tool("t:save", if (vm.saving) R.string.road_saving else R.string.road_save, vm, any, RoadRed) { vm.save() }
 }
@@ -183,11 +201,21 @@ private fun Lines(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) {
     RoadScroll(110) {
         LazyColumn(Modifier.offset(42.u, 134.u).width(858.u).height((PAGE_H - 134f).u), list, PaddingValues(start = 16.u, end = 16.u, top = 12.u, bottom = 90.u), verticalArrangement = Arrangement.spacedBy(8.u)) {
             item("tools") {
+                // Long names, and all four of them, may not fit side by side.
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.u).horizontalScroll(rememberScrollState(), enabled = false).padding(4.u).focusGroup(), Arrangement.spacedBy(12.u)) {
+                    if (vm.side != RoadSide.SETUP) {
+                        d.orders.forEachIndexed { i, o ->
+                            val code = RoadBuilderViewModel.ORDER + i
+                            OrderTab(code, orderName(o.kind, o.name), i == d.open, vm.inSide && vm.row == code, o.auto, onFocus = { vm.onRow(code) }) { vm.openOrder(i) }
+                        }
+                        if (vm.ordersLeft.isNotEmpty()) OrderTab(RoadBuilderViewModel.NEW_ORDER, "+ " + stringResource(R.string.road_order_add), false, enabled = d.size > 0, onFocus = { vm.onRow(RoadBuilderViewModel.NEW_ORDER) }) { vm.openOrders() }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.u), Arrangement.spacedBy(14.u)) {
                     Tool(RoadBuilderViewModel.ADD, R.string.road_add_titles, vm) { vm.openAdd() }
                     Tool("t:look", R.string.road_look, vm) { vm.openLook() }
                     Tool(RoadBuilderViewModel.CAST, R.string.road_cast, vm, vm.hasCast) { vm.openCast() }
-                    Tool("t:sort", R.string.road_sort, vm, d.stops.size > 1) { vm.sortByYear() }
+                    Tool("t:sort", if (vm.order.kind == OrderKind.STORY) R.string.road_sort_story else R.string.road_sort, vm, d.stops.size > 1 && !vm.order.auto) { vm.sort() }
                 }
             }
             if (d.items.isEmpty()) item("empty") {
@@ -206,7 +234,7 @@ private fun Lines(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) {
                 val line = if (held || marked) accent else RoadColors.Line
                 val label = if (x is RoadItem.Stop) x.title else (x as RoadItem.Chapter).title.ifEmpty { stringResource(R.string.road_no_name) }
                 RoadSpot(code, Modifier.animateItem().then(if (i == 0) Modifier.focusProperties { up = spots.of(RoadBuilderViewModel.ADD) } else Modifier), label = label, onFocus = { vm.onRow(code) }, onOk = { vm.enterSide() }) { on ->
-                    if (x is RoadItem.Stop) StopRow(vm, x, numbers[i], on, if (on && !held) RoadColors.Ink3 else fill, line, if (held) stringResource(R.string.road_hold_hint) else null)
+                    if (x is RoadItem.Stop) StopRow(vm, x, numbers[i], on, if (on && !held) RoadColors.Ink3 else fill, line, if (held) stringResource(R.string.road_hold_hint) else if (x.uid in vm.lost) stringResource(R.string.road_order_lost) else null)
                     else {
                         val shape = RoundedCornerShape(8.u)
                         Row(
@@ -247,6 +275,7 @@ private fun About(vm: RoadBuilderViewModel, d: RoadMap) = Column(Modifier.fillMa
         listOf(R.string.road_moving_updown, R.string.road_moving_ok, R.string.road_moving_back).forEach { BodyText(stringResource(it), 18, Modifier.padding(bottom = 12.u), color = RoadColors.Soft) }
         return@Column
     }
+    val synced by vm.repository.synced.collectAsStateWithLifecycle()
     when (val x = vm.item) {
         null -> when (vm.row) {
             "t:look" -> {
@@ -254,10 +283,11 @@ private fun About(vm: RoadBuilderViewModel, d: RoadMap) = Column(Modifier.fillMa
                 Box(Modifier.size(COVER_W.u, COVER_H.u).clip(RoundedCornerShape(6.u))) { DraftCover(vm, d) }
             }
             RoadBuilderViewModel.CAST -> Title(stringResource(R.string.franchise_introducing), stringResource(R.string.road_help_cast))
-            "t:sort" -> Title(stringResource(R.string.road_sort), stringResource(R.string.road_help_sort))
+            "t:sort" -> if (vm.order.kind == OrderKind.STORY) Title(stringResource(R.string.road_sort_story), stringResource(R.string.road_help_sort_story)) else Title(stringResource(R.string.road_sort), stringResource(R.string.road_help_sort))
+            RoadBuilderViewModel.NEW_ORDER -> Title(stringResource(R.string.road_order_add), stringResource(R.string.road_order_add_help))
             "t:pv" -> Title(stringResource(R.string.road_preview), stringResource(R.string.road_help_preview))
-            "t:save" -> Title(stringResource(R.string.road_save), stringResource(if (vm.canShare) R.string.road_help_save else R.string.road_help_save_only))
-            else -> Title(stringResource(R.string.road_add_titles), stringResource(R.string.road_help_add))
+            "t:save" -> Title(stringResource(R.string.road_save), stringResource(if (synced) R.string.road_help_save_account else if (vm.canShare) R.string.road_help_save else R.string.road_help_save_only))
+            else -> vm.orderRow?.let { AboutOrder(vm, d, it) } ?: Title(stringResource(R.string.road_add_titles), stringResource(R.string.road_help_add))
         }
         is RoadItem.Chapter -> {
             Title(x.title.ifEmpty { stringResource(R.string.road_chapter) }, stringResource(R.string.road_help_chapter))
@@ -279,14 +309,96 @@ private fun About(vm: RoadBuilderViewModel, d: RoadMap) = Column(Modifier.fillMa
             val all = vm.seasons.orEmpty()
             val season = RoadEdit.oneSeason(x, all)
             Column(verticalArrangement = Arrangement.spacedBy(10.u)) {
-                RoadOption("o:move", stringResource(R.string.road_move)) { vm.pickUp() }
+                if (vm.order.kind != OrderKind.RELEASE) RoadOption("o:move", stringResource(R.string.road_move)) { vm.pickUp() }
                 if (all.size > 1 && x.episodeFrom == null) RoadOption("o:seasons", stringResource(R.string.road_seasons), if (x.seasons.isEmpty()) stringResource(R.string.road_all) else x.seasons.ranges()) { vm.openSeasons() }
                 if ((if (x.seasons.isEmpty()) all.size else x.seasons.size) > 1 && all.isNotEmpty()) RoadOption("o:each", stringResource(R.string.road_each)) { vm.perSeason() }
                 if (season != null && RoadEdit.episodes(x, season).let { it.last > it.first }) RoadOption("o:split", stringResource(R.string.road_split)) { vm.openSplit() }
                 if (RoadEdit.joinable(d.items, x) != null) RoadOption("o:join", stringResource(R.string.road_join)) { vm.join() }
                 RoadOption("o:chap", stringResource(R.string.road_chapter_here)) { vm.startChapter() }
-                RoadOption("o:rm", stringResource(R.string.road_remove), bad = true) { vm.remove() }
+                if (d.orders.size > 1) {
+                    RoadOption("o:rm", stringResource(R.string.road_order_remove_here)) { vm.remove() }
+                    RoadOption("o:rmall", stringResource(R.string.road_order_remove_all), bad = true) { vm.removeEverywhere() }
+                } else RoadOption("o:rm", stringResource(R.string.road_remove), bad = true) { vm.remove() }
                 if (x.tv && vm.seasonsFailed) BodyText(stringResource(R.string.road_seasons_failed), 15, maxLines = 3)
+            }
+        }
+    }
+}
+
+/** What an order is, and what can be done with it while it is open. */
+@Composable
+private fun AboutOrder(vm: RoadBuilderViewModel, d: RoadMap, at: Int) {
+    val o = d.all()[at]
+    val open = at == d.open
+    val about = if (!open) R.string.road_order_help_other else when (o.kind) {
+        OrderKind.RELEASE -> R.string.road_order_help_release
+        OrderKind.STORY -> if (o.auto) R.string.road_order_help_story else R.string.road_order_help_story_hand
+        OrderKind.SHORT -> R.string.road_order_help_short
+        OrderKind.OWN -> R.string.road_order_help_own
+    }
+    Title(orderName(o.kind, o.name), listOfNotNull(titlesText(o.stops.size) + ".", if (at == 0) stringResource(R.string.road_order_opens_first) else null, stringResource(about)).joinToString(" "))
+    if (!open) return
+    val lost = vm.lost.size
+    if (lost > 0) BodyText(pluralStringResource(R.plurals.road_order_lost_line, lost, lost), 17, Modifier.padding(bottom = 18.u), color = RoadWait, maxLines = 6)
+    Column(verticalArrangement = Arrangement.spacedBy(10.u)) {
+        if (o.kind == OrderKind.OWN) RoadOption("og:name", stringResource(R.string.road_rename)) { vm.openOrderName() }
+        if (o.kind == OrderKind.SHORT) RoadOption("og:tick", stringResource(R.string.road_order_change)) { vm.openPicks() }
+        if (at > 0) RoadOption("og:first", stringResource(R.string.road_order_open_first)) { vm.openFirst() }
+        if (d.orders.size > 1) RoadOption("og:remove", stringResource(R.string.road_order_remove), bad = true) { vm.askRemoveOrder() }
+    }
+}
+
+@Composable
+private fun PickOrder(vm: RoadBuilderViewModel, code: String, kinds: List<OrderKind>, title: Int, line: Int, onPick: (OrderKind) -> Unit) = Column {
+    Title(stringResource(title), stringResource(line))
+    Column(verticalArrangement = Arrangement.spacedBy(10.u)) {
+        kinds.forEach { k ->
+            val name = orderName(k)
+            val about = stringResource(
+                when (k) {
+                    OrderKind.RELEASE -> R.string.road_order_about_release
+                    OrderKind.STORY -> R.string.road_order_about_story
+                    OrderKind.SHORT -> R.string.road_order_about_short
+                    OrderKind.OWN -> R.string.road_order_about_own
+                }
+            )
+            RoadSpot("$code:$k", Modifier.fillMaxWidth(), label = "$name, $about", onOk = { onPick(k) }) { on ->
+                val shape = RoundedCornerShape(8.u)
+                Column(Modifier.fillMaxWidth().focusRing(on, 8f, gap = 2f).background(RoadColors.Ink3, shape).border(1.u, RoadColors.LineStrong, shape).padding(horizontal = 20.u, vertical = 14.u), Arrangement.spacedBy(4.u)) {
+                    BodyText(name, 19, color = RoadColors.Text, bold = true)
+                    BodyText(about, 16, maxLines = 2)
+                }
+            }
+        }
+    }
+}
+
+/** Every title of the road, to tick the essential ones. */
+@Composable
+private fun Picks(vm: RoadBuilderViewModel, accent: Color) = Column(Modifier.fillMaxSize()) {
+    val spots = LocalRoadSpots.current
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(30.u), Alignment.Top) {
+        Column(Modifier.weight(1f)) { Title(stringResource(R.string.road_order_ticks), stringResource(R.string.road_order_ticks_line, vm.picked.size, vm.pool.size)) }
+        RoadPress("so:done", stringResource(R.string.road_order_use), fill = RoadRed, enabled = vm.picked.isNotEmpty(), modifier = Modifier.focusProperties { down = spots.of("so:0") }) { vm.picksDone() }
+    }
+    RoadScroll(80) {
+        LazyVerticalGrid(
+            GridCells.Fixed(6), Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 8.u, end = 8.u, top = 12.u, bottom = 60.u),
+            verticalArrangement = Arrangement.spacedBy(18.u), horizontalArrangement = Arrangement.spacedBy(20.u)
+        ) {
+            itemsIndexed(vm.pool, key = { _, x -> x.uid }) { i, x ->
+                val lit = x.uid in vm.picked
+                val part = metaOf(x)
+                RoadSpot("so:$i", Modifier.focusProperties { if (i < 6 && vm.picked.isNotEmpty()) up = spots.of("so:done") }, label = "${x.title}, $part", selected = lit, onOk = { vm.pick(x) }) { f ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Box(Modifier.fillMaxWidth().height(222.u).focusRing(f, 6f).clip(RoundedCornerShape(6.u)).background(RoadColors.Ink3)) {
+                            StopPoster(x, vm.repository, Modifier.fillMaxSize())
+                            if (lit) Box(Modifier.align(Alignment.TopEnd).padding(8.u).size(32.u).background(accent, CircleShape), contentAlignment = Alignment.Center) { Tick(17f, RoadColors.on(accent), 2.8f) }
+                        }
+                        BodyText(x.title, 15, Modifier.padding(top = 8.u), color = RoadColors.Text, bold = true)
+                        BodyText(part, 14)
+                    }
+                }
             }
         }
     }
@@ -350,7 +462,7 @@ private fun Split(vm: RoadBuilderViewModel, accent: Color) = Column {
 
 @Composable
 private fun AddTitles(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Column(Modifier.fillMaxSize()) {
-    Title(stringResource(R.string.road_add_titles), stringResource(R.string.road_add_line))
+    Title(stringResource(R.string.road_add_titles), listOfNotNull(stringResource(R.string.road_add_line), if (d.orders.size > 1) stringResource(R.string.road_order_add_where) else null).joinToString(" "))
     RoadField("q", vm.query, stringResource(R.string.road_search), { vm.search(it.replace('\n', ' ').take(80)) }, words = false)
     val r = vm.results
     fun has(s: RoadItem.Stop) = d.items.any { it is RoadItem.Stop && it.isSame(s) }
@@ -372,7 +484,7 @@ private fun AddTitles(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Col
                     val shape = RoundedCornerShape(8.u)
                     RoadSpot("col:${c.id}", Modifier.fillMaxWidth(), label = "${c.name}, $sub", onOk = { vm.toggleAll(c) }) { f ->
                         Column(Modifier.fillMaxWidth().height(78.u).focusRing(f, 8f, gap = 2f).background(RoadColors.Ink3, shape).border(1.u, if (on) accent else RoadColors.LineStrong, shape).padding(horizontal = 18.u), Arrangement.Center) {
-                            BodyText(c.name, 18, color = RoadColors.Text, bold = true)
+                            BodyText(c.name, 18, color = RoadColors.Text, bold = true, slides = f)
                             BodyText(sub, 16, color = if (on) RoadColors.Text else RoadColors.Muted)
                         }
                     }
@@ -387,7 +499,7 @@ private fun AddTitles(vm: RoadBuilderViewModel, d: RoadMap, accent: Color) = Col
                             RoadImage(t.poster, Modifier.fillMaxSize())
                             if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.u).size(32.u).background(accent, CircleShape), contentAlignment = Alignment.Center) { Tick(17f, RoadColors.on(accent), 2.8f) }
                         }
-                        BodyText(t.stop.title, 15, Modifier.padding(top = 8.u), color = RoadColors.Text, bold = true)
+                        BodyText(t.stop.title, 15, Modifier.padding(top = 8.u), color = RoadColors.Text, bold = true, slides = f)
                         BodyText(listOfNotNull(t.stop.year.toString(), if (t.stop.tv) stringResource(R.string.franchise_series) else null).joinToString(" · "), 14)
                     }
                 }
@@ -487,7 +599,7 @@ private fun LogoTile(vm: RoadBuilderViewModel, d: RoadMap, choice: String?, logo
                 if (url == null) DisplayText(d.name.ifBlank { stringResource(R.string.road_no_name) }, 24, line = 1f, align = TextAlign.Center, maxLines = 3)
                 else RoadImage(url, Modifier.fillMaxSize(), scale = ContentScale.Fit, onGone = { RoadLogo.markGone(url) })
             }
-            BodyText(title, 17, Modifier.padding(start = 12.u, end = 12.u, top = 8.u), color = RoadColors.Text, bold = true)
+            BodyText(title, 17, Modifier.padding(start = 12.u, end = 12.u, top = 8.u), color = RoadColors.Text, bold = true, slides = on)
             BodyText(line, 15, Modifier.padding(horizontal = 12.u))
         }
     }

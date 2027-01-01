@@ -367,6 +367,8 @@
     <string name="iptv_tint_buttons_usual">Habituelle</string>
     <string name="iptv_tint_buttons_none">Aucune</string>
     <string name="iptv_tint_text">Titres des émissions</string>
+    <string name="iptv_tint_border">Bordure de la sélection</string>
+    <string name="iptv_tint_playing">Bordure de la chaîne en cours</string>
     <string name="iptv_tint_name">Noms et numéros des chaînes</string>
     <string name="iptv_tint_ocean">Océan</string>
     <string name="iptv_tint_forest">Forêt</string>

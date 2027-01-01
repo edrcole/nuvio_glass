@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"添加到你的电视"</string>
     <string name="iptv_phone_instructions">"填写后点击“发送到电视”，它会立即出现在电视上。"</string>
     <string name="iptv_phone_what_to_add">"要添加什么"</string>
-    <string name="iptv_phone_m3u_tab">"M3U 链接"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"仅 EPG"</string>
     <string name="iptv_phone_name_label">"名称（可选）"</string>
     <string name="iptv_phone_provider_placeholder">"我的提供商"</string>

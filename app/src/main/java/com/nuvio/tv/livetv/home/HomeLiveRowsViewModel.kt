@@ -256,8 +256,9 @@ class HomeLiveRowsViewModel @Inject constructor(
                 flowOf(emptyMap<String, List<com.nuvio.tv.livetv.sports.SportsEvent>>())
             } else {
                 val repo = sportsRepoProvider.get()
-                combine(repo.events, sportsSettings.settings, sportsClock) { events, ss, now ->
-                    list.associate { row -> row.id to homeRowFallbackEvents(events, ss, row, now) }
+                combine(repo.events, repo.follows, repo.rankings, sportsSettings.settings, sportsClock) {
+                        events, follows, rankings, ss, now ->
+                    list.associate { row -> row.id to homeRowFallbackEvents(events, ss, row, now, follows, rankings) }
                 }
             }
         }
@@ -340,6 +341,7 @@ class HomeLiveRowsViewModel @Inject constructor(
 
     /** Home's On Demand rows, as Nuvio catalog rows (by row id). */
     fun setVodRows(rows: Map<String, com.nuvio.tv.domain.model.CatalogRow>) = homeRows.setVodRows(rows)
+    fun setSavedRows(rows: Map<String, com.nuvio.tv.domain.model.CatalogRow>) = homeRows.setSavedRows(rows)
 
     fun markFullscreenOpened() {
         session.returningFromFullscreen = true

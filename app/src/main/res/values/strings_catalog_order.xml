@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_order_show_disabled">Show disabled catalogs</string>
+    <plurals name="catalog_order_disabled_hidden">
+        <item quantity="one">%d catalog is turned off. Turn this on to bring it back.</item>
+        <item quantity="other">%d catalogs are turned off. Turn this on to bring one back.</item>
+    </plurals>
+    <plurals name="catalog_order_disabled_shown">
+        <item quantity="one">%d catalog is turned off. It\'s in the list below.</item>
+        <item quantity="other">%d catalogs are turned off. They\'re in the list below.</item>
+    </plurals>
+</resources>

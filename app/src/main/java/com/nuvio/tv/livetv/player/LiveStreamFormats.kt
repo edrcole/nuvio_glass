@@ -13,6 +13,62 @@ internal object LiveStreamFormats {
     /** Live channels whose link looks like HLS but sends plain TS: read as TS (until the app restarts). */
     val plainTs: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
+    /** Live channels whose ".ts" link answered with an HLS playlist: read as HLS (until the app restarts). */
+    val playlistAnswers: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /** A link ending ".ts". Some providers answer it with an HLS playlist all the same. */
+    fun isTsLink(url: String): Boolean = url.substringBefore('?').endsWith(".ts", ignoreCase = true)
+
+    /** A ".ts" link whose answer is still worth a look for a playlist. */
+    fun mayBePlaylist(key: String, url: String): Boolean = isTsLink(url) && key !in playlistAnswers && key !in plainTs
+
+    /** The link answered with a playlist. True once: it should be opened again, as HLS. */
+    fun takePlaylistAnswer(key: String, url: String): Boolean = mayBePlaylist(key, url) && playlistAnswers.add(key)
+
+    /** The format already known for this channel's link; null: as its address says. */
+    fun knownMime(key: String, url: String): String? = when {
+        key in plainTs -> MimeTypes.VIDEO_MP2T
+        key in playlistAnswers && isTsLink(url) -> MimeTypes.APPLICATION_M3U8
+        else -> null
+    }
+
+    /** Reading it as HLS (or as its address says) didn't work: plain TS from here on. */
+    fun readAsPlainTs(key: String) {
+        playlistAnswers -= key
+        plainTs += key
+    }
+
+    /** A playlist's direct links by stream id, read from storage (blocking). */
+    @Volatile var directLinks: (sourceId: String) -> Map<String, String> = { emptyMap() }
+    /** Playlists whose login links never played but whose direct links did (until the app restarts). */
+    private val directSources = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private class DirectTry(val sourceId: String, val link: String, val links: Map<String, String>)
+    @Volatile private var directTry: DirectTry? = null
+
+    /** The login link was refused or is missing: worth asking for the provider's own direct link. */
+    fun mayHaveDirect(channel: com.nuvio.tv.livetv.model.LiveChannel, playing: String, error: Throwable): Boolean {
+        if (channel.drm != null || channel.sourceId !in autoFormatSources()) return false
+        if (com.nuvio.tv.livetv.model.liveLinkForm(channel.url, playing) == null) return false
+        val status = generateSequence(error) { it.cause }
+            .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode ?: return false
+        return status in 400..499
+    }
+
+    /** The provider's direct link for this channel, or null. Reads storage: not on the main thread. */
+    fun directLinkFor(channel: com.nuvio.tv.livetv.model.LiveChannel): String? {
+        val id = com.nuvio.tv.livetv.model.liveStreamId(channel.url) ?: return null
+        val links = directLinks(channel.sourceId)
+        val link = links[id] ?: return null
+        directTry = DirectTry(channel.sourceId, link, links)
+        return link
+    }
+
+    /** The direct link in use was refused: the next start uses the login link again. */
+    fun directRefused(channel: com.nuvio.tv.livetv.model.LiveChannel, playing: String) {
+        if (com.nuvio.tv.livetv.model.liveLinkForm(channel.url, playing) == null) directSources.remove(channel.sourceId)
+    }
+
     /** Playlists on the automatic stream format: only their links may be rewritten. */
     @Volatile var autoFormatSources: () -> Set<String> = { emptySet() }
     /** How each playlist's live links really play, once one did (until the app restarts). */
@@ -21,6 +77,9 @@ internal object LiveStreamFormats {
     /** The channel's link, written the way its provider answers when that is known. */
     fun linkFor(channel: com.nuvio.tv.livetv.model.LiveChannel): String {
         if (channel.key in tsInstead) return tsLinkFor(channel.url) ?: channel.url
+        directSources[channel.sourceId]?.takeIf { channel.sourceId in autoFormatSources() }?.let { links ->
+            com.nuvio.tv.livetv.model.liveStreamId(channel.url)?.let(links::get)?.let { return it }
+        }
         val form = linkForms[channel.sourceId]?.takeIf { it.short } ?: return channel.url
         if (channel.sourceId !in autoFormatSources()) return channel.url
         return com.nuvio.tv.livetv.model.liveLinkAs(channel.url, form) ?: channel.url
@@ -29,7 +88,14 @@ internal object LiveStreamFormats {
     /** [playing] shows a picture: the first form that works for a playlist is kept for its other channels. */
     fun played(channel: com.nuvio.tv.livetv.model.LiveChannel, playing: String) {
         if (linkForms.containsKey(channel.sourceId)) return
-        com.nuvio.tv.livetv.model.liveLinkForm(channel.url, playing)?.let { linkForms[channel.sourceId] = it }
+        val form = com.nuvio.tv.livetv.model.liveLinkForm(channel.url, playing)
+        if (form != null) {
+            linkForms[channel.sourceId] = form
+            directSources.remove(channel.sourceId)
+        } else directTry?.takeIf { it.sourceId == channel.sourceId && it.link == playing }?.let {
+            directSources[it.sourceId] = it.links
+            directTry = null
+        }
     }
 
     /** Links still worth trying after [playing] was not found. */

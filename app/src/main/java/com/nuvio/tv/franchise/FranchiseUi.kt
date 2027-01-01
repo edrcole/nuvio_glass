@@ -1,5 +1,6 @@
 package com.nuvio.tv.franchise
 
+import androidx.compose.foundation.basicMarquee
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,9 +109,11 @@ internal fun DisplayText(
 @Composable
 internal fun BodyText(
     text: String, size: Int, modifier: Modifier = Modifier, color: Color = RoadColors.Muted, bold: Boolean = false,
-    align: TextAlign = TextAlign.Start, maxLines: Int = 1
+    align: TextAlign = TextAlign.Start, maxLines: Int = 1,
+    /** Slides a name that is too long for its line, while its card has the highlight. */
+    slides: Boolean = false
 ) = BasicText(
-    text, modifier,
+    text, if (slides) modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 700) else modifier,
     TextStyle(
         fontFamily = InterFamily, fontSize = size.t, color = color, lineHeight = (size * 1.4f * 2f / 3f).sp, textAlign = align,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, platformStyle = PlatformTextStyle(includeFontPadding = false)

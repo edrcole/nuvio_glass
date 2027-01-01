@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.addon
 
+import androidx.compose.ui.res.pluralStringResource
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -72,6 +73,10 @@ import com.nuvio.tv.ui.screens.settings.LocalSettingsPane
 import com.nuvio.tv.ui.screens.settings.SettingsToggleRow
 import com.nuvio.tv.ui.screens.settings.settingsSideEdge
 import kotlinx.coroutines.delay
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 @Composable
 fun CatalogOrderScreen(
@@ -91,6 +96,9 @@ fun CatalogOrderScreen(
             pinnedNoticeMessage = null
         }
     }
+
+    val launcherOrders = launcherOrdersRows()
+    androidx.compose.runtime.DisposableEffect(viewModel) { onDispose { viewModel.left() } }
 
     BackHandler(enabled = uiState.movingKey == null) {
         onBackPress()
@@ -146,13 +154,13 @@ fun CatalogOrderScreen(
             else -> {
                 val reorderScrollState = rememberScrollState()
                 val movingItem = uiState.movingKey?.let { movingKey ->
-                    uiState.items.firstOrNull { it.key == movingKey }
+                    uiState.visible.firstOrNull { it.key == movingKey }
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
                 TvReorderList(
-                    items = uiState.items,
+                    items = uiState.visible,
                     key = { it.key },
-                    canMove = { it.canMove && uiState.movingKey == null },
+                    canMove = { it.canMove && uiState.movingKey == null && !launcherOrders },
                     movingKey = uiState.movingKey,
                     onStartMove = viewModel::enterMoveMode,
                     onMoveBy = viewModel::moveDuringDrag,
@@ -171,6 +179,9 @@ fun CatalogOrderScreen(
                             followAddonsOrder = uiState.followAddonsOrder,
                             movingKey = uiState.movingKey,
                             onToggleFollowAddons = viewModel::toggleFollowAddonsOrder,
+                            disabledCount = uiState.disabledCount,
+                            showDisabled = uiState.showDisabled,
+                            onShowDisabled = viewModel::setShowDisabled,
                         )
                     },
                     useHeaderAwareBringIntoView = true,
@@ -239,25 +250,44 @@ fun CatalogOrderScreen(
     }
 }
 
+/** Home's rows are put in order by the launcher, so moving them here would do nothing. */
+@Composable
+private fun launcherOrdersRows(): Boolean =
+    com.nuvio.tv.launcher.LauncherSettings.state.collectAsState().value.arrangesRows
+
 @Composable
 private fun CatalogOrderHeader(
     followAddonsOrder: Boolean,
     movingKey: String?,
     onToggleFollowAddons: (Boolean) -> Unit,
+    disabledCount: Int = 0,
+    showDisabled: Boolean = false,
+    onShowDisabled: (Boolean) -> Unit = {},
 ) {
+    val launcherOrders = launcherOrdersRows()
+    val disabledLine = if (disabledCount == 0) "" else pluralStringResource(if (showDisabled) R.plurals.catalog_order_disabled_shown else R.plurals.catalog_order_disabled_hidden, disabledCount, disabledCount)
     // On the right side of Settings: a smaller title, and the switch in a box like any other.
     if (LocalSettingsPane.current != null) return Column(Modifier.fillMaxWidth().padding(bottom = NuvioTheme.spacing.sm)) {
         Text(stringResource(R.string.catalog_order_title), style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary)
         Text(
-            stringResource(R.string.catalog_order_subtitle), style = MaterialTheme.typography.bodySmall,
+            stringResource(if (launcherOrders) R.string.launcher_order_note else R.string.catalog_order_subtitle), style = MaterialTheme.typography.bodySmall,
             color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
         )
-        SettingsToggleRow(
+        if (!launcherOrders) SettingsToggleRow(
             title = stringResource(R.string.catalog_order_follow_addons),
             subtitle = stringResource(R.string.catalog_order_follow_addons_desc),
             checked = followAddonsOrder,
             onToggle = { if (movingKey == null) onToggleFollowAddons(!followAddonsOrder) }
         )
+        if (disabledCount > 0) {
+            if (!launcherOrders) Spacer(Modifier.height(NuvioTheme.spacing.sm))
+            SettingsToggleRow(
+                title = stringResource(R.string.catalog_order_show_disabled),
+                subtitle = disabledLine,
+                checked = showDisabled,
+                onToggle = { onShowDisabled(!showDisabled) }
+            )
+        }
     }
     Column(modifier = Modifier.fillMaxWidth()) {
     Text(
@@ -267,11 +297,24 @@ private fun CatalogOrderHeader(
     )
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
     Text(
-        text = stringResource(R.string.catalog_order_subtitle),
+        text = stringResource(if (launcherOrders) R.string.launcher_order_note else R.string.catalog_order_subtitle),
         style = MaterialTheme.typography.bodyMedium,
         color = NuvioTheme.colors.TextSecondary,
     )
     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+    if (!launcherOrders) HeaderSwitch(
+        stringResource(R.string.catalog_order_follow_addons), stringResource(R.string.catalog_order_follow_addons_desc), followAddonsOrder, movingKey == null
+    ) { onToggleFollowAddons(!followAddonsOrder) }
+    if (disabledCount > 0) {
+        if (!launcherOrders) Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
+        HeaderSwitch(stringResource(R.string.catalog_order_show_disabled), disabledLine, showDisabled, movingKey == null) { onShowDisabled(!showDisabled) }
+    }
+    Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+    }
+}
+
+@Composable
+private fun HeaderSwitch(title: String, line: String, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -279,25 +322,23 @@ private fun CatalogOrderHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.catalog_order_follow_addons),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
             )
             Text(
-                text = stringResource(R.string.catalog_order_follow_addons_desc),
+                text = line,
                 style = MaterialTheme.typography.bodySmall,
                 color = NuvioTheme.colors.TextSecondary,
             )
         }
         Surface(
             onClick = {
-                if (movingKey == null) {
-                    onToggleFollowAddons(!followAddonsOrder)
-                }
+                if (enabled) onToggle()
             },
             modifier = Modifier.semantics {
                 role = Role.Switch
-                toggleableState = if (followAddonsOrder) ToggleableState.On else ToggleableState.Off
+                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
             },
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
@@ -317,9 +358,9 @@ private fun CatalogOrderHeader(
                 contentAlignment = Alignment.Center
             ) {
                 Switch(
-                    checked = followAddonsOrder,
+                    checked = checked,
                     onCheckedChange = null,
-                    enabled = movingKey == null,
+                    enabled = enabled,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = NuvioTheme.colors.Secondary,
                         checkedTrackColor = NuvioTheme.colors.Secondary.copy(alpha = 0.3f)
@@ -327,8 +368,6 @@ private fun CatalogOrderHeader(
                 )
             }
         }
-    }
-    Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
     }
 }
 
@@ -384,6 +423,7 @@ private fun CatalogOrderCard(
                         com.nuvio.tv.livetv.home.HomeLiveRow.KIND_SPORTS -> stringResource(R.string.home_rows_type_sports)
                         com.nuvio.tv.livetv.home.HomeLiveRow.KIND_VOD -> stringResource(R.string.home_rows_type_vod)
                         com.nuvio.tv.livetv.home.HomeLiveRow.KIND_FRANCHISES -> stringResource(R.string.franchise_row_type)
+                        com.nuvio.tv.livetv.home.HomeLiveRow.KIND_FILES -> if (live.source == com.nuvio.tv.livetv.home.HomeLiveRow.FILES_HOME) stringResource(R.string.my_files_tab) else ""
                         else -> item.typeLabel.toDisplayTypeLabel()
                     }
                     Text(
@@ -392,10 +432,12 @@ private fun CatalogOrderCard(
                         color = if (item.isDisabled) NuvioTheme.colors.TextSecondary else NuvioTheme.colors.TextPrimary
                     )
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                    val subtitle = if (item.isPinnedToTop) {
+                    val subtitle = if (item.isPinnedToTop && !launcherOrdersRows()) {
                         "${item.addonName} • ${stringResource(R.string.catalog_order_pinned_to_top)}"
                     } else if (live?.kind == com.nuvio.tv.livetv.home.HomeLiveRow.KIND_FRANCHISES) {
                         stringResource(R.string.franchise_row_desc)
+                    } else if (live?.kind == com.nuvio.tv.livetv.home.HomeLiveRow.KIND_FILES) {
+                        stringResource(R.string.my_files_row_desc)
                     } else if (live != null) {
                         stringResource(
                             when (live.kind) {
@@ -472,24 +514,24 @@ private fun CatalogOrderCard(
                         )
                     }
                 }
-                if (item.isPinnedToTop) {
+                if (launcherOrdersRows()) Unit else if (item.isPinnedToTop) {
                     Button(
                         onClick = onPinnedMoveAttempt,
                         enabled = actionsEnabled,
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextSecondary,
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                            focusedContentColor = NuvioTheme.colors.Primary
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
                         ),
                         border = ButtonDefaults.border(
                             focusedBorder = Border(
                                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                shape = RoundButtonShape
                             ),
-                            focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundedCornerShape(NuvioTheme.radii.md))
+                            focusedDisabledBorder = tvReorderDisabledFocusBorder(RoundButtonShape)
                         ),
-                        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+                        shape = ButtonDefaults.shape(RoundButtonShape)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
@@ -509,10 +551,10 @@ private fun CatalogOrderCard(
                             )
                         } else {
                             ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextSecondary,
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                                focusedContentColor = NuvioTheme.colors.Primary
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
                             )
                         },
                         border = ButtonDefaults.border(

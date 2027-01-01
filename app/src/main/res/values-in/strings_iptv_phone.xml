@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">"Tambahkan ke TV Anda"</string>
     <string name="iptv_phone_instructions">"Isi ini lalu ketuk Kirim ke TV. Langsung muncul di TV Anda."</string>
     <string name="iptv_phone_what_to_add">"Yang ingin ditambahkan"</string>
-    <string name="iptv_phone_m3u_tab">"Tautan M3U"</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">"Hanya EPG"</string>
     <string name="iptv_phone_name_label">"Nama (opsional)"</string>
     <string name="iptv_phone_provider_placeholder">"Penyedia saya"</string>

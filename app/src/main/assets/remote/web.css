@@ -1,0 +1,8 @@
+/* A browser's own bars come and go, and an iPhone draws the page under its notch. */
+.screen { width:100%; height:100dvh }
+@supports not (height:100dvh) { .screen { height:100% } html,body { height:100% } }
+body { position:fixed; inset:0; overscroll-behavior:none; -webkit-user-select:none; -webkit-touch-callout:none }
+.page, .side .page { padding-top:env(safe-area-inset-top) }
+.kr.b, .shf, .ft { padding-bottom:max(24px,env(safe-area-inset-bottom)) }
+.mark { width:84px; height:84px; margin:0 auto 18px; display:block }
+input { font-size:max(16px,1em) }

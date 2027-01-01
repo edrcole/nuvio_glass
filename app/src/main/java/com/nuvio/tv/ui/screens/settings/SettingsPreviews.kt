@@ -199,7 +199,7 @@ private fun HomePreview(only: Boolean) {
     val colors = NuvioTheme.colors
     val ink = colors.TextPrimary
     SketchPreview {
-        val compactMenu = s.modernSidebarEnabled || s.selectedLayout == HomeLayout.MODERN && s.sidebarCollapsedByDefault
+        val compactMenu = s.nuvioOneHome || s.modernSidebarEnabled || s.selectedLayout == HomeLayout.MODERN && s.sidebarCollapsedByDefault
         val left = if (compactMenu) 24f else 50f
         val land = s.modernLandscapePostersEnabled && s.selectedLayout == HomeLayout.MODERN
         val base = s.posterCardWidthDp * 0.62f

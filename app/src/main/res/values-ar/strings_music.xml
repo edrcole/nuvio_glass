@@ -607,4 +607,8 @@
     <string name="music_settings_prefer_songs_detail">"عند ظهور فيديو موسيقي، شغّل نسخة الألبوم من الأغنية بدلًا منه. يبقى الفيديو متاحًا في المشغّل."</string>
     <string name="music_settings_hide_kids">"إخفاء موسيقى الأطفال"</string>
     <string name="music_settings_hide_kids_detail">"أبقِ أناشيد الأطفال وقنوات الأطفال خارج الرئيسية والخلطات والاقتراحات."</string>
+    <string name="music_video_own_sound">استخدام صوت الفيديو الموسيقي</string>
+    <string name="music_video_own_sound_detail">متزامن دائمًا مع الصورة. أوقفه للإبقاء على صوت الأغنية.</string>
+    <string name="music_video_sound_video">الصوت من الفيديو الموسيقي</string>
+    <string name="music_video_sound_song">الصوت من الأغنية</string>
 </resources>

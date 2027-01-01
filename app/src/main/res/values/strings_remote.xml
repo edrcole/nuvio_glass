@@ -208,7 +208,7 @@
     <string name="remote_action_none">Do nothing</string>
     <string name="remote_action_none_help">This press has no action in the selected screen.</string>
     <!-- Remote buttons settings section -->
-    <string name="remote_buttons_title">Remote buttons</string>
+    <string name="remote_buttons_title">Remote</string>
     <string name="remote_buttons_subtitle">What each button does on this TV. Pick where, then press OK on a button to change it.</string>
     <string name="remote_buttons_column_button">Button</string>
     <string name="remote_buttons_changed">Changed</string>
@@ -257,4 +257,9 @@
     <string name="remote_action_stop_playback_help">Stop what\'s playing and leave the player. Unlike Back, nothing keeps playing in the guide\'s preview.</string>
     <string name="remote_favorite_added">Added %1$s to Favorites</string>
     <string name="remote_favorite_removed">Removed %1$s from Favorites</string>
+    <string name="remote_action_next_backup">Next backup channel</string>
+    <string name="remote_action_next_backup_help">Switch to the next backup channel for this channel or game.</string>
+    <string name="remote_action_previous_backup">Previous backup channel</string>
+    <string name="remote_action_previous_backup_help">Switch to the previous backup channel for this channel or game.</string>
+    <string name="remote_backup_step">Backup %1$d of %2$d: %3$s</string>
 </resources>

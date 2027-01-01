@@ -516,9 +516,11 @@ class IecAudioTimestampClockTest {
     @Test
     fun sink_withoutATimestamp_matchesTheHeadClock() {
         val track = ScriptedIecAudioTrack()
+        // Without the silent filler, which the position leaves out on purpose.
         val sink = IecPassthroughAudioSink(
             sink = SilentSink(),
-            trackFactory = ReadyFactory(track)
+            trackFactory = ReadyFactory(track),
+            keepAliveEnabled = false
         )
         sink.configure(trueHdFormat(), 0, null)
         sink.play()

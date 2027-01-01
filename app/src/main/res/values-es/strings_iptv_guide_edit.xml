@@ -367,6 +367,8 @@
     <string name="iptv_tint_buttons_usual">Habitual</string>
     <string name="iptv_tint_buttons_none">Ninguno</string>
     <string name="iptv_tint_text">Títulos de programas</string>
+    <string name="iptv_tint_border">Borde del elemento resaltado</string>
+    <string name="iptv_tint_playing">Borde del canal que estás viendo</string>
     <string name="iptv_tint_name">Nombres y números de canal</string>
     <string name="iptv_tint_ocean">Océano</string>
     <string name="iptv_tint_forest">Bosque</string>

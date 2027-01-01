@@ -75,7 +75,9 @@ private val catalogKeysExcludedFromProfileSettingsBlob = setOf(
 )
 
 private val localOnlyLayoutProfileSettingsKeys = setOf(
-    "last_non_off_discover_location"
+    "last_non_off_discover_location",
+    // Older versions of the app don't know it, and would send the settings back without it.
+    "nuvio_one_home"
 )
 
 private val localOnlyPlayerProfileSettingsKeys = setOf(
@@ -96,6 +98,7 @@ private val localOnlyPlayerProfileSettingsKeys = setOf(
     "audio_amplification_db",
     "center_mix_level_db",
     "night_mode",
+    "even_volume",
     "persist_audio_amplification",
     "remember_audio_delay_per_device",
     "surround_format_mode",

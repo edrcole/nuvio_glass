@@ -54,10 +54,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.R
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.livetv.ui.LiveTextField
 import com.nuvio.tv.livetv.ui.TextInputDialog
@@ -77,6 +79,7 @@ import java.util.Locale
 fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val follows by viewModel.follows.collectAsStateWithLifecycle()
+    val rankings by viewModel.rankings.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val listingSourceLeagues by viewModel.listingSourceLeagues.collectAsStateWithLifecycle()
     val colors = NuvioTheme.colors
@@ -329,6 +332,16 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
                             SportsPill(uiText("Exclude titles…"), onClick = { showExclusions = true })
                         }
                         Spacer(Modifier.height(10.dp))
+                        if (SportsRankings.isRankedLeague(league.id)) {
+                            FollowRankChoices(
+                                followed = followed,
+                                top25Only = follows.isTop25Only(league.id),
+                                showUnavailable = follows.isTop25Only(league.id) &&
+                                    !SportsRankings.hasRankings(league.id, rankings),
+                                leagueName = league.name
+                            ) { top25 -> viewModel.repo.setTop25Only(league.id, top25) }
+                            Spacer(Modifier.height(10.dp))
+                        }
                         if (listingChoice) {
                             SportsListingSourceChoices(follows.listingSource(league.id)) { source ->
                                 viewModel.repo.updateFollows { it.withListingSource(league.id, source) }
@@ -434,6 +447,48 @@ internal fun ExcludedGuideTitlesDialog(
                 items(titles) { word -> SportsMenuRow(word) { selected = word } }
             }
             LaunchedEffect(Unit) { first.requestFocus() }
+        }
+    }
+}
+
+/** The college league's follow choice: All games or Top 25 only. */
+@Composable
+private fun FollowRankChoices(
+    followed: Boolean,
+    top25Only: Boolean,
+    showUnavailable: Boolean,
+    leagueName: String,
+    onSelect: (Boolean) -> Unit
+) {
+    Column {
+        LiveText(
+            stringResource(R.string.iptv_sports_games_on_my_sports),
+            color = NuvioTheme.colors.TextSecondary, size = 12.sp, weight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                false to stringResource(R.string.iptv_sports_follow_all_games),
+                true to stringResource(R.string.iptv_sports_follow_top25_only)
+            ).forEach { (top25, label) ->
+                val isSelected = followed && top25Only == top25
+                SportsPill(label, modifier = Modifier.semantics {
+                    role = Role.RadioButton
+                    selected = isSelected
+                }, selected = isSelected) { onSelect(top25) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        LiveText(
+            stringResource(R.string.iptv_sports_top25_only_help),
+            color = NuvioTheme.colors.TextSecondary, size = 13.sp, maxLines = 4
+        )
+        if (showUnavailable) {
+            Spacer(Modifier.height(6.dp))
+            LiveText(
+                stringResource(R.string.iptv_sports_rankings_unavailable, leagueName),
+                color = Color(0xFFFFD166), size = 12.sp, weight = FontWeight.Bold, maxLines = 3
+            )
         }
     }
 }

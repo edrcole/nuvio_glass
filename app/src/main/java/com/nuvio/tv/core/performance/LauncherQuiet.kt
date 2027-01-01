@@ -27,8 +27,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 private val KEY_ONLY_LAUNCHERS = setOf("com.spocky.projengmenu")
 
 /** True when something is switched on, and all of it is a known launcher. Anything unknown may be a screen reader. */
-internal fun onlyKnownLaunchers(packages: Collection<String>, exploresByTouch: Boolean): Boolean =
-    !exploresByTouch && packages.isNotEmpty() && packages.all { it in KEY_ONLY_LAUNCHERS }
+internal fun onlyKnownLaunchers(packages: Collection<String>, exploresByTouch: Boolean, own: String? = null): Boolean =
+    !exploresByTouch && packages.isNotEmpty() && packages.all { it in KEY_ONLY_LAUNCHERS || it == own }
 
 /** Packages in Android's "package/service:package/service" list. */
 internal fun servicePackages(list: String?): List<String> =
@@ -43,7 +43,7 @@ private fun onlyLaunchersNow(context: Context): Boolean = runCatching {
     val listed = servicePackages(
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
     )
-    onlyKnownLaunchers(running + listed, manager.isTouchExplorationEnabled)
+    onlyKnownLaunchers(running + listed, manager.isTouchExplorationEnabled, context.packageName)
 }.getOrDefault(false)
 
 /**

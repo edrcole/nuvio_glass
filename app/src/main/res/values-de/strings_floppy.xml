@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tracking_floppy_features_title">Floppy-Funktionen</string>
+    <string name="tracking_floppy_features_subtitle">Floppy-spezifische Einstellungen</string>
+    <string name="floppy_client_name">%1$s auf %2$s</string>
+    <string name="floppy_tracking_description">Sende, was du schaust, an deinen eigenen Floppy-Server</string>
+    <string name="floppy_connected_to">Mit %1$s verbunden</string>
+    <string name="floppy_connected_description">Die Wiedergabe dieses Profils wird an Floppy gesendet. Beendete Titel erscheinen in deinem Floppy-Verlauf.</string>
+    <string name="floppy_qr_description">QR-Code zur Freigabe dieses TVs in Floppy</string>
+    <string name="floppy_address_instruction">Gib die Adresse ein, unter der du Floppy im Browser öffnest.</string>
+    <string name="floppy_token_instruction">Öffne in Floppy Einstellungen, Integrationen, App-Tokens und erstelle ein Token für diesen TV.</string>
+    <string name="floppy_address_placeholder">Serveradresse, zum Beispiel 192.168.1.20:8000</string>
+    <string name="floppy_token_placeholder">App-Token</string>
+    <string name="floppy_http_notice">Diese Adresse verwendet http, daher ist der Datenverkehr nicht verschlüsselt. Das ist in deinem Heimnetzwerk in Ordnung; verwende https, wenn der Server aus dem Internet erreichbar ist.</string>
+    <string name="floppy_next">Weiter</string>
+    <string name="floppy_back">Zurück</string>
+    <string name="floppy_connect">Verbinden</string>
+    <string name="floppy_use_token">Stattdessen Token verwenden</string>
+    <string name="floppy_status_waiting">Warte auf Freigabe in Floppy...</string>
+    <string name="floppy_status_reconnect">Erneut verbinden</string>
+    <string name="floppy_disconnect_title">Floppy trennen?</string>
+    <string name="floppy_disconnect_subtitle">Keine Wiedergabe-Updates mehr von diesem Profil senden. Dein Floppy-Verlauf bleibt erhalten.</string>
+    <string name="floppy_error_address">Gib eine gültige Serveradresse ein.</string>
+    <string name="floppy_error_unreachable">Die Adresse ist nicht erreichbar. Prüfe Adresse und Netzwerk.</string>
+    <string name="floppy_error_not_floppy">Diese Adresse hat nicht wie ein Floppy-Server geantwortet.</string>
+    <string name="floppy_error_no_code_sign_in">Dieses Floppy ist zu alt für die Anmeldung per Code. Aktualisiere es oder verwende ein Token.</string>
+    <string name="floppy_error_rejected">Floppy hat dieses Token abgelehnt. Prüfe, ob es aktiv ist und auf diesem Server erstellt wurde.</string>
+    <string name="floppy_error_code_expired">Der Code ist abgelaufen. Drücke Weiter für einen neuen Code.</string>
+    <string name="floppy_error_denied">Die Anmeldung wurde in Floppy abgelehnt.</string>
+    <string name="floppy_error_revoked">Floppy akzeptiert diese Verbindung nicht mehr. Verbinde dich erneut.</string>
+    <string name="floppy_error_save">Die Verbindung konnte auf diesem Gerät nicht gespeichert werden.</string>
+    <string name="library_empty_floppy_title">Nichts in Floppy gespeichert</string>
+    <string name="library_empty_floppy_subtitle">Titel, die du in Floppy als Planning markierst, erscheinen hier.</string>
+</resources>

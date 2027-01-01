@@ -136,6 +136,41 @@ class LiveTvDownloadContentTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun `a server that only answers Android apps still gives its channels, and nothing never replaces them`() = runBlocking {
+        val directory = Files.createTempDirectory("m3u-agents").toFile()
+        try {
+            MockWebServer().use { server ->
+                val channels = "#EXTM3U\n#EXTINF:-1,One\nhttp://example.test/1.ts\n"
+                var open = true
+                server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                    override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                        MockResponse().setBody(if (open && request.getHeader("User-Agent").orEmpty().startsWith("okhttp/")) channels else "")
+                }
+                val repo = repository()
+                val file = directory.resolve("list.m3u")
+                val list = com.nuvio.tv.livetv.model.PlaylistSource(id = "p", name = "P", url = server.url("/live").toString())
+                assertTrue(downloadM3u(repo, list, file))
+                assertEquals(3, server.requestCount)
+                assertEquals(channels, readDecoded(repo, file))
+                // Remembered, so the next time it is asked that way straight away.
+                assertFalse(downloadM3u(repo, list.copy(fallbackUserAgent = LiveTvRepository.OKHTTP_UA), file))
+                assertEquals(4, server.requestCount)
+                open = false
+                for (agent in listOf("", "my-agent")) {
+                    try { downloadM3u(repo, list.copy(userAgent = agent), file); fail("An empty answer was saved") }
+                    catch (_: IllegalStateException) { }
+                    assertEquals(channels, readDecoded(repo, file))
+                }
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    private suspend fun downloadM3u(repo: LiveTvRepository, list: com.nuvio.tv.livetv.model.PlaylistSource, file: File): Boolean =
+        suspendCoroutineUninterceptedOrReturn { continuation ->
+            LiveTvRepository::class.java.declaredMethods.single { it.name == "downloadM3u" }.apply { isAccessible = true }
+                .invoke(repo, list, file, false, continuation)
+        }
+
     private fun repository() = LiveTvRepository(RuntimeEnvironment.getApplication(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
 
     private suspend fun download(repo: LiveTvRepository, url: String, file: File, full: Boolean = false): Boolean =

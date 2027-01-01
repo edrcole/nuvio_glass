@@ -16,6 +16,8 @@ class SurroundFormatResolverTest {
     private val nothingClaimed = DirectSupport(ac3 = false, eac3 = false, trueHd = false, dts = false, dtsHd = false)
     private val tvReportOverArc = DirectSupport(ac3 = true, eac3 = true, trueHd = true, dts = false, dtsHd = false)
 
+    private val noLossless = SurroundFormatResolver.SinkLossless(trueHd = false, dtsHd = false)
+
     private fun resolve(
         manualMode: Boolean = false,
         allowAc3: Boolean = true,
@@ -36,7 +38,8 @@ class SurroundFormatResolverTest {
         forceOpticalActive: Boolean = false,
         learnedDeniedGroups: Set<Group> = emptySet(),
         pcmProcessingWanted: Boolean = false,
-        livePcmProcessingActive: Boolean = false
+        livePcmProcessingActive: Boolean = false,
+        sinkLossless: SurroundFormatResolver.SinkLossless? = null
     ): Resolution = SurroundFormatResolver.resolve(
         manualMode = manualMode,
         allowAc3 = allowAc3,
@@ -57,7 +60,8 @@ class SurroundFormatResolverTest {
         forceOpticalActive = forceOpticalActive,
         learnedDeniedGroups = learnedDeniedGroups,
         pcmProcessingWanted = pcmProcessingWanted,
-        livePcmProcessingActive = livePcmProcessingActive
+        livePcmProcessingActive = livePcmProcessingActive,
+        sinkLossless = sinkLossless
     )
 
     private fun planned(r: Resolution): Set<String> = DeniedTranscodePlanner.effectiveTranscodeMimes(
@@ -280,7 +284,8 @@ class SurroundFormatResolverTest {
         val r = resolve(
             direct = allClaimed.copy(trueHd = false),
             rawMaxPcmChannels = 8,
-            routeIsHdmiArc = true
+            routeIsHdmiArc = true,
+            sinkLossless = noLossless
         )
         assertTrue(r.transcodePreferred)
         assertEquals(2, r.inferredChannelTarget)
@@ -290,8 +295,25 @@ class SurroundFormatResolverTest {
     }
 
     @Test
-    fun arcRoute_deniesTrueHd_evenWhenTheProbeClaimsIt() {
-        val r = resolve(direct = allClaimed, rawMaxPcmChannels = 8, routeIsHdmiArc = true)
+    fun arcRoute_allowsLossless_whenTheDeviceClaimsItAndNothingSaysOtherwise() {
+        for (sink in listOf(null, SurroundFormatResolver.SinkLossless(trueHd = true, dtsHd = true))) {
+            val r = resolve(direct = allClaimed, rawMaxPcmChannels = 8, routeIsHdmiArc = true, sinkLossless = sink)
+            assertFalse(r.policy.deniesPassthrough(MimeTypes.AUDIO_TRUEHD))
+            assertFalse(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS_HD))
+            assertFalse(r.transcodePreferred)
+            assertNull(r.inferredChannelTarget)
+        }
+    }
+
+    @Test
+    fun arcRoute_stillHonorsALearnedDenial() {
+        val r = resolve(direct = allClaimed, routeIsHdmiArc = true, learnedDeniedGroups = setOf(Group.TRUEHD))
+        assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_TRUEHD))
+    }
+
+    @Test
+    fun arcRoute_deniesTrueHd_whenTheSoundSystemDoesNotListIt() {
+        val r = resolve(direct = allClaimed, rawMaxPcmChannels = 8, routeIsHdmiArc = true, sinkLossless = noLossless)
         assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_TRUEHD))
         assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS_HD))
         assertFalse(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS))
@@ -302,7 +324,7 @@ class SurroundFormatResolverTest {
 
     @Test
     fun arcRoute_tvReportFromAUser_convertsToAc3InsteadOfSixChannelPcm() {
-        val r = resolve(direct = tvReportOverArc, rawMaxPcmChannels = 6, routeIsHdmiArc = true)
+        val r = resolve(direct = tvReportOverArc, rawMaxPcmChannels = 6, routeIsHdmiArc = true, sinkLossless = noLossless)
         assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_TRUEHD))
         assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS))
         assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS_HD))
@@ -322,7 +344,7 @@ class SurroundFormatResolverTest {
 
     @Test
     fun arcRoute_keepsDtsCorePassthrough_whenTheProbeAllowsDtsButNotDtsHd() {
-        val r = resolve(direct = tvReportOverArc.copy(dts = true), rawMaxPcmChannels = 6, routeIsHdmiArc = true)
+        val r = resolve(direct = tvReportOverArc.copy(dts = true), rawMaxPcmChannels = 6, routeIsHdmiArc = true, sinkLossless = noLossless)
         assertFalse(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS))
         assertFalse(r.policy.deniesPassthrough(MimeTypes.AUDIO_DTS_HD))
         assertTrue(r.policy.deniesPassthrough(MimeTypes.AUDIO_TRUEHD))

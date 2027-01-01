@@ -1,7 +1,9 @@
 package com.nuvio.tv.livetv.community
 
 import androidx.compose.runtime.Immutable
+import com.nuvio.tv.franchise.RoadLanguage
 import com.nuvio.tv.franchise.RoadMap
+import com.nuvio.tv.franchise.RoadNames
 import com.nuvio.tv.franchise.RoadShareException
 import com.nuvio.tv.franchise.RoadShareJson
 import com.nuvio.tv.franchise.RoadShareService
@@ -25,12 +27,30 @@ data class ChannelCard(
     /** Its first titles' IMDb ids and names. */
     val pics: List<Pair<String, String>>, val main: MainTime?,
     /** Why it is in the spotlight: new, worth finding or popular. */
-    val why: Int? = null
+    val why: Int? = null,
+    /** The language its name is written in, when it is known. */
+    val lang: String? = null,
+    /** Its name in the viewer's language, when the service has made one. */
+    val local: String? = null
 )
+
+/** [c] with the official names of what it plays, and its own name in the viewer's language. */
+internal fun RoadNames.of(c: ChannelCard): ChannelCard {
+    val name = if (c.lang == RoadLanguage.current) c.name else titled(c.name, c.pics) ?: c.local ?: c.name
+    val pics = c.pics.map { (id, t) -> id to title(id, t) }
+    val main = c.main?.let { m -> c.pics.indexOfFirst { it.second == m.title }.let { if (it < 0) m else m.copy(title = pics[it].second) } }
+    return if (name == c.name && pics == c.pics && main == c.main) c else c.copy(name = name.take(ChannelPack.MAX_NAME), pics = pics, main = main)
+}
+
+/** [pack] with the official names of what it plays. */
+internal fun RoadNames.of(pack: ChannelPack): ChannelPack = pack.copy(titles = pack.titles.map { it.copy(title = title(it.imdb, it.title)) })
 
 /** One page of a list, and this week's spotlight when it was asked for. */
 @Immutable
-data class Listing<T>(val items: List<T> = emptyList(), val spot: List<T> = emptyList(), val more: Boolean = false, val loading: Boolean = true, val failed: Boolean = false)
+data class Listing<T>(val items: List<T> = emptyList(), val spot: List<T> = emptyList(), val more: Boolean = false, val loading: Boolean = true, val failed: Boolean = false,
+    /** How many there are in each language. Empty when the service doesn't say. */
+    val langs: Map<String, Int> = emptyMap()
+)
 
 /** Something this account shared. */
 @Immutable
@@ -51,12 +71,13 @@ internal object CommunityJson {
             shows = o.getInt("shows"), movies = o.getInt("movies"), videos = o.getInt("videos"),
             pics = o.getJSONArray("pics").let { a -> (0 until minOf(a.length(), 4)).map { i -> a.getJSONArray(i).let { it.getString(0).also { id -> require(ChannelPack.isImdb(id)) } to it.getString(1) } } },
             main = o.optJSONObject("main")?.let { m -> MainTime(m.optString("title"), m.getInt("at"), m.getJSONArray("days").let { d -> (0 until d.length()).map(d::getInt) }.toSet()) },
-            why = if (o.has("why")) o.getInt("why") else null
+            why = if (o.has("why")) o.getInt("why") else null, lang = RoadLanguage.parse(o.opt("lang")), local = o.optString("title").ifBlank { null }?.take(80)
         )
     }.getOrNull()
 
     fun <T : Any> listing(o: JSONObject, key: String, card: (JSONObject) -> T?): Listing<T> = Listing(
-        o.optJSONArray(key)?.objects().orEmpty().mapNotNull(card), o.optJSONArray("spot")?.objects().orEmpty().mapNotNull(card), o.optBoolean("more"), loading = false
+        o.optJSONArray(key)?.objects().orEmpty().mapNotNull(card), o.optJSONArray("spot")?.objects().orEmpty().mapNotNull(card), o.optBoolean("more"), loading = false,
+        langs = o.optJSONObject("langs")?.let { l -> l.keys().asSequence().filter { RoadLanguage.parse(it) != null }.associateWith(l::optInt).filterValues { it > 0 } }.orEmpty()
     )
 
     fun me(o: JSONObject): CommunityMe {
@@ -79,16 +100,24 @@ class CommunityService @Inject constructor(private val share: RoadShareService) 
     val account: String? get() = share.account
 
     /** [with] is an IMDb id: only the channels that have that title. */
-    suspend fun channels(top: Boolean, page: Int = 0, with: String? = null): Listing<ChannelCard> =
-        CommunityJson.listing(share.call("GET", "/v1/channels?${query(top, page)}${if (with != null) "&with=$with" else if (page == 0) "&spot=1" else ""}"), "channels", CommunityJson::card)
+    suspend fun channels(top: Boolean, page: Int = 0, with: String? = null, only: String? = null): Listing<ChannelCard> =
+        CommunityJson.listing(share.call("GET", "/v1/channels?${query(top, page, only)}${if (with != null) "&with=$with" else if (page == 0) "&spot=1" else ""}"), "channels", CommunityJson::card)
 
-    suspend fun maps(top: Boolean, page: Int = 0): Listing<SharedCard> =
-        CommunityJson.listing(share.call("GET", "/v1/maps?${query(top, page)}${if (page == 0) "&spot=1" else ""}"), "maps", RoadShareJson::card)
+    suspend fun maps(top: Boolean, page: Int = 0, only: String? = null): Listing<SharedCard> =
+        CommunityJson.listing(share.call("GET", "/v1/maps?${query(top, page, only)}${if (page == 0) "&spot=1" else ""}"), "maps", RoadShareJson::card)
 
-    private fun query(top: Boolean, page: Int) = "sort=${if (top) "top" else "new"}&page=$page"
+    /** Every road map with what it can be found by. Null when the service can't say yet. */
+    internal suspend fun finder(): RoadFinder? = try {
+        RoadFinder.parse(share.call("GET", "/v1/maps/all?lang=${RoadLanguage.current}"))
+    } catch (e: RoadShareException) {
+        if (e.code == 404) null else throw e
+    }
+
+    /** The viewer's own language comes first; with [only], nothing else comes at all. */
+    private fun query(top: Boolean, page: Int, only: String?) = "sort=${if (top) "top" else "new"}&page=$page&lang=${RoadLanguage.current}${if (only != null) "&only=$only" else ""}"
 
     suspend fun channel(id: String): Pair<ChannelCard, ChannelPack> {
-        val o = share.call("GET", "/v1/channels/$id")
+        val o = share.call("GET", "/v1/channels/$id?to=${RoadLanguage.current}")
         val card = CommunityJson.card(o)
         val pack = o.optJSONObject("pack")?.let(ChannelPack::parse)
         return if (card == null || pack == null) throw RoadShareException(0, null) else card to pack
@@ -108,7 +137,7 @@ class CommunityService @Inject constructor(private val share: RoadShareService) 
     suspend fun send(def: CustomChannelDef, by: String): ChannelShare {
         val me = account ?: throw RoadShareException(401, null)
         val pack = ChannelPack.of(def).first ?: throw RoadShareException(0, null)
-        val body = JSONObject().put("pack", pack.toJson()).put("by", by)
+        val body = JSONObject().put("pack", pack.toJson()).put("by", by).put("lang", RoadLanguage.current)
         val old = def.share?.takeIf { it.account == me }
         if (old != null) try {
             share.call("PUT", "/v1/channels/${old.id}", body, signed = true)

@@ -291,7 +291,7 @@ private fun PanelHeader(game: SportsEvent, sport: Sport?, hideScores: Boolean) {
                     modifier = Modifier.padding(horizontal = 10.dp))
             }
             if (i == 0) { TeamLogo(s.team, 30.dp); Spacer(Modifier.width(8.dp)) }
-            LiveText(s.team.name, color = Color.White, size = 16.sp, weight = FontWeight.ExtraBold,
+            LiveText(s.rankedName(), color = Color.White, size = 16.sp, weight = FontWeight.ExtraBold,
                 modifier = Modifier.widthIn(max = 150.dp))
             if (i == 1) { Spacer(Modifier.width(8.dp)); TeamLogo(s.team, 30.dp) }
         }

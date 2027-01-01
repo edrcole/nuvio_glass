@@ -28,6 +28,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.debrid.DirectDebridStreamFilter
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.PlayBest
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
@@ -40,8 +41,10 @@ import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.StreamLinkCacheDataStore
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.domain.model.StreamBadge
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.enabledAddons
+import com.nuvio.tv.ui.components.StreamBadgeChips
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.StreamRepository
 import com.nuvio.tv.livetv.ondemand.OnDemandStreams
@@ -79,7 +82,15 @@ internal data class BestSourceTarget(
 sealed interface DetailBestSource {
     data object Searching : DetailBestSource
     /** [settled] once every add-on has answered; until then a better one may still turn up. */
-    data class Found(val detail: String?, val addon: String, val settled: Boolean) : DetailBestSource
+    data class Found(
+        val detail: String?,
+        val addon: String,
+        val settled: Boolean,
+        /** The same badges the source list shows. With any, they take the place of [detail]. */
+        val badges: List<StreamBadge> = emptyList(),
+        val sizeBytes: Long? = null,
+        val instant: Boolean = false
+    ) : DetailBestSource
     /** Play goes on with the link used last time ("Reuse last link" is on). */
     data class LastLink(val name: String) : DetailBestSource
     data object Nothing : DetailBestSource
@@ -97,7 +108,8 @@ internal class DetailBestSourceViewModel @Inject constructor(
     private val playerSettingsDataStore: PlayerSettingsDataStore,
     private val streamLinkCacheDataStore: StreamLinkCacheDataStore,
     private val usenetSourceSettings: UsenetSourceSettings,
-    private val serverStreams: ServerStreams
+    private val serverStreams: ServerStreams,
+    private val streamBadges: com.nuvio.tv.core.streams.StreamBadgePresentation
 ) : ViewModel() {
     private val _line = MutableStateFlow<DetailBestSource?>(null)
     /** Null while the option is off or this title has no line. */
@@ -187,7 +199,12 @@ internal class DetailBestSourceViewModel @Inject constructor(
         )
         val streams = found
         val next = withContext(Dispatchers.Default) {
-            PlayBest.pick(streams, choices)?.let { DetailBestSource.Found(bestMatchDetail(it), it.addonName, settled) }
+            PlayBest.pick(streams, choices)?.let {
+                DetailBestSource.Found(
+                    bestMatchDetail(it, withAudio = true), it.addonName, settled,
+                    streamBadges.badgesOf(it), it.behaviorHints?.videoSize, DirectDebridStreamFilter.isInstantCandidate(it)
+                )
+            }
         }
         if (this.target != target) return
         _line.value = next ?: if (settled) DetailBestSource.Nothing else DetailBestSource.Searching
@@ -235,12 +252,14 @@ internal fun rememberDetailBestSource(meta: Meta, heroVideo: Video?, playable: B
 /** One line of fixed height, so the page doesn't move while sources come in. */
 @Composable
 internal fun DetailBestSourceLine(source: DetailBestSource, modifier: Modifier = Modifier) {
+    val found = source as? DetailBestSource.Found
+    val badges = found?.badges.orEmpty()
     val text = when (source) {
         DetailBestSource.Searching -> stringResource(R.string.detail_best_searching)
         DetailBestSource.Nothing -> stringResource(R.string.detail_best_none)
         is DetailBestSource.LastLink -> stringResource(R.string.detail_best_last_link, source.name)
         is DetailBestSource.Found -> {
-            val what = listOfNotNull(source.detail, source.addon.takeIf { it.isNotBlank() }).joinToString(" \u00b7 ")
+            val what = listOfNotNull(if (badges.isEmpty()) source.detail else "Instant".takeIf { source.instant }, source.addon.takeIf { it.isNotBlank() }).joinToString(" \u00b7 ")
             stringResource(if (source.settled) R.string.detail_best_found else R.string.detail_best_so_far, what)
         }
     }
@@ -249,7 +268,7 @@ internal fun DetailBestSourceLine(source: DetailBestSource, modifier: Modifier =
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if ((source as? DetailBestSource.Found)?.settled == true) {
+        if (found?.settled == true) {
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = null,
@@ -264,6 +283,7 @@ internal fun DetailBestSourceLine(source: DetailBestSource, modifier: Modifier =
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (badges.isNotEmpty()) StreamBadgeChips(badges, found?.sizeBytes, showFileSizeBadge = true, modifier = Modifier.weight(1f))
     }
 }
 

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.R
+import com.nuvio.tv.franchise.RoadLanguage
 import com.nuvio.tv.franchise.ShareStatus
 import com.nuvio.tv.livetv.studio.StudioButton
 import com.nuvio.tv.livetv.studio.StudioDialog
@@ -52,6 +53,7 @@ import com.nuvio.tv.livetv.studio.StudioHint
 import com.nuvio.tv.livetv.studio.StudioIcon
 import com.nuvio.tv.livetv.studio.StudioList
 import com.nuvio.tv.livetv.studio.StudioRow
+import com.nuvio.tv.livetv.studio.StudioTick
 import com.nuvio.tv.livetv.studio.entersOn
 import com.nuvio.tv.livetv.studio.minuteText
 import com.nuvio.tv.livetv.studio.slotColor
@@ -60,15 +62,14 @@ import com.nuvio.tv.livetv.ui.LocalLiveSolidHighlight
 import com.nuvio.tv.livetv.ui.TextInputDialog
 import com.nuvio.tv.livetv.ui.focusedTextColor
 import com.nuvio.tv.livetv.ui.guideSurface
-import com.nuvio.tv.livetv.ui.guideSurfaceVariant
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /** One shared channel: what it is and what can be done with it, beside a day of it and everything it plays. */
 @Composable
 internal fun ColumnScope.ChannelPage(vm: CommunityViewModel, actions: CommunityActions, use24h: Boolean) {
     val s = vm.s
-    val c = vm.card ?: return
-    val pack = vm.pack
+    val c = vm.card?.let { remember(it, vm.names) { vm.names.of(it) } } ?: return
+    val pack = vm.pack?.let { remember(it, vm.names) { vm.names.of(it) } }
     val copy = vm.copyOf(c.id)
     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
         Column(Modifier.width(290.dp).fillMaxHeight()) {
@@ -99,12 +100,11 @@ internal fun ColumnScope.ChannelPage(vm: CommunityViewModel, actions: CommunityA
             }
             if (pack.slots.isNotEmpty()) {
                 val picked = remember { FocusRequester() }
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).entersOn(picked), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).entersOn(picked), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     (0..6).forEach { d ->
                         val on = vm.day == d
                         StudioButton(
-                            s, "day-$d", dayName(d), Modifier.weight(1f).then(if (on) Modifier.focusRequester(picked) else Modifier), idle = if (on) guideSurfaceVariant() else Color.Transparent,
-                            idleText = if (on) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary, edge = on, onFocus = { vm.day = d }
+                            s, "day-$d", dayName(d), Modifier.weight(1f).then(if (on) Modifier.focusRequester(picked) else Modifier), on = on, compact = true, onFocus = { vm.day = d }
                         ) { vm.day = d }
                     }
                 }
@@ -168,6 +168,31 @@ private fun DayStrip(pack: ChannelPack, day: Int, use24h: Boolean) {
 
 // ------------------------------------------------------------------ windows
 
+/** Under its button: every language something is written in, your own first. */
+@Composable
+private fun LanguageMenu(vm: CommunityViewModel) = androidx.compose.ui.window.Dialog(
+    vm::closeWindow, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+) {
+    val s = vm.s
+    val mine = RoadLanguage.current
+    val counts = vm.languages
+    val codes = listOf(mine) + (counts.keys - mine).sortedBy(RoadLanguage::ownName)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f))) {
+        com.nuvio.tv.ui.scale.SectionScaleHost(com.nuvio.tv.domain.model.SectionScales.LIVE_TV) {
+            Column(Modifier.align(Alignment.TopEnd).padding(end = 38.dp, top = 62.dp, bottom = 30.dp).width(270.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF18181B)).padding(9.dp)) {
+                StudioList(s, listOf("l-") + codes.map { "l-$it" }) {
+                    item("l-") { StudioRow(s, "l-", stringResource(R.string.community_all_languages), lead = { StudioTick(vm.only == null, it, round = true) }) { vm.pickLanguage(null) } }
+                    items(codes.size, key = { codes[it] }) { i ->
+                        val l = codes[i]
+                        val name = RoadLanguage.ownName(l)
+                        StudioRow(s, "l-$l", if (l == mine) stringResource(R.string.community_lang_yours, name) else name, value = numberText(counts[l] ?: 0), lead = { StudioTick(vm.only == l, it, round = true) }) { vm.pickLanguage(l) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun CommunityWindows(vm: CommunityViewModel, actions: CommunityActions, use24h: Boolean) {
     val s = vm.s
@@ -180,6 +205,8 @@ internal fun CommunityWindows(vm: CommunityViewModel, actions: CommunityActions,
             listOf(R.string.community_report_name, R.string.community_report_shows, R.string.community_report_ad).forEachIndexed { i, label -> StudioRow(s, "report-$i", stringResource(label)) { vm.report(i) } }
             StudioRow(s, "close", stringResource(R.string.community_cancel)) { vm.closeWindow() }
         }
+        CommunityWindow.Language -> LanguageMenu(vm)
+        CommunityWindow.Filters -> FiltersPanel(vm)
         CommunityWindow.SignIn -> StudioDialog(stringResource(R.string.community_signin_like), stringResource(R.string.community_signin_like_line), vm::closeWindow) {
             StudioRow(s, "signin-yes", stringResource(R.string.community_signin)) { vm.closeWindow(); actions.signIn() }
             StudioRow(s, "close", stringResource(R.string.community_not_now)) { vm.closeWindow() }

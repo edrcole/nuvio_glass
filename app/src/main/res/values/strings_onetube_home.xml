@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onetube_row_continue">Continue watching</string>
+    <string name="onetube_row_suggested">Suggested for you</string>
+    <string name="onetube_row_because">Because you watched %1$s</string>
+    <string name="onetube_row_more_from">More from %1$s</string>
+    <string name="onetube_without_account">Use without an account</string>
+    <string name="onetube_without_account_sub">Home will follow what you watch on this TV. Subscriptions and playlists are kept on this TV too.</string>
+    <string name="onetube_new_code">Get a new code</string>
+    <string name="onetube_preview_side">Preview side</string>
+    <string name="onetube_preview_side_sub">Where the preview sits on Home. The title takes the other side.</string>
+    <string name="onetube_side_left">Left</string>
+    <string name="onetube_side_right">Right</string>
+    <string name="onetube_shorts_view">Shorts view</string>
+    <string name="onetube_shorts_view_sub">Full screen fills the height of the TV. Window keeps the tabs in view.</string>
+    <string name="onetube_shorts_window">Window</string>
+    <string name="onetube_full_screen">Full screen</string>
+    <string name="onetube_exit_full_screen">Exit</string>
+    <string name="onetube_clear_history">Clear watch history on this TV</string>
+    <string name="onetube_clear_history_sub">Forgets what this profile watched in OneTube here. Your account is not changed.</string>
+    <string name="onetube_watch_later">Watch later</string>
+    <string name="onetube_local_channels_empty">Subscribe to a channel and its new videos show up here. No account needed. You can also sign in to see your YouTube subscriptions.</string>
+    <string name="onetube_local_playlists_empty">Save a video to a playlist and it shows up here. No account needed. You can also sign in to see your YouTube playlists.</string>
+</resources>

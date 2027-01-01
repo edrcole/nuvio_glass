@@ -1,5 +1,8 @@
 package com.nuvio.tv.franchise
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.Icons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -234,13 +237,14 @@ internal const val CARD_H = 258f
 /** A road map's poster, to press. */
 @Composable
 internal fun RoadCard(
-    code: String, name: String, accent: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", made: Boolean = false, onOk: () -> Unit
+    code: String, name: String, accent: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", made: Boolean = false,
+    counts: (@Composable () -> Unit)? = null, onOk: () -> Unit
 ) = RoadSpot(code, label = listOfNotNull(name, tag?.first, by, line).joinToString(", "), onOk = onOk) { on ->
     Box(Modifier.size(CARD_W.u, CARD_H.u).graphicsLayer { val s = if (on) 1.04f else 1f; scaleX = s; scaleY = s }.focusRing(on, 6f)) {
         // The same poster as everywhere else, drawn a little smaller so a row holds more.
         val density = LocalDensity.current
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.u)).background(RoadColors.Ink3)) {
-            CompositionLocalProvider(LocalDensity provides Density(density.density * CARD_W / COVER_W, density.fontScale)) { RoadCover(name, accent, emblem, line, logo, share, by, tag, packId, made) }
+            CompositionLocalProvider(LocalDensity provides Density(density.density * CARD_W / COVER_W, density.fontScale)) { RoadCover(name, accent, emblem, line, logo, share, by, tag, packId, made, counts = counts) }
         }
     }
 }
@@ -276,4 +280,37 @@ internal fun titlesText(n: Int) = pluralStringResource(R.plurals.franchise_title
 internal fun StopPoster(s: RoadItem.Stop, repo: FranchiseRepository, modifier: Modifier) {
     val node = remember(s) { s.node() }
     Box(modifier.background(RoadColors.Ink3)) { RoadImage(artOf(node, "poster"), Modifier.fillMaxSize(), fallback = { repo.images(node)?.posterUrl }) }
+}
+
+/** An order's name: its own, or what the app calls it. */
+@Composable
+internal fun orderName(kind: OrderKind, own: String = ""): String = when (kind) {
+    OrderKind.RELEASE -> stringResource(R.string.road_order_release)
+    OrderKind.STORY -> stringResource(R.string.road_order_story)
+    OrderKind.SHORT -> stringResource(R.string.road_order_short)
+    OrderKind.OWN -> if (own.isBlank()) stringResource(R.string.road_order_own) else if (own == OrderKind.OWN.title) stringResource(R.string.road_order_default) else own
+}
+
+/** A route's name. The app's own road maps say theirs; the others have one of the orders everybody can use. */
+@Composable
+internal fun routeName(pack: FranchisePack, r: FranchiseRoute): String = if (pack.origin == RoadOrigin.APP) r.name else orderName(OrderKind.of(r.id), r.name)
+
+@Composable
+internal fun OrderTab(code: String, text: String, shown: Boolean, marked: Boolean = false, auto: Boolean = false, enabled: Boolean = true, onFocus: () -> Unit = {}, onOk: () -> Unit) =
+    RoadSpot(code, enabled = enabled, label = text, selected = shown, onFocus = onFocus, onOk = onOk) { on ->
+        val ink = if (shown) RoadColors.Ink else if (enabled) RoadColors.Text else RoadColors.Muted
+        Row(
+            Modifier.height(44.u).focusRing(on, 22f, gap = 2f).background(if (shown) RoadColors.Text else RoadColors.Ink3, CircleShape)
+                .border(if (marked) 2.u else 1.u, if (marked || shown) RoadColors.Text else RoadColors.LineStrong, CircleShape).padding(horizontal = 18.u),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u)
+        ) {
+            if (auto) androidx.tv.material3.Icon(Icons.Default.Autorenew, null, Modifier.size(18.u), tint = ink)
+            BodyText(text, 17, color = ink, bold = true)
+        }
+    }
+
+/** Every order of a road map to look at; nothing when there is only one. */
+@Composable
+internal fun OrderTabs(names: List<String>, shown: Int, modifier: Modifier = Modifier, onShow: (Int) -> Unit) {
+    if (names.size > 1) Row(modifier.focusGroup(), Arrangement.spacedBy(12.u)) { names.forEachIndexed { i, n -> OrderTab("oo:$i", n, i == shown) { onShow(i) } } }
 }

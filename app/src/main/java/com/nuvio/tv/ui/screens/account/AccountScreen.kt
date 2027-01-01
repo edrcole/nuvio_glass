@@ -52,6 +52,11 @@ import androidx.tv.material3.Text
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.AuthState
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 private const val SHOW_SYNC_CODE_FEATURES = false
 
@@ -210,12 +215,13 @@ private fun AccountActionCard(
     Button(
         onClick = onClick,
         colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground,
+            containerColor = buttonGray(),
             contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.TextPrimary
+            focusedContainerColor = buttonFocusFill(),
+            focusedContentColor = buttonFocusInk()
         ),
-        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+        shape = ButtonDefaults.shape(RoundButtonShape),
+        border = buttonBorder()
     ) {
         Row(
             modifier = Modifier

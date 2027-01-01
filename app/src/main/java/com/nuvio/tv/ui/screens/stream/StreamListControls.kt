@@ -53,6 +53,8 @@ import com.nuvio.tv.livetv.sports.SportsMenuRow
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.launch
+import com.nuvio.tv.ui.theme.pillContent
+import com.nuvio.tv.ui.theme.pillControl
 
 /**
  * Sort and Filters icon buttons, in line with the resume pill at the top right of the sources card.
@@ -364,7 +366,7 @@ private fun IconControl(
  * One line for the Play best button after the title: the top pick's resolution, codec, HDR, Instant and size,
  * like "1080p · AVC · HDR10 · Instant · 11.7 GB". Null when the link has none of these.
  */
-fun bestMatchDetail(stream: com.nuvio.tv.domain.model.Stream): String? {
+fun bestMatchDetail(stream: com.nuvio.tv.domain.model.Stream, withAudio: Boolean = false): String? {
     val facts = com.nuvio.tv.core.debrid.DirectDebridStreamFilter.factsFor(
         stream,
         com.nuvio.tv.core.player.QualityRules.DEFAULT
@@ -385,6 +387,13 @@ fun bestMatchDetail(stream: com.nuvio.tv.domain.model.Stream): String? {
     com.nuvio.tv.domain.model.DebridStreamVisualTag.defaultOrder
         .firstOrNull { it in facts.visualTags && it in hdrTags }
         ?.let { parts += it.label }
+    if (withAudio) {
+        val sound = com.nuvio.tv.domain.model.DebridStreamAudioTag.defaultOrder
+            .firstOrNull { it in facts.audioTags && it != com.nuvio.tv.domain.model.DebridStreamAudioTag.UNKNOWN }?.label
+        val speakers = com.nuvio.tv.domain.model.DebridStreamAudioChannel.defaultOrder
+            .firstOrNull { it in facts.audioChannels && it != com.nuvio.tv.domain.model.DebridStreamAudioChannel.UNKNOWN }?.label
+        listOfNotNull(sound, speakers).joinToString(" ").ifBlank { null }?.let { parts += it }
+    }
     if (com.nuvio.tv.core.debrid.DirectDebridStreamFilter.isInstantCandidate(stream)) parts += "Instant"
     // Same unit as the card size badge (StreamBadgeChips): binary GB, so both lines show the same number.
     facts.size?.let { parts += String.format(java.util.Locale.US, "%.1f GB", it / (1024.0 * 1024.0 * 1024.0)) }
@@ -399,13 +408,7 @@ private fun PlayBestButton(enabled: Boolean, detail: String?, onClick: () -> Uni
         modifier = Modifier
             .height(36.dp)
             .alpha(if (enabled) 1f else 0.4f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Color.White else Color.White.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(18.dp)
-            )
+            .pillControl(focused)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -418,13 +421,13 @@ private fun PlayBestButton(enabled: Boolean, detail: String?, onClick: () -> Uni
         Icon(
             imageVector = Icons.Filled.PlayArrow,
             contentDescription = null,
-            tint = Color.White,
+            tint = pillContent(focused),
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
         LiveText(
             stringResource(R.string.stream_list_play_best),
-            color = Color.White,
+            color = pillContent(focused),
             size = 13.sp,
             weight = FontWeight.SemiBold,
             maxLines = 1
@@ -432,13 +435,13 @@ private fun PlayBestButton(enabled: Boolean, detail: String?, onClick: () -> Uni
         if (detail != null) {
             LiveText(
                 "  |  ",
-                color = Color.White.copy(alpha = 0.45f),
+                color = pillContent(focused).copy(alpha = 0.45f),
                 size = 13.sp,
                 maxLines = 1
             )
             LiveText(
                 detail,
-                color = Color.White.copy(alpha = 0.8f),
+                color = pillContent(focused).copy(alpha = 0.8f),
                 size = 12.sp,
                 maxLines = 1
             )
@@ -453,16 +456,14 @@ private fun FilterChip(label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+            .pillControl(focused)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LiveText(label, color = Color.White, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
+        LiveText(label, color = pillContent(focused), size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
         Spacer(Modifier.width(8.dp))
-        LiveText("✕", color = Color.White.copy(alpha = 0.7f), size = 12.sp, maxLines = 1)
+        LiveText("✕", color = pillContent(focused).copy(alpha = 0.7f), size = 12.sp, maxLines = 1)
     }
 }
 
@@ -557,9 +558,14 @@ private fun FiltersSheet(
     }
 }
 
-/** Hold OK on a link: play it, or mark it as not working. Nothing changes until a line is chosen. */
+/** Hold OK on a link: play it, or mark it as not working. */
 @Composable
-internal fun StreamLinkMenu(name: String, onPlay: () -> Unit, onNotWorking: () -> Unit, onDismiss: () -> Unit) {
+internal fun StreamLinkMenu(
+    name: String,
+    onPlay: () -> Unit,
+    onNotWorking: () -> Unit,
+    onDismiss: () -> Unit
+) {
     SportsDialog(onDismiss = onDismiss, width = 560.dp) {
         LiveText(name, size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
         Spacer(Modifier.height(8.dp))

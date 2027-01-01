@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_card_style_sub">لمتابعة المشاهدة والبث المباشر والقادم.</string>
+    <string name="layout_live_tv_row_style">صف البث المباشر</string>
+    <string name="layout_upcoming_row_style">صف القادم</string>
+    <string name="layout_row_style_sub">اختر نمطًا آخر لهذا الصف فقط.</string>
+    <string name="layout_same_as_card_style">مثل نمط البطاقة</string>
+    <string name="layout_same_as_other_rows">مثل الصفوف الأخرى</string>
+    <string name="layout_live_tv_row_size">حجم صف البث المباشر</string>
+    <string name="layout_upcoming_row_size">حجم صف القادم</string>
+    <string name="upcoming_every_show">كل المسلسلات في صف القادم</string>
+    <string name="upcoming_every_show_sub">كل مسلسل له حلقة خلال الأيام السبعة القادمة. عند الإيقاف: تُستبعد المسلسلات الموجودة في متابعة المشاهدة.</string>
+</resources>

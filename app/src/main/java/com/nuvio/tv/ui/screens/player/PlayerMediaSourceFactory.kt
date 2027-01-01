@@ -1,3 +1,4 @@
+// Adapted from CRaulD, Nuvio-DirectMux (GPL-3.0). Modified for Nuvio TV.
 package com.nuvio.tv.ui.screens.player
 
 import android.content.Context
@@ -22,7 +23,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.FilteringMediaSource
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -179,7 +182,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         audioDelayUsProvider: (() -> Long)? = null,
         mediaMetadata: androidx.media3.common.MediaMetadata? = null,
         cacheKey: String? = null,
-        clearKeys: String? = null
+        clearKeys: String? = null,
+        audioUrl: String? = null,
+        audioHeaders: Map<String, String>? = null
     ): MediaSource {
         val sanitizedHeaders = sanitizeHeaders(headers)
         val resolvedMimeType = mimeTypeOverride ?: inferMimeType(
@@ -187,6 +192,15 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             filename = filename,
             responseHeaders = responseHeaders
         )
+        val mergeableAudioUrl = ExternalAudioMergePolicy.normalizeAudioUrl(audioUrl)?.takeIf { candidate ->
+            stalkerMediaPolicy == null && ExternalAudioMergePolicy.canMerge(
+                videoUrl = url,
+                audioUrl = candidate,
+                videoFilename = filename,
+                videoMimeType = resolvedMimeType,
+                videoDeclaredType = null
+            )
+        }
         val isHls = resolvedMimeType == MimeTypes.APPLICATION_M3U8
         val isDash = resolvedMimeType == MimeTypes.APPLICATION_MPD
         val httpDataSourceFactory = if (stalkerMediaPolicy != null) {
@@ -371,7 +385,15 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         // Sidecar subtitles are more reliable through DefaultMediaSourceFactory.
         if (subtitleConfigurations.isNotEmpty()) {
             return wrapAudioDelay(
-                mediaSource = defaultFactory.createMediaSource(mediaItem),
+                mediaSource = wrapExternalAudio(
+                    context = context,
+                    videoSource = defaultFactory.createMediaSource(mediaItem),
+                    videoUrl = url,
+                    audioUrl = mergeableAudioUrl,
+                    videoHeaders = sanitizedHeaders,
+                    audioHeaders = audioHeaders,
+                    extractorsFactory = extractorsFactory
+                ),
                 audioDelayUsProvider = audioDelayUsProvider
             )
         }
@@ -388,7 +410,55 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 .createMediaSource(mediaItem)
             else -> defaultFactory.createMediaSource(mediaItem)
         }
-        return wrapAudioDelay(mediaSource = mediaSource, audioDelayUsProvider = audioDelayUsProvider)
+        return wrapAudioDelay(
+            mediaSource = wrapExternalAudio(
+                context = context,
+                videoSource = mediaSource,
+                videoUrl = url,
+                audioUrl = mergeableAudioUrl,
+                videoHeaders = sanitizedHeaders,
+                audioHeaders = audioHeaders,
+                extractorsFactory = extractorsFactory
+            ),
+            audioDelayUsProvider = audioDelayUsProvider
+        )
+    }
+
+    private fun wrapExternalAudio(
+        context: Context,
+        videoSource: MediaSource,
+        videoUrl: String,
+        audioUrl: String?,
+        videoHeaders: Map<String, String>,
+        audioHeaders: Map<String, String>?,
+        extractorsFactory: ExtractorsFactory
+    ): MediaSource {
+        val extUrl = audioUrl ?: return videoSource
+        val effectiveAudioHeaders = sanitizeHeaders(
+            ExternalAudioMergePolicy.effectiveAudioHeaders(
+                videoUrl = videoUrl,
+                audioUrl = extUrl,
+                videoHeaders = videoHeaders,
+                audioHeaders = audioHeaders
+            )
+        )
+        val audioDataSourceFactory = ExternalAudioTrackTagging.dataSourceFactory(
+            PlayerPlaybackNetworking.createDataSourceFactory(context, effectiveAudioHeaders)
+        )
+        val rawAudioSource = DefaultMediaSourceFactory(
+            audioDataSourceFactory,
+            ExternalAudioTrackTagging.extractorsFactory(extractorsFactory)
+        ).setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            .createMediaSource(MediaItem.fromUri(extUrl))
+        val filteredAudioSource = FilteringMediaSource(rawAudioSource, C.TRACK_TYPE_AUDIO)
+        Log.i(LOG_TAG, "Merging external audio track into ExoPlayer MediaSource")
+        // The video length decides when playback ends; shorter audio ends in silence.
+        return MergingMediaSource(
+            /* adjustPeriodTimeOffsets = */ true,
+            /* clipDurations = */ false,
+            videoSource,
+            filteredAudioSource
+        )
     }
 
     fun shutdown() {
@@ -445,7 +515,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
     }
 
     private fun shouldUseVodCache(url: String): Boolean {
-        if (com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url)) return false
+        if (com.nuvio.tv.core.usenet.UsenetSidecar.isSessionUrl(url) || com.nuvio.tv.myfiles.MyFilesServer.isOurs(url)) return false
         val scheme = Uri.parse(url).scheme?.lowercase()
         return scheme == "https" || scheme == "http"
     }

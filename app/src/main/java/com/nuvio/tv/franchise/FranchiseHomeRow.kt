@@ -94,6 +94,8 @@ object FranchiseHomeFocus {
 
 internal const val COVER_W = 188f
 internal const val COVER_H = 282f
+/** How wide [RoadCover] is made for. Another size is had by changing the density. */
+internal val roadCoverWidth get() = COVER_W.u
 
 /** The Franchise Road Maps row on Home: one poster to build and manage them, then a poster per franchise. */
 @Composable
@@ -197,7 +199,7 @@ private fun heroOf(c: FranchiseCover, logo: String?): FranchiseHero {
         meta = listOf(
             progressLine(c),
             pluralStringResource(R.plurals.franchise_routes, c.pack.routes.size, c.pack.routes.size),
-            c.route.name
+            routeName(c.pack, c.route)
         ).joinToString(" · "),
         line = when {
             up == null -> stringResource(R.string.franchise_caught_up)
@@ -266,7 +268,11 @@ private fun BoxScope.Cover(c: FranchiseCover, emblem: String, logo: String?) {
  */
 @Composable
 internal fun BoxScope.RoadCover(
-    name: String, accentColor: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", made: Boolean = false
+    name: String, accentColor: Int, emblem: String, line: String, logo: String? = null, share: Float = 0f, by: String? = null, tag: Pair<String, Color>? = null, packId: String = "", made: Boolean = false,
+    /** Leaves its top corners free. */
+    lower: Boolean = false,
+    /** Stands in [line]'s place. */
+    counts: (@Composable () -> Unit)? = null
 ) {
     val accent = Color(accentColor)
     Box(
@@ -294,11 +300,11 @@ internal fun BoxScope.RoadCover(
     )
     var written by remember(logo) { mutableStateOf(logo == null) }
     val titled = made && !written
-    Column(Modifier.fillMaxSize().padding(start = 4.u, end = 4.u, top = if (tag != null) 38.u else if (titled) 12.u else 18.u), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(start = 4.u, end = 4.u, top = if (tag != null) 38.u else if (titled) (if (lower) 24.u else 12.u) else if (lower) 28.u else 18.u), horizontalAlignment = Alignment.CenterHorizontally) {
         if (titled) Box(Modifier.fillMaxWidth().padding(bottom = 6.u).height(38.u), contentAlignment = Alignment.Center) {
             DisplayText(name, if (name.length > 22) 16 else 19, Modifier.padding(horizontal = 8.u), spacing = .02f, line = 1f, align = TextAlign.Center, maxLines = 2)
         }
-        Emblem(emblem, if (titled) (if (tag != null) 48f else if (by != null) 56f else 72f) else if (tag != null || by != null) 70f else 84f, Brush.linearGradient(listOf(Color(0xFFB9CAC6), Color(0xFF4A5F5B))))
+        Emblem(emblem, if (titled) (if (tag != null || lower) 48f else if (by != null) 56f else 72f) else if (tag != null || by != null) 70f else 84f, Brush.linearGradient(listOf(Color(0xFFB9CAC6), Color(0xFF4A5F5B))))
         val size = if (name.length > 18) 24 else 30
         Box(Modifier.padding(top = if (titled) 10.u else 6.u).height(if (titled) 58.u else if (tag != null || by != null) 84.u else 94.u), contentAlignment = Alignment.Center) {
             // DC's mark alone could be any of its worlds, so it is written out as well.
@@ -311,7 +317,7 @@ internal fun BoxScope.RoadCover(
         Spacer(Modifier.height(6.u))
         Box(Modifier.size(38.u, 3.u).background(accent))
         Spacer(Modifier.height(7.u))
-        DisplayText(line, 17, color = Color(0xFFC4C9C6), spacing = .07f, align = TextAlign.Center)
+        if (counts != null) counts() else DisplayText(line, 17, color = Color(0xFFC4C9C6), spacing = .07f, align = TextAlign.Center)
         if (by != null) BodyText(by, 14, Modifier.padding(horizontal = 6.u), color = Color(0xFFC4C9C6), align = TextAlign.Center)
     }
     if (tag != null) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(RoadColors.Ink.copy(alpha = .85f)).padding(8.u, 6.u, 8.u, 4.u), contentAlignment = Alignment.Center) {

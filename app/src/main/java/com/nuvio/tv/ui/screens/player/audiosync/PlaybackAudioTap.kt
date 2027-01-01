@@ -135,6 +135,15 @@ internal object PcmDownmix {
         }
     }
 
+    /** The front left minus the front right: music and effects, without the voices in the middle. */
+    fun sides(buffer: ByteBuffer, startByte: Int, frames: Int, channels: Int, isFloat: Boolean, out: FloatArray) {
+        val bytesPerSample = if (isFloat) 4 else 2
+        for (frame in 0 until frames) {
+            val base = startByte + frame * channels * bytesPerSample
+            out[frame] = if (channels < 2) 0f else sample(buffer, base, isFloat) - sample(buffer, base + bytesPerSample, isFloat)
+        }
+    }
+
     private fun sample(buffer: ByteBuffer, byteIndex: Int, isFloat: Boolean): Float =
         if (isFloat) buffer.getFloat(byteIndex) else buffer.getShort(byteIndex) / 32_768f
 }

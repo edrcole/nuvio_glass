@@ -156,7 +156,7 @@ internal fun HomeViewModel.observeLiveRowsPipeline() {
                 rows, names, empty, vod ->
             LiveRowsInput(
                 rows = rows.map { it.key to (names[it.id] ?: it.title) },
-                vodKeys = rows.filter { it.kind == com.nuvio.tv.livetv.home.HomeLiveRow.KIND_VOD }
+                vodKeys = rows.filter { it.isPosterRow }
                     .mapTo(HashSet()) { it.key },
                 empty = rows.filter { it.id in empty }.mapTo(HashSet()) { it.key },
                 vod = rows.mapNotNull { row ->
@@ -968,6 +968,10 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             val emptyLiveKeys = emptyLiveRowKeys
             val liveVodCatalogs = vodRowsCache
             val curioRows = curioHomeRowsCache
+            // The franchise row stays first when it is: pinned collections go under it.
+            val franchises = com.nuvio.tv.livetv.home.HomeLiveRow.FRANCHISES.key
+            val franchisesLead = orderedKeys.firstOrNull { it !in disabledHomeCatalogKeys } == franchises
+            if (franchisesLead && franchises !in emptyLiveKeys) liveTitles[franchises]?.let { add(HomeRow.LiveRow(franchises, it)) }
             collectionsCache.forEach { collection ->
                 val key = "collection_${collection.id}"
             if (collection.pinToTop && key !in disabledHomeCatalogKeys && addedCollectionIds.add(collection.id)) {
@@ -975,7 +979,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             }
             }
             for (key in orderedKeys) {
-            if (key in disabledHomeCatalogKeys) continue
+            if (key in disabledHomeCatalogKeys || franchisesLead && key == franchises) continue
             if (com.nuvio.tv.core.curio.isCurioHomeKey(key)) {
                 // A Curio mood row sits where Home's order (and Reorder Home Catalogs) puts it.
                 curioRows.firstOrNull { it.curioHomeKey() == key }

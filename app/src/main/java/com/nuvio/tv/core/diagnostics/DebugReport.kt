@@ -41,7 +41,8 @@ object DebugReportBuilder {
         diagnostics: LastPlaybackDiagnostics,
         playerPreference: String,
         internalPlayerEngine: String,
-        authState: AuthState
+        authState: AuthState,
+        playbackNote: String? = null
     ): DebugReport = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString().replace("-", "").take(8).uppercase(Locale.US)
         val raw = buildString {
@@ -93,6 +94,11 @@ object DebugReportBuilder {
                 runCatching { JSONObject(diagnostics.toJson()).toString(2) }
                     .getOrElse { diagnostics.toJson() }
             )
+
+            if (!playbackNote.isNullOrBlank()) {
+                section("PLAYING WHEN REPORTED")
+                appendLine(playbackNote.take(24_000))
+            }
 
             section("ADDONS (${addons.size})")
             if (addons.isEmpty()) {

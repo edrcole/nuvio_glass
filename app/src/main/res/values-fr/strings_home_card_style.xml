@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_card_style_sub">Pour Continuer à regarder, TV en direct et À venir.</string>
+    <string name="layout_live_tv_row_style">Rangée TV en direct</string>
+    <string name="layout_upcoming_row_style">Rangée À venir</string>
+    <string name="layout_row_style_sub">Choisissez un autre style pour cette rangée seulement.</string>
+    <string name="layout_same_as_card_style">Comme le style de carte</string>
+    <string name="layout_same_as_other_rows">Comme les autres rangées</string>
+    <string name="layout_live_tv_row_size">Taille de la rangée TV en direct</string>
+    <string name="layout_upcoming_row_size">Taille de la rangée À venir</string>
+    <string name="upcoming_every_show">Toutes les séries dans la rangée À venir</string>
+    <string name="upcoming_every_show_sub">Toutes les séries avec un épisode dans les 7 prochains jours. Désactivé : celles déjà dans Continuer à regarder sont omises.</string>
+</resources>

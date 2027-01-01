@@ -38,12 +38,14 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,9 +98,11 @@ internal fun MusicLibraryScreen(
     playlists: List<StoredPlaylist>,
     accountName: String?,
     accountLiked: List<Song>,
-    accountLists: List<MusicAccountPlaylist>,
+    accountPlaylists: List<MusicAccountPlaylist>,
+    accountAlbums: List<MusicAccountPlaylist>,
     accountArtists: List<MusicAccountArtist>,
     accountLoading: Boolean,
+    accountError: String?,
     onRefreshAccount: () -> Unit,
     onSignIn: () -> Unit,
     onManageAccount: () -> Unit,
@@ -107,7 +111,7 @@ internal fun MusicLibraryScreen(
     onOpenAccountArtist: (MusicAccountArtist) -> Unit,
     onOpenSavedAlbum: (SavedAlbum) -> Unit,
     onCreatePlaylist: () -> Unit,
-    onPlayLiked: (Int) -> Unit,
+    onPlayLiked: (List<Song>, Int) -> Unit,
     onPlayRecents: (Int) -> Unit,
     onOpenPlaylist: (StoredPlaylist) -> Unit,
     onOpenDownloads: () -> Unit,
@@ -117,7 +121,7 @@ internal fun MusicLibraryScreen(
     val playback by MusicPlayer.stableState.collectAsState()
     val downloads by MusicDownloads.state.collectAsState()
     val dislikedKeys by MusicSettings.disliked.collectAsState()
-    var filter by remember { mutableStateOf(LibraryFilter.LIKED) }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(LibraryFilter.LIKED) }
     var showStats by remember { mutableStateOf(false) }
     if (showStats) {
         val known = remember(recents, liked, accountLiked) {
@@ -145,23 +149,59 @@ internal fun MusicLibraryScreen(
     val downloadedSongs = remember(completedDownloads) { completedDownloads.map { it.song } }
     val downloadedBytes = remember(completedDownloads) { completedDownloads.sumOf { it.totalBytes } }
     val savedAlbums by MusicSaved.albums.collectAsState()
-    // The account's albums come in the same feed as its playlists.
-    val (accountAlbumLists, accountPlaylists) = remember(accountLists) {
-        accountLists.partition { it.id.startsWith(MusicSaved.ALBUM_PREFIX) }
-    }
-    val accountAlbums = remember(accountAlbumLists, savedAlbums) {
+    val accountAlbumCards = remember(accountAlbums, savedAlbums) {
         val ids = savedAlbums.mapNotNullTo(HashSet()) { it.playlistId }
         val titles = savedAlbums.mapTo(HashSet()) { it.title.lowercase() }
-        accountAlbumLists.filterNot { it.id in ids || it.title.lowercase() in titles }
+        accountAlbums.filterNot { it.id in ids || it.title.lowercase() in titles }
     }
     val likedCount = liked.size + accountLiked.size
+    val likedOrder by MusicSettings.likedOrder.collectAsState()
+    val pickedFilter by MusicLikedFilter.current.collectAsState()
+    val likedArtists = remember(liked) { LikedArtists(liked) }
+    // An artist whose last song was unliked, or who belongs to another profile, is no filter any more.
+    val likedFilter = remember(pickedFilter, likedArtists) {
+        val picked = pickedFilter
+        if (picked is LikedFilter.Artist && likedArtists.all.none { it.key == picked.key }) LikedFilter.All else picked
+    }
+    val shownLiked = remember(liked, likedOrder, likedFilter, likedArtists, downloadedSongs) {
+        val here = downloadedSongs.mapTo(HashSet()) { it.videoId }
+        sortLiked(filterLiked(liked, likedFilter, likedArtists, here), likedOrder)
+    }
+    var sortOpen by remember { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
+    if (sortOpen) {
+        LikedSortMenu(
+            order = likedOrder,
+            onPick = {
+                MusicSettings.setLikedOrder(it)
+                sortOpen = false
+            },
+            onDismiss = { sortOpen = false }
+        )
+    }
+    if (filterOpen) {
+        LikedFilterMenu(
+            filter = likedFilter,
+            artists = likedArtists.all,
+            onPick = {
+                MusicLikedFilter.current.value = it
+                filterOpen = false
+            },
+            onDismiss = { filterOpen = false }
+        )
+    }
     val playlistCount = playlists.size + accountPlaylists.size
     val signedIn = accountName != null
     val currentId = playback.song?.videoId
     val onWash: (String?) -> Unit = { washSeed = it }
 
-    LaunchedEffect(filter) {
+    // Another section or order starts at its top; coming back from a playlist stays where you were.
+    var listed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(filter, likedOrder, likedFilter) {
         washSeed = null
+        val now = "$filter|$likedOrder|$likedFilter"
+        if (listed == now) return@LaunchedEffect
+        listed = now
         runCatching { contentState.scrollToItem(0) }
     }
 
@@ -184,7 +224,7 @@ internal fun MusicLibraryScreen(
                     count = when (entry) {
                         LibraryFilter.LIKED -> likedCount
                         LibraryFilter.PLAYLISTS -> playlistCount
-                        LibraryFilter.ALBUMS -> savedAlbums.size + accountAlbums.size
+                        LibraryFilter.ALBUMS -> savedAlbums.size + accountAlbumCards.size
                         LibraryFilter.ARTISTS -> accountArtists.size
                         LibraryFilter.RECENTS -> recents.size
                         LibraryFilter.DOWNLOADS -> completedDownloads.size
@@ -219,10 +259,10 @@ internal fun MusicLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.mpx)
                 ) {
                     when (filter) {
-                        LibraryFilter.LIKED -> if (likedCount > 0) {
+                        LibraryFilter.LIKED -> if (shownLiked.isNotEmpty() || accountLiked.isNotEmpty()) {
                             val useAccount = accountLiked.isNotEmpty()
-                            val size = if (useAccount) accountLiked.size else liked.size
-                            val play: (Int) -> Unit = if (useAccount) onPlayAccountLiked else onPlayLiked
+                            val size = if (useAccount) accountLiked.size else shownLiked.size
+                            val play: (Int) -> Unit = if (useAccount) onPlayAccountLiked else { index -> onPlayLiked(shownLiked, index) }
                             StageButton(
                                 label = stringResource(R.string.music_action_play_all),
                                 icon = Icons.Default.PlayArrow,
@@ -308,6 +348,44 @@ internal fun MusicLibraryScreen(
                 }
             }
 
+            if (filter == LibraryFilter.LIKED && liked.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.mpx, bottom = 16.mpx),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.mpx)
+                ) {
+                    StageButton(
+                        label = stringResource(R.string.music_liked_sort_button, likedOrderText(likedOrder)),
+                        icon = Icons.AutoMirrored.Filled.Sort,
+                        onClick = { sortOpen = true }
+                    )
+                    val used = likedFilter
+                    StageButton(
+                        label = stringResource(
+                            R.string.music_liked_filter_button,
+                            when (used) {
+                                LikedFilter.All -> stringResource(R.string.music_liked_filter_all)
+                                LikedFilter.Downloaded -> stringResource(R.string.music_liked_filter_downloaded)
+                                is LikedFilter.Artist -> likedArtists.all.first { it.key == used.key }.name
+                            }
+                        ),
+                        icon = Icons.Default.FilterList,
+                        onClick = { filterOpen = true }
+                    )
+                    if (used != LikedFilter.All) {
+                        Text(
+                            text = stringResource(R.string.music_stage_songs_count, shownLiked.size),
+                            color = StageInk2,
+                            fontSize = 24.msp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 6.mpx)
+                        )
+                    }
+                }
+            }
+
             LazyColumn(
                 state = contentState,
                 modifier = Modifier
@@ -316,11 +394,17 @@ internal fun MusicLibraryScreen(
                     .stageFadeMask(top = 14.mpx),
                 contentPadding = PaddingValues(start = 20.mpx, end = 20.mpx, top = 4.mpx, bottom = 80.mpx)
             ) {
+                if (signedIn && accountError != null &&
+                    filter != LibraryFilter.RECENTS && filter != LibraryFilter.DOWNLOADS
+                ) {
+                    item(key = "account-error") { LibraryNote(accountError) }
+                }
                 when (filter) {
                     LibraryFilter.LIKED -> when {
                         likedCount == 0 && signedIn && accountLoading -> item(key = "liked-loading") {
                             LibraryNote(stringResource(R.string.music_p2_loading_your_youtube_music_likes))
                         }
+                        likedCount == 0 && signedIn && accountError != null -> Unit
                         likedCount == 0 -> item(key = "liked-empty") {
                             StageEmpty(
                                 icon = Icons.Default.Favorite,
@@ -362,15 +446,18 @@ internal fun MusicLibraryScreen(
                                         )
                                     }
                                 }
-                                stageTwoColumnItems("liked-local", liked) { index, song ->
-                                    LibrarySong(song, song.videoId == currentId, onWash) { onPlayLiked(index) }
+                                if (shownLiked.isEmpty()) item(key = "liked-none") {
+                                    LibraryNote(stringResource(R.string.music_liked_filter_none))
+                                }
+                                stageTwoColumnItems("liked-local", shownLiked) { index, song ->
+                                    LibrarySong(song, song.videoId == currentId, onWash) { onPlayLiked(shownLiked, index) }
                                 }
                             }
                         }
                     }
 
                     LibraryFilter.PLAYLISTS -> if (playlistCount == 0) {
-                        item(key = "playlists-empty") {
+                        if (!(signedIn && accountError != null)) item(key = "playlists-empty") {
                             StageEmpty(
                                 icon = Icons.Default.PlaylistPlay,
                                 title = stringResource(R.string.music_stage_empty_playlists_title),
@@ -437,8 +524,8 @@ internal fun MusicLibraryScreen(
                         }
                     }
 
-                    LibraryFilter.ALBUMS -> if (savedAlbums.isEmpty() && accountAlbums.isEmpty()) {
-                        item(key = "albums-empty") {
+                    LibraryFilter.ALBUMS -> if (savedAlbums.isEmpty() && accountAlbumCards.isEmpty()) {
+                        if (!(signedIn && accountError != null)) item(key = "albums-empty") {
                             StageEmpty(
                                 icon = Icons.Default.Album,
                                 title = stringResource(R.string.music_lib_albums_empty_title),
@@ -456,7 +543,7 @@ internal fun MusicLibraryScreen(
                                 onClick = { onOpenSavedAlbum(album) }
                             )
                         }
-                        stageGridItems("albums-account", accountAlbums) { _, album ->
+                        stageGridItems("albums-account", accountAlbumCards) { _, album ->
                             StageCard(
                                 title = album.title,
                                 subtitle = stringResource(R.string.music_p2_album),
@@ -483,6 +570,7 @@ internal fun MusicLibraryScreen(
                                 )
                             }
                         }
+                        accountArtists.isEmpty() && accountError != null -> Unit
                         accountArtists.isEmpty() -> item(key = "artists-empty") {
                             if (accountLoading) {
                                 LibraryNote(stringResource(R.string.music_stage_syncing))

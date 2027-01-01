@@ -245,6 +245,31 @@ class ServerRepository(
         }
     }
 
+    /** Every collection of the server, by name, ready to be given a row. */
+    suspend fun collections(connectionId: String): List<ServerLibrary> = call(connectionId) { provider, session ->
+        session.connection.libraries.filter { it.kind == ServerMediaKind.COLLECTION && !it.isCollectionRow }.flatMap { library ->
+            buildList {
+                var start = 0
+                while (start < MAX_COLLECTIONS) {
+                    val page = provider.libraryPage(session, library, start, COLLECTIONS_PAGE)
+                    page.items.forEach { title ->
+                        val itemId = ServerItemRef.parse(title.preview.id)?.itemId ?: return@forEach
+                        add(ServerLibrary(ServerLibrary.COLLECTION_ROW_PREFIX + itemId, title.preview.name, ServerMediaKind.COLLECTION))
+                    }
+                    start += COLLECTIONS_PAGE
+                    if (page.items.isEmpty() || start >= (page.totalCount ?: if (page.items.size < COLLECTIONS_PAGE) start else Int.MAX_VALUE)) break
+                }
+            }
+        }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
+
+    fun setCollectionRow(connectionId: String, collection: ServerLibrary, shown: Boolean) {
+        updateConnection(connectionId) { connection ->
+            val others = connection.libraries.filterNot { it.id == collection.id }
+            connection.copy(libraries = if (shown) others + collection.copy(selected = true) else others)
+        }
+    }
+
     fun setCatalogMetadata(connectionId: String, enabled: Boolean) {
         updateConnection(connectionId) { it.copy(useCatalogMetadata = enabled) }
     }
@@ -414,7 +439,7 @@ class ServerRepository(
 
     private fun mergeLibraries(previous: List<ServerLibrary>, current: List<ServerLibrary>): List<ServerLibrary> {
         val selection = previous.associate { it.id to it.selected }
-        return current.map { library -> library.copy(selected = selection[library.id] ?: true) }
+        return current.map { library -> library.copy(selected = selection[library.id] ?: true) } + previous.filter { it.isCollectionRow }
     }
 
     private fun newId(prefix: String): String =
@@ -423,5 +448,7 @@ class ServerRepository(
     private companion object {
         const val TAG = "ServerRepository"
         const val MAX_ACCOUNT_TOKEN_LENGTH = 1024
+        const val MAX_COLLECTIONS = 2_000
+        const val COLLECTIONS_PAGE = 100
     }
 }

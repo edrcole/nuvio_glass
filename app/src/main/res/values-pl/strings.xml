@@ -673,7 +673,7 @@
     <string name="trakt_description">Synchronizuj listę do obejrzenia, postęp oglądania, kontynuuj oglądanie, scrobble i osobiste listy z Trakt.</string>
     <string name="trakt_connected_as">Połączono jako %1$s</string>
     <string name="trakt_account_login">Logowanie do konta</string>
-    <string name="trakt_awaiting_instruction">Przejdź na trakt.tv/activate i wprowadź ten kod:</string>
+    <string name="trakt_awaiting_instruction">Przejdź na auth.trakt.tv/activate i wprowadź ten kod:</string>
     <string name="trakt_waiting_approval">Oczekiwanie na zatwierdzenie…</string>
     <string name="qr_login_approved">Logowanie zatwierdzone. Trwa kończenie…</string>
     <string name="qr_login_pending">Oczekiwanie na zatwierdzenie na telefonie…</string>
@@ -1242,7 +1242,7 @@
     <string name="watchlist_added">Dodano do listy</string>
     <string name="watchlist_removed">Usunięto z listy</string>
     <string name="account_sync_restart_note">Synchronizacja nie jest natychmiastowa na aktywnych urządzeniach. Uruchom ponownie to urządzenie po zalogowaniu lub aby pobrać zmiany wprowadzone gdzie indziej.</string>
-    <string name="audio_mix_label">Wzmocnienie (PCM)</string>
+    <string name="audio_mix_label">Wzmocnienie głośności</string>
     <string name="audio_mix_persist_on">Zachowaj między sesjami: WŁ</string>
     <string name="audio_mix_persist_off">Zachowaj między sesjami: WYŁ</string>
     <string name="audio_mix_range">Zakres: %1$d dB do %2$d dB</string>
@@ -2192,7 +2192,7 @@
     <string name="trakt_error_token_polling_failed_code">Odpytywanie tokenu nie powiodło się (%1$d)</string>
     <string name="trakt_status_cw_window_updated">Okno kontynuowania oglądania zaktualizowane</string>
     <string name="trakt_status_disconnected">Rozłączono z Trakt</string>
-    <string name="trakt_status_enter_activation_code">Wprowadź kod na trakt.tv/activate</string>
+    <string name="trakt_status_enter_activation_code">Wprowadź kod na auth.trakt.tv/activate</string>
     <string name="trakt_status_rate_limited_slowing_polling">Limit zapytań, spowalnianie odpytywania...</string>
     <string name="trakt_status_sync_completed">Synchronizacja zakończona</string>
     <string name="trakt_status_syncing">Synchronizowanie...</string>
@@ -3922,10 +3922,9 @@
     <string name="play_best_addon_order_title">Zawsze zachowuj kolejność dodatków</string>
     <string name="play_best_addon_order_subtitle">Wł.: wybór zawsze pochodzi z pierwszego dodatku, który ma linki. Wył.: wygrywa wyraźnie lepszy link z dalszego dodatku.</string>
     <string name="play_best_waiting">Czekam na ostatnie dodatki. Naciśnij ponownie, aby odtworzyć teraz.</string>
-    <string name="lighter_link_title">Ten link ciągle się buforuje</string>
-    <string name="lighter_link_body">Jest mniejszy, który powinien działać płynniej. Zacznie od tego samego miejsca.</string>
-    <string name="lighter_link_body_detail">Mniejszy powinien działać płynniej, od tego samego miejsca: %1$s</string>
-    <string name="lighter_link_switch">Zmień link</string>
+    <string name="play_best_moved_on">To źródło nie było gotowe. Odtwarzam następne najlepsze.</string>
+    <string name="play_best_lighter">To źródło ciągle się buforowało. Zmieniono na lżejsze.</string>
+    <string name="play_best_lighter_in_sources">To źródło ciągle się buforuje. W Źródłach jest lżejsze.</string>
     <string name="detail_best_searching">Szukam najlepszego źródła\u2026</string>
     <string name="detail_best_none">Nie znaleziono jeszcze źródeł</string>
     <string name="detail_best_found">Najlepsze źródło: %1$s</string>
@@ -3949,8 +3948,6 @@
     <string name="audio_mpv_anime_line_sharpen_title">Wyostrzanie linii anime 4K (tylko MPV)</string>
     <string name="audio_mpv_anime_line_sharpen_subtitle">Przywracanie, przyciemnianie i pocienianie linii Anime4K w odtwarzaczu MPV. Inne odtwarzacze to ignorują. Wymaga odpowiednio wydajnego urządzenia; wyłącz, jeśli odtwarzanie się zacina.</string>
     <string name="layout_tile_size">Rozmiar kafelka</string>
-    <string name="layout_live_tv_row_width">Szerokość wiersza Live TV</string>
-    <string name="layout_upcoming_row_width">Szerokość wiersza Nadchodzące</string>
     <string name="layout_upcoming_row_enabled">Pokaż wiersz Nadchodzące</string>
     <string name="layout_upcoming_row_enabled_sub">Pokaż lub ukryj cały wiersz Nadchodzące na stronie głównej.</string>
     <string name="appearance_section_scaling">Skalowanie sekcji</string>
@@ -4005,10 +4002,6 @@
     <string name="subtitle_second_color_cyan">Cyjan</string>
     <string name="subtitle_second_color_green">Zielony</string>
     <string name="pause_ends_at">Koniec o: %1$s</string>
-    <string name="dead_link_title">Ten link nie działa</string>
-    <string name="dead_link_body">Zatrzymał się po kilku minutach, więc wygląda na zaślepkę. Nie zostanie już wybrany.</string>
-    <string name="dead_link_play_next_best">Odtwórz następne najlepsze dopasowanie</string>
-    <string name="dead_link_keep_watching">Oglądaj dalej</string>
     <string name="iptv_transfer_generate_title">Przenieś ten profil na inne konto Nuvio</string>
     <string name="iptv_transfer_generate_desc">Utwórz jednorazowy kod, aby przenieść konfigurację Live TV tego profilu. Kod wygasa po 15 minutach.</string>
     <string name="iptv_transfer_generate_action">Generuj kod</string>
@@ -4215,4 +4208,26 @@
     <string name="performance_offer_text">Włączyć tryb wydajności dla płynniejszego przeglądania? Wygląd staje się prostszy, a długie rzędy na ekranie głównym kończą się przyciskiem Zobacz wszystko. Wszystko nadal działa. Możesz to zmienić w każdej chwili w Ustawieniach, w sekcji Zaawansowane.</string>
     <string name="performance_offer_yes">Włącz</string>
     <string name="performance_offer_no">Nie teraz</string>
+    <string name="watch_no_channel">Żaden kanał nie pokazuje tego meczu.</string>
+    <string name="watch_no_highlights">Nie ma jeszcze skrótów.</string>
+    <string name="watch_multi_full">Multiview jest pełny.</string>
+    <string name="music_menu_go_album">Przejdź do albumu</string>
+    <string name="music_menu_go_artist">Przejdź do wykonawcy</string>
+    <string name="music_menu_no_page">Ten utwór nie ma strony do otwarcia.</string>
+    <string name="music_liked_sort_button">Sortuj: %1$s</string>
+    <string name="music_liked_sort_heading">Sortuj polubione utwory</string>
+    <string name="music_liked_sort_hint">Naciśnij OK na wybranej opcji, aby odwrócić kolejność.</string>
+    <string name="music_liked_sort_recent">Ostatnio polubione</string>
+    <string name="music_liked_sort_title">Tytuł</string>
+    <string name="music_liked_sort_artist">Wykonawca</string>
+    <string name="music_liked_sort_album">Album</string>
+    <string name="music_liked_sort_asc">Od A do Z</string>
+    <string name="music_liked_sort_desc">Od Z do A</string>
+    <string name="music_liked_sort_newest">Od najnowszych</string>
+    <string name="music_liked_sort_oldest">Od najstarszych</string>
+    <string name="music_liked_filter_button">Pokaż: %1$s</string>
+    <string name="music_liked_filter_heading">Pokaż</string>
+    <string name="music_liked_filter_all">Wszystkie utwory</string>
+    <string name="music_liked_filter_downloaded">Pobrane</string>
+    <string name="music_liked_filter_none">Żaden polubiony utwór nie pasuje do tego filtra.</string>
 </resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_box_keyboard">Pisz na klawiaturze telewizora</string>
+    <string name="search_key_space">Spacja</string>
+    <string name="search_key_delete">Usuń</string>
+    <string name="search_key_clear">Wyczyść</string>
+    <string name="search_recent_clear_short">Wyczyść</string>
+    <string name="search_all_genres">Wszystkie gatunki</string>
+    <string name="search_anything_title">Szukaj, czego chcesz</string>
+    <string name="search_anything_text">Filmy, seriale, kanały, wideo i muzyka pojawiają się tu podczas pisania.</string>
+    <string name="search_anything_titles">Filmy i seriale pojawiają się tu podczas pisania.</string>
+    <string name="search_looking">Nadal szukam…</string>
+    <string name="search_nothing_title">Nic nie znaleziono dla „%1$s”</string>
+    <string name="search_nothing_text">Sprawdź pisownię i spróbuj ponownie.</string>
+    <string name="search_nothing_text_discover">Sprawdź pisownię albo wyczyść wyszukiwanie, aby wrócić do sekcji Odkrywaj.</string>
+    <string name="search_listening">Powiedz tytuł, osobę lub kanał</string>
+    <string name="search_everything">Szukaj też kanałów, OneTube i muzyki</string>
+    <string name="search_everything_sub">Wyszukiwanie ze strony głównej i z menu pokazuje kanały, wideo i piosenki razem z filmami i serialami. Wyłączone: tylko filmy i seriale.</string>
+</resources>

@@ -31,6 +31,8 @@ object MusicSettings {
     private const val KEY_SKIP_FAILED_SONGS = "skip_failed_songs"
     private const val KEY_PREFER_SONG_VERSIONS = "prefer_song_versions"
     private const val KEY_HIDE_KIDS_MUSIC = "hide_kids_music"
+    private const val KEY_LIKED_SORT = "liked_sort"
+    private const val KEY_LIKED_SORT_REVERSED = "liked_sort_reversed"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_FADE = "fade_seconds"
@@ -50,10 +52,12 @@ object MusicSettings {
     private const val KEY_NPUPNEXTLINE = "np_up_next_line"
     private const val KEY_NPTABSONFOCUS = "np_tabs_on_focus"
     private const val KEY_NPVISUALIZER = "np_visualizer"
+    private const val KEY_VIDEO_OWN_SOUND = "video_own_sound"
     private const val KEY_NPVIDEOLYRICS = "np_video_lyrics"
     private const val KEY_NPVIDEOKEEPONBACK = "np_video_keep_on_back"
     private const val KEY_COMBINEDISCOVEREXPLORE = "nav_combine_discover_explore"
     private const val KEY_INTEGRATIONSINSETTINGS = "nav_integrations_in_settings"
+    private const val KEY_PLAYER_BAR_TOP = "nav_player_bar_top"
     private const val KEY_PARTY_BUTTON = "nav_party_button"
     private const val KEY_NPLYRICSSIZE = "np_lyrics_size"
     private const val KEY_NPLYRICSALIGN = "np_lyrics_align"
@@ -83,6 +87,9 @@ object MusicSettings {
     /** Keep children's music out of Home, mixes and suggestions. */
     private val _hideKidsMusic = MutableStateFlow(true)
     val hideKidsMusic: StateFlow<Boolean> = _hideKidsMusic.asStateFlow()
+
+    private val _likedOrder = MutableStateFlow(LikedOrder())
+    internal val likedOrder: StateFlow<LikedOrder> = _likedOrder.asStateFlow()
 
     private val _skipSilence = MutableStateFlow(false)
     val skipSilence: StateFlow<Boolean> = _skipSilence.asStateFlow()
@@ -196,6 +203,9 @@ object MusicSettings {
     private val _npVisualizer = MutableStateFlow(false)
     val npVisualizer: StateFlow<Boolean> = _npVisualizer.asStateFlow()
 
+    private val _videoOwnSound = MutableStateFlow(true)
+    /** A music video opened full screen brings its own sound; off keeps the song's, with the picture following it. */
+    val videoOwnSound: StateFlow<Boolean> = _videoOwnSound.asStateFlow()
     private val _npVideoLyrics = MutableStateFlow(true)
     val npVideoLyrics: StateFlow<Boolean> = _npVideoLyrics.asStateFlow()
 
@@ -203,13 +213,17 @@ object MusicSettings {
     private val _npVideoKeepOnBack = MutableStateFlow(false)
     val npVideoKeepOnBack: StateFlow<Boolean> = _npVideoKeepOnBack.asStateFlow()
 
-    private val _combineDiscoverExplore = MutableStateFlow(false)
+    private val _combineDiscoverExplore = MutableStateFlow(true)
     val combineDiscoverExplore: StateFlow<Boolean> = _combineDiscoverExplore.asStateFlow()
 
     private val _integrationsInSettings = MutableStateFlow(false)
     val integrationsInSettings: StateFlow<Boolean> = _integrationsInSettings.asStateFlow()
 
     /** Whether the top bar has the Party button. A party that is running shows it either way. */
+    private val _playerBarOnTop = MutableStateFlow(false)
+    /** The player bar sits under the tabs instead of at the bottom of the screen. */
+    val playerBarOnTop: StateFlow<Boolean> = _playerBarOnTop.asStateFlow()
+
     private val _partyButton = MutableStateFlow(true)
     val partyButton: StateFlow<Boolean> = _partyButton.asStateFlow()
 
@@ -267,6 +281,10 @@ object MusicSettings {
         _skipFailedSongs.value = store.getBoolean(KEY_SKIP_FAILED_SONGS, true)
         _preferSongVersions.value = store.getBoolean(KEY_PREFER_SONG_VERSIONS, true)
         _hideKidsMusic.value = store.getBoolean(KEY_HIDE_KIDS_MUSIC, true)
+        _likedOrder.value = LikedOrder(
+            LikedSort.fromKey(store.getString(KEY_LIKED_SORT, null)),
+            store.getBoolean(KEY_LIKED_SORT_REVERSED, false)
+        )
         _skipSilence.value = store.getBoolean(KEY_SKIP_SILENCE, false)
         _playbackSpeed.value = store.getFloat(KEY_SPEED, 1.0f).coerceIn(0.5f, 2.0f)
         _fadeSeconds.value = store.getInt(KEY_FADE, 0).coerceIn(0, 4)
@@ -300,15 +318,17 @@ object MusicSettings {
         _npUpNextLine.value = store.getBoolean(KEY_NPUPNEXTLINE, true)
         _npTabsOnFocus.value = store.getBoolean(KEY_NPTABSONFOCUS, true)
         _npVisualizer.value = store.getBoolean(KEY_NPVISUALIZER, false)
+        _videoOwnSound.value = store.getBoolean(KEY_VIDEO_OWN_SOUND, true)
         _npVideoLyrics.value = store.getBoolean(KEY_NPVIDEOLYRICS, true)
         _npVideoKeepOnBack.value = store.getBoolean(KEY_NPVIDEOKEEPONBACK, false)
-        _combineDiscoverExplore.value = store.getBoolean(KEY_COMBINEDISCOVEREXPLORE, false)
+        _combineDiscoverExplore.value = store.getBoolean(KEY_COMBINEDISCOVEREXPLORE, true)
         _integrationsInSettings.value = store.getBoolean(KEY_INTEGRATIONSINSETTINGS, false)
+        _playerBarOnTop.value = store.getBoolean(KEY_PLAYER_BAR_TOP, false)
         _partyButton.value = store.getBoolean(KEY_PARTY_BUTTON, true)
         _npLyricsSize.value = store.getInt(KEY_NPLYRICSSIZE, 1).coerceIn(0, 2)
         _npLyricsAlign.value = store.getInt(KEY_NPLYRICSALIGN, 0).coerceIn(0, 1)
         _npLyricsWidth.value = store.getInt(KEY_NPLYRICSWIDTH, 2).coerceIn(0, 2)
-        _backActionIndex.value = store.getInt(KEY_BACKACTIONINDEX, 0).coerceIn(0, 2)
+        _backActionIndex.value = store.getInt(KEY_BACKACTIONINDEX, 0).coerceIn(0, MusicBackAction.entries.lastIndex)
         _nowButtonOrder.value = (
             store.getString(KEY_NP_BUTTON_ORDER, "").orEmpty().split(',').mapNotNull(NowButton::fromId) +
                 NowButton.entries
@@ -354,6 +374,14 @@ object MusicSettings {
     fun setHideKidsMusic(value: Boolean) {
         _hideKidsMusic.value = value
         edit { putBoolean(KEY_HIDE_KIDS_MUSIC, value) }
+    }
+
+    internal fun setLikedOrder(value: LikedOrder) {
+        _likedOrder.value = value
+        edit {
+            putString(KEY_LIKED_SORT, value.sort.key)
+            putBoolean(KEY_LIKED_SORT_REVERSED, value.reversed)
+        }
     }
 
     fun setSkipFailedSongs(value: Boolean) {
@@ -433,6 +461,11 @@ object MusicSettings {
         edit { putBoolean(KEY_NPVISUALIZER, value) }
     }
 
+    fun setVideoOwnSound(value: Boolean) {
+        _videoOwnSound.value = value
+        edit { putBoolean(KEY_VIDEO_OWN_SOUND, value) }
+    }
+
     fun setNpVideoLyrics(value: Boolean) {
         _npVideoLyrics.value = value
         edit { putBoolean(KEY_NPVIDEOLYRICS, value) }
@@ -476,8 +509,13 @@ object MusicSettings {
         edit { putInt(KEY_NPLYRICSWIDTH, safe) }
     }
 
+    fun setPlayerBarOnTop(value: Boolean) {
+        _playerBarOnTop.value = value
+        edit { putBoolean(KEY_PLAYER_BAR_TOP, value) }
+    }
+
     fun setBackActionIndex(value: Int) {
-        val safe = value.coerceIn(0, 2)
+        val safe = value.coerceIn(0, MusicBackAction.entries.lastIndex)
         _backActionIndex.value = safe
         edit { putInt(KEY_BACKACTIONINDEX, safe) }
     }

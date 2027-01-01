@@ -1,8 +1,15 @@
 package com.nuvio.tv.core.player
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.nuvio.tv.domain.model.DebridStreamAudioTag
+import com.nuvio.tv.domain.model.DebridStreamLanguage
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamBehaviorHints
+import com.nuvio.tv.domain.model.StreamDebridCacheState
+import com.nuvio.tv.domain.model.StreamDebridCacheStatus
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,6 +169,75 @@ class PlayBestTest {
     }
 
     @Test
+    fun aLinkCheckedAsNotReadyGoesAfterOneThatPlaysNow() {
+        fun known(link: Stream, state: StreamDebridCacheState) =
+            link.copy(debridCacheStatus = StreamDebridCacheStatus(providerId = "x", providerName = "X", state = state))
+        val sharp = known(link("First", "Movie.2024.2160p.WEB-DL.HEVC-AAA.mkv"), StreamDebridCacheState.NOT_CACHED)
+        val ready = known(link("First", "Movie.2024.720p.WEB-DL.x264-BBB.mkv"), StreamDebridCacheState.CACHED)
+        assertEquals(ready, PlayBest.pick(listOf(sharp, ready), PlayBest.Choices()))
+        assertEquals("still plays when it is all there is", sharp, PlayBest.pick(listOf(sharp), PlayBest.Choices()))
+        // A ready one the rules leave out doesn't come back for it.
+        val rules = QualityRules.DEFAULT.copy(excludedLanguages = listOf(DebridStreamLanguage.IT))
+        val unwanted = known(link("First", "Movie.2024.iTALiAN.720p.WEB-DL.x264-CCC.mkv"), StreamDebridCacheState.CACHED)
+        assertEquals(sharp, PlayBest.pick(listOf(unwanted, sharp), PlayBest.Choices(rules = rules)))
+    }
+
+    @Test
+    fun aLinkInOnlyAnotherLanguageGoesBehind() {
+        val english = PlayBest.Choices(audioLanguages = setOf(DebridStreamLanguage.EN))
+        val italian = link("First", "Movie.2024.iTALiAN.1080p.WEB-DL.x264-AAA.mkv")
+        val plain = link("First", "Movie.2024.1080p.HDTV.x264-BBB.mkv")
+        assertEquals(italian, PlayBest.pick(listOf(italian, plain), PlayBest.Choices()))
+        assertEquals(plain, PlayBest.pick(listOf(italian, plain), english))
+        assertEquals("still plays when it is all there is", italian, PlayBest.pick(listOf(italian), english))
+        val both = link("First", "Movie.2024.iTALiAN.ENGLiSH.1080p.WEB-DL.x264-CCC.mkv")
+        assertEquals(both, PlayBest.pick(listOf(plain, both), english))
+        // A language in the rules is the one that counts.
+        val rules = QualityRules.DEFAULT.copy(preferredLanguages = listOf(DebridStreamLanguage.IT))
+        assertEquals(italian, PlayBest.pick(listOf(plain, italian), english.copy(rules = rules)))
+    }
+
+    @Test
+    fun theAudioSettingsSayWhatIsListenedTo() {
+        assertEquals(setOf(DebridStreamLanguage.EN), PlayBest.audioLanguages("device", null, device = "en"))
+        assertEquals(setOf(DebridStreamLanguage.FR, DebridStreamLanguage.EN), PlayBest.audioLanguages("fr", "en", device = "de"))
+        assertEquals(setOf(DebridStreamLanguage.ES, DebridStreamLanguage.LA), PlayBest.audioLanguages("es", null))
+        listOf("default", "original", "xx").forEach { assertEquals(it, emptySet<DebridStreamLanguage>(), PlayBest.audioLanguages(it, "en")) }
+    }
+
+    @Test
+    fun onlyAKnownLackOfSpeedMakesALinkTooHeavy() {
+        assertTrue(DeviceMatchScore.isTooHeavy(60.0, 30.0))
+        assertFalse(DeviceMatchScore.isTooHeavy(20.0, 30.0))
+        assertFalse(DeviceMatchScore.isTooHeavy(null, 30.0))
+        assertFalse(DeviceMatchScore.isTooHeavy(60.0, null))
+    }
+
+    @Test
+    fun aLinkTooHeavyForTheConnectionGoesAfterTheOnesThatFit() {
+        val context = speeds("Slow" to 30f)
+        StreamThroughputStore.init(context)
+        try {
+            val heavy = link("Slow", "Movie.2024.1080p.BluRay.REMUX.x264-AAA.mkv", 54 * gb)
+            val fits = link("Slow", "Movie.2024.720p.WEB-DL.x264-BBB.mkv", 4 * gb)
+            val rough = link("Slow", "Movie.2024.720p.HDCAM.x264-CCC.mkv", 2 * gb)
+            assertEquals(listOf(fits, heavy), PlayBest.queue(listOf(heavy, fits), PlayBest.Choices()))
+            assertEquals("nothing else worth watching", heavy, PlayBest.pick(listOf(rough, heavy), PlayBest.Choices()))
+        } finally {
+            StreamThroughputStore.init(speeds())
+        }
+    }
+
+    @Test
+    fun aCinemaRecordingIsKnownByAllItsNames() {
+        val real = link("First", "Movie.2024.480p.WEB-DL.x264-AAA.mkv")
+        listOf("CAM", "HDCAM", "CAMRip", "HDTS", "HD-TS", "TELESYNC", "HDTC", "DVDSCR").forEach { name ->
+            val rough = link("First", "Movie.2024.1080p.$name.x264-BBB.mkv")
+            assertEquals(name, real, PlayBest.pick(listOf(rough, real), PlayBest.Choices()))
+        }
+    }
+
+    @Test
     fun theDeadFileIsKnownInAnotherListing() {
         val other = link("Second", "Movie.2024.1080p.WEB-DL.x264-AAA.mkv")
         assertTrue(PlayBest.isSameFile(other, "movie.2024.1080p.web-dl.x264-aaa.mkv"))
@@ -172,6 +248,18 @@ class PlayBestTest {
     @Test
     fun anUncheckedLinkIsNotGreat() {
         assertFalse(PlayBest.isGreat(link("First", "Movie.2024.2160p.WEB-DL.HEVC-AAA.mkv", 10 * gb), PlayBest.Choices()))
+    }
+
+    /** What was measured on this TV, without a real one. */
+    private fun speeds(vararg known: Pair<String, Float>): Context {
+        val saved = mockk<SharedPreferences> {
+            every { contains(any()) } returns false
+            known.forEach { (addon, mbps) ->
+                every { contains("mbps:$addon") } returns true
+                every { getFloat("mbps:$addon", any()) } returns mbps
+            }
+        }
+        return mockk { every { applicationContext } returns this@mockk; every { getSharedPreferences(any(), any()) } returns saved }
     }
 
     private fun link(addon: String, file: String, size: Long? = null) = Stream(

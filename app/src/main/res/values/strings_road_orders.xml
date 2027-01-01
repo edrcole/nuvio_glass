@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_order_release">Release order</string>
+    <string name="road_order_story">Chronological</string>
+    <string name="road_order_short">Essentials</string>
+    <string name="road_order_own">Your own</string>
+    <string name="road_order_default">Watch order</string>
+    <string name="road_order_about_release">Sorted by release date for you</string>
+    <string name="road_order_about_story">Sorted by when the story happens</string>
+    <string name="road_order_about_short">A short version. Tick the ones that matter</string>
+    <string name="road_order_about_own">Name it and arrange it yourself</string>
+    <string name="road_order_pick">Pick a watch order</string>
+    <string name="road_order_pick_line">Titles you add are put in this order. You can add the others later.</string>
+    <string name="road_order_add">Add an order</string>
+    <string name="road_order_add_line">The same titles, another way through.</string>
+    <string name="road_order_add_help">Give people another way through the same titles.</string>
+    <string name="road_order_add_where">It goes in all your orders except Essentials.</string>
+    <string name="road_order_ticks">Which ones are essential?</string>
+    <string name="road_order_ticks_line">OK ticks a title. Ticked: %1$d of %2$d.</string>
+    <string name="road_order_use">Use these</string>
+    <string name="road_order_name">Name your order</string>
+    <string name="road_order_name_line">People see this on the road map. Press OK when you’re done.</string>
+    <string name="road_order_remove_ask">Remove %1$s?</string>
+    <string name="road_order_remove_ask_line">The titles stay in your other orders.</string>
+    <string name="road_order_remove">Remove this order</string>
+    <string name="road_order_help_release">It sorts itself by release date.</string>
+    <string name="road_order_help_story">It sorts itself by when the story happens. Move anything and it’s yours to arrange.</string>
+    <string name="road_order_help_story_hand">You’ve arranged this one yourself.</string>
+    <string name="road_order_help_short">The titles you ticked.</string>
+    <string name="road_order_help_own">Arranged by you.</string>
+    <string name="road_order_help_other">Press OK to work on this order.</string>
+    <string name="road_order_opens_first">This one opens first.</string>
+    <string name="road_order_lost">We don’t know where this goes</string>
+    <string name="road_order_change">Change the titles</string>
+    <string name="road_order_open_first">Open this one first</string>
+    <string name="road_order_remove_here">Remove from this order</string>
+    <string name="road_order_remove_all">Remove from every order</string>
+    <string name="road_order_added">Added.</string>
+    <string name="road_order_sorted">Added, and sorted for you.</string>
+    <string name="road_order_first_done">People see this order first now.</string>
+    <string name="road_order_removed">Removed. The titles are still in your other orders.</string>
+    <string name="road_order_yours">Chronological is yours to arrange now.</string>
+    <string name="road_order_mine">My order</string>
+    <string name="road_sort_story">Sort by story</string>
+    <string name="road_help_sort_story">Puts this order back in story order. Chapters are removed, because the titles in them move.</string>
+    <string name="road_sorted_story">Sorted by when the story happens.</string>
+    <string name="road_synced">On all your devices</string>
+    <string name="road_only_here">Only on this TV.</string>
+    <string name="road_yours_synced">On every TV and phone you’re signed in to.</string>
+    <string name="road_yours_only">Only on this TV. Sign in to have them on your other TVs and your phone.</string>
+    <string name="road_signin_sync">Sign in to sync</string>
+    <string name="road_delete_everywhere">It goes from all your devices.</string>
+    <string name="road_saved_account">Saved to your account.</string>
+    <string name="road_saved_here_account">Saved to your account</string>
+    <string name="road_help_save_account">Keeps it on your account, so your other TVs and your phone get it too. You can choose to share it next.</string>
+    <plurals name="road_orders">
+        <item quantity="one">%d order</item>
+        <item quantity="other">%d orders</item>
+    </plurals>
+    <plurals name="road_order_lost_line">
+        <item quantity="one">%d title is at the end, because we don’t know where it goes in the story. Move it where you like.</item>
+        <item quantity="other">%d titles are at the end, because we don’t know where they go in the story. Move them where you like.</item>
+    </plurals>
+    <plurals name="road_order_sorted_except">
+        <item quantity="one">Sorted for you, except %d title at the end.</item>
+        <item quantity="other">Sorted for you, except %d titles at the end.</item>
+    </plurals>
+</resources>

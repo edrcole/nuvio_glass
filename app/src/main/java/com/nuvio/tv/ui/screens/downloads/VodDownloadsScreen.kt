@@ -49,10 +49,16 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import androidx.tv.material3.ButtonDefaults
 import com.nuvio.tv.R
 import com.nuvio.tv.core.downloads.VodDownloads
 import com.nuvio.tv.livetv.record.RecordingStorage
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.uiText
 import java.io.File
 import java.util.Locale
@@ -127,7 +133,15 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                         onClick = { VodDownloads.clearCompleted(context) },
                         modifier = Modifier.focusProperties {
                             if (firstItemId != null) down = firstDownloadFocusRequester
-                        }
+                        },
+                        colors = ButtonDefaults.colors(
+                            containerColor = buttonGray(),
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = buttonFocusFill(),
+                            focusedContentColor = buttonFocusInk()
+                        ),
+                        shape = ButtonDefaults.shape(RoundButtonShape),
+                        border = buttonBorder()
                     ) {
                         Icon(Icons.Default.ClearAll, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
@@ -140,7 +154,15 @@ fun VodDownloadsScreen(onBack: () -> Unit) {
                         .focusRequester(backFocusRequester)
                         .focusProperties {
                             if (firstItemId != null) down = firstDownloadFocusRequester
-                        }
+                        },
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
                 ) { Text(stringResource(R.string.action_back)) }
             }
         }
@@ -383,7 +405,15 @@ private fun DownloadItemRow(
                     .focusProperties { up = backFocusRequester }
             } else {
                 Modifier
-            }
+            },
+            colors = ButtonDefaults.colors(
+                containerColor = buttonGray(),
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
+            ),
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Icon(if (downloading) Icons.Default.Close else Icons.Default.ClearAll, contentDescription = null)
             Spacer(Modifier.size(8.dp))

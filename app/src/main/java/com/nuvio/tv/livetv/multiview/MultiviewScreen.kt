@@ -1,6 +1,8 @@
 package com.nuvio.tv.livetv.multiview
 
 
+import kotlinx.coroutines.flow.dropWhile
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -385,7 +387,13 @@ private fun MultiviewScreenContent(
                 return
             }
             session.validateAllowedChannels(validNow())
-            session.onForeground()
+            if (!com.nuvio.tv.kids.KidsWatch.halted) session.onForeground()
+        }
+        // The time of a kids profile is up: the channels wait, as in the background.
+        val kids = lifecycleOwner.lifecycleScope.launch {
+            com.nuvio.tv.kids.KidsWatch.halts.dropWhile { !it }.collect { stop ->
+                if (stop) session.onBackground() else if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) foreground()
+            }
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -397,6 +405,7 @@ private fun MultiviewScreenContent(
         lifecycleOwner.lifecycle.addObserver(observer)
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) foreground()
         onDispose {
+            kids.cancel()
             lifecycleOwner.lifecycle.removeObserver(observer)
             session.release()
         }
@@ -505,6 +514,44 @@ private fun MultiviewScreenContent(
     }
     // The pane that has just become full screen can only take the highlight once the screen has updated.
     LaunchedEffect(fullPane) { if (!editorOpen && !layoutOpen) fullPane?.let { paneFocus[it].requestFocus() } }
+    // A watch can see what is in the panes, move the sound, fill the screen with one and add a game.
+    LaunchedEffect(state.panes, state.focusedPane, paneEvents.toMap(), games) {
+        MultiviewRemote.shown.value = state.panes.filter { it.channelKey != null }.map { p ->
+            MultiviewRemote.Shown(p.id, p.channelKey!!, p.channelName.orEmpty(), paneEvents[p.id] ?: games.firstOrNull { g -> g.channels.any { it.channel.key == p.channelKey } }?.event?.id, p.id == state.focusedPane)
+        }
+    }
+    val fromWatch by rememberUpdatedState(object : MultiviewRemote.Door {
+        override fun focus(pane: Int, full: Boolean) {
+            val id = MultiviewRemote.shown.value.getOrNull(pane)?.pane ?: return
+            session.focusPane(id)
+            editorOpen = false
+            layoutOpen = false
+            if (full || fullPane != null) showFullScreen(id) else runCatching { paneFocus[id].requestFocus() }
+        }
+        override fun add(channelKey: String, eventId: String): Boolean {
+            val channel = validNow().firstOrNull { it.key == channelKey } ?: return false
+            if (state.panes.any { it.channelKey == channelKey }) return true
+            var at = state.panes.indexOfFirst { it.channelKey == null }
+            if (at < 0) {
+                val more = MultiviewLayout.entries.firstOrNull { it.paneCount == state.layout.paneCount + 1 } ?: return false
+                at = state.layout.paneCount
+                applyLayout(more)
+            }
+            initialChannels.cancel(at)
+            paneEvents[at] = eventId
+            session.assignChannel(at, channel)
+            editorOpen = false
+            return true
+        }
+    })
+    DisposableEffect(Unit) {
+        val door = object : MultiviewRemote.Door {
+            override fun focus(pane: Int, full: Boolean) = fromWatch.focus(pane, full)
+            override fun add(channelKey: String, eventId: String) = fromWatch.add(channelKey, eventId)
+        }
+        MultiviewRemote.door = door
+        onDispose { if (MultiviewRemote.door === door) { MultiviewRemote.door = null; MultiviewRemote.shown.value = emptyList() } }
+    }
     fun paneClick(paneId: Int) {
         // A failed game stream tries the game's next stream; otherwise OK opens the picker.
         // OK on the same video is also an explicit retry after audio-focus loss.

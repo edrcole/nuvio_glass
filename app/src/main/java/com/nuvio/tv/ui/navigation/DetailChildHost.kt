@@ -32,7 +32,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
+import com.nuvio.tv.kids.kidsComposable as composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nuvio.tv.core.player.LocalBackgroundTrailerController
@@ -148,7 +148,10 @@ internal fun DetailChildHost(
                     }
             )
         }
-        CompositionLocalProvider(LocalDetailChildOverlayVisible provides false) {
+        CompositionLocalProvider(
+            LocalDetailChildOverlayVisible provides false,
+            com.nuvio.tv.kids.LocalKidsLeave provides { childNav.popBackStack() }
+        ) {
             NavHost(
                 navController = childNav,
                 startDestination = DETAIL_CHILD_IDLE,

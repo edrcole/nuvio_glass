@@ -2,6 +2,7 @@ package com.nuvio.tv.livetv.sync
 
 import android.content.Context
 import androidx.annotation.StringRes
+import com.nuvio.tv.kids.KidsDrive
 import com.nuvio.tv.R
 import com.nuvio.tv.core.util.withAppLocale
 import android.os.Build
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -74,7 +76,8 @@ class LiveTvDriveSync @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: LiveTvPreferences,
     private val repository: LiveTvRepository,
-    usenetSources: com.nuvio.tv.core.usenet.UsenetSourceSettings? = null
+    usenetSources: com.nuvio.tv.core.usenet.UsenetSourceSettings? = null,
+    private val kids: dagger.Lazy<com.nuvio.tv.kids.KidsSync>? = null
 ) : DriveSyncController {
     internal val usenet: com.nuvio.tv.core.usenet.UsenetSync? = usenetSources?.sync
 
@@ -317,12 +320,15 @@ class LiveTvDriveSync @Inject constructor(
     @Volatile private var emptyRefused = false
     override fun restoreNow() { scope.launch { pull(force = true) } }
 
-    private fun setupChanges() = usenet?.let { merge(prefs.changes.drop(1), it.changes.drop(1).map { }) } ?: prefs.changes.drop(1)
+    private fun setupChanges() = merge(prefs.changes.drop(1), usenet?.changes?.drop(1)?.map { } ?: emptyFlow(), com.nuvio.tv.kids.KidsProfiles.changes.drop(1).map { })
 
     // The Usenet servers and indexers are added here and nowhere else (UsenetSync).
     private fun usenetProfiles(): List<Int> = prefs.driveProfileIds(null)
 
-    private suspend fun exportSetup(): JSONObject = prefs.exportForSync().also { usenet?.export(it, usenetProfiles()) }
+    private suspend fun exportSetup(): JSONObject = prefs.exportForSync().also {
+        usenet?.export(it, usenetProfiles())
+        KidsDrive.export(it, usenetProfiles())
+    }
 
     private fun hasSources(data: JSONObject): Boolean = prefs.syncHasSources(data) || usenet?.hasAny(data) == true
 
@@ -363,6 +369,7 @@ class LiveTvDriveSync @Inject constructor(
                     usenet?.needsFirstRead(remoteData, usenetProfiles()) == true)) {
                     val report = com.nuvio.tv.livetv.data.AddonMergeReport()
                     val merged = merge(base, local = data, remote = remoteData, localWinsWithoutBase = true, removedHere = removedHere, report = report)
+                        .let { KidsDrive.join(it, data, remoteData) }
                     if (prefs.accountEpoch != epoch) return@runCatching false
                     noteDuplicatesRemoved(report)
                     if (merged.toString() != data.toString()) applyLocallyAtEpoch(merged, epoch, exported)
@@ -478,7 +485,7 @@ class LiveTvDriveSync @Inject constructor(
                 // snapshot replace this TV's favorites and other personal state.
                 localWinsWithoutBase = base == null,
                 removedHere = prefs.removedSourceIds() + usenet?.removed(usenetProfiles()).orEmpty(), report = report
-            )
+            ).let { KidsDrive.join(it, exported, remoteData) }
             if (prefs.accountEpoch != epoch) return@runCatching false
             noteDuplicatesRemoved(report)
             applyLocallyAtEpoch(data, epoch, exported)
@@ -511,6 +518,13 @@ class LiveTvDriveSync @Inject constructor(
 
     // ------------------------------------------------------------------ merging
 
+    /** Playlists this setup took away (deleted on another device): what was kept for their channels goes too. */
+    private suspend fun forgetPlaylistsGoneSince(before: Set<String>) {
+        val now = prefs.allProfilePlaylists().mapTo(HashSet()) { it.id }
+        val gone = before - now
+        if (now.isNotEmpty() && gone.isNotEmpty()) prefs.forgetDeletedPlaylists(gone)
+    }
+
     override suspend fun applyLocally(data: JSONObject) = applyLocallyAtEpoch(data, prefs.accountEpoch)
 
     /**
@@ -530,9 +544,12 @@ class LiveTvDriveSync @Inject constructor(
             if (prefs.accountEpoch != epoch) return
             val before = prefs.exportForSync()
             val playlistsBefore = prefs.currentPlaylists()
+            val allBefore = prefs.allProfilePlaylists().mapTo(HashSet()) { it.id }
             val changed = prefs.importFromSync(data, expectedEpoch = epoch)
             if (prefs.accountEpoch != epoch) return
+            forgetPlaylistsGoneSince(allBefore)
             usenet?.import(data, usenetProfiles(), exported)
+            KidsDrive.import(context, data, usenetProfiles()).takeIf { it.isNotEmpty() }?.let { kids?.get()?.arrived(it) }
             val after = prefs.exportForSync()
             com.nuvio.tv.livetv.model.PlaylistServerChanges.lines(playlistsBefore, prefs.currentPlaylists())
                 .forEach { com.nuvio.tv.livetv.model.LiveTvLoadReport.add(it) }

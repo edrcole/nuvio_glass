@@ -91,6 +91,8 @@ import com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost
 import com.nuvio.tv.ui.components.posteroptions.PosterOptionsViewModel
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.formatHeroRuntime
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
@@ -731,18 +733,13 @@ private fun PostPlayRecommendationButton(
                 false
             },
         colors = ButtonDefaults.colors(
-            containerColor = if (primary) Color.White else NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = if (primary) Color.White else NuvioTheme.colors.Secondary,
+            containerColor = if (primary) Color.White else buttonGray(),
             contentColor = if (primary) Color.Black else NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = if (primary) Color.White else NuvioTheme.colors.Secondary,
             focusedContentColor = if (primary) Color.Black else NuvioTheme.colors.OnSecondary
         ),
         shape = ButtonDefaults.shape(shape = shape),
-        border = ButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = shape
-            )
-        ),
+        border = buttonBorder(shape),
         contentPadding = PaddingValues(
             horizontal = NuvioTheme.spacing.lg,
             vertical = 14.dp

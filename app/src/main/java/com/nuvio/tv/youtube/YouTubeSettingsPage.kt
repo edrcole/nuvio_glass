@@ -41,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -314,6 +316,14 @@ private fun settingsRows(
                 toggle("Stage header on Home", "The large title and preview that follow your focus. Off gives plain rows.", YouTubeSettings.homeStage(context)) {
                     YouTubeSettings.setHomeStage(context, it)
                 },
+                choice(stringResource(R.string.onetube_preview_side), stringResource(R.string.onetube_preview_side_sub),
+                    stringResource(if (YouTubeSettings.previewOnLeft(context)) R.string.onetube_side_left else R.string.onetube_side_right)) {
+                    YouTubeSettings.setPreviewOnLeft(context, !YouTubeSettings.previewOnLeft(context))
+                },
+                choice(stringResource(R.string.onetube_shorts_view), stringResource(R.string.onetube_shorts_view_sub),
+                    stringResource(if (YouTubeSettings.shortsFullScreen(context)) R.string.onetube_full_screen else R.string.onetube_shorts_window)) {
+                    YouTubeSettings.setShortsFullScreen(context, !YouTubeSettings.shortsFullScreen(context))
+                },
                 toggle("Video previews", "The picture plays while a video is in focus.", YouTubeSettings.videoPreviews(context)) {
                     YouTubeSettings.setVideoPreviews(context, it)
                 },
@@ -406,6 +416,16 @@ private fun settingsRows(
                     value = "${words.size}",
                     run = {
                         words.forEach { YouTubeSettings.removeHiddenKeyword(context, it) }
+                        bump()
+                    }
+                ),
+                SetRow(
+                    stringResource(R.string.onetube_clear_history),
+                    stringResource(R.string.onetube_clear_history_sub),
+                    RowKind.ACTION,
+                    value = "${remember(tick) { YouTubeProgress.history(context, YouTubeProgress.MAX_SAVED).size }}",
+                    run = {
+                        YouTubeProgress.clear(context)
                         bump()
                     }
                 )

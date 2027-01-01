@@ -77,8 +77,8 @@ data class HomeLiveRow(
     /** Drawn by Home itself as a row of posters (On Demand, Downloaded, Recordings). */
     val isPosterRow: Boolean get() = kind == KIND_VOD || isSavedRow
 
-    /** Downloaded or Recordings: what you've saved, shown whatever's on the side menu. */
-    val isSavedRow: Boolean get() = kind == KIND_DOWNLOADS || kind == KIND_RECORDINGS
+    /** Downloaded, Recordings or My Files: what you've saved, shown whatever's on the side menu. */
+    val isSavedRow: Boolean get() = kind == KIND_DOWNLOADS || kind == KIND_RECORDINGS || kind == KIND_FILES
 
     /** A kind this app knows how to show (a newer device's kinds are kept, not shown). */
     val isKnown: Boolean get() = kind in KINDS
@@ -95,6 +95,10 @@ data class HomeLiveRow(
         const val KIND_DOWNLOADS = "downloads"
         /** What you've recorded from Live TV (a recording, or a folder per show). */
         const val KIND_RECORDINGS = "recordings"
+        /** The viewer's own videos on drives and shared folders: [FILES_TITLES] or [FILES_HOME]. */
+        const val KIND_FILES = "myfiles"
+        const val FILES_TITLES = "titles"
+        const val FILES_HOME = "home"
         /** Franchise Road Maps. Every profile has this one row; it can be moved and switched off like any other. */
         const val KIND_FRANCHISES = "franchises"
         val FRANCHISES = HomeLiveRow("franchises", KIND_FRANCHISES, "")
@@ -120,6 +124,17 @@ data class HomeLiveRow(
             val to = rest.indexOfFirst(::isCurioHomeKey).coerceAtLeast(0)
             return rest.subList(0, to) + key + rest.subList(to, rest.size)
         }
+
+        /**
+         * [order] as Home shows it: the collections that are [pinned] first, but under the franchise row when that is
+         * the first of the others. Otherwise a collection that comes in pinned would push it down. Rows that are
+         * switched off ([hidden]) don't count.
+         */
+        fun placePinned(order: List<String>, pinned: Set<String>, hidden: Set<String>): List<String> {
+            val (pins, rest) = order.partition { it in pinned }
+            if (pins.isEmpty()) return order
+            return if (rest.firstOrNull { it !in hidden } == FRANCHISES.key) listOf(FRANCHISES.key) + pins + (rest - FRANCHISES.key) else pins + rest
+        }
         const val VOD_RECENT_MOVIES = "recent:movie"
         const val VOD_RECENT_SERIES = "recent:series"
         /** The On Demand titles you started and haven't finished, last watched first. */
@@ -132,7 +147,7 @@ data class HomeLiveRow(
         const val MAX_LIMIT = 500
         const val ALL = 0
 
-        private val KINDS = setOf(KIND_CHANNELS, KIND_SPORTS, KIND_VOD, KIND_DOWNLOADS, KIND_RECORDINGS, KIND_FRANCHISES)
+        private val KINDS = setOf(KIND_CHANNELS, KIND_SPORTS, KIND_VOD, KIND_DOWNLOADS, KIND_RECORDINGS, KIND_FILES, KIND_FRANCHISES)
 
         fun isKey(key: String): Boolean = key.startsWith(KEY_PREFIX)
         fun idOf(key: String): String? = key.takeIf(::isKey)?.removePrefix(KEY_PREFIX)
@@ -142,6 +157,9 @@ data class HomeLiveRow(
         fun vod(source: String, label: String = "") = HomeLiveRow(newId(), KIND_VOD, source, label = label)
         fun downloads() = HomeLiveRow(newId(), KIND_DOWNLOADS, "")
         fun recordings() = HomeLiveRow(newId(), KIND_RECORDINGS, "")
+
+        /** Always the same id: there is one of each. */
+        fun files(source: String) = HomeLiveRow("files_$source", KIND_FILES, source, shape = if (source == FILES_HOME) SHAPE_LANDSCAPE else SHAPE_AUTO)
 
         private fun newId(): String =
             java.lang.Long.toString(System.currentTimeMillis(), 36) +
@@ -275,6 +293,7 @@ class HomeLiveRows @Inject constructor(
                     HomeLiveRow.KIND_FRANCHISES -> ctx.getString(R.string.franchise_row_title)
                     HomeLiveRow.KIND_DOWNLOADS -> ctx.getString(R.string.home_rows_downloads_title)
                     HomeLiveRow.KIND_RECORDINGS -> ctx.getString(R.string.home_rows_recordings_title)
+                    HomeLiveRow.KIND_FILES -> ctx.getString(if (row.source == HomeLiveRow.FILES_HOME) R.string.my_files_home_videos else R.string.my_files_tab)
                     HomeLiveRow.KIND_VOD -> when (row.source) {
                         HomeLiveRow.VOD_RECENT_MOVIES -> ctx.getString(R.string.home_rows_vod_recent_movies_title)
                         HomeLiveRow.VOD_RECENT_SERIES -> ctx.getString(R.string.home_rows_vod_recent_series_title)

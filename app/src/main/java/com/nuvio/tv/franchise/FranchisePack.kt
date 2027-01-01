@@ -29,7 +29,9 @@ data class FranchisePack(
     val by: String? = null,
     /** For one somebody made: the logo they chose ([RoadLogo]), and what they changed about who it introduces. */
     val logo: String? = null,
-    val cast: RoadCastChoice = RoadCastChoice()
+    val cast: RoadCastChoice = RoadCastChoice(),
+    /** The language a shared one is written in, when it is known. */
+    val written: String? = null
 ) {
     private val byKey: Map<String, FranchiseNode> = nodes.associateBy { it.key }
 
@@ -38,7 +40,13 @@ data class FranchisePack(
 
     /** The route's titles, and the one the franchise was heading for once it is out. */
     fun nodesOf(route: FranchiseRoute, today: String = today()): List<FranchiseNode> {
-        val list = route.keys.mapNotNull(byKey::get)
+        var group = ""
+        val list = route.keys.mapNotNull { k ->
+            val n = byKey[k] ?: return@mapNotNull null
+            if (route.chapters == null) return@mapNotNull n
+            route.chapters[k]?.let { group = it }
+            n.copy(group = group)
+        }
         val last = finale?.takeIf { it.releaseDate <= today }?.node ?: return list
         return if (list.any { it.tmdb == last.tmdb && it.tv == last.tv }) list else list + last
     }
@@ -49,7 +57,13 @@ data class FranchisePack(
 }
 
 @Immutable
-data class FranchiseRoute(val id: String, val name: String, val keys: List<String>)
+data class FranchiseRoute(
+    val id: String, val name: String, val keys: List<String>,
+    /** Where this route's chapters start, by the title they start with. Null = the chapters its titles say themselves. */
+    val chapters: Map<String, String>? = null,
+    /** For one made here: it still sorts itself. */
+    val auto: Boolean = false
+)
 
 @Immutable
 data class FranchiseNode(
@@ -65,7 +79,11 @@ data class FranchiseNode(
     val episodeFrom: Int?,
     /** Null with [episodeFrom] set = "from this episode on". */
     val episodeTo: Int?,
-    val introduces: List<FranchiseCharacter>
+    val introduces: List<FranchiseCharacter>,
+    /** The day it came out, for one put on a road here. */
+    val date: String? = null,
+    /** What it was saved as; [title] can be its name in the viewer's language ([RoadNames]). */
+    val saved: String = title
 ) {
     /** Every id the app may have saved this title under. */
     val ids: List<String> = listOfNotNull(imdb, tmdb?.let { "tmdb:$it" })
@@ -75,7 +93,7 @@ data class FranchiseNode(
     val contentType: String get() = if (tv) "series" else "movie"
 
     /** A single episode that belongs to a crossover event ("Arrow: Heroes Join Forces"). */
-    val isCrossover: Boolean get() = tv && episodeFrom != null && episodeTo == episodeFrom && ':' in title
+    val isCrossover: Boolean get() = tv && episodeFrom != null && episodeTo == episodeFrom && ':' in saved
 
     /** "S3 E1–7", "S1–6", "Special"; null for a movie or a whole show. */
     val partLabel: String?
@@ -127,7 +145,7 @@ internal fun List<Int>.ranges(prefix: String = ""): String =
 object FranchisePackParser {
     const val DEFAULT_EMBLEM = "mask"
     private const val DEFAULT_ACCENT = 0xFFE62429.toInt()
-    private const val MAX_NODES = 600
+    private const val MAX_NODES = 1_000
     val slug = Regex("[a-z0-9-]{1,80}")
     private val imdbId = Regex("tt\\d{7,10}")
     private val hex = Regex("#[0-9a-fA-F]{6}")
@@ -154,7 +172,8 @@ object FranchisePackParser {
             val r = routesJson.getJSONObject(routeId)
             val list = r.getJSONArray("keys").let { a -> (0 until a.length()).map(a::getString) }.distinct()
             require(list.isNotEmpty() && list.all { it in keys })
-            FranchiseRoute(routeId, r.text("name"), list)
+            val chapters = r.optJSONObject("chapters")?.let { c -> c.keys().asSequence().filter { it in keys }.associateWith { c.optString(it).take(200) } }
+            FranchiseRoute(routeId, r.text("name"), list, chapters, r.optBoolean("auto"))
         }.toList()
         require(routes.isNotEmpty())
         val theme = o.optJSONObject("theme")
@@ -175,7 +194,8 @@ object FranchisePackParser {
             routes = routes,
             finale = o.optJSONObject("finale")?.let(::finale),
             logo = if (o.has("logo") && !o.isNull("logo")) RoadLogo.parse(o.optString("logo")) else null,
-            cast = RoadCastChoice.of(o.optJSONObject("cast"))
+            cast = RoadCastChoice.of(o.optJSONObject("cast")),
+            written = RoadLanguage.parse(o.opt("written"))
         )
     }.getOrNull()
 
@@ -201,7 +221,8 @@ object FranchisePackParser {
                 .also { s -> require(s.all { it >= 0 }) }.distinct().sorted(),
             episodeFrom = from,
             episodeTo = to,
-            introduces = o.optJSONArray("introduces")?.objects().orEmpty().map(::character)
+            introduces = o.optJSONArray("introduces")?.objects().orEmpty().map(::character),
+            date = RoadEdit.dayOf(o.optString("date"))
         )
     }
 

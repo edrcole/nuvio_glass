@@ -44,6 +44,7 @@ import javax.inject.Inject
 
 data class LayoutSettingsUiState(
     val selectedLayout: HomeLayout = HomeLayout.MODERN,
+    val nuvioOneHome: Boolean = true,
     val hasChosen: Boolean = false,
     val availableCatalogs: List<CatalogInfo> = emptyList(),
     val heroCatalogKeys: List<String> = emptyList(),
@@ -75,8 +76,8 @@ data class LayoutSettingsUiState(
     val posterCardWidthDp: Int = 126,
     /** Live TV fork: the chosen Tile size preset (a poster width in dp), or null to follow poster Width. */
     val homeTileWidthDp: Int? = null,
-    val liveTvRowWidthDp: Int = 126,
-    val upcomingRowWidthDp: Int = 126,
+    val liveTvRowCard: com.nuvio.tv.ui.components.HomeCardChoice = com.nuvio.tv.ui.components.HomeCardChoice(),
+    val upcomingRowCard: com.nuvio.tv.ui.components.HomeCardChoice = com.nuvio.tv.ui.components.HomeCardChoice(),
     val upcomingRowEnabled: Boolean = true,
     val posterCardHeightDp: Int = 189,
     val posterCardCornerRadiusDp: Int = 12,
@@ -120,7 +121,7 @@ data class CatalogInfo(
 )
 
 sealed class LayoutSettingsEvent {
-    data class SelectLayout(val layout: HomeLayout) : LayoutSettingsEvent()
+    data class SelectLayout(val choice: HomeLayoutChoice) : LayoutSettingsEvent()
     data class SetUiSoundsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     /** Choosing a sound plays it once, so the pick is audible without leaving the page. */
     data class SetUiSoundChoice(val id: String) : LayoutSettingsEvent()
@@ -149,8 +150,8 @@ sealed class LayoutSettingsEvent {
     ) : LayoutSettingsEvent()
     data class SetPosterCardWidth(val widthDp: Int) : LayoutSettingsEvent()
     data class SetHomeTileWidth(val widthDp: Int) : LayoutSettingsEvent()
-    data class SetLiveTvRowWidth(val widthDp: Int) : LayoutSettingsEvent()
-    data class SetUpcomingRowWidth(val widthDp: Int) : LayoutSettingsEvent()
+    data class SetLiveTvRowCard(val choice: com.nuvio.tv.ui.components.HomeCardChoice) : LayoutSettingsEvent()
+    data class SetUpcomingRowCard(val choice: com.nuvio.tv.ui.components.HomeCardChoice) : LayoutSettingsEvent()
     data class SetUpcomingRowEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetPosterCardCornerRadius(val cornerRadiusDp: Int) : LayoutSettingsEvent()
     data class SetCardDepthEnabled(val enabled: Boolean) : LayoutSettingsEvent()
@@ -251,6 +252,11 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.selectedLayout.distinctUntilChanged().collectLatest { layout ->
                 updateUiStateIfChanged { it.copy(selectedLayout = layout) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.nuvioOneHome.distinctUntilChanged().collectLatest { on ->
+                updateUiStateIfChanged { it.copy(nuvioOneHome = on) }
             }
         }
         viewModelScope.launch {
@@ -374,13 +380,13 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            layoutPreferenceDataStore.liveTvRowWidthDp.distinctUntilChanged().collectLatest { widthDp ->
-                updateUiStateIfChanged { it.copy(liveTvRowWidthDp = widthDp) }
+            layoutPreferenceDataStore.liveTvRowCard.distinctUntilChanged().collectLatest { card ->
+                updateUiStateIfChanged { it.copy(liveTvRowCard = card) }
             }
         }
         viewModelScope.launch {
-            layoutPreferenceDataStore.upcomingRowWidthDp.distinctUntilChanged().collectLatest { widthDp ->
-                updateUiStateIfChanged { it.copy(upcomingRowWidthDp = widthDp) }
+            layoutPreferenceDataStore.upcomingRowCard.distinctUntilChanged().collectLatest { card ->
+                updateUiStateIfChanged { it.copy(upcomingRowCard = card) }
             }
         }
         viewModelScope.launch {
@@ -552,7 +558,7 @@ class LayoutSettingsViewModel @Inject constructor(
 
     fun onEvent(event: LayoutSettingsEvent) {
         when (event) {
-            is LayoutSettingsEvent.SelectLayout -> selectLayout(event.layout)
+            is LayoutSettingsEvent.SelectLayout -> selectLayout(event.choice)
             is LayoutSettingsEvent.SetUiSoundsEnabled -> viewModelScope.launch {
                 layoutPreferenceDataStore.setUiSoundsEnabled(event.enabled)
             }
@@ -597,11 +603,11 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetHomeTileWidth -> viewModelScope.launch {
                 layoutPreferenceDataStore.setHomeTileWidthDp(event.widthDp)
             }
-            is LayoutSettingsEvent.SetLiveTvRowWidth -> viewModelScope.launch {
-                layoutPreferenceDataStore.setLiveTvRowWidthDp(event.widthDp)
+            is LayoutSettingsEvent.SetLiveTvRowCard -> viewModelScope.launch {
+                layoutPreferenceDataStore.setLiveTvRowCard(event.choice)
             }
-            is LayoutSettingsEvent.SetUpcomingRowWidth -> viewModelScope.launch {
-                layoutPreferenceDataStore.setUpcomingRowWidthDp(event.widthDp)
+            is LayoutSettingsEvent.SetUpcomingRowCard -> viewModelScope.launch {
+                layoutPreferenceDataStore.setUpcomingRowCard(event.choice)
             }
             is LayoutSettingsEvent.SetUpcomingRowEnabled -> viewModelScope.launch {
                 layoutPreferenceDataStore.setUpcomingRowEnabled(event.enabled)
@@ -716,10 +722,11 @@ class LayoutSettingsViewModel @Inject constructor(
         streamBadgeServer = null
     }
 
-    private fun selectLayout(layout: HomeLayout) {
-        if (_uiState.value.selectedLayout == layout && _uiState.value.hasChosen) return
+    private fun selectLayout(choice: HomeLayoutChoice) {
+        val now = _uiState.value
+        if (HomeLayoutChoice.of(now.selectedLayout, now.nuvioOneHome) == choice && now.hasChosen) return
         viewModelScope.launch {
-            layoutPreferenceDataStore.setLayout(layout)
+            layoutPreferenceDataStore.setLayout(choice.layout, nuvioOne = choice == HomeLayoutChoice.NUVIO_ONE)
         }
     }
 
@@ -1108,8 +1115,8 @@ class LayoutSettingsViewModel @Inject constructor(
             _uiState.value.posterCardHeightDp == 189 &&
             _uiState.value.posterCardCornerRadiusDp == 12 &&
             _uiState.value.homeTileWidthDp == null &&
-            _uiState.value.liveTvRowWidthDp == 126 &&
-            _uiState.value.upcomingRowWidthDp == 126
+            _uiState.value.liveTvRowCard.size == null &&
+            _uiState.value.upcomingRowCard.size == null
         ) {
             return
         }
@@ -1118,8 +1125,8 @@ class LayoutSettingsViewModel @Inject constructor(
             layoutPreferenceDataStore.setPosterCardHeightDp(189)
             layoutPreferenceDataStore.setPosterCardCornerRadiusDp(12)
             layoutPreferenceDataStore.setHomeTileWidthDp(null)
-            layoutPreferenceDataStore.setLiveTvRowWidthDp(126)
-            layoutPreferenceDataStore.setUpcomingRowWidthDp(126)
+            layoutPreferenceDataStore.setLiveTvRowCard(_uiState.value.liveTvRowCard.copy(size = null))
+            layoutPreferenceDataStore.setUpcomingRowCard(_uiState.value.upcomingRowCard.copy(size = null))
         }
     }
 

@@ -14,6 +14,7 @@ import com.nuvio.tv.domain.model.toStreamAudioDelayMs
 import com.nuvio.tv.domain.model.toStreamClearKeys
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.coroutineContext
@@ -239,18 +240,10 @@ class PluginRuntime @Inject constructor() {
         val documentCache = ConcurrentHashMap<String, Document>()
         val loadedDocIds = java.util.Collections.synchronizedList(mutableListOf<String>())
         val elementCache = ConcurrentHashMap<String, Element>()
-        val inFlightCalls = ConcurrentHashMap.newKeySet<Call>()
-
-        val job = coroutineContext[kotlinx.coroutines.Job]
-        val cancellationRegistration = job?.invokeOnCompletion { cause ->
-            if (cause is kotlinx.coroutines.CancellationException) {
-                Log.d(TAG, "Scraper $scraperId coroutine cancelled! Cancelling ${inFlightCalls.size} in-flight HTTP calls.")
-                inFlightCalls.forEach { call -> call.cancel() }
-            }
-        }
+        // Acts as soon as a link is picked or the page is left, so a search never runs on behind a video.
+        val stop = PluginStop(coroutineContext[kotlinx.coroutines.Job])
 
         var resultJson = "[]"
-        var qjsInstance: Any? = null
 
         // Inherit the caller's dispatcher (the low-priority
         // pluginDispatcher set up by PluginManager) instead of hard-coding
@@ -262,7 +255,9 @@ class PluginRuntime @Inject constructor() {
 
         try {
             quickJs(parentDispatcher) {
-                qjsInstance = this
+                val engine = this
+                stop.interruptWith { engine.requestInterrupt() }
+                try {
                 // Define console object - must return null to avoid quickjs conversion issues
                 define("console") {
                         function("log") { args ->
@@ -297,7 +292,8 @@ class PluginRuntime @Inject constructor() {
                             !it.equals("false", ignoreCase = true)
                         } ?: true
                         try {
-                            performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects, inFlightCalls)
+                            check(!stop.isStopped) { "Search stopped" }
+                            performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects, stop)
                         } catch (t: Throwable) {
                             Log.e(TAG, "Async fetch bridge error for $method $url: ${t.message}")
                             gson.toJson(
@@ -322,7 +318,7 @@ class PluginRuntime @Inject constructor() {
 
                     // Define cheerio load function
                     function("__cheerio_load") { args ->
-                        val html = args.getOrNull(0)?.toString() ?: ""
+                        val html = if (stop.isStopped) "" else args.getOrNull(0)?.toString() ?: ""
                         val docId = UUID.randomUUID().toString()
                         val doc = Jsoup.parse(html)
                         documentCache[docId] = doc
@@ -461,6 +457,7 @@ class PluginRuntime @Inject constructor() {
                 function("__get_tmdb_api_key") { BuildConfig.TMDB_API_KEY }
 
                 val polyfillBytecode = getCompiledPolyfillBytecode(this)
+                coroutineContext.ensureActive()
                 evaluate<Any?>(polyfillBytecode)
 
                 // Eagerly load crypto-js bytecode into this instance
@@ -477,6 +474,7 @@ class PluginRuntime @Inject constructor() {
                         $code
                     })();
                 """.trimIndent()
+                coroutineContext.ensureActive()
                 evaluate<Any?>(wrappedCode)
 
                 // Call getStreams and capture result
@@ -492,7 +490,12 @@ class PluginRuntime @Inject constructor() {
                 }
 
                 val callBytecode = getCompiledCallBytecode(this)
+                coroutineContext.ensureActive()
                 evaluate<Any?>(callBytecode)
+                } finally {
+                    // The engine is released right after this, and must not be reached any more.
+                    stop.interruptWith(null)
+                }
             }
 
             return parseJsonResults(resultJson)
@@ -501,14 +504,11 @@ class PluginRuntime @Inject constructor() {
             Log.e(TAG, "Plugin execution failed: ${e.message}", e)
             throw e
         } finally {
-            cancellationRegistration?.dispose()
             // Clean up caches
             documentCache.clear()
             elementCache.clear()
-            // Cancel any network calls still in progress when plugin execution exits.
-            inFlightCalls.forEach { call -> call.cancel() }
-            inFlightCalls.clear()
-            // qjsInstance is cleared automatically when block finishes
+            // Cancels any network calls still in progress when plugin execution exits.
+            stop.close()
         }
     }
 
@@ -519,7 +519,7 @@ class PluginRuntime @Inject constructor() {
         bodyKind: String,
         body: String,
         followRedirects: Boolean,
-        inFlightCalls: MutableSet<Call>
+        stop: PluginStop
     ): String {
         Log.d(TAG, "Fetch: $method $url bodyKind=$bodyKind")
         return try {
@@ -587,7 +587,7 @@ class PluginRuntime @Inject constructor() {
                     .build()
             }
             val call = client.newCall(request)
-            inFlightCalls.add(call)
+            stop.add(call)
 
             try {
                 val response = call.execute()
@@ -633,7 +633,7 @@ class PluginRuntime @Inject constructor() {
                     gson.toJson(result)
                 }
             } finally {
-                inFlightCalls.remove(call)
+                stop.remove(call)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Fetch error: ${e.message}")

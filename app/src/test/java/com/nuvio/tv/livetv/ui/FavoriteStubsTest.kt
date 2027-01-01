@@ -47,6 +47,26 @@ class FavoriteStubsTest {
     }
 
     @Test
+    fun `a kids profile only shows a saved favorite that a parent approved`() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val kids = com.nuvio.tv.kids.KidsProfiles
+        val stub = stub()
+        val user = LiveUserState(favorites = listOf(stub.key, "a"), favoriteStubs = mapOf(stub.key to stub))
+        fun shown() = buildUi(listOf(channel("a", "Alpha")), user, LiveTvSettings(), ChannelGroup.FAVORITES, "", true).channels.map { it.key }
+        try {
+            kids.setProfile(app, 2)
+            kids.change(app, 2) { it.copy(on = true, live = setOf("a")) }
+            assertEquals(listOf("a"), shown())
+            kids.change(app, 2) { it.copy(live = setOf("a", stub.key)) }
+            assertEquals(listOf(stub.key, "a"), shown())
+        } finally {
+            kids.remove(app, 2)
+            kids.setProfile(app, 1)
+        }
+        assertEquals(listOf(stub.key, "a"), shown())
+    }
+
+    @Test
     fun `pulled-in copy of the same channel wins over the stub`() {
         val stub = stub()
         val imported = LiveChannel(

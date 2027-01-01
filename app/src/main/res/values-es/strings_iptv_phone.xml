@@ -5,7 +5,7 @@
     <string name="iptv_phone_heading">Añadir al televisor</string>
     <string name="iptv_phone_instructions">Completa este formulario y pulsa Enviar al televisor. Aparecerá en el televisor de inmediato.</string>
     <string name="iptv_phone_what_to_add">Qué añadir</string>
-    <string name="iptv_phone_m3u_tab">Enlace M3U</string>
+    <string name="iptv_phone_m3u_tab">M3U</string>
     <string name="iptv_phone_epg_tab">Solo EPG</string>
     <string name="iptv_phone_name_label">Nombre (opcional)</string>
     <string name="iptv_phone_provider_placeholder">Mi proveedor</string>
@@ -28,7 +28,7 @@
     <string name="iptv_phone_nothing_to_send">No hay nada que enviar.</string>
     <string name="iptv_phone_missing">Faltan datos.</string>
     <string name="iptv_phone_could_not_add">El televisor no ha podido añadirlo. Inténtalo de nuevo.</string>
-    <string name="iptv_phone_playlist_missing">Pega el enlace de la lista de reproducción.</string>
+    <string name="iptv_phone_playlist_missing">Pega el enlace de la lista o elige un archivo.</string>
     <string name="iptv_phone_playlist_scheme">El enlace de la lista de reproducción debe empezar por http:// o https://.</string>
     <string name="iptv_phone_epg_scheme">El enlace EPG debe empezar por http:// o https://.</string>
     <string name="iptv_phone_server_missing">Introduce la dirección del servidor.</string>
@@ -39,4 +39,7 @@
     <string name="iptv_phone_kind_missing">Elige qué quieres añadir.</string>
     <string name="iptv_phone_uploading">Enviando</string>
     <string name="iptv_phone_processing">Leyendo en tu TV</string>
+    <string name="iptv_phone_m3u_file_label">O elige un archivo M3U</string>
+    <string name="iptv_phone_m3u_file_wrong">Ese archivo no tiene canales. Elige un archivo de lista M3U.</string>
+    <string name="iptv_playlist_file_other_device">Este archivo de lista se envió a otro dispositivo. Envíalo también a este TV desde la página de agregar desde el teléfono</string>
 </resources>

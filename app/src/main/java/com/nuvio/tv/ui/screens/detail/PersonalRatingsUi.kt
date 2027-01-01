@@ -19,12 +19,19 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.tv.material3.ButtonDefaults
 import com.nuvio.tv.core.tracking.TrackingMediaReference
 import com.nuvio.tv.core.tracking.TrackingProviderId
 import com.nuvio.tv.core.tracking.buildTrackingMediaReference
 import com.nuvio.tv.data.tracking.PersonalRatingsService
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 import com.nuvio.tv.ui.util.uiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -138,7 +145,15 @@ internal fun PersonalRatingDialog(
                         Button(
                             onClick = { onSubmit(rating) },
                             enabled = !state.busy,
-                            modifier = Modifier.weight(1f).height(44.dp)
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            colors = ButtonDefaults.colors(
+                                containerColor = buttonGray(),
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = buttonFocusFill(),
+                                focusedContentColor = buttonFocusInk()
+                            ),
+                            shape = ButtonDefaults.shape(RoundButtonShape),
+                            border = buttonBorder()
                         ) { Text("%.1f★".format(rating / 2.0), maxLines = 1, softWrap = false) }
                     }
                 }
@@ -146,8 +161,26 @@ internal fun PersonalRatingDialog(
             Spacer(Modifier.height(8.dp))
             Text(uiText("Submit to: %1\$s", connected.joinToString { it.name.lowercase() }), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { onSubmit(null) }, enabled = !state.busy) { Text(uiText("Remove rating")) }
-                Button(onClick = onClose) { Text(uiText("Close")) }
+                Button(onClick = { onSubmit(null) }, enabled = !state.busy,
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
+                ) { Text(uiText("Remove rating")) }
+                Button(onClick = onClose,
+                    colors = ButtonDefaults.colors(
+                        containerColor = buttonGray(),
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = buttonFocusFill(),
+                        focusedContentColor = buttonFocusInk()
+                    ),
+                    shape = ButtonDefaults.shape(RoundButtonShape),
+                    border = buttonBorder()
+                ) { Text(uiText("Close")) }
             }
         }
     }

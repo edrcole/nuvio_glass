@@ -90,6 +90,9 @@ object YouTubeAccountScopes {
         return YouTubeServiceManager.instance()
     }
 
+    /** Whether the engine already holds [scope]'s accounts for the active profile. Never switches it. */
+    fun holds(scope: AccountScope): Boolean = engineHolder == holderOf(scope)
+
     /** Makes the engine hold [scope]'s accounts for the active profile if it doesn't already. */
     fun ensure(context: Context, scope: AccountScope) {
         ensureHolder(context, holderOf(scope))

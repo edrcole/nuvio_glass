@@ -41,7 +41,7 @@ class LiveTvChannelStore @Inject constructor(
     private var saveJob: kotlinx.coroutines.Job? = null
     /** Channels with the user's renames and renumbering applied. */
     val displayChannels: StateFlow<List<LiveChannel>> = combine(
-        repository.channels,
+        combine(repository.channels, com.nuvio.tv.kids.KidsProfiles.active) { all, kids -> if (kids.on) all.filter { it.key in kids.live } else all },
         prefs.userState.displayChannelUserChanges(),
         prefs.settings.displayChannelSettingsChanges(),
         repository.epgLogos,

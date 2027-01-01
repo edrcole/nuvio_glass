@@ -1,14 +1,30 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import com.nuvio.tv.core.player.SurroundFormatResolver
 import com.nuvio.tv.core.player.SurroundFormatResolver.DirectSupport
+import com.nuvio.tv.core.player.SurroundFormatResolver.SinkLossless
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AudioChainProbePcmSinkTest {
+
+    @Test
+    fun soundSystemList_answersForLossless_onlyWhenItListsSurround() {
+        assertNull(AudioChainProbe.sinkLosslessFrom(emptyList()))
+        assertNull(AudioChainProbe.sinkLosslessFrom(listOf(AudioFormat.ENCODING_PCM_16BIT)))
+        assertEquals(
+            SinkLossless(trueHd = false, dtsHd = false),
+            AudioChainProbe.sinkLosslessFrom(listOf(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_AC3))
+        )
+        assertEquals(
+            SinkLossless(trueHd = true, dtsHd = false),
+            AudioChainProbe.sinkLosslessFrom(listOf(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DOLBY_MAT))
+        )
+    }
 
     private val hdmiTypes = setOf(
         AudioDeviceInfo.TYPE_HDMI,

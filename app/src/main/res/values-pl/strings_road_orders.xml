@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_order_release">Kolejność premier</string>
+    <string name="road_order_story">Chronologicznie</string>
+    <string name="road_order_short">Najważniejsze</string>
+    <string name="road_order_own">Własna</string>
+    <string name="road_order_default">Kolejność oglądania</string>
+    <string name="road_order_about_release">Sortowane według daty premiery</string>
+    <string name="road_order_about_story">Sortowane według czasu akcji</string>
+    <string name="road_order_about_short">Krótka wersja. Zaznacz to, co ważne</string>
+    <string name="road_order_about_own">Nazwij i ułóż po swojemu</string>
+    <string name="road_order_pick">Wybierz kolejność</string>
+    <string name="road_order_pick_line">Dodawane tytuły trafiają w tej kolejności. Pozostałe możesz dodać później.</string>
+    <string name="road_order_add">Dodaj kolejność</string>
+    <string name="road_order_add_line">Te same tytuły, inaczej ułożone.</string>
+    <string name="road_order_add_help">Pokaż inny sposób na obejrzenie tych samych tytułów.</string>
+    <string name="road_order_add_where">Trafia do wszystkich kolejności oprócz Najważniejszych.</string>
+    <string name="road_order_ticks">Które są najważniejsze?</string>
+    <string name="road_order_ticks_line">OK zaznacza tytuł. Zaznaczone: %1$d z %2$d.</string>
+    <string name="road_order_use">Użyj tych</string>
+    <string name="road_order_name">Nazwij swoją kolejność</string>
+    <string name="road_order_name_line">Ta nazwa będzie widoczna na mapie tras. Naciśnij OK, gdy skończysz.</string>
+    <string name="road_order_remove_ask">Usunąć: %1$s?</string>
+    <string name="road_order_remove_ask_line">Tytuły zostaną w innych kolejnościach.</string>
+    <string name="road_order_remove">Usuń tę kolejność</string>
+    <string name="road_order_help_release">Sortuje się sama według daty premiery.</string>
+    <string name="road_order_help_story">Sortuje się sama według czasu akcji. Gdy coś przesuniesz, układasz ją po swojemu.</string>
+    <string name="road_order_help_story_hand">Ta kolejność jest ułożona przez ciebie.</string>
+    <string name="road_order_help_short">Zaznaczone przez ciebie tytuły.</string>
+    <string name="road_order_help_own">Ułożona przez ciebie.</string>
+    <string name="road_order_help_other">Naciśnij OK, aby pracować nad tą kolejnością.</string>
+    <string name="road_order_opens_first">Otwiera się jako pierwsza.</string>
+    <string name="road_order_lost">Nie wiemy, gdzie to pasuje</string>
+    <string name="road_order_change">Zmień tytuły</string>
+    <string name="road_order_open_first">Otwieraj tę jako pierwszą</string>
+    <string name="road_order_remove_here">Usuń z tej kolejności</string>
+    <string name="road_order_remove_all">Usuń ze wszystkich kolejności</string>
+    <string name="road_order_added">Dodano.</string>
+    <string name="road_order_sorted">Dodano i posortowano.</string>
+    <string name="road_order_first_done">Ta kolejność jest teraz pokazywana jako pierwsza.</string>
+    <string name="road_order_removed">Usunięto. Tytuły są nadal w innych kolejnościach.</string>
+    <string name="road_order_yours">Kolejność chronologiczną układasz teraz po swojemu.</string>
+    <string name="road_order_mine">Moja kolejność</string>
+    <string name="road_sort_story">Sortuj według fabuły</string>
+    <string name="road_help_sort_story">Przywraca kolejność według fabuły. Rozdziały są usuwane, bo tytuły w nich się przesuwają.</string>
+    <string name="road_sorted_story">Posortowano według czasu akcji.</string>
+    <string name="road_synced">Na wszystkich twoich urządzeniach</string>
+    <string name="road_only_here">Tylko na tym telewizorze.</string>
+    <string name="road_yours_synced">Na każdym telewizorze i telefonie, na którym korzystasz z tego konta.</string>
+    <string name="road_yours_only">Tylko na tym telewizorze. Zaloguj się, aby mieć je też na innych telewizorach i telefonie.</string>
+    <string name="road_signin_sync">Zaloguj się, aby synchronizować</string>
+    <string name="road_delete_everywhere">Zniknie ze wszystkich twoich urządzeń.</string>
+    <string name="road_saved_account">Zapisano na twoim koncie.</string>
+    <string name="road_saved_here_account">Zapisano na twoim koncie</string>
+    <string name="road_help_save_account">Zapisuje na twoim koncie, więc będzie też na innych telewizorach i telefonie. Potem możesz wybrać udostępnienie.</string>
+    <plurals name="road_orders">
+        <item quantity="one">%d kolejność</item>
+        <item quantity="few">%d kolejności</item>
+        <item quantity="many">%d kolejności</item>
+        <item quantity="other">%d kolejności</item>
+    </plurals>
+    <plurals name="road_order_lost_line">
+        <item quantity="one">%d tytuł jest na końcu, bo nie wiemy, gdzie pasuje w fabule. Przesuń go, gdzie chcesz.</item>
+        <item quantity="few">%d tytuły są na końcu, bo nie wiemy, gdzie pasują w fabule. Przesuń je, gdzie chcesz.</item>
+        <item quantity="many">%d tytułów jest na końcu, bo nie wiemy, gdzie pasują w fabule. Przesuń je, gdzie chcesz.</item>
+        <item quantity="other">%d tytułu jest na końcu, bo nie wiemy, gdzie pasują w fabule. Przesuń je, gdzie chcesz.</item>
+    </plurals>
+    <plurals name="road_order_sorted_except">
+        <item quantity="one">Posortowano, oprócz %d tytułu na końcu.</item>
+        <item quantity="few">Posortowano, oprócz %d tytułów na końcu.</item>
+        <item quantity="many">Posortowano, oprócz %d tytułów na końcu.</item>
+        <item quantity="other">Posortowano, oprócz %d tytułu na końcu.</item>
+    </plurals>
+</resources>

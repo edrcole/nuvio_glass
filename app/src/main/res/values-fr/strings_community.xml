@@ -166,4 +166,33 @@
         <item quantity="one">%1$s avec ce film</item>
         <item quantity="other">%1$s avec ce film</item>
     </plurals>
+    <string name="community_all_languages">Toutes les langues</string>
+    <string name="community_lang_first">%1$s d’abord, puis toutes les autres langues</string>
+    <string name="community_lang_only">Uniquement %1$s</string>
+    <string name="community_lang_none">Rien dans cette langue pour l’instant.</string>
+    <string name="community_lang_yours">%1$s (la vôtre)</string>
+    <string name="community_see_map">Voir la Road Map</string>
+    <string name="community_see_channel">Voir la chaîne</string>
+    <string name="community_translated">Traduit depuis : %1$s</string>
+    <string name="community_written">Langue : %1$s</string>
+    <string name="community_no_translation">Langue : %1$s. La traduction n’est pas disponible pour le moment.</string>
+    <string name="community_show_original">Afficher l’original</string>
+    <string name="community_translate">Traduire</string>
+    <string name="studio_day_at">%1$s à %2$s</string>
+    <string name="studio_no_slots_shuffled">Aucun créneau, lecture aléatoire toute la journée</string>
+    <string name="studio_no_slots_in_order">Aucun créneau, lecture dans l’ordre toute la journée</string>
+    <string name="studio_set_time">Quelque chose à heure fixe</string>
+    <string name="studio_until_then">En attendant, tout passe toute la journée</string>
+    <string name="studio_all_seasons">Toutes les saisons</string>
+    <string name="studio_select_all">Tout sélectionner</string>
+    <string name="studio_deselect_all">Tout désélectionner</string>
+    <string name="studio_release">Version</string>
+    <plurals name="studio_slots_then_shuffled">
+        <item quantity="one">%1$d créneau, puis lecture aléatoire le reste de la journée</item>
+        <item quantity="other">%1$d créneaux, puis lecture aléatoire le reste de la journée</item>
+    </plurals>
+    <plurals name="studio_slots_then_in_order">
+        <item quantity="one">%1$d créneau, puis dans l’ordre le reste de la journée</item>
+        <item quantity="other">%1$d créneaux, puis dans l’ordre le reste de la journée</item>
+    </plurals>
 </resources>

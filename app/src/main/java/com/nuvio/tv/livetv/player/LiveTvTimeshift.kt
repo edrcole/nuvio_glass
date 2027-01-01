@@ -42,7 +42,8 @@ class LiveTvTimeshift(private val context: Context) {
 
     /** What's being recorded: where it started (wall clock) and how to play it. */
     data class Session(
-        val kind: Kind,
+        /** TS until a link read as TS answers with a playlist; then HLS, before anything is saved. */
+        @Volatile var kind: Kind,
         val startedAtMs: Long,
         val playUri: Uri,
         val dir: File,
@@ -55,6 +56,8 @@ class LiveTvTimeshift(private val context: Context) {
     @Volatile var session: Session? = null
         private set
     @Volatile private var recording = false
+    /** Still trying to get the stream, or saving it. */
+    val saving: Boolean get() = job?.isActive == true
     private var liveFeed: LiveTsFeed? = null
     private var retiringProvider: Job? = null
     @Synchronized fun pendingLiveRelease(): Job? = retiringProvider?.takeUnless { it.isCompleted }
@@ -121,6 +124,8 @@ class LiveTvTimeshift(private val context: Context) {
         mimeType: String? = null,
         fastTs: Boolean = false,
         fastTsHandoff: Boolean = false,
+        /** Called (off the main thread) if a TS link answers with a playlist; recording then ends. */
+        onPlaylist: (() -> Unit)? = null,
     ): Session? {
         if (mimeType == StalkerMimeProbe.DASH) return null
         stop()
@@ -153,7 +158,12 @@ class LiveTvTimeshift(private val context: Context) {
             Session(Kind.TS, now, Uri.fromFile(local), dir, feed).also {
                 job = scope.launch {
                     previousProvider?.join()
-                    recordTs(url, headers, dir, keepMinutes, reconnect, label, refreshStream, policy, feed, fastTsHandoff)
+                    val playlist = recordTs(url, headers, dir, keepMinutes, reconnect, label, refreshStream, policy, feed, fastTsHandoff, onPlaylist)
+                    // Saved as HLS after all.
+                    if (playlist) {
+                        withWriter(checkNotNull(currentCoroutineContext()[Job]), dir) { session?.kind = Kind.HLS }
+                        recordHls(url, headers, dir, local, keepMinutes ?: 24 * 60, live = reconnect, leadMs = leadMs, audioLanguage = audioLanguage, watching = watching, label = label, initialPolicy = policy)
+                    }
                 }
             }
         }
@@ -241,8 +251,12 @@ class LiveTvTimeshift(private val context: Context) {
         initialPolicy: StalkerMediaPolicy? = null,
         feed: LiveTsFeed? = null,
         fastTsHandoff: Boolean = false,
-    ) {
+        onPlaylist: (() -> Unit)? = null,
+    ): Boolean {
         val writer = checkNotNull(currentCoroutineContext()[Job])
+        /** The link answered with a playlist, and this buffer goes on to save it as HLS. */
+        var playlist = false
+        var gotData = false
         // Pieces past the time limit are dropped as new ones come in (it records on, behind you).
         val segmenter = TsSegmenter(dir, keepSec = keepMinutes?.let { it * 60.0 }, sharedLive = feed != null)
         val report = com.nuvio.tv.livetv.model.LiveTvLoadReport
@@ -256,8 +270,9 @@ class LiveTvTimeshift(private val context: Context) {
             }
         }
         try {
-            // Only a handoff from an existing player needs the provider's one-slot cooldown.
-            if (feed == null || fastTsHandoff) delay(2_500)
+            // Only a handoff from an existing player needs the provider's one-slot cooldown. A replay is waited
+            // for with nothing on screen, so it asks sooner, and again if the old connection still counted.
+            if (feed == null || fastTsHandoff) delay(if (reconnect) 2_500 else REPLAY_WAIT_MS)
             feed?.firstReader?.await()
             if (feed != null) { fastProvider.lock(); ownsProvider = true }
             // Keeps going until you go live or change channel: a dropped connection is opened
@@ -267,7 +282,7 @@ class LiveTvTimeshift(private val context: Context) {
                 checkWriter(writer, dir)
                 if (attempt > 0) {
                     if (feed == null) segmenter.reconnected()
-                    delay((attempt * 2_000L).coerceAtMost(8_000L))
+                    delay(if (reconnect) (attempt * 2_000L).coerceAtMost(8_000L) else REPLAY_RETRY_MS)
                 }
                 attempt++
                 val t0 = System.currentTimeMillis()
@@ -293,11 +308,22 @@ class LiveTvTimeshift(private val context: Context) {
                         else c.inputStream.use { input ->
                             val buf = ByteArray(64 * 1024)
                             var end = "the provider ended the stream"
+                            // Looked at until something has come in as TS.
+                            val sniffer = if (refreshStream == null && !gotData && (onPlaylist != null || feed == null)) PlaylistSniffer() else null
                             while (writer.isActive && recording && ownsWriter(writer, dir)) {
                                 val n = input.read(buf)
                                 // cancel() does not interrupt every provider's blocking read.
                                 checkWriter(writer, dir)
                                 if (n < 0) break
+                                if (sniffer?.sees(buf, 0, n) == true) {
+                                    end = "the link answered with a playlist"
+                                    if (onPlaylist != null) {
+                                        withWriter(writer, dir) { recording = false }
+                                        onPlaylist()
+                                    } else playlist = true
+                                    break
+                                }
+                                gotData = true
                                 bytes += n
                                 if (feed != null) feed.bytes.append(buf, n) else {
                                     segmenter.write(buf, 0, n)
@@ -322,9 +348,13 @@ class LiveTvTimeshift(private val context: Context) {
                 }
                 feed?.bytes?.disconnected()
                 if (!recording) break
+                if (playlist) {
+                    report.add("$label: the link answered with a playlist; saving it as HLS")
+                    break
+                }
                 // A replay that came in and ended: it's all saved (no reconnecting, which would
                 // start the replay again from its beginning).
-                if (!reconnect && (bytes > 0 || attempt >= 2)) {
+                if (!reconnect && (bytes > 0 || attempt >= REPLAY_TRIES)) {
                     report.add("$label: ${bytes / 1024 / 1024} MB saved ($why)")
                     break
                 }
@@ -349,15 +379,17 @@ class LiveTvTimeshift(private val context: Context) {
             if (feed != null) {
                 if (complete) feed.bytes.finish() else feed.bytes.stop()
                 archive?.join()
-            } else runCatching { if (complete) segmenter.finish(ended = true) else segmenter.discard() }
+            } else runCatching { if (complete && !playlist) segmenter.finish(ended = true) else segmenter.discard() }
             report.add("$label finished after ${(System.currentTimeMillis() - began) / 1000}s (${segmenter.totalSec.toInt()}s recorded)")
             synchronized(this) {
                 if (job === writer && session?.dir == dir) {
                     if (complete && historyAvailable) savedMs = (segmenter.totalSec * 1000).toLong()
-                    recording = false
+                    // A playlist carries on in the HLS saver.
+                    if (!playlist) recording = false
                 }
             }
         }
+        return playlist
     }
 
     private fun publishProgress(writer: Job, dir: File, segmenter: TsSegmenter) = withWriter(writer, dir) {
@@ -385,12 +417,15 @@ class LiveTvTimeshift(private val context: Context) {
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             synchronized(this) {
                 if (writer.isActive && job === writer && session?.dir == dir) {
+                    // Say what actually went wrong, so a failing drive can be told apart from a slow
+                    // one. (Only for the current session: a channel change closing it is expected.)
+                    Log.w("LiveTvTimeshift", "Pause buffer history failed in $dir (wrote $position bytes)", e)
                     historyAvailable = false
                     savedMs = 0L
-                    com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Pause buffer: storage could not keep up or save history; live connection continues")
+                    com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Pause buffer: storage could not keep up or save history; live connection continues (${e.javaClass.simpleName}: ${e.message})")
                 }
             }
         } finally {
@@ -622,6 +657,10 @@ class LiveTvTimeshift(private val context: Context) {
     fun dataSourceFactory(): DataSource.Factory = DataSource.Factory { GrowingFileDataSource() }
 
     private companion object {
+        /** A replay: how soon the provider is asked, and how often again before it's given up (about 4 s in all). */
+        private const val REPLAY_WAIT_MS = 600L
+        private const val REPLAY_RETRY_MS = 1_700L
+        private const val REPLAY_TRIES = 3
         const val TAG = "LiveTvTimeshift"
         /** Playlist look-ups failed in a row (2, 4, 8, 8, 8 s apart) before the buffer stops. */
         const val MAX_FETCH_FAILURES = 6

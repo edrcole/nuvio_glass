@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.nuvio.tv.livetv.data.SeriesChannels
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.player.LiveStreamFormats
+import com.nuvio.tv.livetv.player.PlaylistAnswered
 import com.nuvio.tv.livetv.player.LiveTvPlaybackController
 import com.nuvio.tv.livetv.stalker.StalkerGateway
 import dagger.hilt.EntryPoint
@@ -423,6 +424,13 @@ private class AndroidMultiviewPanePlayer(
     private var showLengthMs = 0L
     private var showKeys = emptyList<String>()
     private var noticeTries = 0
+    private var activeRequiredAudioLanguage: String? = null
+    private var activeAudioLanguageSkip = false
+    private var audioLanguageMissingCount = 0
+    private var audioLanguageAttempt = 0
+    private var audioLanguageFallbackBest = false
+    private var audioLanguageFallbackDone = false
+    private var audioLanguageCheckedGeneration = -1L
     private val showClock = PaneShowClock()
     private val isSeries get() = SeriesChannels.is24Ref(channel?.url)
     private val isOneTube get() = channel?.let(MultiviewOneTube::isVideo) == true
@@ -455,6 +463,10 @@ private class AndroidMultiviewPanePlayer(
             if (released) return
             surfaceToken = Any()
             lastFrameAtMs = null
+        }
+
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            if (!released) checkRequiredAudioLanguage(tracks)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -512,6 +524,7 @@ private class AndroidMultiviewPanePlayer(
                     playingSince = 0L
                     reconnectAttempt = 0
                     showClock.showEnded(showEndsMs, System.currentTimeMillis())
+                    resetAudioLanguagePolicy()
                     connect(ended)
                     this@AndroidMultiviewPanePlayer.player.playWhenReady = wantPlaying && error == null
                     return
@@ -540,6 +553,13 @@ private class AndroidMultiviewPanePlayer(
             streamUrl = alternate
             streamMime = null
             LiveTvLoadReport.add("Multiview: ${ch.name}: live stream not found; trying another way of writing the link")
+        } else if (PlaylistAnswered.causes(error) && LiveStreamFormats.takePlaylistAnswer(ch.key, url)) {
+            streamMime = MimeTypes.APPLICATION_M3U8
+            LiveTvLoadReport.add("Multiview: ${ch.name}: the link answered with a playlist; reading it as HLS")
+        } else if (!directTried && LiveStreamFormats.mayHaveDirect(ch, url, error)) {
+            directTried = true
+            tryDirectLink(ch, url, error)
+            return true
         } else if (LiveStreamFormats.isUnrecognizedFormat(error) && formatGuess < LiveStreamFormats.FORMAT_GUESSES.size) {
             streamMime = LiveStreamFormats.FORMAT_GUESSES[formatGuess++]
             LiveTvLoadReport.add("Multiview: ${ch.name} failed (${error.errorCodeName}); trying it as ${streamMime?.substringAfter('/')}")
@@ -551,7 +571,7 @@ private class AndroidMultiviewPanePlayer(
             streamMime = null
             LiveTvLoadReport.add("Multiview: ${ch.name}: its HLS playlist couldn't be read (${error.errorCodeName}); playing it as TS instead")
         } else if (LiveStreamFormats.isMalformedManifest(error) && ch.key !in LiveStreamFormats.plainTs) {
-            LiveStreamFormats.plainTs += ch.key
+            LiveStreamFormats.readAsPlainTs(ch.key)
             streamMime = MimeTypes.VIDEO_MP2T
             LiveTvLoadReport.add("Multiview: ${ch.name}: still no readable HLS playlist (${error.errorCodeName}); reading the stream as plain TS")
         } else return false
@@ -559,6 +579,30 @@ private class AndroidMultiviewPanePlayer(
         player.playWhenReady = wantPlaying
         onChanged()
         return true
+    }
+
+    /** The provider's own direct link was already asked for on this tune. */
+    private var directTried = false
+
+    /** Asks for the provider's direct link after its login link was refused. */
+    private fun tryDirectLink(ch: LiveChannel, refused: String, error: PlaybackException) {
+        val expected = ++generation
+        resolveJob?.cancel()
+        resolveJob = scope.launch {
+            val direct = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveStreamFormats.directLinkFor(ch) }
+            if (released || expected != generation || channel?.key != ch.key) return@launch
+            if (direct == null) {
+                if (!MultiviewPlaybackErrors.isRetryable(error) || !scheduleReconnect(error.errorCodeName))
+                    fail(MultiviewPlaybackErrors.describe(error), error.errorCodeName)
+                return@launch
+            }
+            LiveTvLoadReport.add("Multiview: ${ch.name}: the login link was refused; trying the provider's direct link")
+            streamUrl = direct
+            streamMime = null
+            connect(ch)
+            player.playWhenReady = wantPlaying
+            onChanged()
+        }
     }
 
     private fun fail(message: String, code: String? = null) {
@@ -782,11 +826,13 @@ private class AndroidMultiviewPanePlayer(
         playingSince = 0L
         reconnecting = false
         showClock.reset()
+        resetAudioLanguagePolicy()
         forgetSmoothness()
         // What the full-screen player already learned about this channel's link.
         streamUrl = LiveStreamFormats.linkFor(channel)
         liveAlternates = null
-        streamMime = if (channel.key in LiveStreamFormats.plainTs) MimeTypes.VIDEO_MP2T else null
+        directTried = false
+        streamMime = LiveStreamFormats.knownMime(channel.key, streamUrl ?: channel.url)
         formatGuess = 0
         // Panes that start together (opening Multiview, a layout, the VPN coming back) open their
         // streams a moment apart instead of all rushing to load at once.
@@ -849,7 +895,11 @@ private class AndroidMultiviewPanePlayer(
             val attempt = reconnectAttempt
             resolveJob = scope.launch {
                 try {
-                    val show = live.paneShow(channel, showClock.at(System.currentTimeMillis()), attempt)
+                    val show = live.paneShow(
+                        channel, showClock.at(System.currentTimeMillis()), attempt,
+                        audioAttempt = audioLanguageAttempt,
+                        ignoreAudioLanguage = audioLanguageFallbackBest
+                    )
                     if (released || expected != generation) return@launch
                     resolving = false
                     if (showEndsMs != show.endsMs) noticeTries = 0
@@ -937,14 +987,90 @@ private class AndroidMultiviewPanePlayer(
             stalkerPolicy = policy,
             continuousTs = show == null && channel.sourceId != com.nuvio.tv.livetv.sports.SportsVideos.SOURCE_ID &&
                 channel.sourceId != com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID,
+            detectPlaylistAnswer = show == null && policy == null && LiveStreamFormats.mayBePlaylist(channel.key, channel.url),
         ).build(channel.url, channel.headers, isLive = show == null)
         val synced = live.withAudioSync(media, channel.key)
         if (show != null) {
+            activeRequiredAudioLanguage = show.requiredAudioLanguage
+            activeAudioLanguageSkip = show.skipWhenNoAudioLanguage
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguage(show.language).build()
             player.setMediaSource(synced, show.offsetMs)
         } else player.setMediaSource(synced)
         player.prepare()
+    }
+
+    private fun resetAudioLanguagePolicy() {
+        activeRequiredAudioLanguage = null
+        activeAudioLanguageSkip = false
+        audioLanguageMissingCount = 0
+        audioLanguageAttempt = 0
+        audioLanguageFallbackBest = false
+        audioLanguageFallbackDone = false
+        audioLanguageCheckedGeneration = -1L
+    }
+
+    private fun checkRequiredAudioLanguage(tracks: androidx.media3.common.Tracks) {
+        val required = activeRequiredAudioLanguage ?: return
+        if (audioLanguageCheckedGeneration == generation) return
+        val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+        if (audioGroups.isEmpty()) return
+        audioLanguageCheckedGeneration = generation
+        val found = audioGroups.any { group ->
+            (0 until group.length).any { index ->
+                val format = group.getTrackFormat(index)
+                com.nuvio.tv.core.debrid.DirectDebridStreamFilter.textMatchesLanguage(format.language, required) ||
+                    com.nuvio.tv.core.debrid.DirectDebridStreamFilter.textMatchesLanguage(format.label, required)
+            }
+        }
+        if (!found) onRequiredAudioLanguageMissing(required)
+    }
+
+    private fun onRequiredAudioLanguageMissing(language: String) {
+        if (audioLanguageFallbackDone) return
+        val activeChannel = channel ?: return
+        audioLanguageMissingCount++
+        val action = com.nuvio.tv.livetv.data.SeriesAudioFallback.action(
+            audioLanguageMissingCount,
+            activeAudioLanguageSkip
+        )
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Multiview 24/7 audio: $language missing from the real tracks; $action")
+        when (action) {
+            com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.TRY_ANOTHER -> {
+                audioLanguageAttempt = audioLanguageMissingCount
+                reconnectAfterAudioLanguageMiss(activeChannel)
+            }
+            com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.SKIP -> {
+                audioLanguageFallbackDone = true
+                com.nuvio.tv.livetv.record.LiveTvNotice.show(audioMissingNote(language))
+                val ends = showEndsMs
+                resetAudioLanguagePolicy()
+                if (ends > 0L) showClock.showEnded(ends, System.currentTimeMillis())
+                reconnectAfterAudioLanguageMiss(activeChannel)
+            }
+            com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.FALLBACK_BEST -> {
+                audioLanguageFallbackDone = true
+                audioLanguageFallbackBest = true
+                com.nuvio.tv.livetv.record.LiveTvNotice.show(audioMissingNote(language))
+                reconnectAfterAudioLanguageMiss(activeChannel)
+            }
+        }
+    }
+
+    private fun reconnectAfterAudioLanguageMiss(activeChannel: LiveChannel) {
+        val expected = generation
+        scope.launch {
+            delay(80)
+            if (released || generation != expected) return@launch
+            connect(activeChannel)
+        }
+    }
+
+    private fun audioMissingNote(language: String): String {
+        val name = com.nuvio.tv.core.debrid.DirectDebridStreamFilter.normalizedLanguageCode(language)
+            ?.let { code -> com.nuvio.tv.domain.model.DebridStreamLanguage.entries.firstOrNull { it.code == code }?.label ?: code }
+            ?: language
+        return appContext.withAppLocale().getString(R.string.channel_studio_audio_missing, name)
     }
 
     private fun prepareOneTube(channel: LiveChannel, video: com.nuvio.tv.youtube.YtPlayable) {

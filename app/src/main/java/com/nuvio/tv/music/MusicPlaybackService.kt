@@ -66,6 +66,10 @@ class MusicPlaybackService : Service() {
             MusicPlayer.stop()
             app.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         }
+
+        /** Ends the service and its notification, which also lets go of the player. False when it isn't running. */
+        fun putAway(context: Context): Boolean =
+            running && context.applicationContext.let { it.stopService(Intent(it, MusicPlaybackService::class.java)) }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

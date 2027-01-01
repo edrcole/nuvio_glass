@@ -32,7 +32,7 @@
     <string name="settings_about_side_menu">Welche Seiten im Seitenmenü erscheinen und wo die App startet</string>
     <string name="settings_about_content_discovery">Add-ons, Plug-ins und Medienserver</string>
     <string name="settings_about_playback">Player, Quellen, Als Nächstes, Audio, Untertitel und Video</string>
-    <string name="settings_about_remote_buttons">Was jede Taste auf diesem TV bewirkt</string>
+    <string name="settings_about_remote_buttons">Was jede Taste bewirkt, dazu Handys und Uhren als Fernbedienung</string>
     <string name="settings_about_library">Speicher und Poster für gespeicherte Titel</string>
     <string name="settings_about_live_tv">Playlists, Programmführer, Bild und Aufnahmen</string>
     <string name="settings_about_on_demand">Filme und Serien deines Anbieters</string>

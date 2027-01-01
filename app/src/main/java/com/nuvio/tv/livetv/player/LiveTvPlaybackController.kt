@@ -1,8 +1,10 @@
 package com.nuvio.tv.livetv.player
 
 import android.content.Context
+import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.livetv.data.SeriesPlaybackPolicy
 import com.nuvio.tv.livetv.data.SeriesShowing
+import com.nuvio.tv.livetv.data.titleKey
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -169,6 +171,17 @@ class LiveTvPlaybackController @Inject constructor(
 
     /** The tuned custom channel's own source rules. */
     private var activeChannelSources = com.nuvio.tv.livetv.data.ChannelSources.NONE
+    /** Audio language selected by the channel/title, checked against the real tracks once known. */
+    private var activeAudioLanguageKey: String? = null
+    private var activeRequiredAudioLanguage: String? = null
+    private var activeAudioLanguageSkip = false
+    private var audioLanguageMissingCount = 0
+    private var audioLanguageCheckedUrl: String? = null
+    private var audioLanguageFallbackDone = false
+    private var audioLanguageFallbackBest = false
+    private var activeTitleEpisode: com.nuvio.tv.livetv.data.SeriesEpisode? = null
+    private var activeTitleSources = com.nuvio.tv.livetv.data.ChannelSources.NONE
+    private var activeTitleAttempt = 0
     /** Wall-clock start of the showing tuned, so the slot rolling into the next episode is seen. */
     private var activeSeriesSlotStartMs = 0L
     /** Slot start to stay on across reconnect retries after a manual/advance jump ahead of the clock. */
@@ -188,7 +201,9 @@ class LiveTvPlaybackController @Inject constructor(
     private class QueuedEpisode(
         val showing: SeriesShowing,
         val link: com.nuvio.tv.livetv.data.SeriesChannels.Link,
-        val language: String?
+        val language: String?,
+        val requiredAudioLanguage: String? = null,
+        val audioLanguageKey: String? = null
     )
     private var queuedSeriesEpisode: QueuedEpisode? = null
 
@@ -216,6 +231,13 @@ class LiveTvPlaybackController @Inject constructor(
         seriesRecoveryTries = 0
         seriesRecoveredAt = 0L
         stoppedSeriesUrls.clear()
+        activeAudioLanguageKey = null
+        activeRequiredAudioLanguage = null
+        activeAudioLanguageSkip = false
+        audioLanguageMissingCount = 0
+        audioLanguageCheckedUrl = null
+        audioLanguageFallbackDone = false
+        audioLanguageFallbackBest = false
     }
 
     /** Credits of the movie on now (24/7 channels), looked up once for each showing. */
@@ -386,7 +408,8 @@ class LiveTvPlaybackController @Inject constructor(
         replayJob = scope.launch {
             val f = java.io.File(session.playUri.path ?: "")
             var waited = 0
-            while (waited < 15_000 && !(f.exists() && f.length() > 0)) { delay(200); waited += 200 }
+            // Given up on (nothing came, however often it was asked): no use waiting the whole time.
+            while (waited < 15_000 && replayCache.saving && !(f.exists() && f.length() > 0)) { delay(100); waited += 100 }
             if (replayCache.session != session || currentUrl != url) return@launch
             archiveStartPending = true
             if (!f.exists() || f.length() == 0L) {
@@ -480,8 +503,12 @@ class LiveTvPlaybackController @Inject constructor(
      */
     private fun startAlwaysBuffer(channel: LiveChannel, url: String, fastTs: Boolean, handoff: Boolean): Boolean {
         val p = _player ?: return false
+        val onPlaylist: (() -> Unit)? = if (stalkerMediaPolicy == null && LiveStreamFormats.mayBePlaylist(channel.key, url)) {
+            { scope.launch { playlistInBuffer(channel, url) } }
+        } else null
         val session = timeshift.start(url, channel.headers, timeshiftMinutes, refreshStream = bufferResolver(channel),
-            policy = stalkerMediaPolicy, mimeType = forcedMime ?: stalkerMimeType, fastTs = fastTs, fastTsHandoff = handoff) ?: return false
+            policy = stalkerMediaPolicy, mimeType = forcedMime ?: stalkerMimeType, fastTs = fastTs, fastTsHandoff = handoff,
+            onPlaylist = onPlaylist) ?: return false
         alwaysBuffer = true
         bufferStartedAt = System.currentTimeMillis()
         shiftPrepared = false
@@ -524,6 +551,14 @@ class LiveTvPlaybackController @Inject constructor(
             shiftPrepared = true
         }
         return true
+    }
+
+    /** The rewind buffer asked for a ".ts" link and got a playlist: buffer it again, as HLS. */
+    private fun playlistInBuffer(channel: LiveChannel, url: String) {
+        if (currentChannel?.key != channel.key || currentUrl != url || _state.value.catchupTitle != null) return
+        if (!LiveStreamFormats.takePlaylistAnswer(channel.key, url)) return
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Channel ${channel.name}: the link answered with a playlist; reading it as HLS")
+        goLiveFresh()
     }
 
     /** The buffer couldn't keep up (or the stream won't record): play this channel directly. */
@@ -855,6 +890,7 @@ class LiveTvPlaybackController @Inject constructor(
      * bar (Up to seek, 30 s skips), starting [startAtMs] in. Nothing is asked of the provider.
      */
     fun playSavedRecording(channel: LiveChannel, playlist: java.io.File, title: String, recordingId: String, startAtMs: Long, url: String? = null) {
+        if (com.nuvio.tv.kids.KidsProfiles.on) return
         // An SMB recording's pieces are on the share: its HTTP link reads them from there.
         val uri = url?.let(android.net.Uri::parse) ?: android.net.Uri.fromFile(playlist)
         play(channel, overrideUrl = uri.toString(), catchupTitle = title, sourceLater = true)
@@ -1054,7 +1090,8 @@ class LiveTvPlaybackController @Inject constructor(
             HlsPieces.Watching(bitrate = f.bitrate.coerceAtLeast(0), height = f.height.coerceAtLeast(0))
         }?.takeIf { it.bitrate > 0 || it.height > 0 }
         p.stop() // hand the provider connection over to the recording
-        val session = timeshift.start(url, ch.headers, timeshiftMinutes, leadMs = behindLive, audioLanguage = audioLanguage, watching = watching, refreshStream = bufferResolver(ch), policy = stalkerMediaPolicy, mimeType = stalkerMimeType)
+        val session = timeshift.start(url, ch.headers, timeshiftMinutes, leadMs = behindLive, audioLanguage = audioLanguage, watching = watching, refreshStream = bufferResolver(ch), policy = stalkerMediaPolicy,
+            mimeType = if (forcedMime == MimeTypes.APPLICATION_M3U8) forcedMime else stalkerMimeType)
         if (session == null) {
             // Couldn't record: back to the live stream, paused.
             com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Pause buffer: couldn't start recording (no room, or provider refused); paused live instead")
@@ -1243,7 +1280,12 @@ class LiveTvPlaybackController @Inject constructor(
     private var currentUrl: String? = null
     /** The link playing now (a backup or catch-up link when one is in use), or null. */
     val playingUrl: String? get() = currentUrl
-    private var attachCount = 0
+    private val _attached = MutableStateFlow(0)
+    /** How many screens are using the player. */
+    internal val attached: StateFlow<Int> = _attached.asStateFlow()
+    private var attachCount: Int
+        get() = _attached.value
+        set(value) { _attached.value = value }
     private var releaseJob: Job? = null
     private var reconnectJob: Job? = null
     var autoReconnect: Boolean = true
@@ -1433,8 +1475,18 @@ class LiveTvPlaybackController @Inject constructor(
     private val fallbackUrls = ArrayDeque<String>()
     /** Live links left to try on this tune; null until the first one was not found. */
     private var liveAlternates: ArrayDeque<String>? = null
+    /** The provider's own direct link was already asked for on this tune. */
+    private var directTried = false
     /** The catch-up now playing has actually started (pictures moving), at least once. */
     @Volatile private var archiveStarted = false
+
+    /** A kids profile only plays the channels a parent approved. */
+    private fun refusedForKids(channel: LiveChannel): Boolean {
+        if (com.nuvio.tv.kids.KidsProfiles.playsChannel(com.nuvio.tv.livetv.model.ChannelPlacement.baseKeyOf(channel.key))) return false
+        stop()
+        _state.value = LivePlaybackState(channelKey = channel.key, error = context.withAppLocale().getString(com.nuvio.tv.R.string.kids_off_text))
+        return true
+    }
 
     fun play(
         channel: LiveChannel,
@@ -1451,6 +1503,8 @@ class LiveTvPlaybackController @Inject constructor(
         /** The caller sets the player's source itself right after (a recording from Recordings). */
         sourceLater: Boolean = false,
     ) {
+        // The backup of an approved channel carries the same channel.
+        if (!switchingToBackup && refusedForKids(channel)) return
         pendingProviderTune?.cancel()
         pendingProviderTune = null
         if (catchupTitle == null && !sourceLater && (currentChannel?.key != channel.key ||
@@ -1643,6 +1697,9 @@ class LiveTvPlaybackController @Inject constructor(
                 val sources = activeCustomDef?.sources ?: com.nuvio.tv.livetv.data.ChannelSources.NONE
                 activeChannelSources = sources
                 val now = System.currentTimeMillis()
+                val audioLanguageKeyFor = { slot: com.nuvio.tv.livetv.data.SeriesSlot ->
+                    "series:${channel.key}:${slot.startsMs}:${slot.episode.videoId}"
+                }
                 val resumedSlot = if (resumeAtMs >= 0L && stoppedSlotMs > 0L) {
                     schedule.at(stoppedSlotMs)?.copy(offsetMs = resumeAtMs)
                 } else null
@@ -1702,14 +1759,19 @@ class LiveTvPlaybackController @Inject constructor(
                     schedule.at(key.startMs)?.let { it.startsMs == key.startMs && it.episode == key.episode } != true
                 preparedSeriesLinks.keys.filter(::obsolete).forEach { preparedSeriesLinks.remove(it) }
                 preparedSeriesJobs.keys.filter(::obsolete).forEach { preparedSeriesJobs.remove(it)?.cancel() }
-                val prepared = if (reconnectAttempt == 0) preparedSeriesLinks.remove(preparedKey) else null
-                val preparedDeferred = if (reconnectAttempt == 0) preparedSeriesJobs.remove(preparedKey) else null
+                val audioLanguageKey = audioLanguageKeyFor(resolvedSlot)
+                val fallbackBest = audioLanguageFallbackBest && activeAudioLanguageKey == audioLanguageKey
+                val requestedAudio = if (fallbackBest) null else sources.audioLanguageFor(resolvedSlot.episode)
+                val pickSources = if (fallbackBest) sources.withoutAudioLanguageFor(resolvedSlot.episode.titleKey) else sources
+                val prepared = if (reconnectAttempt == 0 && !fallbackBest) preparedSeriesLinks.remove(preparedKey) else null
+                val preparedDeferred = if (reconnectAttempt == 0 && !fallbackBest) preparedSeriesJobs.remove(preparedKey)
+                else { preparedSeriesJobs.remove(preparedKey)?.cancel(); null }
                 val preferSubtitled = runCatching {
                     liveTvPreferences?.settings?.first()?.preferSubtitledSources
                 }.getOrNull() ?: true
                 // The series' original language from TMDB (by IMDb id), asked alongside the pick:
                 // add-on meta language can be the dub's, which must not become the default audio.
-                val tmdbLangDeferred = scope.async { seriesOriginalLanguage(channel, resolvedSlot.episode) }
+                val tmdbLangDeferred = if (requestedAudio == null) scope.async { seriesOriginalLanguage(channel, resolvedSlot.episode) } else null
                 // The whole resolve gets a hard cap: if anything in it stalls, reconnect with
                 // another attempt instead of sitting on "loading" forever.
                 val link = prepared
@@ -1718,7 +1780,7 @@ class LiveTvPlaybackController @Inject constructor(
                         com.nuvio.tv.livetv.data.SeriesChannels.pick(
                             repo, channel, resolvedSlot.episode, reconnectAttempt, directDebridResolver,
                             subtitleRepository = subtitleRepository, preferSubtitled = preferSubtitled,
-                            avoidUrls = avoidUrls, sources = sources
+                            avoidUrls = avoidUrls, sources = pickSources
                         )
                     }
                     ?: run {
@@ -1730,8 +1792,11 @@ class LiveTvPlaybackController @Inject constructor(
                 // TMDB's original language wins over the schedule's stored one (add-on meta can
                 // carry the dub's language instead); the stored one is the fallback. The lookup
                 // keeps running in the background and is cached, but playback does not wait on it.
-                val originalLanguage = kotlinx.coroutines.withTimeoutOrNull(1_500L) { tmdbLangDeferred.await() }
-                    ?: schedule.language.takeIf { it.isNotBlank() }
+                val originalLanguage = if (requestedAudio != null) null else {
+                    val tmdbLanguage = tmdbLangDeferred?.let { kotlinx.coroutines.withTimeoutOrNull(1_500L) { it.await() } }
+                    tmdbLanguage ?: schedule.language.takeIf { it.isNotBlank() }
+                }
+                val preferredAudio = requestedAudio ?: originalLanguage
                 if (generation != stalkerGeneration) return@launch
                 val readyAt = System.currentTimeMillis()
                 if (resumedSlot == null && readyAt >= resolvedSlot.startsMs + resolvedSlot.episode.durationMs) {
@@ -1749,7 +1814,7 @@ class LiveTvPlaybackController @Inject constructor(
                 }
                 com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
                     "Series channel ${channel.name}: ${resolvedSlot.episode.videoId} at ${resolvedSlot.offsetMs / 60_000} min in" +
-                        " (source=$sourceKind, slot=${resolvedSlot.startsMs}, attempt=$reconnectAttempt, subs=${link.subtitles.size}, audio=${originalLanguage ?: "stream default"})"
+                        " (source=$sourceKind, slot=${resolvedSlot.startsMs}, attempt=$reconnectAttempt, subs=${link.subtitles.size}, audio=${preferredAudio ?: "stream default"})"
                 )
                 Log.i(
                     TAG,
@@ -1764,8 +1829,11 @@ class LiveTvPlaybackController @Inject constructor(
                     fallback = fallback, fallbacks = fallbacks,
                     previousChannelKey = previousChannelKey, reconnectAttempt = reconnectAttempt,
                     sourceLater = sourceLater, startOffsetMs = resolvedSlot.offsetMs, finite = true,
-                    preferredAudioLanguage = originalLanguage,
-                    subtitles = seriesSubtitles(link)
+                    preferredAudioLanguage = preferredAudio,
+                    subtitles = seriesSubtitles(link),
+                    requiredAudioLanguage = requestedAudio,
+                    audioLanguageKey = audioLanguageKey,
+                    audioLanguageSkipWhenNone = sources.skipWhenNone
                 )
                 // playResolved keeps the channel it was given (with the real link); this one stays the series'.
                 activeSeriesChannel = channel
@@ -1858,27 +1926,42 @@ class LiveTvPlaybackController @Inject constructor(
     /** What a 24/7 channel shows in a Multiview pane: the link, how far in to start, and when it ends. */
     internal class PaneShow(
         val link: com.nuvio.tv.livetv.data.SeriesChannels.Link, val offsetMs: Long, val endsMs: Long, val language: String?,
-        val durationMs: Long
+        val durationMs: Long,
+        val requiredAudioLanguage: String? = null,
+        val skipWhenNoAudioLanguage: Boolean = false
     )
 
     /** The show on at [atMs] on a 24/7 channel, for a pane. Leaves this player's own channel alone. */
-    internal suspend fun paneShow(channel: LiveChannel, atMs: Long, attempt: Int): PaneShow {
+    internal suspend fun paneShow(
+        channel: LiveChannel,
+        atMs: Long,
+        attempt: Int,
+        audioAttempt: Int = 0,
+        ignoreAudioLanguage: Boolean = false
+    ): PaneShow {
         fun problem(text: String) = com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException(text)
         val repo = streamRepository ?: throw problem("This channel's streams aren't available here. Update the app, then try again.")
         val (schedule, def) = seriesScheduleOf(channel)
         val slot = schedule.at(atMs) ?: throw problem("${channel.name} has no episodes to play right now.")
         val rules = def?.sources ?: com.nuvio.tv.livetv.data.ChannelSources.NONE
+        val pickRules = if (ignoreAudioLanguage) rules.withoutAudioLanguageFor(slot.episode.titleKey) else rules
+        val pickAttempt = if (ignoreAudioLanguage) 0 else if (audioAttempt > 0) audioAttempt else attempt
         suspend fun pick(sources: com.nuvio.tv.livetv.data.ChannelSources) = com.nuvio.tv.livetv.data.SeriesChannels.pick(
-            repo, channel, slot.episode, attempt, directDebridResolver, preferSubtitled = false, sources = sources
+            repo, channel, slot.episode, pickAttempt, directDebridResolver, preferSubtitled = false, sources = sources
         )
         val link = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
             // Several videos share the box here, so a smaller one comes first; anything else still plays.
-            try { pick(rules.forPane()) }
-            catch (none: com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException) { pick(rules) }
+            try { pick(pickRules.forPane()) }
+            catch (none: com.nuvio.tv.livetv.data.SeriesChannels.SeriesLinkException) { pick(pickRules) }
         } ?: throw problem("${channel.name} took too long to start.")
-        val language = kotlinx.coroutines.withTimeoutOrNull(1_500L) { seriesOriginalLanguage(channel, slot.episode) }
+        val requiredAudio = pickRules.audioLanguageFor(slot.episode)
+        val preferredAudio = requiredAudio ?: kotlinx.coroutines.withTimeoutOrNull(1_500L) { seriesOriginalLanguage(channel, slot.episode) }
             ?: schedule.language.takeIf { it.isNotBlank() }
-        return PaneShow(link, slot.offsetMs, slot.startsMs + slot.episode.durationMs, language, slot.episode.durationMs)
+        return PaneShow(
+            link, slot.offsetMs, slot.startsMs + slot.episode.durationMs, preferredAudio, slot.episode.durationMs,
+            requiredAudioLanguage = requiredAudio,
+            skipWhenNoAudioLanguage = rules.skipWhenNone
+        )
     }
 
     /**
@@ -1886,7 +1969,11 @@ class LiveTvPlaybackController @Inject constructor(
      * [attempt] is which of the links that fit is used, best first.
      */
     internal fun playTitle(episode: com.nuvio.tv.livetv.data.SeriesEpisode, sources: com.nuvio.tv.livetv.data.ChannelSources, attempt: Int) {
+        if (com.nuvio.tv.kids.KidsProfiles.on) return
         val name = episode.parentTitle.ifBlank { episode.title }
+        activeTitleEpisode = episode
+        activeTitleSources = sources
+        activeTitleAttempt = attempt
         val channel = LiveChannel(
             key = TITLE_KEY, sourceId = TITLE_KEY, sourceName = "", name = name, tvgId = null, tvgName = null, logo = null,
             groupId = TITLE_KEY, group = "", number = 0,
@@ -1906,11 +1993,17 @@ class LiveTvPlaybackController @Inject constructor(
                         repo, channel, episode, attempt, directDebridResolver, subtitleRepository = subtitleRepository, sources = sources
                     )
                 } ?: throw problem("$name took too long to start.")
-                val language = kotlinx.coroutines.withTimeoutOrNull(1_500L) { seriesOriginalLanguage(channel, episode) }
+                val requiredAudio = sources.audioLanguageFor(episode)
+                val language = if (requiredAudio != null) null else {
+                    kotlinx.coroutines.withTimeoutOrNull(1_500L) { seriesOriginalLanguage(channel, episode) }
+                }
                 if (generation != stalkerGeneration) return@launch
                 playResolved(
                     channel.copy(url = link.url, headers = link.headers), catchupTitle = name, finite = true,
-                    preferredAudioLanguage = language, subtitles = seriesSubtitles(link)
+                    preferredAudioLanguage = requiredAudio ?: language, subtitles = seriesSubtitles(link),
+                    requiredAudioLanguage = requiredAudio,
+                    audioLanguageKey = "title:${episode.videoId}:${episode.titleKey}",
+                    audioLanguageSkipWhenNone = sources.skipWhenNone
                 )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -2036,7 +2129,9 @@ class LiveTvPlaybackController @Inject constructor(
             } finally {
                 forcedMime = mime
             }
-            queuedSeriesEpisode = QueuedEpisode(showing, link, language)
+            val requiredAudio = activeChannelSources.audioLanguageFor(next.episode)
+            val audioKey = "series:${channel.key}:${next.startsMs}:${next.episode.videoId}"
+            queuedSeriesEpisode = QueuedEpisode(showing, link, language, requiredAudio, audioKey)
             p.addMediaSource(source)
             com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
                 "Series channel ${channel.name}: next episode (${next.episode.videoId}) loading behind this one"
@@ -2071,7 +2166,9 @@ class LiveTvPlaybackController @Inject constructor(
         lastBuffered = -1L
         lastProgressAt = android.os.SystemClock.elapsedRealtime()
         _state.value = _state.value.copy(error = null, reconnectAttempt = 0)
-        val language = channelAudio[channel.key]?.split('|')?.getOrNull(0)?.ifBlank { null } ?: queued.language
+        configureAudioLanguageCheck(queued.audioLanguageKey, queued.requiredAudioLanguage, activeChannelSources.skipWhenNone)
+        val language = channelAudio[channel.key]?.split('|')?.getOrNull(0)?.ifBlank { null }
+            ?: queued.requiredAudioLanguage ?: queued.language
         if (language != null && p.trackSelectionParameters.preferredAudioLanguages != listOf(language)) {
             p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setPreferredAudioLanguage(language).build()
         }
@@ -2273,6 +2370,10 @@ class LiveTvPlaybackController @Inject constructor(
         preferredAudioLanguage: String? = null,
         /** Subtitles the stream's add-on offered with it, attached to the media item. */
         subtitles: List<androidx.media3.common.MediaItem.SubtitleConfiguration> = emptyList(),
+        /** The audio language chosen for this channel/title; checked against the real tracks. */
+        requiredAudioLanguage: String? = null,
+        audioLanguageKey: String? = null,
+        audioLanguageSkipWhenNone: Boolean = false,
     ) {
         val requestedUrl = overrideUrl ?: LiveStreamFormats.linkFor(channel)
         // Fullscreen can claim the active preview without replacing its decoder or its upstream response.
@@ -2283,6 +2384,7 @@ class LiveTvPlaybackController @Inject constructor(
         val sameSource = currentChannel?.key == channel.key && currentUrl == requestedUrl
         val nextMime = when {
             overrideUrl == null && channel.key in plainTs -> MimeTypes.VIDEO_MP2T
+            catchupTitle == null && LiveStreamFormats.knownMime(channel.key, requestedUrl) == MimeTypes.APPLICATION_M3U8 -> MimeTypes.APPLICATION_M3U8
             sameSource -> forcedMime ?: stalkerMimeType
             else -> stalkerMimeType
         }
@@ -2319,7 +2421,8 @@ class LiveTvPlaybackController @Inject constructor(
                 pendingProviderTune = null
                 playResolved(channel, overrideUrl, catchupTitle, fallback, fallbacks, catchupStartMs,
                     catchupLeadMs, catchupPrimaryUrl, catchupExpectWallMs, previousChannelKey, reconnectAttempt, sourceLater, directHandoff,
-                    startOffsetMs, finite, preferredAudioLanguage, subtitles)
+                    startOffsetMs, finite, preferredAudioLanguage, subtitles,
+                    requiredAudioLanguage, audioLanguageKey, audioLanguageSkipWhenNone)
             }
             return
         }
@@ -2355,6 +2458,7 @@ class LiveTvPlaybackController @Inject constructor(
             LiveCaptions.reset()
             captionWatch?.cancel()
         }
+        configureAudioLanguageCheck(audioLanguageKey, requiredAudioLanguage, audioLanguageSkipWhenNone)
         // A channel whose HLS playlist couldn't be read earlier: its TS link instead.
         val url = requestedUrl
         if (previousChannelKey != channel.key || currentUrl != url) {
@@ -2365,6 +2469,8 @@ class LiveTvPlaybackController @Inject constructor(
         }
         // A channel whose "HLS" turned out to be plain TS: read it as TS from the start.
         if (catchupTitle == null && channel.key in plainTs && overrideUrl == null) forcedMime = MimeTypes.VIDEO_MP2T
+        // One whose ".ts" link answered with a playlist: HLS from the start.
+        else if (catchupTitle == null && LiveStreamFormats.knownMime(channel.key, url) == MimeTypes.APPLICATION_M3U8) forcedMime = MimeTypes.APPLICATION_M3U8
         fallbackUrls.clear()
         hlsCatchupFailedOn = null
         archiveStarted = false
@@ -2420,6 +2526,7 @@ class LiveTvPlaybackController @Inject constructor(
         LiveWatching.sourceId = channel.sourceId
         currentUrl = url
         liveAlternates = if (reconnectAttempt != 0 || overrideUrl != null || sourceLater) ArrayDeque() else null
+        directTried = liveAlternates != null
         _state.value = LivePlaybackState(channelKey = channel.key, isBuffering = true, catchupTitle = catchupTitle)
             .copy(reconnectAttempt = reconnectAttempt)
         if (catchupTitle == null) markStarting(channel.key)
@@ -3296,6 +3403,133 @@ class LiveTvPlaybackController @Inject constructor(
         onAudioChosen?.invoke(key, saved)
     }
 
+    private fun configureAudioLanguageCheck(key: String?, language: String?, skipWhenNone: Boolean) {
+        if (key == null) {
+            activeAudioLanguageKey = null
+            activeRequiredAudioLanguage = null
+            activeAudioLanguageSkip = false
+            audioLanguageMissingCount = 0
+            audioLanguageCheckedUrl = null
+            audioLanguageFallbackDone = false
+            audioLanguageFallbackBest = false
+            return
+        }
+        if (key != activeAudioLanguageKey) {
+            activeAudioLanguageKey = key
+            audioLanguageMissingCount = 0
+            audioLanguageCheckedUrl = null
+            audioLanguageFallbackDone = false
+            audioLanguageFallbackBest = false
+        }
+        activeRequiredAudioLanguage = language
+        activeAudioLanguageSkip = skipWhenNone
+        audioLanguageCheckedUrl = null
+    }
+
+    private fun checkRequiredAudioLanguage() {
+        val required = activeRequiredAudioLanguage ?: return
+        val url = currentUrl ?: return
+        if (url == audioLanguageCheckedUrl) return
+        val key = currentChannel?.key ?: return
+        if (!channelAudio[key].isNullOrBlank()) {
+            audioLanguageCheckedUrl = url
+            return
+        }
+        val options = tracksOf(C.TRACK_TYPE_AUDIO)
+        if (options.isEmpty()) return
+        val match = options.firstOrNull {
+            com.nuvio.tv.core.debrid.DirectDebridStreamFilter.textMatchesLanguage(it.language, required) ||
+                com.nuvio.tv.core.debrid.DirectDebridStreamFilter.textMatchesLanguage(it.label, required)
+        }
+        audioLanguageCheckedUrl = url
+        if (match != null) {
+            if (!match.selected) selectTrack(C.TRACK_TYPE_AUDIO, match)
+            return
+        }
+        onRequiredAudioLanguageMissing(required)
+    }
+
+    private fun onRequiredAudioLanguageMissing(language: String) {
+        if (audioLanguageFallbackDone) return
+        audioLanguageMissingCount++
+        val action = com.nuvio.tv.livetv.data.SeriesAudioFallback.action(audioLanguageMissingCount, activeAudioLanguageSkip)
+        val name = com.nuvio.tv.core.debrid.DirectDebridStreamFilter.normalizedLanguageCode(language)
+            ?.let { code -> com.nuvio.tv.domain.model.DebridStreamLanguage.entries.firstOrNull { it.code == code }?.label ?: code }
+            ?: language
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("24/7 audio: $language missing from the real tracks; $action")
+        val series = activeSeriesChannel
+        if (series != null) {
+            val p = _player ?: return
+            val at = p.currentPosition.coerceAtLeast(0L)
+            val current = currentUrl
+            when (action) {
+                com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.TRY_ANOTHER -> {
+                    if (current != null) stoppedSeriesUrls += current
+                    reconnectJob?.cancel()
+                    reconnectJob = scope.launch {
+                        delay(80)
+                        if (activeSeriesChannel?.key != series.key) return@launch
+                        playSeries(series, fallback = null, fallbacks = emptyList(), reconnectAttempt = 0,
+                            sourceLater = false, resumeAtMs = at)
+                    }
+                }
+                com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.SKIP -> {
+                    audioLanguageFallbackDone = true
+                    com.nuvio.tv.livetv.record.LiveTvNotice.show(audioMissingNote(name))
+                    skipToNextSeriesEpisode(series)
+                }
+                com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.FALLBACK_BEST -> {
+                    audioLanguageFallbackDone = true
+                    audioLanguageFallbackBest = true
+                    com.nuvio.tv.livetv.record.LiveTvNotice.show(audioMissingNote(name))
+                    stoppedSeriesUrls.clear()
+                    reconnectJob?.cancel()
+                    reconnectJob = scope.launch {
+                        delay(80)
+                        if (activeSeriesChannel?.key != series.key) return@launch
+                        playSeries(series, fallback = null, fallbacks = emptyList(), reconnectAttempt = 0,
+                            sourceLater = false, resumeAtMs = at)
+                    }
+                }
+            }
+            return
+        }
+        val episode = activeTitleEpisode
+        if (episode == null) {
+            audioLanguageFallbackDone = true
+            com.nuvio.tv.livetv.record.LiveTvNotice.show(audioMissingNote(name))
+            return
+        }
+        when (action) {
+            com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.TRY_ANOTHER -> {
+                val attempt = activeTitleAttempt + 1
+                val sources = activeTitleSources
+                scope.launch {
+                    delay(80)
+                    if (activeTitleEpisode?.videoId == episode.videoId) playTitle(episode, sources, attempt)
+                }
+            }
+            com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.SKIP,
+            com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.FALLBACK_BEST -> {
+                audioLanguageFallbackDone = true
+                com.nuvio.tv.livetv.record.LiveTvNotice.show(audioMissingNote(name))
+                if (action == com.nuvio.tv.livetv.data.AudioLanguageFallbackAction.FALLBACK_BEST &&
+                    !audioLanguageFallbackBest
+                ) {
+                    audioLanguageFallbackBest = true
+                    val sources = activeTitleSources.withoutAudioLanguageFor(episode.titleKey)
+                    scope.launch {
+                        delay(80)
+                        if (activeTitleEpisode?.videoId == episode.videoId) playTitle(episode, sources, 0)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun audioMissingNote(name: String): String =
+        context.withAppLocale().getString(com.nuvio.tv.R.string.channel_studio_audio_missing, name)
+
     /**
      * The saved audio choice, once this channel's tracks are known. The language is already
      * asked for; this also picks the same track among several in that language (stereo or 5.1,
@@ -3433,9 +3667,14 @@ class LiveTvPlaybackController @Inject constructor(
                 // Without a Context, the sink keeps these PCM-only capabilities. Builder(context)
                 // replaces them with the device's HDMI capabilities, allowing passthrough again.
                 @Suppress("DEPRECATION")
-                val sink = if (passthrough) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+                val sink = if (passthrough) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(com.nuvio.tv.ui.screens.player.EvenVolumeSetting.forLive(context)))
+                    .build()
                 else androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
                     .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                    .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(com.nuvio.tv.ui.screens.player.EvenVolumeSetting.forLive(context)))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
@@ -3537,6 +3776,20 @@ class LiveTvPlaybackController @Inject constructor(
         addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             private var droppedTotal = 0L
             private var lastReportAt = 0L
+            private var videoDecoder = ""
+            private val choppy = ChoppySoftwareVideo()
+            override fun onVideoDecoderInitialized(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                videoDecoder = decoderName
+                choppy.reset()
+                if (com.nuvio.tv.ui.screens.player.hasSoftwareDecoderName(decoderName)) {
+                    com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Video is on the software decoder ($decoderName)")
+                }
+            }
             private fun eventId(event: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime): String? {
                 if (tuneMediaId == null || event.windowIndex !in 0 until event.timeline.windowCount) return null
                 return event.timeline.getWindow(event.windowIndex, androidx.media3.common.Timeline.Window()).mediaItem.mediaId
@@ -3566,13 +3819,16 @@ class LiveTvPlaybackController @Inject constructor(
                 elapsedMs: Long
             ) {
                 droppedTotal += droppedFrames
+                if (com.nuvio.tv.ui.screens.player.hasSoftwareDecoderName(videoDecoder) &&
+                    choppy.dropped(droppedFrames, elapsedMs)
+                ) retryHardwareDecoder(this@bindLivePlayer)
                 val now = System.currentTimeMillis()
                 if (droppedFrames >= 10 && now - lastReportAt > 30_000) {
                     lastReportAt = now
                     val rt = Runtime.getRuntime()
                     val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                     com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
-                        "Video dropped $droppedFrames frames in ${elapsedMs / 1000}s ($droppedTotal so far; app memory ${usedMb} of ${rt.maxMemory() / (1024 * 1024)} MB)"
+                        "Video dropped $droppedFrames frames in ${elapsedMs / 1000}s on $videoDecoder ($droppedTotal so far; app memory ${usedMb} of ${rt.maxMemory() / (1024 * 1024)} MB)"
                     )
                 }
             }
@@ -3613,6 +3869,31 @@ class LiveTvPlaybackController @Inject constructor(
             }
             Log.w(TAG, "No picture after moving the video; restarting the stream")
             restartOnNewScreen(p)
+        }
+    }
+
+    /**
+     * The software decoder is losing many frames, so the video looks like a slide show. It was
+     * used because the hardware decoder failed once on this channel, often only for a moment:
+     * try the hardware one more time (once per channel), staying at the same place.
+     */
+    private fun retryHardwareDecoder(p: ExoPlayer) {
+        val ch = currentChannel ?: return
+        if (_player !== p || !p.isPlaying) return
+        // Watching behind live in the fast buffer: starting again would jump to live. Wait.
+        val fast = fastLive != null
+        if (fast && (fastPausePosition != null || shiftIsBehind())) return
+        val mime = p.videoFormat?.sampleMimeType ?: return
+        val hasHardware = runCatching {
+            androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false)
+                .any { !com.nuvio.tv.ui.screens.player.isSoftwareDecoder(it) }
+        }.getOrDefault(false)
+        if (!hasHardware || !decoderFallback.retryBecauseChoppy(ch.key)) return
+        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("The software decoder can't keep up; trying the hardware decoder again")
+        // After this callback: the player must not be stopped from inside its own event.
+        scope.launch {
+            if (_player !== p || currentChannel?.key != ch.key) return@launch
+            if (fast) goLiveFresh() else restartOnNewScreen(p)
         }
     }
 
@@ -3671,6 +3952,8 @@ class LiveTvPlaybackController @Inject constructor(
 
     private fun stuck(p: ExoPlayer, requireReady: Boolean): Boolean {
         if (!awaitingFrame || !p.playWhenReady || currentChannel == null || _state.value.error != null) return false
+        // A radio station never shows a picture.
+        if (RadioSound.soundOnly(p.currentTracks)) return false
         return if (requireReady) p.playbackState == Player.STATE_READY && p.isPlaying
         else p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_READY
     }
@@ -3683,6 +3966,7 @@ class LiveTvPlaybackController @Inject constructor(
 
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
             applySavedAudio()
+            checkRequiredAudioLanguage()
             // "Captions on by default": once the channel's caption tracks are known, switch them
             // on (once per channel, and not if you've turned them off yourself).
             if (tracks.groups.none { it.type == C.TRACK_TYPE_TEXT && it.length > 0 }) return
@@ -3977,6 +4261,37 @@ class LiveTvPlaybackController @Inject constructor(
                     p.playWhenReady = true
                     return
                 }
+                LiveStreamFormats.directRefused(ch, playing)
+                // Nothing at the login link before it ever played: some playlist editors only
+                // answer the direct link they list.
+                if (!directTried && !_state.value.hasRenderedVideoFrame && LiveStreamFormats.mayHaveDirect(ch, playing, error)) {
+                    directTried = true
+                    val generation = stalkerGeneration
+                    reconnectJob?.cancel()
+                    reconnectJob = scope.launch {
+                        val direct = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveStreamFormats.directLinkFor(ch) }
+                        if (generation != stalkerGeneration || currentChannel?.key != ch.key || currentUrl != playing || _player !== p) return@launch
+                        if (direct == null) { scheduleReconnect(describe(error), error); return@launch }
+                        com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Channel ${ch.name}: the login link was refused; trying the provider's direct link")
+                        currentUrl = direct
+                        forcedMime = null
+                        p.setMediaSource(buildMediaSource(direct, ch.headers, isLive = true))
+                        p.prepare()
+                        p.playWhenReady = true
+                    }
+                    return
+                }
+            }
+            // A ".ts" link that answered with a playlist: no need to guess.
+            if (ch != null && p != null && playing != null && _state.value.catchupTitle == null &&
+                PlaylistAnswered.causes(error) && LiveStreamFormats.takePlaylistAnswer(ch.key, playing)
+            ) {
+                com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Channel ${ch.name}: the link answered with a playlist; reading it as HLS")
+                forcedMime = MimeTypes.APPLICATION_M3U8
+                p.setMediaSource(buildMediaSource(playing, ch.headers, isLive = true))
+                p.prepare()
+                p.playWhenReady = true
+                return
             }
             // "Container unsupported": the link didn't say what kind of stream it is and it was
             // read as a plain video file. Try it as HLS, then as DASH, before giving up.
@@ -4015,7 +4330,7 @@ class LiveTvPlaybackController @Inject constructor(
             // provider is often sending plain TS on a link that looks like HLS. Read the same
             // link as TS once before reconnecting over and over.
             if (ch != null && p != null && _state.value.catchupTitle == null && ch.key !in plainTs && isMalformedManifest(error)) {
-                plainTs += ch.key
+                LiveStreamFormats.readAsPlainTs(ch.key)
                 com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
                     "Channel ${ch.name}: still no readable HLS playlist (${error.errorCodeName}); reading the stream as plain TS"
                 )
@@ -4397,6 +4712,8 @@ class LiveTvPlaybackController @Inject constructor(
                         channel.sourceId != com.nuvio.tv.livetv.sports.SportsAddonSource.SOURCE_ID
                 } == true,
             mediaMetadata = nowPlayingMetadata(),
+            detectPlaylistAnswer = isLive && stalkerMediaPolicy == null && !replayLocal &&
+                currentChannel?.let { LiveStreamFormats.mayBePlaylist(it.key, url) } == true,
         ).build(url, headers, isLive, subtitles).let(::withAudioSync)
     }
 

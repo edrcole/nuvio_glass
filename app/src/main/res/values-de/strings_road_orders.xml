@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="road_order_release">Veröffentlichung</string>
+    <string name="road_order_story">Chronologisch</string>
+    <string name="road_order_short">Das Wichtigste</string>
+    <string name="road_order_own">Eigene</string>
+    <string name="road_order_default">Reihenfolge</string>
+    <string name="road_order_about_release">Automatisch nach Erscheinungsdatum sortiert</string>
+    <string name="road_order_about_story">Danach sortiert, wann die Geschichte spielt</string>
+    <string name="road_order_about_short">Eine Kurzfassung. Wähle aus, was wichtig ist</string>
+    <string name="road_order_about_own">Selbst benennen und anordnen</string>
+    <string name="road_order_pick">Reihenfolge wählen</string>
+    <string name="road_order_pick_line">Neue Titel werden so einsortiert. Die anderen Reihenfolgen kannst du später hinzufügen.</string>
+    <string name="road_order_add">Reihenfolge hinzufügen</string>
+    <string name="road_order_add_line">Dieselben Titel, anders angeordnet.</string>
+    <string name="road_order_add_help">Biete einen anderen Weg durch dieselben Titel an.</string>
+    <string name="road_order_add_where">Kommt in alle deine Reihenfolgen außer Das Wichtigste.</string>
+    <string name="road_order_ticks">Welche sind wichtig?</string>
+    <string name="road_order_ticks_line">OK wählt einen Titel aus. Ausgewählt: %1$d von %2$d.</string>
+    <string name="road_order_use">Diese verwenden</string>
+    <string name="road_order_name">Reihenfolge benennen</string>
+    <string name="road_order_name_line">Der Name steht auf der Road Map. Drücke OK, wenn du fertig bist.</string>
+    <string name="road_order_remove_ask">%1$s entfernen?</string>
+    <string name="road_order_remove_ask_line">Die Titel bleiben in deinen anderen Reihenfolgen.</string>
+    <string name="road_order_remove">Diese Reihenfolge entfernen</string>
+    <string name="road_order_help_release">Sortiert sich selbst nach Erscheinungsdatum.</string>
+    <string name="road_order_help_story">Sortiert sich selbst danach, wann die Geschichte spielt. Verschiebst du etwas, ordnest du sie selbst.</string>
+    <string name="road_order_help_story_hand">Diese hast du selbst angeordnet.</string>
+    <string name="road_order_help_short">Die Titel, die du ausgewählt hast.</string>
+    <string name="road_order_help_own">Von dir angeordnet.</string>
+    <string name="road_order_help_other">Drücke OK, um diese Reihenfolge zu bearbeiten.</string>
+    <string name="road_order_opens_first">Sie wird zuerst geöffnet.</string>
+    <string name="road_order_lost">Wir wissen nicht, wo das hingehört</string>
+    <string name="road_order_change">Titel ändern</string>
+    <string name="road_order_open_first">Diese zuerst öffnen</string>
+    <string name="road_order_remove_here">Aus dieser Reihenfolge entfernen</string>
+    <string name="road_order_remove_all">Aus allen Reihenfolgen entfernen</string>
+    <string name="road_order_added">Hinzugefügt.</string>
+    <string name="road_order_sorted">Hinzugefügt und sortiert.</string>
+    <string name="road_order_first_done">Diese Reihenfolge wird jetzt zuerst gezeigt.</string>
+    <string name="road_order_removed">Entfernt. Die Titel sind noch in deinen anderen Reihenfolgen.</string>
+    <string name="road_order_yours">Du kannst Chronologisch jetzt selbst anordnen.</string>
+    <string name="road_order_mine">Meine Reihenfolge</string>
+    <string name="road_sort_story">Nach Handlung sortieren</string>
+    <string name="road_help_sort_story">Bringt sie zurück in die Reihenfolge der Geschichte. Kapitel werden entfernt, weil die Titel darin verschoben werden.</string>
+    <string name="road_sorted_story">Danach sortiert, wann die Geschichte spielt.</string>
+    <string name="road_synced">Auf allen deinen Geräten</string>
+    <string name="road_only_here">Nur auf diesem TV.</string>
+    <string name="road_yours_synced">Auf jedem TV und Handy, auf dem du angemeldet bist.</string>
+    <string name="road_yours_only">Nur auf diesem TV. Melde dich an, um sie auch auf deinen anderen TVs und deinem Handy zu haben.</string>
+    <string name="road_signin_sync">Zum Synchronisieren anmelden</string>
+    <string name="road_delete_everywhere">Sie wird von allen deinen Geräten gelöscht.</string>
+    <string name="road_saved_account">In deinem Konto gespeichert.</string>
+    <string name="road_saved_here_account">In deinem Konto gespeichert</string>
+    <string name="road_help_save_account">Speichert sie in deinem Konto, damit sie auch auf deinen anderen TVs und deinem Handy ist. Danach kannst du sie teilen.</string>
+    <plurals name="road_orders">
+        <item quantity="one">%d Reihenfolge</item>
+        <item quantity="other">%d Reihenfolgen</item>
+    </plurals>
+    <plurals name="road_order_lost_line">
+        <item quantity="one">%d Titel steht am Ende, weil wir nicht wissen, wo er in die Geschichte gehört. Verschiebe ihn, wohin du willst.</item>
+        <item quantity="other">%d Titel stehen am Ende, weil wir nicht wissen, wo sie in die Geschichte gehören. Verschiebe sie, wohin du willst.</item>
+    </plurals>
+    <plurals name="road_order_sorted_except">
+        <item quantity="one">Sortiert, bis auf %d Titel am Ende.</item>
+        <item quantity="other">Sortiert, bis auf %d Titel am Ende.</item>
+    </plurals>
+</resources>

@@ -128,14 +128,18 @@ fun GridHomeContent(
 ) {
     // Live TV fork: where the Live TV row goes (null = hidden).
     val liveTvRowAbove = com.nuvio.tv.livetv.home.rememberLiveTvHomeRowPosition()
-    val newUpcomingRow by com.nuvio.tv.livetv.calendar.CalendarHomeFeed.newUpcomingRowFlow.collectAsState()
-    // Grid's Continue Watching is a fixed size, so the other rows keep lining up with it.
-    androidx.compose.runtime.SideEffect {
-        com.nuvio.tv.ui.components.HomeTiles.publish(
-            com.nuvio.tv.ui.components.HomeTile(220.dp, 124.dp, NuvioTheme.spacing.md),
-            scalable = false
+    // Grid's cards are drawn at the usual size, and the Tile Size and the poster Width go from there.
+    val cardSizes = remember(posterCardStyle, uiState.posterCardWidthDp) {
+        com.nuvio.tv.ui.components.HomeCardSizes(
+            card = androidx.compose.ui.unit.DpSize(220.dp, 124.dp),
+            wide = androidx.compose.ui.unit.DpSize(320.dp, 128.dp),
+            poster = androidx.compose.ui.unit.DpSize(posterCardStyle.width, posterCardStyle.height),
+            gap = NuvioTheme.spacing.md,
+            posterAt = uiState.posterCardWidthDp,
+            tileAt = com.nuvio.tv.ui.components.HomeCardChoices.USUAL_SIZE
         )
     }
+    androidx.compose.runtime.SideEffect { com.nuvio.tv.ui.components.HomeTiles.publish(cardSizes) }
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = gridFocusState.verticalScrollIndex,
         initialFirstVisibleItemScrollOffset = gridFocusState.verticalScrollOffset
@@ -620,8 +624,6 @@ fun GridHomeContent(
                         useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = posterCardStyle.cornerRadius,
-                        posterCardWidth = posterCardStyle.width,
-                        posterCardHeight = posterCardStyle.height,
                         rowAlignmentKey = "continue_watching",
                         rowAlignments = rowAlignments
                     )
@@ -664,8 +666,6 @@ fun GridHomeContent(
                         useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = posterCardStyle.cornerRadius,
-                        posterCardWidth = posterCardStyle.width,
-                        posterCardHeight = posterCardStyle.height,
                         rowAlignmentKey = "youtube_continue_watching",
                         rowAlignments = rowAlignments
                     )
@@ -726,8 +726,6 @@ fun GridHomeContent(
                         useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = posterCardStyle.cornerRadius,
-                        posterCardWidth = posterCardStyle.width,
-                        posterCardHeight = posterCardStyle.height,
                         rowAlignmentKey = "on_demand_continue_watching",
                         rowAlignments = rowAlignments
                     )
@@ -802,9 +800,7 @@ fun GridHomeContent(
                         useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = posterCardStyle.cornerRadius,
-                        posterCardWidth = posterCardStyle.width,
-                        posterCardHeight = posterCardStyle.height,
-                        isUpcomingSection = newUpcomingRow,
+                        isUpcomingSection = true,
                         rowAlignmentKey = "upcoming_section",
                         rowAlignments = rowAlignments
                     )

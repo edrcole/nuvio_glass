@@ -57,6 +57,11 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.nuvio.tv.ui.theme.RoundButtonShape
+import com.nuvio.tv.ui.theme.buttonBorder
+import com.nuvio.tv.ui.theme.buttonFocusFill
+import com.nuvio.tv.ui.theme.buttonFocusInk
+import com.nuvio.tv.ui.theme.buttonGray
 
 internal const val PatreonMembershipUrl = "https://www.patreon.com/settings/memberships"
 
@@ -487,12 +492,13 @@ private fun MembershipPanelBack(
                 .focusProperties { canFocus = isVisible }
                 .fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground,
+                containerColor = buttonGray(),
                 contentColor = NuvioTheme.colors.TextPrimary,
-                focusedContentColor = NuvioTheme.colors.Primary
+                focusedContainerColor = buttonFocusFill(),
+                focusedContentColor = buttonFocusInk()
             ),
-            shape = ButtonDefaults.shape(RoundedCornerShape(50))
+            shape = ButtonDefaults.shape(RoundButtonShape),
+            border = buttonBorder()
         ) {
             Text(
                 text = stringResource(R.string.supporters_contributors_back_button),

@@ -36,6 +36,8 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -57,6 +59,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.isPlaceholder
 import com.nuvio.tv.ui.util.StableList
 import com.nuvio.tv.ui.util.StableMap
+import androidx.compose.ui.layout.onSizeChanged
 import com.nuvio.tv.ui.util.StableRef
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import com.nuvio.tv.ui.util.recompositionHighlighter
@@ -147,10 +150,13 @@ internal fun ModernHomeRowsList(
     onFocusedHeroMediaNonceChange: (Int) -> Unit,
     onExpansionInteractionNonceChange: (Int) -> Unit,
     blockLeftOnFirstExpandedItem: Boolean = false,
+    /** Set while Home has the launcher's look: its own rows, spacing and way up to the banner. */
+    launcher: com.nuvio.tv.launcher.LauncherHome? = null,
     modifier: Modifier = Modifier
 ) {
     // Live TV fork: where the Live TV row goes (null = hidden).
-    val liveTvRowAbove = com.nuvio.tv.livetv.home.rememberLiveTvHomeRowPosition()
+    val liveTvRowAbove = if (launcher != null) null else com.nuvio.tv.livetv.home.rememberLiveTvHomeRowPosition()
+    val rowStart = com.nuvio.tv.launcher.LocalHomeRowStart.current
     val focusManager = LocalFocusManager.current
     // Unwrap StableRef wrappers for internal use (not passed to child composables)
     val focusedItemByRowMap = focusedItemByRow.value
@@ -287,6 +293,35 @@ internal fun ModernHomeRowsList(
                 .onPreviewKeyEvent { event ->
                     val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
+                    // A row is being moved: the arrows carry it, and OK puts it down.
+                    launcher?.state?.movingRow?.let { held ->
+                        val down = event.type == KeyEventType.KeyDown
+                        when (event.key) {
+                            Key.DirectionUp, Key.DirectionDown ->
+                                if (down) launcher.moveRow(held, if (event.key == Key.DirectionUp) -1 else 1)
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
+                                if (down) launcher.state.okDown = true
+                                else if (launcher.state.okDown) {
+                                    launcher.state.okDown = false
+                                    launcher.state.movingRow = null
+                                }
+                            Key.DirectionLeft, Key.DirectionRight -> Unit
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    if (launcher != null && event.type == KeyEventType.KeyDown) {
+                        when (event.key) {
+                            Key.DirectionUp -> if (activeRowKey.value == firstRowKey) {
+                                // Not while Up is held, so racing to the top stops at the first row.
+                                if (event.nativeKeyEvent.repeatCount == 0) {
+                                    if (launcher.title != null) launcher.state.openBanner() else if (!launcher.state.openMusic() && launcher.menuOnTop) launcher.state.openBar()
+                                }
+                                return@onPreviewKeyEvent true
+                            } else launcher.state.movedInRows()
+                            Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> launcher.state.movedInRows()
+                        }
+                    }
                     // The Live TV Favorites row is tucked above the first carousel row.
                     val liveTvAbove = liveTvRowAbove == true &&
                         com.nuvio.tv.livetv.home.LiveTvHomeReveal.available.value
@@ -382,11 +417,11 @@ internal fun ModernHomeRowsList(
                     },
                 ),
             contentPadding = PaddingValues(bottom = rowsViewportHeight),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
+            verticalArrangement = Arrangement.spacedBy(if (launcher != null) 11.dp else NuvioTheme.spacing.xl)
         ) {
             itemsIndexed(
                 items = carouselRows.list,
-                key = { index, row -> "${row.key}_$index" },
+                key = { index, row -> if (launcher != null) row.key else "${row.key}_$index" },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
             ) { rowIndex, row -> PinWhilePresent {
                 // Live TV fork: the Live TV row sits with Continue watching (above or below it),
@@ -457,11 +492,58 @@ internal fun ModernHomeRowsList(
                         onExpandedCatalogFocusKeyChange(null)
                     }
                 }
-                androidx.compose.foundation.layout.Column {
+                val heldFill = NuvioTheme.colors.TextPrimary.copy(alpha = 0.05f)
+                val heldRing = NuvioTheme.colors.FocusRing
+                androidx.compose.foundation.layout.Column(
+                    if (launcher == null) Modifier
+                    else Modifier
+                        .onSizeChanged { launcher.rowHeights[row.key] = it.height }
+                        // While one row is being moved it has a frame, and the others step back.
+                        .graphicsLayer { alpha = launcher.state.movingRow.let { if (it == null || it == row.key) 1f else 0.38f } }
+                        .drawBehind {
+                            if (launcher.state.movingRow != row.key) return@drawBehind
+                            val side = 22.dp.toPx()
+                            val at = androidx.compose.ui.geometry.Offset(side, 1.dp.toPx())
+                            val box = androidx.compose.ui.geometry.Size(size.width - side * 2, size.height - 2.dp.toPx())
+                            val round = androidx.compose.ui.geometry.CornerRadius(posterCardCornerRadius.toPx())
+                            drawRoundRect(heldFill, at, box, round)
+                            drawRoundRect(heldRing, at, box, round, androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        }
+                ) {
                 if (liveTvHere && (liveTvRowAbove == true || !hasContinueWatching)) {
                     com.nuvio.tv.livetv.home.LiveTvHomeRow(hideUnlessFocused = true, above = liveTvRowAbove == true, startPadding = 52.dp, titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
                 }
-                if (com.nuvio.tv.livetv.home.isLiveHomeRowKey(row.key)) {
+                if (launcher != null && com.nuvio.tv.launcher.isLauncherRowKey(row.key)) {
+                    val pending = pendingRowFocusKey.value == row.key
+                    val onFocused = { index: Int ->
+                        stableOnRowItemFocused(row.key, index, false)
+                        // No poster has the highlight here, so none may grow or start its trailer.
+                        stableOnSeeAllFocused()
+                        if (pendingRowFocusKey.value == row.key) onPendingRowFocusCleared()
+                    }
+                    if (row.key == com.nuvio.tv.launcher.LAUNCHER_LIVE_ROW_KEY) {
+                        com.nuvio.tv.launcher.LauncherLiveRow(
+                            viewModel = launcher.live,
+                            title = launcher.liveTitle,
+                            look = launcher.look,
+                            opensGuide = launcher.liveOpensGuide,
+                            rowFocus = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
+                            focusPending = pending,
+                            focusAsk = pendingRowFocusNonce.value,
+                            startPadding = rowStart,
+                            titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                            onFocused = onFocused
+                        )
+                    } else {
+                        com.nuvio.tv.launcher.LauncherAppsRow(
+                            rowFocus = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
+                            focusPending = pending,
+                            focusAsk = pendingRowFocusNonce.value,
+                            startPadding = rowStart,
+                            onFocused = onFocused
+                        )
+                    }
+                } else if (com.nuvio.tv.livetv.home.isLiveHomeRowKey(row.key)) {
                     val sharedTile = com.nuvio.tv.ui.components.rememberHomeTile()
                     val tileWidth = sharedTile?.width ?: continueWatchingCardWidth
                     val tileHeight = sharedTile?.height ?: continueWatchingCardHeight
@@ -473,7 +555,7 @@ internal fun ModernHomeRowsList(
                             portraitHeight = tileHeight,
                             landscapeWidth = tileWidth,
                             landscapeHeight = tileHeight,
-                            startPadding = 52.dp,
+                            startPadding = rowStart,
                             cornerRadius = posterCardCornerRadius,
                             posterHeight = portraitCatalogCardHeight.takeUnless { useLandscapePosters },
                             titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)

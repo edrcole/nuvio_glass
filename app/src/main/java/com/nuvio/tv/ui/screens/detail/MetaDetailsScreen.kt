@@ -577,6 +577,7 @@ fun MetaDetailsScreen(
         }
     }
 
+    com.nuvio.tv.smallwindow.CoverSmallWindow(uiState.isTrailerPlaying && uiState.showTrailerControls)
     LaunchedEffect(uiState.isTrailerPlaying, uiState.showTrailerControls) {
         if (uiState.isTrailerPlaying && uiState.showTrailerControls) {
             trailerControllerFocusRequester.requestFocusAfterFrames()
@@ -1466,6 +1467,7 @@ private fun MetaDetailsContent(
             episodesForSeason = episodesForSeason
         )
     }
+    val ownCopy = com.nuvio.tv.myfiles.rememberOwnCopy(heroVideo?.id ?: meta.id, heroVideo?.season, heroVideo?.episode)
     val isPlayEnabled = playbackAvailability.canStream(meta.apiType, heroVideo?.id ?: meta.id, meta.id, heroVideo)
     val bestSource = rememberDetailBestSource(
         meta = meta,
@@ -1477,7 +1479,7 @@ private fun MetaDetailsContent(
         { video: Video -> playbackAvailability.canStream(meta.apiType, video.id, meta.id, video) }
     }
     val nestedPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
-    val detailCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
+    val detailCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 2.5f, behindFraction = 1f) }
     val listState = rememberLazyListState(
         cacheWindow = detailCacheWindow,
         initialFirstVisibleItemIndex = if (
@@ -2748,7 +2750,9 @@ private fun MetaDetailsContent(
                         meta = meta,
                         nextEpisode = nextEpisode,
                         nextToWatch = nextToWatch,
-                        bestSource = bestSource.takeUnless { shufflePoolEmpty },
+                        bestSource = bestSource.takeUnless { shufflePoolEmpty || ownCopy != null },
+                        ownCopy = ownCopy.takeUnless { shufflePoolEmpty },
+                        onOtherSources = heroPlayManualClick,
                         onPlayClick = { if (shufflePoolEmpty) showRandomEpisodeOverlay = true else heroPlayClick() },
                         isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
                         onPlayLongPress = if (!shufflePoolEmpty && isPlayEnabled && (showManualPlayOption || nextToWatch?.isResume == true)) {
