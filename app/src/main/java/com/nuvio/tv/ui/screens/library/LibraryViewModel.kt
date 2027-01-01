@@ -181,6 +181,8 @@ class LibraryViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+    val homeLayout: kotlinx.coroutines.flow.Flow<com.nuvio.tv.domain.model.HomeLayout> = layoutPreferenceDataStore.selectedLayout
+    val activeProfileId: StateFlow<Int> = profileManager.activeProfileId
 
     /** What the My Files tab was showing, kept while a video or a title's page is open. */
     internal val myFiles = MyFilesPage()

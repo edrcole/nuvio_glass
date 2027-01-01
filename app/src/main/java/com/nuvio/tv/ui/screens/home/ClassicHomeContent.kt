@@ -617,7 +617,7 @@ fun ClassicHomeContent(
 
         // Live TV fork: the Live TV row, above Continue watching (when set so).
         if (liveTvRowAbove == true) item(key = "live_tv_home_above", contentType = "live_tv_home") {
-            com.nuvio.tv.livetv.home.LiveTvHomeRow(above = true, startPadding = NuvioTheme.spacing.xxxl, titleStyle = MaterialTheme.typography.headlineMedium)
+            com.nuvio.tv.livetv.home.LiveTvHomeRow(above = true, startPadding = NuvioTheme.spacing.xxxl + LocalLiquidGlassSidebarInset.current, titleStyle = MaterialTheme.typography.headlineMedium)
         }
         if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) {
             item(key = "continue_watching", contentType = "continue_watching") {
@@ -749,7 +749,7 @@ fun ClassicHomeContent(
         }
         // Live TV fork: the Live TV row, below Continue watching (the default).
         if (liveTvRowAbove == false) item(key = "live_tv_home_below", contentType = "live_tv_home") {
-            com.nuvio.tv.livetv.home.LiveTvHomeRow(above = false, startPadding = NuvioTheme.spacing.xxxl, titleStyle = MaterialTheme.typography.headlineMedium)
+            com.nuvio.tv.livetv.home.LiveTvHomeRow(above = false, startPadding = NuvioTheme.spacing.xxxl + LocalLiquidGlassSidebarInset.current, titleStyle = MaterialTheme.typography.headlineMedium)
         }
         // Live TV fork: the On Demand titles you started, in their own row.
         if (uiState.onDemandContinueWatchingItems.isNotEmpty()) {
@@ -1060,7 +1060,7 @@ fun ClassicHomeContent(
                             portraitHeight = tile.height,
                             landscapeWidth = tile.width,
                             landscapeHeight = tile.height,
-                            startPadding = NuvioTheme.spacing.xxxl,
+                            startPadding = NuvioTheme.spacing.xxxl + LocalLiquidGlassSidebarInset.current,
                             cornerRadius = classicCatalogPosterCardStyle.cornerRadius,
                             cardSpacing = tile.gap,
                             titleStyle = MaterialTheme.typography.headlineMedium

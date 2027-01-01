@@ -145,6 +145,8 @@ class MetaDetailsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(MetaDetailsUiState())
     private val shuffleVisit = System.nanoTime()
+    val activeProfileId: StateFlow<Int> get() = profileManager.activeProfileId
+
     val uiState: StateFlow<MetaDetailsUiState> by lazy {
         combine(
             _uiState, episodeShuffleStore.profiles, watchProgressRepository.continueWatching

@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -293,7 +295,7 @@ fun ContinueWatchingSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.lg),
+                .padding(start = NuvioTheme.spacing.xxxl + com.nuvio.tv.ui.screens.home.LocalLiquidGlassSidebarInset.current, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.lg),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -312,8 +314,9 @@ fun ContinueWatchingSection(
         val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl) {
-            val startPx = with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
+        val sidebarInset = com.nuvio.tv.ui.screens.home.LocalLiquidGlassSidebarInset.current
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl, sidebarInset) {
+            val startPx = with(density) { (NuvioTheme.spacing.xxxl + sidebarInset).roundToPx() }
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
                 override val scrollAnimationSpec: AnimationSpec<Float> =
@@ -356,7 +359,7 @@ fun ContinueWatchingSection(
                         ?: FocusRequester.Default
                 }
                 .focusGroup(),
-            contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl),
+            contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl + sidebarInset),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
             state = listState
         ) {
@@ -573,7 +576,7 @@ fun ContinueWatchingCard(
     isUpcomingCard: Boolean = false
 ) {
     val isPosterStyle = cardStyle == ContinueWatchingCardStyle.POSTER
-    val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE
+    val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE && !isUpcomingCard
     val effectiveEpisodeThumbnails =
         continueWatchingUsesEpisodeThumbnails(
             cardStyle,
@@ -581,8 +584,8 @@ fun ContinueWatchingCard(
         )
     // The wide card shows its art in a poster shaped strip, so it resolves artwork the same way a poster card does.
     val usePosterArtwork = isPosterStyle || isWideStyle
-    // Poster cards put their title under the artwork like the mobile app, the landscape card keeps it on top.
-    val textBelowArtwork = isPosterStyle
+    // Poster cards and Upcoming cards put their details under the artwork.
+    val textBelowArtwork = isPosterStyle || isUpcomingCard
 
     // Follow the user's poster corner radius so these cards match the catalog rows.
     val cwCardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
@@ -776,6 +779,11 @@ fun ContinueWatchingCard(
     // A OneTube video loading from this card: the badge shows a spinner until it starts.
     val loadingContentId by com.nuvio.tv.youtube.YouTubePlayGate.loadingContentId.collectAsState()
     val isLoadingCard = loadingContentId != null && progress?.contentId == loadingContentId
+    val effectiveCardWidth = if (isUpcomingCard && cardStyle == ContinueWatchingCardStyle.WIDE) {
+        imageHeight * 16f / 9f
+    } else {
+        cardWidth
+    }
     LightweightCard(
         onClick = {
             if (longPressTriggered) {
@@ -785,7 +793,7 @@ fun ContinueWatchingCard(
             }
         },
         modifier = modifier
-            .width(cardWidth)
+            .width(effectiveCardWidth)
             .recompositionHighlighter()
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
@@ -920,7 +928,7 @@ fun ContinueWatchingCard(
                             // Gradient overlay for text legibility, only needed when text sits on the artwork.
                             .drawWithContent {
                                 drawContent()
-                                if (textBelowArtwork) return@drawWithContent
+                                if (textBelowArtwork && !isUpcomingCard) return@drawWithContent
 
                                 val startYPos = size.height * 0.45f
                                 val gradient = Brush.verticalGradient(
@@ -983,6 +991,34 @@ fun ContinueWatchingCard(
                             // The smallest cards have no room for a second line under the badge.
                             titleLines = if (imageHeight < 100.dp) 1 else 2
                         )
+                    }
+                } else if (isUpcomingCard) {
+                    val logoUrl = nextUp?.logo
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs)
+                    ) {
+                        if (!logoUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = logoUrl,
+                                contentDescription = titleText,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.BottomStart,
+                                modifier = Modifier
+                                    .heightIn(max = 34.dp)
+                                    .widthIn(max = effectiveCardWidth * 0.78f)
+                            )
+                        } else {
+                            Text(
+                                text = titleText,
+                                style = titleStyle,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -1051,6 +1087,43 @@ fun ContinueWatchingCard(
             }
 
             if (textBelowArtwork) {
+                if (isUpcomingCard) {
+                    val upcomingDay = remember(nextUp?.released, nextUp?.airDateLabel, cardContext) {
+                        computeAirDateBadgeText(cardContext, nextUp?.released, nextUp?.airDateLabel)
+                    }
+                    val epLabel = compactEpisodeStr ?: episodeStr
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                top = NuvioTheme.spacing.xxs,
+                                start = NuvioTheme.spacing.xs,
+                                end = NuvioTheme.spacing.xs
+                            )
+                            .height(24.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!epLabel.isNullOrBlank()) {
+                            Text(
+                                text = epLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NuvioTheme.colors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!upcomingDay.isNullOrBlank()) {
+                            Text(
+                                text = upcomingDay,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NuvioTheme.extendedColors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else {
                 // The title wraps to two lines beside the episode code like the mobile poster card, and the
                 // row height is fixed so a one line title does not make its card shorter than the rest.
                 val titleBlockHeight = if (posterTitleOverride != null) 46.dp else POSTER_TITLE_BLOCK_HEIGHT
@@ -1096,6 +1169,7 @@ fun ContinueWatchingCard(
                             maxLines = 1
                         )
                     }
+                }
                 }
             }
         }

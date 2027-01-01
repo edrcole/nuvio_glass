@@ -128,8 +128,7 @@ fun DiscoverScreen(
                 onLoadMore = { viewModel.onEvent(SearchEvent.LoadNextDiscoverResults) },
                 onItemLongPress = { item, addonBaseUrl ->
                     viewModel.posterOptions.show(item, addonBaseUrl)
-                },
-                modifier = Modifier.padding(top = NuvioTheme.spacing.lg)
+                }
             )
         }
 

@@ -530,7 +530,7 @@ internal fun ModernHomeRowsList(
                             rowFocus = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
                             focusPending = pending,
                             focusAsk = pendingRowFocusNonce.value,
-                            startPadding = rowStart,
+                            startPadding = rowStart + LocalLiquidGlassSidebarInset.current,
                             titleStyle = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                             onFocused = onFocused
                         )
@@ -539,7 +539,7 @@ internal fun ModernHomeRowsList(
                             rowFocus = rowFocusRequesters.getOrPut(row.key) { FocusRequester() },
                             focusPending = pending,
                             focusAsk = pendingRowFocusNonce.value,
-                            startPadding = rowStart,
+                            startPadding = rowStart + LocalLiquidGlassSidebarInset.current,
                             onFocused = onFocused
                         )
                     }

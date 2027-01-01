@@ -521,6 +521,8 @@ fun MetaDetailsScreen(
 ) {
     val playbackAvailability = LocalPlaybackAvailability.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
+    var showCustomCollectionPicker by remember { mutableStateOf(false) }
     val posterCardCornerRadiusDp by viewModel.posterCardCornerRadiusDp.collectAsStateWithLifecycle()
     val curioRating by viewModel.curioRating.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle(
@@ -1094,7 +1096,13 @@ fun MetaDetailsScreen(
                     showManualPlayOption = effectiveAutoplayEnabled,
                     onPlayButtonFocused = { viewModel.onEvent(MetaDetailsEvent.OnPlayButtonFocused) },
                     onToggleLibrary = { viewModel.onEvent(MetaDetailsEvent.OnToggleLibrary) },
-                    onLibraryLongPress = { viewModel.onEvent(MetaDetailsEvent.OnLibraryLongPress) },
+                    onLibraryLongPress = {
+                        if (uiState.librarySourceMode == com.nuvio.tv.domain.model.LibrarySourceMode.LOCAL) {
+                            showCustomCollectionPicker = true
+                        } else {
+                            viewModel.onEvent(MetaDetailsEvent.OnLibraryLongPress)
+                        }
+                    },
                     onToggleMovieWatched = { viewModel.onEvent(MetaDetailsEvent.OnToggleMovieWatched) },
                     showRate = viewModel.canRateInCurio(),
                     onRate = { reaction -> viewModel.rateTitle(reaction) },
@@ -1228,6 +1236,24 @@ fun MetaDetailsScreen(
                     onNavigateToTmdbEntityBrowse = onNavigateToTmdbEntityBrowse,
                     onNavigateToDetail = onNavigateToDetail,
                     onPosterLongPress = { item -> viewModel.posterOptions.show(item, null) }
+                )
+            }
+        }
+
+        if (showCustomCollectionPicker) {
+            uiState.meta?.let { currentMeta ->
+                com.nuvio.tv.ui.screens.library.LibraryCollectionPickerDialog(
+                    profileId = activeProfileId,
+                    itemType = currentMeta.apiType,
+                    itemId = currentMeta.id,
+                    itemTitle = currentMeta.name,
+                    isInLibrary = uiState.isInLibrary,
+                    onEnsureSavedInLibrary = {
+                        if (!uiState.isInLibrary) {
+                            viewModel.onEvent(MetaDetailsEvent.OnToggleLibrary)
+                        }
+                    },
+                    onDismiss = { showCustomCollectionPicker = false }
                 )
             }
         }

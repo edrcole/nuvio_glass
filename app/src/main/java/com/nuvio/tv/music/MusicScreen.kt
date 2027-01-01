@@ -586,6 +586,7 @@ fun MusicScreen(
         Box(
             Modifier
                 .fillMaxSize()
+                .padding(start = com.nuvio.tv.LocalRootContentInset.current)
                 .onPreviewKeyEvent { event ->
                     // Hold Back jumps to the player bar, the same target as Menu/Info.
                     // With nothing to jump to, or when the bar already has focus, it opens

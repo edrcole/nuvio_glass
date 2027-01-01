@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.GridContentCard
+import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -748,62 +749,80 @@ fun SearchScreen(
 
         val showStartSuggestions = trimmedSubmittedQuery.length < MIN_SEARCH_QUERY_LENGTH &&
             !hasPendingUnsubmittedQuery
+        val searchBackdrop = com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop()
+        val searchHazeState = LocalLiquidGlassHazeState.current
+        val searchLiquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
 
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 52.dp, end = 32.dp, top = 16.dp, bottom = 16.dp),
+                .padding(
+                    start = 52.dp + com.nuvio.tv.ui.screens.home.LocalLiquidGlassSidebarInset.current,
+                    end = 32.dp,
+                    top = 30.dp,
+                    bottom = 16.dp
+                ),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // Fixed left column: query bar + Mic + compact Liquid Glass keyboard + Explore button
-            NetflixKeyboardSidebar(
-                query = uiState.query,
-                isVoiceListening = isVoiceListening,
-                firstKeyFocusRequester = searchFocusRequester,
-                discoverFocusRequester = discoverButtonFocusRequester,
-                onAppendChar = { ch -> handleQueryChanged(uiState.query + ch) },
-                onSpace = {
-                    if (uiState.query.isNotEmpty() && !uiState.query.endsWith(' ')) {
-                        handleQueryChanged(uiState.query + " ")
-                    }
-                },
-                onBackspace = {
-                    if (uiState.query.isNotEmpty()) {
-                        handleQueryChanged(uiState.query.dropLast(1))
-                    }
-                },
-                onClearQuery = handleQueryCleared,
-                onVoiceSearch = {
-                    if (isVoiceSearchAvailable) {
-                        launchVoiceSearch()
-                    } else {
-                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onOpenDiscover = {
-                    pendingDiscoverRestoreOnResume = true
-                    onOpenDiscover()
-                }
-            )
+            // Fixed left column: query bar + Mic + compact Liquid Glass keyboard + Explore button + Recent searches
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop provides searchBackdrop,
+                com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop provides false
+            ) {
+                NetflixKeyboardSidebar(
+                    query = uiState.query,
+                    isVoiceListening = isVoiceListening,
+                    recentSearches = uiState.recentSearches,
+                    firstKeyFocusRequester = searchFocusRequester,
+                    discoverFocusRequester = discoverButtonFocusRequester,
+                    onAppendChar = { ch -> handleQueryChanged(uiState.query + ch) },
+                    onSpace = {
+                        if (uiState.query.isNotEmpty() && !uiState.query.endsWith(' ')) {
+                            handleQueryChanged(uiState.query + " ")
+                        }
+                    },
+                    onBackspace = {
+                        if (uiState.query.isNotEmpty()) {
+                            handleQueryChanged(uiState.query.dropLast(1))
+                        }
+                    },
+                    onClearQuery = handleQueryCleared,
+                    onVoiceSearch = {
+                        if (isVoiceSearchAvailable) {
+                            launchVoiceSearch()
+                        } else {
+                            Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onOpenDiscover = {
+                        pendingDiscoverRestoreOnResume = true
+                        onOpenDiscover()
+                    },
+                    onSelectRecentSearch = submitRecentSearch,
+                    onRemoveRecentSearch = { q -> viewModel.onEvent(SearchEvent.RemoveRecentSearch(q)) }
+                )
+            }
 
-            // Right column: fixed header + scrollable vertical poster grid (Curio) or horizontal result carousels
-            Column(
+            // Right column: scrollable results / Curio behind a semi-transparent Liquid Glass header band
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxSize()
             ) {
-                Text(
-                    text = if (showStartSuggestions) {
-                        "Ricerche suggerite da Curio"
-                    } else {
-                        "Risultati per \"${uiState.query.trim()}\""
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = NuvioTheme.colors.TextPrimary
-                )
-
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (com.nuvio.tv.ui.components.LocalLiquidGlassPremiumEnabled.current &&
+                                com.nuvio.tv.ui.components.isLiquidGlassPremiumSupported()
+                            ) {
+                                Modifier.recordLiquidGlassBackdrop(searchBackdrop)
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
                 if (showStartSuggestions) {
                     if (uiState.curioSuggestions.isNotEmpty()) {
                         val verticalPosterStyle = remember(posterCardStyle) {
@@ -823,7 +842,7 @@ fun SearchScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
+                                contentPadding = PaddingValues(top = 62.dp, bottom = 28.dp)
                             ) {
                                 gridItemsIndexed(
                                     items = uiState.curioSuggestions.take(24),
@@ -849,11 +868,13 @@ fun SearchScreen(
                             }
                         }
                     } else {
-                        Text(
-                            text = "Inizia a scrivere o esplora i cataloghi",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NuvioTheme.colors.TextSecondary
-                        )
+                        Box(modifier = Modifier.padding(top = 62.dp)) {
+                            Text(
+                                text = "Inizia a scrivere o esplora i cataloghi",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTheme.colors.TextSecondary
+                            )
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -862,7 +883,7 @@ fun SearchScreen(
                             .recompositionHighlighter()
                             .dpadRepeatThrottle(),
                         state = listState,
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                        contentPadding = PaddingValues(top = 62.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
                     ) {
                         fun androidx.compose.foundation.lazy.LazyListScope.forkSection(kind: String) {
@@ -1104,6 +1125,47 @@ fun SearchScreen(
                             }
                         }
                         forkAfterCatalog.forEach { forkSection(it) }
+                    }
+                }
+                }
+
+                // Semi-transparent Liquid Glass header band floating over scrolling posters/results
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop provides searchBackdrop,
+                    com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop provides false
+                ) {
+                    val headerShape = RoundedCornerShape(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .then(
+                                if (searchLiquidGlassEnabled) {
+                                    Modifier.appleLiquidGlassSurface(
+                                        shape = headerShape,
+                                        hazeState = searchHazeState,
+                                        blurEnabled = searchHazeState != null,
+                                        tintAlpha = 0.24f,
+                                        isHighlighted = false
+                                    )
+                                } else {
+                                    Modifier.background(
+                                        NuvioTheme.colors.Background.copy(alpha = 0.85f),
+                                        headerShape
+                                    )
+                                }
+                            )
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = if (showStartSuggestions) {
+                                "Ricerche suggerite da Curio"
+                            } else {
+                                "Risultati per \"${uiState.query.trim()}\""
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = NuvioTheme.colors.TextPrimary
+                        )
                     }
                 }
             }
@@ -1877,6 +1939,7 @@ private fun SearchInputField(
 private fun NetflixKeyboardSidebar(
     query: String,
     isVoiceListening: Boolean,
+    recentSearches: List<String>,
     firstKeyFocusRequester: FocusRequester,
     discoverFocusRequester: FocusRequester,
     onAppendChar: (String) -> Unit,
@@ -1884,7 +1947,9 @@ private fun NetflixKeyboardSidebar(
     onBackspace: () -> Unit,
     onClearQuery: () -> Unit,
     onVoiceSearch: () -> Unit,
-    onOpenDiscover: () -> Unit
+    onOpenDiscover: () -> Unit,
+    onSelectRecentSearch: (String) -> Unit,
+    onRemoveRecentSearch: (String) -> Unit
 ) {
     val liquidGlassEnabled = LocalLiquidGlassButtonsEnabled.current
     val hazeState = LocalLiquidGlassHazeState.current
@@ -2063,6 +2128,61 @@ private fun NetflixKeyboardSidebar(
                             style = MaterialTheme.typography.titleSmall,
                             color = Color.White
                         )
+                    }
+                }
+            }
+
+            if (recentSearches.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.search_recent_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    recentSearches.take(4).forEach { recent ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NetflixKeyboardKey(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp),
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                hazeState = hazeState,
+                                showBorder = showBorder,
+                                onClick = { onSelectRecentSearch(recent) }
+                            ) {
+                                Text(
+                                    text = recent,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                )
+                            }
+                            NetflixKeyboardKey(
+                                modifier = Modifier.size(34.dp),
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                hazeState = hazeState,
+                                showBorder = showBorder,
+                                onClick = { onRemoveRecentSearch(recent) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.cd_clear_search),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

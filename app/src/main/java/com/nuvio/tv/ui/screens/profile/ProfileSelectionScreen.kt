@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Star
 import androidx.tv.material3.Icon
 import com.nuvio.tv.ui.components.LocalAppleTvBorderEnabled
+import com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop
 import com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop
 import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
 import com.nuvio.tv.ui.components.LocalLiquidGlassModeEnabled
@@ -365,6 +366,7 @@ fun ProfileSelectionScreen(
 
     CompositionLocalProvider(
         LocalLiquidGlassBackdrop provides profileBackdrop,
+        LocalInsideLiquidGlassBackdrop provides false,
         LocalLiquidGlassHazeState provides profileHazeState
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -808,7 +810,7 @@ fun ProfileSelectionScreen(
                 }
 
                 if (!profile.isPrimary) {
-                    NuvioDialogActionButton(
+                    Button(
                         onClick = {
                             longPressedProfile = null
                             kidsSetup = profile
@@ -818,7 +820,7 @@ fun ProfileSelectionScreen(
                     ) {
                         Text(stringResource(R.string.kids_switch))
                     }
-                    Button(
+                    NuvioDialogActionButton(
                         onClick = {
                             longPressedProfile = null
                             if (profilePinEnabled[profile.id] == true) {

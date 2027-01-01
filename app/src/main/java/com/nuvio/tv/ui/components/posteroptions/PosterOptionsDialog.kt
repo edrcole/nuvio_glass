@@ -213,27 +213,17 @@ fun PosterListPickerDialog(
         ) {
             items(tabs, key = { it.key }) { tab ->
                 val selected = membership[tab.key] == true
-                Button(
+                NuvioDialogActionButton(
                     onClick = { onToggle(tab.key) },
                     enabled = !isPending,
                     modifier = (if (tab.key == tabs.firstOrNull()?.key) {
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(primaryFocusRequester)
+                        Modifier.focusRequester(primaryFocusRequester)
                     } else {
-                        Modifier.fillMaxWidth()
+                        Modifier
                     }).semantics {
                         role = Role.Checkbox
                         toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
-                    },
-                    colors = ButtonDefaults.colors(
-                        containerColor = buttonGray(),
-                        contentColor = NuvioTheme.colors.TextPrimary,
-                        focusedContainerColor = buttonFocusFill(),
-                        focusedContentColor = buttonFocusInk()
-                    ),
-                    shape = ButtonDefaults.shape(RoundButtonShape),
-                    border = buttonBorder()
+                    }
                 ) {
                     Text(
                         text = tab.localizedMembershipTitle(),
@@ -258,17 +248,9 @@ fun PosterListPickerDialog(
         Divider(color = NuvioTheme.colors.Border, thickness = NuvioTheme.spacing.hairline)
 
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Button(
+            NuvioDialogActionButton(
                 onClick = onSave,
-                enabled = !isPending,
-                colors = ButtonDefaults.colors(
-                    containerColor = buttonGray(),
-                    contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContainerColor = buttonFocusFill(),
-                    focusedContentColor = buttonFocusInk()
-                ),
-                shape = ButtonDefaults.shape(RoundButtonShape),
-                border = buttonBorder()
+                enabled = !isPending
             ) {
                 Text(if (isPending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
             }
@@ -447,32 +429,14 @@ fun TrackingRemovalConfirmationDialog(
         width = 560.dp,
         suppressFirstKeyUp = false
     ) {
-        Button(
+        NuvioDialogActionButton(
             onClick = onConfirm,
-            enabled = !isPending,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = buttonGray(),
-                contentColor = NuvioTheme.colors.TextPrimary,
-                focusedContainerColor = buttonFocusFill(),
-                focusedContentColor = buttonFocusInk()
-            ),
-            shape = ButtonDefaults.shape(RoundButtonShape),
-            border = buttonBorder()
+            enabled = !isPending
         ) {
             Text(stringResource(R.string.action_remove_anyway))
         }
-        Button(
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.colors(
-                containerColor = buttonGray(),
-                contentColor = NuvioTheme.colors.TextPrimary,
-                focusedContainerColor = buttonFocusFill(),
-                focusedContentColor = buttonFocusInk()
-            ),
-            shape = ButtonDefaults.shape(RoundButtonShape),
-            border = buttonBorder()
+        NuvioDialogActionButton(
+            onClick = onDismiss
         ) {
             Text(stringResource(R.string.action_cancel))
         }

@@ -74,6 +74,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -228,176 +229,199 @@ internal fun DiscoverSection(
                 rootOriginPx = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
             }
     ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (discoverBackdrop != null) Modifier.recordLiquidGlassBackdrop(discoverBackdrop)
-                else Modifier
-            )
-            .padding(horizontal = NuvioTheme.spacing.xxxl),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+    Box(
+        modifier = Modifier.fillMaxSize()
     ) {
-        Text(
-            text = stringResource(R.string.discover_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (discoverBackdrop != null) Modifier.recordLiquidGlassBackdrop(discoverBackdrop)
+                    else Modifier
+                )
+                .padding(horizontal = NuvioTheme.spacing.xxxl)
         ) {
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f)
-                    .focusRequester(typePickerFocusRequester)
-                    .onGloballyPositioned { coords ->
-                        val pos = coords.positionInRoot()
-                        pickerAnchors["type"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
-                    },
-                title = stringResource(R.string.discover_filter_type),
-                value = selectedTypeLabel,
-                selectedValue = uiState.selectedDiscoverType,
-                expanded = expandedPicker == "type",
-                options = typeOptions,
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "type" else null
-                },
-                onSelect = { option ->
-                    onSelectType(option.value)
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
-                useInlineGlassOverlay = liquidGlassEnabled
-            )
-
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f)
-                    .focusRequester(catalogPickerFocusRequester)
-                    .onGloballyPositioned { coords ->
-                        val pos = coords.positionInRoot()
-                        pickerAnchors["catalog"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
-                    },
-                title = stringResource(R.string.discover_filter_catalog),
-                value = selectedCatalogLabel,
-                selectedValue = uiState.selectedDiscoverCatalogKey,
-                expanded = expandedPicker == "catalog",
-                options = catalogOptions,
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "catalog" else null
-                },
-                onSelect = { option ->
-                    onSelectCatalog(option.value)
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
-                useInlineGlassOverlay = liquidGlassEnabled
-            )
-
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f)
-                    .focusRequester(genrePickerFocusRequester)
-                    .onGloballyPositioned { coords ->
-                        val pos = coords.positionInRoot()
-                        pickerAnchors["genre"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
-                    },
-                title = stringResource(R.string.discover_filter_genre),
-                value = selectedGenreLabel,
-                selectedValue = uiState.selectedDiscoverGenre ?: "__default__",
-                expanded = expandedPicker == "genre",
-                options = genreOptions,
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "genre" else null
-                },
-                onSelect = { option ->
-                    onSelectGenre(option.value.takeUnless { it == "__default__" })
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
-                useInlineGlassOverlay = liquidGlassEnabled
-            )
-        }
-
-        selectedCatalog?.let { catalog ->
-            val metadataSegments = buildList {
-                add(catalog.addonName)
-                if (uiState.catalogTypeSuffixEnabled) {
-                    localizedTypeLabel(catalog.type)
-                        .takeIf { it.isNotEmpty() }
-                        ?.let(::add)
+            when {
+                uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 180.dp, bottom = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LoadingIndicator()
+                    }
                 }
-                uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
-            }
-            Text(
-                text = metadataSegments.joinToString(" • "),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary
-            )
-        }
 
-        when {
-            uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 28.dp, bottom = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LoadingIndicator()
-                }
-            }
-
-            uiState.discoverResults.isNotEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .onFocusChanged { gridHasFocus = it.hasFocus }
-                        .hazeSource(state = discoverHazeState)
-                ) {
-                DiscoverGrid(
-                    items = uiState.discoverResults,
-                    posterCardStyle = posterCardStyle,
-                    watchedMovieIds = watchedMovieIds,
-                    watchedSeriesIds = watchedSeriesIds,
-                    focusResults = focusResults,
-                    firstItemFocusRequester = firstItemFocusRequester,
-                    focusedItemIndex = focusedItemIndex,
-                    shouldRestoreFocusedItem = shouldRestoreFocusedItem,
-                    onRestoreFocusedItemHandled = onRestoreFocusedItemHandled,
-                    onItemFocused = onDiscoverItemFocused,
-                    pendingCount = uiState.pendingDiscoverResults.size,
-                    canLoadMore = uiState.discoverHasMore,
-                    isLoadingMore = uiState.discoverLoadingMore,
-                    onLoadMore = onLoadMore,
-                    onItemClick = { _, item ->
-                        HeroBackdropState.update(item.backdropUrl)
-                        onNavigateToDetail(
-                            item.id,
-                            item.apiType,
-                            selectedCatalog?.addonBaseUrl ?: ""
+                uiState.discoverResults.isNotEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onFocusChanged { gridHasFocus = it.hasFocus }
+                            .hazeSource(state = discoverHazeState)
+                    ) {
+                        DiscoverGrid(
+                            items = uiState.discoverResults,
+                            posterCardStyle = posterCardStyle,
+                            watchedMovieIds = watchedMovieIds,
+                            watchedSeriesIds = watchedSeriesIds,
+                            focusResults = focusResults,
+                            firstItemFocusRequester = firstItemFocusRequester,
+                            focusedItemIndex = focusedItemIndex,
+                            shouldRestoreFocusedItem = shouldRestoreFocusedItem,
+                            onRestoreFocusedItemHandled = onRestoreFocusedItemHandled,
+                            onItemFocused = onDiscoverItemFocused,
+                            pendingCount = uiState.pendingDiscoverResults.size,
+                            canLoadMore = uiState.discoverHasMore,
+                            isLoadingMore = uiState.discoverLoadingMore,
+                            onLoadMore = onLoadMore,
+                            onItemClick = { _, item ->
+                                HeroBackdropState.update(item.backdropUrl)
+                                onNavigateToDetail(
+                                    item.id,
+                                    item.apiType,
+                                    selectedCatalog?.addonBaseUrl ?: ""
+                                )
+                            },
+                            onItemLongPress = { item ->
+                                onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
+                            },
+                            filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}",
+                            contentTopPadding = if (showBuiltInHeader) 152.dp else 112.dp
                         )
-                    },
-                    onItemLongPress = { item ->
-                        onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
-                    },
-                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}"
-                )
+                    }
+                }
+
+                uiState.discoverInitialized && selectedCatalog == null -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(top = 140.dp)) {
+                        EmptyScreenState(
+                            title = stringResource(R.string.discover_empty_no_catalog_title),
+                            subtitle = stringResource(R.string.discover_empty_no_catalog_subtitle),
+                            icon = Icons.Default.Search
+                        )
+                    }
+                }
+
+                uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(top = 140.dp)) {
+                        EmptyScreenState(
+                            title = stringResource(R.string.discover_empty_no_content_title),
+                            subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
+                            icon = Icons.Default.Search
+                        )
+                    }
                 }
             }
+        }
 
-            uiState.discoverInitialized && selectedCatalog == null -> {
-                EmptyScreenState(
-                    title = stringResource(R.string.discover_empty_no_catalog_title),
-                    subtitle = stringResource(R.string.discover_empty_no_catalog_subtitle),
-                    icon = Icons.Default.Search
-                )
-            }
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides discoverBackdrop,
+            LocalInsideLiquidGlassBackdrop provides false
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            ) {
+                if (showBuiltInHeader) {
+                    Text(
+                        text = stringResource(R.string.discover_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = NuvioTheme.colors.TextPrimary
+                    )
+                }
 
-            uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
-                EmptyScreenState(
-                    title = stringResource(R.string.discover_empty_no_content_title),
-                    subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
-                    icon = Icons.Default.Search
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                ) {
+                    DiscoverDropdownPicker(
+                        modifier = Modifier.weight(1f)
+                            .focusRequester(typePickerFocusRequester)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                pickerAnchors["type"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
+                            },
+                        title = stringResource(R.string.discover_filter_type),
+                        value = selectedTypeLabel,
+                        selectedValue = uiState.selectedDiscoverType,
+                        expanded = expandedPicker == "type",
+                        options = typeOptions,
+                        onExpandedChange = { shouldExpand ->
+                            expandedPicker = if (shouldExpand) "type" else null
+                        },
+                        onSelect = { option ->
+                            onSelectType(option.value)
+                            expandedPicker = null
+                        },
+                        blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
+                        useInlineGlassOverlay = liquidGlassEnabled
+                    )
+
+                    DiscoverDropdownPicker(
+                        modifier = Modifier.weight(1f)
+                            .focusRequester(catalogPickerFocusRequester)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                pickerAnchors["catalog"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
+                            },
+                        title = stringResource(R.string.discover_filter_catalog),
+                        value = selectedCatalogLabel,
+                        selectedValue = uiState.selectedDiscoverCatalogKey,
+                        expanded = expandedPicker == "catalog",
+                        options = catalogOptions,
+                        onExpandedChange = { shouldExpand ->
+                            expandedPicker = if (shouldExpand) "catalog" else null
+                        },
+                        onSelect = { option ->
+                            onSelectCatalog(option.value)
+                            expandedPicker = null
+                        },
+                        blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
+                        useInlineGlassOverlay = liquidGlassEnabled
+                    )
+
+                    DiscoverDropdownPicker(
+                        modifier = Modifier.weight(1f)
+                            .focusRequester(genrePickerFocusRequester)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                pickerAnchors["genre"] = IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) to coords.size
+                            },
+                        title = stringResource(R.string.discover_filter_genre),
+                        value = selectedGenreLabel,
+                        selectedValue = uiState.selectedDiscoverGenre ?: "__default__",
+                        expanded = expandedPicker == "genre",
+                        options = genreOptions,
+                        onExpandedChange = { shouldExpand ->
+                            expandedPicker = if (shouldExpand) "genre" else null
+                        },
+                        onSelect = { option ->
+                            onSelectGenre(option.value.takeUnless { it == "__default__" })
+                            expandedPicker = null
+                        },
+                        blockFocus = blockFilterFocus || (liquidGlassEnabled && expandedPicker != null),
+                        useInlineGlassOverlay = liquidGlassEnabled
+                    )
+                }
+
+                selectedCatalog?.let { catalog ->
+                    val metadataSegments = buildList {
+                        add(catalog.addonName)
+                        if (uiState.catalogTypeSuffixEnabled) {
+                            localizedTypeLabel(catalog.type)
+                                .takeIf { it.isNotEmpty() }
+                                ?.let(::add)
+                        }
+                        uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
+                    }
+                    Text(
+                        text = metadataSegments.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.colors.TextSecondary
+                    )
+                }
             }
         }
     }
@@ -895,7 +919,8 @@ internal fun DiscoverGrid(
     onLoadMore: () -> Unit,
     onItemClick: (Int, MetaPreview) -> Unit,
     onItemLongPress: (MetaPreview) -> Unit = {},
-    filterKey: String = ""
+    filterKey: String = "",
+    contentTopPadding: Dp = 0.dp
 ) {
     val restoreFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
@@ -1052,7 +1077,7 @@ internal fun DiscoverGrid(
         contentPadding = PaddingValues(
             start = if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
             end = if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
-            top = if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
+            top = contentTopPadding + if (LocalAppleTvCardStyleEnabled.current) 10.dp else 0.dp,
             bottom = NuvioTheme.spacing.xxl
         ),
         horizontalArrangement = Arrangement.spacedBy(if (LocalAppleTvCardStyleEnabled.current) 22.dp else 10.dp),

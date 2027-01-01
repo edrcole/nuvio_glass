@@ -116,14 +116,6 @@ fun GridContentCard(
     val requestWidthPx = remember(density, requestCardWidth) { with(density) { requestCardWidth.roundToPx() }.coerceAtLeast(1) }
     val requestHeightPx = remember(density, cardHeight) { with(density) { cardHeight.roundToPx() }.coerceAtLeast(1) }
     var isFocused by remember { mutableStateOf(false) }
-    val appleCardScale by animateFloatAsState(
-        targetValue = if (appleTvStyle && isFocused) 1.06f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "gridAppleTvCardScale"
-    )
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
 
@@ -160,29 +152,6 @@ fun GridContentCard(
                                 down = downFocusRequester
                             }
                         }
-                    } else {
-                        Modifier
-                    }
-                )
-                .then(
-                    if (appleTvStyle) {
-                        Modifier
-                            .graphicsLayer {
-                                scaleX = appleCardScale
-                                scaleY = appleCardScale
-                            }
-                            .then(
-                                if (appleTvDepth) {
-                                    Modifier.shadow(
-                                        elevation = if (isFocused) 24.dp else 6.dp,
-                                        shape = cardShape,
-                                        ambientColor = Color.Black.copy(alpha = 0.75f),
-                                        spotColor = Color.Black.copy(alpha = 0.85f)
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
                     } else {
                         Modifier
                     }

@@ -399,8 +399,9 @@ fun GridHomeContent(
         val contentFocusRequester = LocalContentFocusRequester.current
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val gridWidth = maxWidth
+        val sidebarInset = LocalLiquidGlassSidebarInset.current
         // Calculate actual columns from available width (matching GridCells.Adaptive logic)
-        val horizontalPadding = NuvioTheme.spacing.xxxl + NuvioTheme.spacing.xl
+        val horizontalPadding = NuvioTheme.spacing.xxxl + sidebarInset + NuvioTheme.spacing.xl
         val spacing = NuvioTheme.spacing.md
         val availableWidth = gridWidth - horizontalPadding
         val globalLandscape = LocalLandscapePosterMode.current
@@ -486,7 +487,7 @@ fun GridHomeContent(
                 }
                 .dpadRepeatThrottle(),
             contentPadding = PaddingValues(
-                start = NuvioTheme.spacing.xxxl,
+                start = NuvioTheme.spacing.xxxl + sidebarInset,
                 end = NuvioTheme.spacing.xl,
                 top = topPadding,
                 bottom = NuvioTheme.spacing.xxl
@@ -1089,7 +1090,7 @@ private fun StickyCategoryHeader(
         modifier = modifier
             .fillMaxWidth()
             .background(headerGradient)
-            .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.md)
+            .padding(start = NuvioTheme.spacing.xxxl + LocalLiquidGlassSidebarInset.current, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.md)
     ) {
         Text(
             text = sectionName,

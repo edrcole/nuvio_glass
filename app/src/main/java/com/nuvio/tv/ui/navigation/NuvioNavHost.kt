@@ -2351,9 +2351,9 @@ private fun PlaybackNavHost(
 
         rootComposable(
             Screen.Discover.route,
-            withInset = discoverIsRoot || liquidGlassModeEnabled
+            withInset = true
         ) {
-            DiscoverScreen(
+            com.nuvio.tv.ui.screens.search.DiscoverScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     val heroBackdrop = HeroBackdropState.consumeAndClear()

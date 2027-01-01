@@ -1676,7 +1676,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     var liveTvGroupOpen by remember { mutableStateOf(false) }
                     var sidebarOpenNow by remember { mutableStateOf(false) }
                     val customPagesNow = com.nuvio.tv.ui.components.LocalCustomPages.current
-                    val rootRoutes = remember(discoverLocation, liveTvInSidebar, onDemandInSidebar, recordingsFromGuide, customPagesNow) {
+                    val rootRoutes = remember(liveTvInSidebar, onDemandInSidebar, recordingsFromGuide, customPagesNow) {
                         buildSet {
                             add(Screen.Home.route)
                             customPagesNow.filter { it.enabled }.forEach { add(it.route) }
@@ -3495,8 +3495,7 @@ private fun ModernSidebarScaffold(
                     NuvioNavHost(
                         navController = navController,
                         startDestination = startDestination,
-                        hideBuiltInHeaders = hideBuiltInHeaders,
-                        discoverIsRoot = true
+                        hideBuiltInHeaders = hideBuiltInHeaders
                     )
                     GlobalStatsOverlay()
                     CurioRatingPromptHost()

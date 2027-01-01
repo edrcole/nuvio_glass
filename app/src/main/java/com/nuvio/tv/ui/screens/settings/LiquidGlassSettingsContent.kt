@@ -59,6 +59,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop
 import com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop
 import com.nuvio.tv.ui.components.LocalLiquidGlassHazeState
 import com.nuvio.tv.ui.components.LocalLiquidGlassOpacity
@@ -670,6 +671,7 @@ private fun LiquidGlassLivePreviewCard(
             if (activeGlassEnabled) {
                 CompositionLocalProvider(
                     LocalLiquidGlassBackdrop provides previewBackdrop,
+                    LocalInsideLiquidGlassBackdrop provides false,
                     LocalLiquidGlassHazeState provides previewHaze,
                     LocalLiquidGlassOpacity provides opacity,
                     LocalLiquidGlassTintColor provides tintColor

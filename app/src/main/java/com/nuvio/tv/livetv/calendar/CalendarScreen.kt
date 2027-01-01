@@ -9,6 +9,8 @@ import com.nuvio.tv.ui.components.recordLiquidGlassBackdrop
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -305,9 +307,18 @@ fun CalendarScreen(
     }
     fun isPlainFollow(e: CalendarEntry) = e.key.startsWith("follow|")
     val followRows = if (tab == CalTab.FOLLOWING) follows.distinctBy { it.id }.map { it to followEntry(it) } else emptyList()
-    // The entry shown big at the top: the one highlighted, else the next thing coming.
-    val hero = if (tab == CalTab.FOLLOWING) (followRows.firstOrNull { "follow|" + it.first.id == heroKey } ?: followRows.firstOrNull())?.second
-        else pool.firstOrNull { it.key == heroKey } ?: pool.firstOrNull()
+    var gridHeroOverride by remember { mutableStateOf<CalendarEntry?>(null) }
+    var gridHeroSet by remember { mutableStateOf(false) }
+    LaunchedEffect(view, tab) {
+        gridHeroSet = false
+        gridHeroOverride = null
+    }
+    // The entry shown big at the top: the one highlighted, else the next thing coming (null in empty Week/Month day).
+    val hero = when {
+        tab == CalTab.FOLLOWING -> (followRows.firstOrNull { "follow|" + it.first.id == heroKey } ?: followRows.firstOrNull())?.second
+        grid && gridHeroSet -> gridHeroOverride
+        else -> pool.firstOrNull { it.key == heroKey } ?: pool.firstOrNull()
+    }
 
     fun channels(e: CalendarEntry) = viewModel.repo.channelsOf(e)
     fun isFollowed(e: CalendarEntry) = follows.any { it.id == e.contentId || it.imdbId == e.contentId || it.id == e.key }
@@ -428,7 +439,8 @@ fun CalendarScreen(
             if (showHero) HeroBackdrop(hero)
         }
         androidx.compose.runtime.CompositionLocalProvider(
-            com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop provides calBackdrop
+            com.nuvio.tv.ui.components.LocalLiquidGlassBackdrop provides calBackdrop,
+            com.nuvio.tv.ui.components.LocalInsideLiquidGlassBackdrop provides false
         ) {
         Column(Modifier.fillMaxSize()) {
             // ---------------------------------------------------------------- top bar at profile height: primary switcher only
@@ -634,11 +646,11 @@ fun CalendarScreen(
                     CalTab.UPCOMING, CalTab.RECENT -> when {
                         view == "MONTH" -> MonthView(
                             entries = filtered, use24h = use24h, now = now, firstFocus = firstItem, reset = resetKey, restore = restoreKey,
-                            status = status, onOpen = ::open, onOptions = { options = it }
+                            status = status, onHeroChange = { gridHeroOverride = it; gridHeroSet = true }, onOpen = ::open, onOptions = { options = it }
                         )
                         view == "WEEK" -> WeekView(
                             entries = filtered, use24h = use24h, now = now, firstFocus = firstItem, reset = resetKey, restore = restoreKey,
-                            status = status, onOpen = ::open, onOptions = { options = it }
+                            status = status, onHeroChange = { gridHeroOverride = it; gridHeroSet = true }, onOpen = ::open, onOptions = { options = it }
                         )
                         pool.isEmpty() && state.problem != null && state.entries.isEmpty() -> EmptyNote(
                             text = stringResource(R.string.iptv_cal_empty_connection),
@@ -1081,11 +1093,6 @@ private fun DayRows(
     }
     var activeRowIndex by remember { mutableIntStateOf(0) }
     var focusedInRow by remember { mutableStateOf<Map<Int, CalendarEntry>>(emptyMap()) }
-    LaunchedEffect(activeRowIndex) {
-        if (activeRowIndex in rows.indices) {
-            runCatching { listState.animateScrollToItem(activeRowIndex) }
-        }
-    }
     LazyColumn(
         state = listState, contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.onPreviewKeyEvent { k ->
@@ -1110,40 +1117,43 @@ private fun DayRows(
     ) {
         itemsIndexed(rows, key = { _, r -> r.day.toString() + if (r.games) "g" else "s" }) { rowIndex, r ->
             val isActiveRow = rowIndex == activeRowIndex
-            val cardW by animateDpAsState(targetValue = if (isActiveRow) 244.dp else 184.dp, label = "calRowCardW")
-            val gameH by animateDpAsState(targetValue = if (isActiveRow) 124.dp else 94.dp, label = "calRowGameH")
+            val cardW = 224.dp
+            val gameH = 114.dp
             val activeEntry = focusedInRow[rowIndex] ?: r.list.firstOrNull()
             Column {
+                val singleDateLabel = remember(r.day) {
+                    r.day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.getDefault()))
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
+                }
                 Row(Modifier.padding(start = 64.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    if (r.firstOfDay) {
-                        LiveText(dayWordUi(r.day, today), size = if (isActiveRow) 19.sp else 16.sp, weight = FontWeight.Bold)
+                    LiveText(singleDateLabel, size = 20.sp, weight = FontWeight.Bold)
+                    if (r.games) {
                         Spacer(Modifier.width(8.dp))
-                        LiveText(r.day.format(DateTimeFormatter.ofPattern("EEE MMM d")), size = 13.sp, color = NuvioTheme.colors.TextSecondary)
-                        Spacer(Modifier.width(8.dp))
+                        LiveText(
+                            uiText("Games · %1\$d", r.list.size),
+                            size = 13.sp, weight = FontWeight.SemiBold, color = NuvioTheme.colors.TextSecondary
+                        )
                     }
-                    LiveText(
-                        if (r.games) uiText("Games · %1\$d", r.list.size) else "· ${r.list.size}",
-                        size = 13.sp, weight = if (r.games) FontWeight.SemiBold else FontWeight.Normal, color = NuvioTheme.colors.TextSecondary
-                    )
                 }
                 val rowKey = r.day.toString() + if (r.games) "g" else "s"
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 32.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     LazyRow(
-                        modifier = Modifier.weight(if (isActiveRow) 0.56f else 1f).keepFocusIn(right = true),
+                        modifier = Modifier.weight(0.56f).keepFocusIn(right = true),
                         state = rowStates.getOrPut(rowKey) {
                             LazyListState(restoreAt?.takeIf { it.second == rowKey }?.let { (it.third - 1).coerceAtLeast(0) } ?: 0)
                         },
-                        contentPadding = PaddingValues(start = 64.dp, end = 24.dp, top = 6.dp, bottom = 6.dp),
+                        contentPadding = PaddingValues(start = 64.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         itemsIndexed(r.list, key = { _, e -> e.key }) { i, e ->
                             WideCard(
                                 e = e, use24h = use24h, now = now, st = status(e),
                                 width = cardW, gameHeight = gameH,
+                                hideDetailsInDayRow = true,
                                 modifier = (if (rowIndex == 0 && i == 0) Modifier.focusRequester(firstFocus).homeMark() else Modifier).cardFocus(e.key),
                                 onFocus = {
                                     activeRowIndex = rowIndex
@@ -1160,6 +1170,14 @@ private fun DayRows(
                         val liquidGlass = LocalLiquidGlassButtonsEnabled.current
                         val hazeState = LocalLiquidGlassHazeState.current
                         val boxShape = RoundedCornerShape(18.dp)
+                        val logoUrl = remember(activeEntry.contentId, activeEntry.kind) {
+                            if (activeEntry.kind != CalendarKind.GAME && activeEntry.contentId.startsWith("tt")) {
+                                "https://images.metahub.space/logo/medium/${activeEntry.contentId}/img"
+                            } else {
+                                null
+                            }
+                        }
+                        var logoFailed by remember(logoUrl) { mutableStateOf(false) }
                         Column(
                             modifier = Modifier
                                 .weight(0.44f)
@@ -1169,24 +1187,38 @@ private fun DayRows(
                                             shape = boxShape,
                                             hazeState = hazeState,
                                             blurEnabled = hazeState != null,
-                                            tintAlpha = 0.58f,
+                                            tintAlpha = 0.42f,
                                             isHighlighted = false
                                         )
                                     } else {
-                                        Modifier.clip(boxShape)
+                                        Modifier
+                                            .clip(boxShape)
+                                            .background(Color.Black.copy(alpha = 0.62f), boxShape)
                                     }
                                 )
-                                .background(Color.Black.copy(alpha = 0.62f), boxShape)
                                 .border(0.8.dp, Color.White.copy(alpha = 0.16f), boxShape)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            LiveText(
-                                text = activeEntry.title,
-                                size = 20.sp,
-                                weight = FontWeight.Bold,
-                                maxLines = 2
-                            )
+                            if (logoUrl != null && !logoFailed) {
+                                coil3.compose.AsyncImage(
+                                    model = logoUrl,
+                                    contentDescription = activeEntry.title,
+                                    contentScale = ContentScale.Fit,
+                                    alignment = Alignment.CenterStart,
+                                    modifier = Modifier
+                                        .heightIn(max = 46.dp)
+                                        .widthIn(max = 260.dp),
+                                    onError = { logoFailed = true }
+                                )
+                            } else {
+                                LiveText(
+                                    text = activeEntry.title,
+                                    size = 20.sp,
+                                    weight = FontWeight.Bold,
+                                    maxLines = 2
+                                )
+                            }
                             val epLine = when (activeEntry.kind) {
                                 CalendarKind.GAME -> listOfNotNull(activeEntry.league, activeEntry.note, activeEntry.score).joinToString(" · ")
                                 CalendarKind.MOVIE -> activeEntry.note ?: stringResource(R.string.iptv_cal_out_home)
@@ -1217,6 +1249,8 @@ private fun DayRows(
                                 LiveText(text = about, size = 12.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 3)
                             }
                         }
+                    } else {
+                        Spacer(Modifier.weight(0.44f))
                     }
                 }
             }
@@ -1239,6 +1273,7 @@ private fun WideCard(
     aspect: Float = 16f / 9f,
     /** A game's card height when it differs from the picture's (the month's strip). */
     gameHeight: Dp? = null,
+    hideDetailsInDayRow: Boolean = false,
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -1312,7 +1347,7 @@ private fun WideCard(
                     }
                 }
             }
-            if (!game) {
+            if (!game && !hideDetailsInDayRow) {
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.Bottom) {
                     LiveText(
                         if (e.kind == CalendarKind.GAME) e.score?.let { "${e.title}  ·  $it" } ?: e.title else e.title.uppercase(),
@@ -1327,7 +1362,7 @@ private fun WideCard(
             }
         }
         // A game's card already says who plays, the league, when and where: nothing under it.
-        if (!game) LiveText(
+        if (!game && !hideDetailsInDayRow) LiveText(
             when (e.kind) {
                 CalendarKind.GAME ->
                     // A race session or a tournament day ("Qualifying", "Day 2 of 4") says which, in place of the league.
@@ -1557,6 +1592,7 @@ private fun WeekView(
     /** The card to come back to: its week is shown, its day's column scrolled to it. */
     restore: String? = null,
     status: (CalendarEntry) -> CalendarLiveStatus,
+    onHeroChange: (CalendarEntry?) -> Unit = {},
     onOpen: (CalendarEntry) -> Unit,
     onOptions: (CalendarEntry) -> Unit
 ) {
@@ -1595,7 +1631,15 @@ private fun WeekView(
         delay(80)
         runCatching { firstFocus.requestFocus() }
     }
-    var focusedEntry by remember { mutableStateOf(restored) }
+    var focusedEntry by remember(start, entries) {
+        mutableStateOf(
+            restored?.takeIf { weekOf(it.day) == start }
+                ?: (0 until 7).firstNotNullOfOrNull { byDay[start.plusDays(it.toLong())]?.firstOrNull() }
+        )
+    }
+    LaunchedEffect(focusedEntry) {
+        onHeroChange(focusedEntry)
+    }
     Column(Modifier.fillMaxSize().padding(start = 64.dp, end = 32.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LiveText(
@@ -1673,7 +1717,17 @@ private fun WeekView(
                         )
                     }
                     if (list.isEmpty()) {
-                        LiveText("—", size = 13.sp, color = NuvioTheme.colors.TextSecondary.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .then(if (d == 0 && firstNonEmptyDayIndex == null) Modifier.focusRequester(weekContentFocus) else Modifier)
+                                .onFocusChanged { if (it.isFocused) focusedEntry = null }
+                                .focusable()
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            LiveText("—", size = 13.sp, color = NuvioTheme.colors.TextSecondary.copy(alpha = 0.5f))
+                        }
                     } else {
                         LazyColumn(
                             // Down at the bottom of a day stays there (no sliding into the next day).
@@ -1848,6 +1902,7 @@ private fun MonthView(
     /** The card (or day) to come back to: its month and day are shown again. */
     restore: String? = null,
     status: (CalendarEntry) -> CalendarLiveStatus,
+    onHeroChange: (CalendarEntry?) -> Unit = {},
     onOpen: (CalendarEntry) -> Unit,
     onOptions: (CalendarEntry) -> Unit
 ) {
@@ -1896,6 +1951,9 @@ private fun MonthView(
         Spacer(Modifier.height(6.dp))
         var focusedMonthEntry by remember(selected) { mutableStateOf<CalendarEntry?>(null) }
         val activeMonthEntry = focusedMonthEntry ?: list.firstOrNull()
+        LaunchedEffect(activeMonthEntry, selected) {
+            onHeroChange(activeMonthEntry)
+        }
         Box(Modifier.height(stripW / 2f + 34.dp)) {
             if (list.isEmpty()) {
                 LiveText(stringResource(R.string.iptv_cal_highlight_day), size = 14.sp, color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(start = 64.dp, top = 30.dp))
