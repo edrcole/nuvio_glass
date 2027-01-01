@@ -3141,8 +3141,8 @@ private fun ModernSidebarScaffold(
         }
     }
 
-    LaunchedEffect(isSidebarExpanded, selectedDrawerRoute) {
-        if (liquidGlassMode && !isSidebarExpanded) {
+    LaunchedEffect(isSidebarExpanded, selectedDrawerRoute, sidebarHasFocus) {
+        if (liquidGlassMode && (!isSidebarExpanded || !sidebarHasFocus)) {
             focusedDrawerIndex = drawerItems.indexOfFirst { it.route == selectedDrawerRoute }
         }
     }
@@ -3161,10 +3161,18 @@ private fun ModernSidebarScaffold(
         }
     }
 
-    // Live TV fork: Back with the menu open returns Home; once Home is showing it is the exit prompt.
+    // Live TV fork: Back with the menu open returns Home (moving the sidebar pill to Home);
+    // once Home is showing it is the exit prompt.
     val backFromMenu: () -> Unit = {
         if (currentRoute == Screen.Home.route || currentRoute == Screen.Curio.route) onExitApp()
-        else navigateToDrawerRoute(navController, currentRoute, Screen.Home.route)
+        else {
+            val homeIdx = drawerItems.indexOfFirst { it.route == Screen.Home.route }
+            if (homeIdx >= 0) focusedDrawerIndex = homeIdx
+            pendingSidebarFocusRequest = false
+            sidebarCollapsePending = true
+            onNavigate(Screen.Home.route)
+            navigateToDrawerRoute(navController, currentRoute, Screen.Home.route)
+        }
     }
 
     BackHandler(

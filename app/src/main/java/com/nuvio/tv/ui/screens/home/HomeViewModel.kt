@@ -172,6 +172,15 @@ class HomeViewModel @Inject constructor(
     private val _gridFocusState = MutableStateFlow(HomeScreenFocusState())
     val gridFocusState: StateFlow<HomeScreenFocusState> = _gridFocusState.asStateFlow()
 
+    private val _customFocusStates = mutableMapOf<String, MutableStateFlow<HomeScreenFocusState>>()
+    private val _customGridFocusStates = mutableMapOf<String, MutableStateFlow<HomeScreenFocusState>>()
+
+    fun customFocusState(pageKey: String): StateFlow<HomeScreenFocusState> =
+        _customFocusStates.getOrPut(pageKey) { MutableStateFlow(HomeScreenFocusState()) }.asStateFlow()
+
+    fun customGridFocusState(pageKey: String): StateFlow<HomeScreenFocusState> =
+        _customGridFocusStates.getOrPut(pageKey) { MutableStateFlow(HomeScreenFocusState()) }.asStateFlow()
+
     private val _scrollToTopTrigger = MutableStateFlow(0)
     val scrollToTopTrigger: StateFlow<Int> = _scrollToTopTrigger.asStateFlow()
 
@@ -561,6 +570,8 @@ class HomeViewModel @Inject constructor(
                     }
                     clearFocusState()
                     _gridFocusState.value = HomeScreenFocusState()
+                    _customFocusStates.values.forEach { it.value = HomeScreenFocusState() }
+                    _customGridFocusStates.values.forEach { it.value = HomeScreenFocusState() }
                     // Reset so the new profile's pipeline signals first completion correctly.
                     _initialCwResolved.value = false
                     loadContinueWatching()
@@ -1304,6 +1315,55 @@ class HomeViewModel @Inject constructor(
         focusedItemKey: String? = null
     ) {
         _gridFocusState.value = HomeScreenFocusState(
+            verticalScrollIndex = verticalScrollIndex,
+            verticalScrollOffset = verticalScrollOffset,
+            focusedRowIndex = focusedRowIndex,
+            focusedItemIndex = focusedItemIndex,
+            focusedItemKey = focusedItemKey,
+            hasSavedFocus = true
+        )
+    }
+
+    fun saveCustomFocusState(
+        pageKey: String,
+        verticalScrollIndex: Int,
+        verticalScrollOffset: Int,
+        focusedRowKey: String?,
+        focusedItemKeyByRow: Map<String, String>,
+        catalogRowScrollStates: Map<String, Int>,
+        catalogRowScrollAnchors: Map<String, String>,
+        focusedRowIndex: Int = 0,
+        focusedItemIndex: Int = 0
+    ) {
+        val flow = _customFocusStates.getOrPut(pageKey) { MutableStateFlow(HomeScreenFocusState()) }
+        val nextState = flow.value.copy(
+            verticalScrollIndex = verticalScrollIndex,
+            verticalScrollOffset = verticalScrollOffset,
+            focusedRowKey = focusedRowKey,
+            focusedItemKeyByRow = focusedItemKeyByRow,
+            catalogRowScrollStates = catalogRowScrollStates,
+            catalogRowScrollAnchors = catalogRowScrollAnchors,
+            focusedRowIndex = focusedRowIndex,
+            focusedItemIndex = focusedItemIndex,
+            hasSavedFocus = true
+        )
+        if (flow.value != nextState) flow.value = nextState
+    }
+
+    fun clearCustomFocusState(pageKey: String) {
+        _customFocusStates[pageKey]?.value = HomeScreenFocusState()
+    }
+
+    fun saveCustomGridFocusState(
+        pageKey: String,
+        verticalScrollIndex: Int,
+        verticalScrollOffset: Int,
+        focusedRowIndex: Int = 0,
+        focusedItemIndex: Int = 0,
+        focusedItemKey: String? = null
+    ) {
+        val flow = _customGridFocusStates.getOrPut(pageKey) { MutableStateFlow(HomeScreenFocusState()) }
+        flow.value = HomeScreenFocusState(
             verticalScrollIndex = verticalScrollIndex,
             verticalScrollOffset = verticalScrollOffset,
             focusedRowIndex = focusedRowIndex,

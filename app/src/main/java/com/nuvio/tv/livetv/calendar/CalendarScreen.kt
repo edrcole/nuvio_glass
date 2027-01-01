@@ -255,11 +255,16 @@ fun CalendarScreen(
     var inContent by remember { mutableStateOf(false) }
     // Anything on this page has the highlight (false: it was lost, e.g. its card went away).
     var screenFocused by remember { mutableStateOf(false) }
+    var isTabBarFocused by remember { mutableStateOf(false) }
     val openNuvioSidebar = com.nuvio.tv.LocalOpenSidebar.current
     val sidebarOpen = com.nuvio.tv.LocalSidebarExpanded.current
     val sidebarOpenNow by androidx.compose.runtime.rememberUpdatedState(sidebarOpen)
     BackHandler(enabled = !sidebarOpen) {
-        if (inContent && !atHome) { resetKey++; atHome = true } else openNuvioSidebar()
+        if (!isTabBarFocused) {
+            runCatching { tabFocus.requestFocus() }
+        } else {
+            openNuvioSidebar()
+        }
     }
 
     LaunchedEffect(tab) { if (tab == CalTab.AIRING) viewModel.loadAiring() }
@@ -486,12 +491,14 @@ fun CalendarScreen(
                             tab = picked
                             heroKey = null
                         },
+                        modifier = Modifier.onFocusChanged { isTabBarFocused = it.hasFocus },
                         itemFocusRequesters = mapOf(selectedTabKey to tabFocus),
                         onItemFocused = { focused -> settledFocusedTab = focused },
                         height = 42.dp
                     )
                 } else {
                     Row(
+                        modifier = Modifier.onFocusChanged { isTabBarFocused = it.hasFocus },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {

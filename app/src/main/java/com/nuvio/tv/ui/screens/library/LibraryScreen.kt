@@ -384,6 +384,27 @@ fun LibraryScreen(
     var focusedSavedItem by remember { mutableStateOf<LibraryEntry?>(null) }
     val libraryBackdrop = com.nuvio.tv.ui.components.rememberKyantLiquidGlassBackdrop()
     val sidebarInset = LocalLiquidGlassSidebarInset.current
+    var isSwitcherFocused by remember { mutableStateOf(false) }
+    var activeSavedRowState by remember { mutableStateOf<androidx.compose.foundation.lazy.LazyListState?>(null) }
+    var activeSavedRowFirstRequester by remember { mutableStateOf<FocusRequester?>(null) }
+    var activeSavedColIndex by remember { mutableStateOf(0) }
+    val sidebarExpanded = com.nuvio.tv.LocalSidebarExpanded.current
+
+    androidx.activity.compose.BackHandler(enabled = !isSwitcherFocused && !sidebarExpanded) {
+        val rowState = activeSavedRowState
+        val firstReq = activeSavedRowFirstRequester
+        if (viewMode == LibraryViewMode.Saved && homeLayout != HomeLayout.GRID && rowState != null &&
+            (activeSavedColIndex > 0 || rowState.firstVisibleItemIndex > 0)
+        ) {
+            scope.launch {
+                runCatching { rowState.scrollToItem(0) }
+                activeSavedColIndex = 0
+                if (firstReq != null) runCatching { firstReq.requestFocus() }
+            }
+        } else {
+            runCatching { primaryFocusRequester.requestFocus() }
+        }
+    }
 
     val renderTopBar: @Composable () -> Unit = {
         val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
@@ -392,6 +413,7 @@ fun LibraryScreen(
             modes = viewModes,
             selectedMode = viewMode,
             primaryFocusRequester = primaryFocusRequester,
+            onSwitcherFocusChanged = { isSwitcherFocused = it },
             onSelected = { mode ->
                 selectedViewMode = mode
                 expandedPicker = null
@@ -487,6 +509,11 @@ fun LibraryScreen(
                         lastFocusedPosterKey = focusKey
                         focusedSavedItem = item
                         viewModel.prefetchMetaOnFocus(item.id, item.type)
+                    },
+                    onRowItemFocused = { colIdx, listState, firstReq ->
+                        activeSavedColIndex = colIdx
+                        activeSavedRowState = listState
+                        activeSavedRowFirstRequester = firstReq
                     },
                     onItemClick = { item ->
                         val focusKey = "${item.type}:${item.id}"
@@ -1008,6 +1035,7 @@ private fun LibraryViewModeRow(
     modes: List<LibraryViewMode>,
     selectedMode: LibraryViewMode,
     primaryFocusRequester: FocusRequester,
+    onSwitcherFocusChanged: (Boolean) -> Unit = {},
     onSelected: (LibraryViewMode) -> Unit,
     /** Optional action pinned to the right of the tabs. */
     trailing: (@Composable () -> Unit)? = null
@@ -1045,12 +1073,14 @@ private fun LibraryViewModeRow(
                 items = tabItems,
                 selectedId = selectedMode,
                 onSelect = onSelected,
+                modifier = Modifier.onFocusChanged { onSwitcherFocusChanged(it.hasFocus) },
                 itemFocusRequesters = mapOf(selectedMode to primaryFocusRequester),
                 onItemFocused = { focusedMode = it },
                 height = 44.dp
             )
         } else {
             Row(
+                modifier = Modifier.onFocusChanged { onSwitcherFocusChanged(it.hasFocus) },
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
@@ -2358,6 +2388,7 @@ private fun LibrarySavedHomeStyleContent(
     sidebarInset: Dp,
     posterFocusRequesters: Map<String, FocusRequester>,
     onItemFocused: (LibraryEntry) -> Unit,
+    onRowItemFocused: (Int, androidx.compose.foundation.lazy.LazyListState, FocusRequester) -> Unit = { _, _, _ -> },
     onItemClick: (LibraryEntry) -> Unit,
     onItemLongPress: (LibraryEntry) -> Unit,
     onManageLists: () -> Unit,
@@ -2509,6 +2540,8 @@ private fun LibrarySavedHomeStyleContent(
                 ) {
                     items(rows.size, key = { idx -> "lib_row_${idx}_${rows[idx].first}" }) { idx ->
                         val (rowTitle, rowItems) = rows[idx]
+                        val rowListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                        val firstRowItemRequester = remember(rowTitle) { FocusRequester() }
                         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                             Text(
                                 text = rowTitle,
@@ -2517,28 +2550,41 @@ private fun LibrarySavedHomeStyleContent(
                                 modifier = Modifier.padding(start = NuvioTheme.spacing.xxxl + sidebarInset)
                             )
                             LazyRow(
+                                state = rowListState,
                                 contentPadding = PaddingValues(
                                     start = NuvioTheme.spacing.xxxl + sidebarInset,
                                     end = NuvioTheme.spacing.xxxl
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
                             ) {
-                                lazyRowItems(
-                                    items = rowItems,
-                                    key = { entry -> "${rowTitle}_${entry.type}_${entry.id}" }
-                                ) { entry ->
+                                items(
+                                    count = rowItems.size,
+                                    key = { itemIdx ->
+                                        val entry = rowItems[itemIdx]
+                                        "${rowTitle}_${entry.type}_${entry.id}"
+                                    }
+                                ) { itemIdx ->
+                                    val entry = rowItems[itemIdx]
                                     val isSeries = entry.type.equals("series", ignoreCase = true) ||
                                         entry.type.equals("tv", ignoreCase = true)
                                     val preview = remember(entry) {
                                         entry.toMetaPreview().copy(posterShape = PosterShape.POSTER)
                                     }
+                                    val itemReq = when {
+                                        itemIdx == 0 -> firstRowItemRequester
+                                        idx == 0 -> posterFocusRequesters["${entry.type}:${entry.id}"]
+                                        else -> null
+                                    }
                                     GridContentCard(
                                         item = preview,
                                         posterCardStyle = posterCardStyle,
                                         isWatched = if (isSeries) entry.id in watchedSeriesIds else entry.id in watchedMovieIds,
-                                        focusRequester = if (idx == 0) posterFocusRequesters["${entry.type}:${entry.id}"] else null,
+                                        focusRequester = itemReq,
                                         showLabel = true,
-                                        onFocused = { onItemFocused(entry) },
+                                        onFocused = {
+                                            onItemFocused(entry)
+                                            onRowItemFocused(itemIdx, rowListState, firstRowItemRequester)
+                                        },
                                         onClick = { onItemClick(entry) },
                                         onLongPress = { onItemLongPress(entry) }
                                     )

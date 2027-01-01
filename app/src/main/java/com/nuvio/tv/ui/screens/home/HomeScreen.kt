@@ -504,6 +504,7 @@ fun HomeScreen(
                                 HomeLayout.CLASSIC -> ClassicHomeRoute(
                                     viewModel = viewModel,
                                     uiState = uiState,
+                                    customPageKey = customPageConfig?.id,
                                     posterCardStyle = posterCardStyle,
                                     onNavigateToDetail = onNavigateToDetailStable,
                                     onContinueWatchingClick = onContinueWatchingClickStable,
@@ -519,6 +520,7 @@ fun HomeScreen(
                                 HomeLayout.GRID -> GridHomeRoute(
                                     viewModel = viewModel,
                                     uiState = uiState,
+                                    customPageKey = customPageConfig?.id,
                                     posterCardStyle = posterCardStyle,
                                     onNavigateToDetail = onNavigateToDetailStable,
                                     onContinueWatchingClick = onContinueWatchingClickStable,
@@ -534,6 +536,7 @@ fun HomeScreen(
                                 HomeLayout.MODERN -> ModernHomeRoute(
                                     viewModel = viewModel,
                                     uiState = uiState,
+                                    customPageKey = customPageConfig?.id,
                                     modernPresentationOverride = if (customPageConfig != null) modernPresentation else null,
                                     onNavigateToDetail = onNavigateToDetailStable,
                                     onContinueWatchingClick = onContinueWatchingClickStable,
@@ -814,6 +817,7 @@ private fun HomeEmptyState(text: String, onOpenSettings: () -> Unit) {
 private fun ClassicHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
+    customPageKey: String? = null,
     posterCardStyle: PosterCardStyle,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
@@ -825,7 +829,9 @@ private fun ClassicHomeRoute(
     isCatalogItemWatched: (MetaPreview) -> Boolean,
     onCatalogItemLongPress: (MetaPreview, String) -> Unit
 ) {
-    val focusState by viewModel.focusState.collectAsStateWithLifecycle()
+    val focusState by remember(viewModel, customPageKey) {
+        if (customPageKey != null) viewModel.customFocusState(customPageKey) else viewModel.focusState
+    }.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     CompositionLocalProvider(
         LocalShowContinueWatchingEpisodeCount provides uiState.showContinueWatchingEpisodeCount
@@ -860,9 +866,13 @@ private fun ClassicHomeRoute(
             viewModel.onItemFocus(item)
         },
         onSaveFocusState = { vi, vo, rk, ikm, m, ma, ri, ii ->
-            viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
-            // Authoritative: this is the row that actually held focus when Home went away.
-            viewModel.setLiveFocusedRowKey(rk)
+            if (customPageKey != null) {
+                viewModel.saveCustomFocusState(customPageKey, vi, vo, rk, ikm, m, ma, ri, ii)
+            } else {
+                viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+                // Authoritative: this is the row that actually held focus when Home went away.
+                viewModel.setLiveFocusedRowKey(rk)
+            }
         },
         onFocusedRowKeyChanged = remember(viewModel) {
             { key: String? -> viewModel.setLiveFocusedRowKey(key) }
@@ -879,6 +889,7 @@ private fun ClassicHomeRoute(
 private fun GridHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
+    customPageKey: String? = null,
     posterCardStyle: PosterCardStyle,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
@@ -890,7 +901,9 @@ private fun GridHomeRoute(
     isCatalogItemWatched: (MetaPreview) -> Boolean,
     onCatalogItemLongPress: (MetaPreview, String) -> Unit
 ) {
-    val gridFocusState by viewModel.gridFocusState.collectAsStateWithLifecycle()
+    val gridFocusState by remember(viewModel, customPageKey) {
+        if (customPageKey != null) viewModel.customGridFocusState(customPageKey) else viewModel.gridFocusState
+    }.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     CompositionLocalProvider(
         LocalShowContinueWatchingEpisodeCount provides uiState.showContinueWatchingEpisodeCount
@@ -925,9 +938,13 @@ private fun GridHomeRoute(
                 viewModel.onItemFocus(item)
             }
         },
-        onSaveGridFocusState = remember(viewModel) {
+        onSaveGridFocusState = remember(viewModel, customPageKey) {
             { vi, vo, key ->
-                viewModel.saveGridFocusState(vi, vo, focusedItemKey = key)
+                if (customPageKey != null) {
+                    viewModel.saveCustomGridFocusState(customPageKey, vi, vo, focusedItemKey = key)
+                } else {
+                    viewModel.saveGridFocusState(vi, vo, focusedItemKey = key)
+                }
             }
         }
     )
@@ -938,6 +955,7 @@ private fun GridHomeRoute(
 private fun ModernHomeRoute(
     viewModel: HomeViewModel,
     uiState: HomeUiState,
+    customPageKey: String? = null,
     modernPresentationOverride: ModernHomePresentationState? = null,
     onNavigateToDetail: (String, String, String) -> Unit,
     onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
@@ -950,7 +968,9 @@ private fun ModernHomeRoute(
     onCatalogItemLongPress: (MetaPreview, String) -> Unit
 ) {
     val performance by com.nuvio.tv.core.performance.DevicePerformance.state.collectAsStateWithLifecycle()
-    val focusState by viewModel.focusState.collectAsStateWithLifecycle()
+    val focusState by remember(viewModel, customPageKey) {
+        if (customPageKey != null) viewModel.customFocusState(customPageKey) else viewModel.focusState
+    }.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val rawModernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
     val modernPresentation = modernPresentationOverride ?: rawModernPresentation
@@ -976,11 +996,15 @@ private fun ModernHomeRoute(
             viewModel.onEvent(HomeEvent.OnRemoveContinueWatching(contentId, season, episode, isNextUp))
         }
     }
-    val saveModernFocusState = remember(viewModel) {
+    val saveModernFocusState = remember(viewModel, customPageKey) {
         { vi: Int, vo: Int, rk: String?, ikm: Map<String, String>, m: Map<String, Int>, ma: Map<String, String>, ri: Int, ii: Int ->
-            viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
-            // Authoritative: this is the row that actually held focus when Home went away.
-            viewModel.setLiveFocusedRowKey(rk)
+            if (customPageKey != null) {
+                viewModel.saveCustomFocusState(customPageKey, vi, vo, rk, ikm, m, ma, ri, ii)
+            } else {
+                viewModel.saveFocusState(vi, vo, rk, ikm, m, ma, ri, ii)
+                // Authoritative: this is the row that actually held focus when Home went away.
+                viewModel.setLiveFocusedRowKey(rk)
+            }
         }
     }
     val preloadAdjacentItem = remember(viewModel) {
