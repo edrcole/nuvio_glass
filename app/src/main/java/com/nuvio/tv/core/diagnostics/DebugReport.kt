@@ -126,6 +126,9 @@ object DebugReportBuilder {
             section("LAST CRASH")
             appendLine(CrashCapture.lastCrash(context) ?: "none recorded")
 
+            section("MEMORY")
+            appendLine(MemoryTrail.text(context))
+
             section("RECENT LOG")
             appendLine(readRecentLogs())
         }

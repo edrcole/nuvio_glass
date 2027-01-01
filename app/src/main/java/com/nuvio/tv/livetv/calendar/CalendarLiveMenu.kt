@@ -381,7 +381,9 @@ internal fun ShowChannelPicker(
     val field = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { delay(80); runCatching { if (initial.isBlank()) field.requestFocus() else firstResult.requestFocus() } }
+    // It starts on the first channel found, without the keyboard; with none found, on the text field.
+    var ready by remember { mutableStateOf(list.isEmpty()) }
+    LaunchedEffect(Unit) { delay(80); runCatching { if (list.isEmpty()) field.requestFocus() else firstResult.requestFocus() }; ready = true }
     LiveDialog(onDismiss = onDismiss, width = 620.dp) {
         LiveText(stringResource(R.string.iptv_cal_channel_for_show), size = 11.sp, weight = FontWeight.Bold, color = NuvioTheme.colors.TextSecondary)
         LiveText(title, size = 20.sp, weight = FontWeight.Bold, maxLines = 2)
@@ -389,7 +391,7 @@ internal fun ShowChannelPicker(
             size = 12.sp, color = NuvioTheme.colors.TextSecondary, maxLines = 2)
         Spacer(Modifier.height(10.dp))
         com.nuvio.tv.livetv.ui.LiveTextField(
-            value = q, onValueChange = { q = it }, hint = stringResource(R.string.iptv_cal_type_channel), focusRequester = field,
+            value = q, onValueChange = { q = it }, hint = stringResource(R.string.iptv_cal_type_channel), focusRequester = field, ready = ready,
             onDone = {
                 keyboard?.hide()
                 if (list.isNotEmpty()) runCatching { firstResult.requestFocus() }

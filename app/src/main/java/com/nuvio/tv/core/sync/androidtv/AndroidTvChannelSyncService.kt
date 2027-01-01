@@ -107,12 +107,7 @@ class AndroidTvChannelSyncService @Inject constructor(
      * Called both from the live observer and from [TvChannelRefreshJobService].
      */
     suspend fun reconcileFromCache(settings: ChannelSettingsSnapshot? = null) {
-        val resolvedSettings = settings ?: run {
-            val daysCap = traktSettingsDataStore.continueWatchingDaysCap.first()
-            val dismissed = traktSettingsDataStore.dismissedNextUpKeys.first()
-            val useEpisodeThumbnails = layoutPreferenceDataStore.useEpisodeThumbnailsInCw.first()
-            ChannelSettingsSnapshot(daysCap, dismissed, useEpisodeThumbnails)
-        }
+        val resolvedSettings = settings ?: currentSettings()
 
         val inProgressItems = runCatching { cwEnrichmentCache.getInProgressSnapshot() }
             .getOrDefault(emptyList())
@@ -138,6 +133,16 @@ class AndroidTvChannelSyncService @Inject constructor(
             tvRecommendationManager.updateWatchNext(channelItems)
         }
     }
+
+    private suspend fun currentSettings() = ChannelSettingsSnapshot(
+        traktSettingsDataStore.continueWatchingDaysCap.first(),
+        traktSettingsDataStore.dismissedNextUpKeys.first(),
+        layoutPreferenceDataStore.useEpisodeThumbnailsInCw.first()
+    )
+
+    /** The next episodes Home offers of shows whose last one was finished. Nothing of them has been watched yet. */
+    suspend fun nextEpisodes(): List<WatchProgress> =
+        buildChannelItems(emptyList(), cwEnrichmentCache.getNextUpSnapshot(), currentSettings())
 
     /**
      * Merges in-progress and next-up cached items into a single list of [WatchProgress]

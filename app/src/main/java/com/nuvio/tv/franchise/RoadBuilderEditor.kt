@@ -310,7 +310,11 @@ private fun About(vm: RoadBuilderViewModel, d: RoadMap) = Column(Modifier.fillMa
             val season = RoadEdit.oneSeason(x, all)
             Column(verticalArrangement = Arrangement.spacedBy(10.u)) {
                 if (vm.order.kind != OrderKind.RELEASE) RoadOption("o:move", stringResource(R.string.road_move)) { vm.pickUp() }
-                if (all.size > 1 && x.episodeFrom == null) RoadOption("o:seasons", stringResource(R.string.road_seasons), if (x.seasons.isEmpty()) stringResource(R.string.road_all) else x.seasons.ranges()) { vm.openSeasons() }
+                if (all.size > 1 && x.episodeFrom == null) RoadOption("o:seasons", stringResource(R.string.road_seasons), when {
+                    x.seasons.isEmpty() -> stringResource(R.string.road_all)
+                    0 in x.seasons -> listOf(x.seasons.filter { it > 0 }.ranges(), stringResource(R.string.episodes_specials)).filter { it.isNotEmpty() }.joinToString(" + ")
+                    else -> x.seasons.ranges()
+                }) { vm.openSeasons() }
                 if ((if (x.seasons.isEmpty()) all.size else x.seasons.size) > 1 && all.isNotEmpty()) RoadOption("o:each", stringResource(R.string.road_each)) { vm.perSeason() }
                 if (season != null && RoadEdit.episodes(x, season).let { it.last > it.first }) RoadOption("o:split", stringResource(R.string.road_split)) { vm.openSplit() }
                 if (RoadEdit.joinable(d.items, x) != null) RoadOption("o:join", stringResource(R.string.road_join)) { vm.join() }
@@ -418,10 +422,10 @@ private fun ChapterName(vm: RoadBuilderViewModel) = Column {
 
 /** A square with a number on it: a season, or an episode. */
 @Composable
-private fun Number(code: String, n: Int, lit: Boolean, accent: Color, label: String, onFocus: () -> Unit = {}, onOk: () -> Unit) = RoadSpot(code, Modifier.fillMaxWidth(), label = label, selected = lit, onFocus = onFocus, onOk = onOk) { on ->
+private fun Number(code: String, n: Int, lit: Boolean, accent: Color, label: String, text: String = "$n", onFocus: () -> Unit = {}, onOk: () -> Unit) = RoadSpot(code, Modifier.fillMaxWidth(), label = label, selected = lit, onFocus = onFocus, onOk = onOk) { on ->
     val shape = RoundedCornerShape(6.u)
     Box(Modifier.fillMaxWidth().height(52.u).focusRing(on, 6f, gap = 1f).background(if (lit) accent else RoadColors.Ink3, shape).border(1.u, if (lit) accent else RoadColors.LineStrong, shape), contentAlignment = Alignment.Center) {
-        DisplayText("$n", 22, color = if (lit) RoadColors.on(accent) else RoadColors.Text)
+        DisplayText(text, 22, color = if (lit) RoadColors.on(accent) else RoadColors.Text)
     }
 }
 
@@ -431,8 +435,11 @@ private fun Seasons(vm: RoadBuilderViewModel, accent: Color) = Column {
     Title(stringResource(R.string.road_seasons), stringResource(R.string.road_seasons_ask, x.title))
     RoadScroll(60) {
         LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(top = 8.u, bottom = 40.u, start = 6.u, end = 6.u), verticalArrangement = Arrangement.spacedBy(10.u), horizontalArrangement = Arrangement.spacedBy(10.u)) {
-            items(vm.seasons.orEmpty(), key = { it.number }) { s ->
-                Number("s:${s.number}", s.number, x.seasons.isEmpty() || s.number in x.seasons, accent, stringResource(R.string.road_season_n, s.number)) { vm.toggleSeason(s.number) }
+            val all = vm.seasons.orEmpty()
+            val chosen = RoadEdit.chosen(x, all)
+            items(all, key = { it.number }, span = { GridItemSpan(if (it.number == 0) 3 else 1) }) { s ->
+                val name = if (s.number == 0) stringResource(R.string.episodes_specials) else stringResource(R.string.road_season_n, s.number)
+                Number("s:${s.number}", s.number, s.number in chosen, accent, name, if (s.number == 0) name else "${s.number}") { vm.toggleSeason(s.number) }
             }
             item("done", { GridItemSpan(maxLineSpan) }) { RoadOption("side-back", stringResource(R.string.road_done), modifier = Modifier.padding(top = 8.u)) { vm.back() } }
         }
@@ -444,7 +451,7 @@ private fun Split(vm: RoadBuilderViewModel, accent: Color) = Column {
     val x = vm.item as? RoadItem.Stop ?: return@Column
     val season = RoadEdit.oneSeason(x, vm.seasons.orEmpty()) ?: return@Column
     val r = RoadEdit.episodes(x, season)
-    Title(stringResource(R.string.road_split_title, season.number), stringResource(R.string.road_split_line))
+    Title(if (season.number == 0) stringResource(R.string.episodes_specials) else stringResource(R.string.road_split_title, season.number), stringResource(R.string.road_split_line))
     listOf(R.string.road_first_part to episodesText(r.first, vm.cut), R.string.road_second_part to episodesText(vm.cut + 1, r.last)).forEachIndexed { i, (t, part) ->
         Box(Modifier.fillMaxWidth().padding(bottom = 8.u).background(if (i == 0) lerp(RoadColors.Ink3, accent, .26f) else RoadColors.Ink3, RoundedCornerShape(6.u)).padding(horizontal = 16.u, vertical = 12.u)) {
             BodyText(stringResource(t, part), 17, color = RoadColors.Text)
@@ -455,7 +462,7 @@ private fun Split(vm: RoadBuilderViewModel, accent: Color) = Column {
             GridCells.Fixed(6), Modifier.fillMaxWidth().weight(1f), rememberLazyGridState(remember { ((vm.cut - r.first) / 6 * 6 - 12).coerceAtLeast(0) }), PaddingValues(top = 8.u, bottom = 40.u, start = 6.u, end = 6.u),
             verticalArrangement = Arrangement.spacedBy(10.u), horizontalArrangement = Arrangement.spacedBy(10.u)
         ) {
-            items((r.first until r.last).toList(), key = { it }) { e -> Number("sp:$e", e, e <= vm.cut, accent, stringResource(R.string.road_episode_n, e), { vm.cut = e }) { vm.split(e) } }
+            items((r.first until r.last).toList(), key = { it }) { e -> Number("sp:$e", e, e <= vm.cut, accent, stringResource(R.string.road_episode_n, e), onFocus = { vm.cutAt(e) }) { vm.split(e) } }
         }
     }
 }

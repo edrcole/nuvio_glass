@@ -1695,4 +1695,6 @@
     <string name="app_text_cat_all_music">Cała muzyka</string>
     <string name="app_text_cat_all_lifestyle">Cały styl życia</string>
     <string name="app_text_cat_all_general">Wszystkie ogólne</string>
+    <string name="app_text_1adb44fdeaec">Zawsze odtwarzaj oryginalny dźwięk</string>
+    <string name="app_text_d9f01469dd08">Wyłączone: filmy OneTube zaczynają się z dubbingiem w Twoim języku, jeśli jest dostępny</string>
 </resources>

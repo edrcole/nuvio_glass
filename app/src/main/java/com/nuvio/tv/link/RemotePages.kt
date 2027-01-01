@@ -99,6 +99,7 @@ internal class RemotePages @Inject constructor(
     private val listings: Lazy<LiveTvRepository>,
     private val livePrefs: Lazy<LiveTvPreferences>,
     private val progress: Lazy<WatchProgressRepository>,
+    private val channelSync: Lazy<com.nuvio.tv.core.sync.androidtv.AndroidTvChannelSyncService>,
     private val library: Lazy<LibraryRepository>,
     private val sports: Lazy<SportsRepository>,
     private val curio: Lazy<CurioPicksSource>,
@@ -162,8 +163,12 @@ internal class RemotePages @Inject constructor(
 
     // ---------------------------------------------------------------- movies and shows
 
-    private suspend fun resuming(): List<WatchProgress> =
-        KidsRatings.keep(withTimeoutOrNull(3_000) { progress.get().continueWatching.first() }.orEmpty()) { allows(it.contentId, it.contentType) }
+    /** As on Home: what was stopped halfway, and the next episode of a show whose last one was finished. */
+    suspend fun resuming(): List<WatchProgress> {
+        val halfway = withTimeoutOrNull(3_000) { progress.get().continueWatching.first() }.orEmpty()
+        val next = withTimeoutOrNull(3_000) { runCatching { channelSync.get().nextEpisodes() }.getOrNull() }.orEmpty()
+        return KidsRatings.keep(withNext(halfway, next)) { allows(it.contentId, it.contentType) }
+    }
 
     fun intentOf(p: WatchProgress): Intent = Intent().apply {
         putExtra("contentId", p.contentId)
@@ -194,7 +199,42 @@ internal class RemotePages @Inject constructor(
             started?.season?.let { s -> "S$s E${started.episode}" } ?: year.orEmpty(),
             ids.artOf(poster ?: started?.poster),
             done = done, left = started?.let(::minutesLeft) ?: 0,
-            acts = listOfNotNull("play".takeIf { playable }, "start".takeIf { done > 0f }, "open") + extra, note = note
+            acts = listOfNotNull("play".takeIf { playable }, "choose".takeIf { playable }, "start".takeIf { done > 0f }, "open", "episodes".takeIf { show }) + extra, note = note
+        )
+    }
+
+    /**
+     * One season of a show, [season] or the one to go on with. The episode to go on with comes first, under "@upnext".
+     * [Item.done] is 1 for an episode that was watched.
+     */
+    suspend fun episodes(ids: RemoteTargets, id: String, show: Target.Title, meta: com.nuvio.tv.domain.model.Meta, season: Int?): Page {
+        val all = EpisodeList.of(meta.videos)
+        val contentId = show.intent.getStringExtra("contentId").orEmpty()
+        val halfway = withTimeoutOrNull(3_000) { progress.get().getAllEpisodeProgress(contentId).first() }.orEmpty()
+        val watched = withTimeoutOrNull(3_000) { runCatching { progress.get().getWatchedShowEpisodes() }.getOrNull() }?.get(contentId).orEmpty()
+        fun item(v: com.nuvio.tv.domain.model.Video): Item {
+            val at = (v.season ?: 0) to (v.episode ?: 0)
+            val p = halfway[at]
+            val done = if (at in watched || p?.isCompleted() == true) 1f else p?.let(::share) ?: 0f
+            val intent = Intent().putExtra("contentId", contentId).putExtra("contentType", show.intent.getStringExtra("contentType"))
+                .putExtra("videoId", v.id).putExtra("name", meta.name).putExtra("poster", meta.poster).putExtra("backdrop", meta.backdropUrl)
+                .putExtra("logo", meta.logo).putExtra("season", at.first).putExtra("episode", at.second).putExtra("episodeTitle", v.title)
+            return Item(
+                ids.put("episode$contentId${v.id}", Target.Title(intent)), "episode", v.title, "S${at.first} E${at.second}", ids.artOf(v.thumbnail),
+                done = done, acts = listOfNotNull("play", "choose", "start".takeIf { done > 0f && done < 1f })
+            )
+        }
+        val goOn = (show.intent.getIntExtra("season", -1) to show.intent.getIntExtra("episode", -1))
+            .let { on -> all.firstOrNull { (it.season ?: 0) to (it.episode ?: 0) == on } }
+        val next = goOn ?: EpisodeList.next(all) { at -> at in watched || halfway[at]?.isCompleted() == true }
+        val seasons = EpisodeList.seasons(all)
+        val shown = season?.takeIf { it in seasons } ?: next?.season ?: seasons.firstOrNull() ?: 0
+        return Page(
+            id, "$shown", meta.name, seasons.map { Choice("$it", if (it == 0) "Specials" else "Season $it") },
+            listOfNotNull(
+                next?.let { Shelf("@upnext", "episodes", listOf(item(it))) },
+                Shelf(look = "episodes", items = all.filter { (it.season ?: 0) == shown }.map(::item)).takeIf { it.items.isNotEmpty() }
+            )
         )
     }
 
@@ -722,6 +762,11 @@ internal class RemotePages @Inject constructor(
         /** Watch later among a video's playlists: the account's, or the one kept on this TV. */
         fun laterRow(rows: List<YtPlaylistRow>?): YtPlaylistRow? = rows?.firstOrNull { it.id == "WL" || it.id == OneTubeLibrary.WATCH_LATER }
 
+        /** The latest first. A show that is halfway through an episode is there once, with that one. */
+        fun withNext(halfway: List<WatchProgress>, next: List<WatchProgress>): List<WatchProgress> {
+            val there = halfway.mapTo(HashSet()) { it.contentId }
+            return (halfway + next.filter { it.contentId !in there }).sortedByDescending { it.lastWatched }
+        }
         fun share(p: WatchProgress): Float =
             (p.progressPercent?.div(100f) ?: if (p.duration > 0) p.position.toFloat() / p.duration else 0f).coerceIn(0f, 1f)
         fun minutesLeft(p: WatchProgress): Int = if (p.duration <= 0) 0 else (p.duration * (1 - share(p)) / 60_000).toInt()

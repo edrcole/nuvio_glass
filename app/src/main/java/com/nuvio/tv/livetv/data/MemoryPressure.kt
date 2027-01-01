@@ -49,9 +49,11 @@ object MemoryPressure {
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
         })
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            com.nuvio.tv.core.diagnostics.MemoryTrail.start(app)
             var highReadings = 0
             while (true) {
                 delay(CHECK_MS)
+                com.nuvio.tv.core.diagnostics.MemoryTrail.tick()
                 val rt = Runtime.getRuntime()
                 val max = rt.maxMemory()
                 val used = rt.totalMemory() - rt.freeMemory()

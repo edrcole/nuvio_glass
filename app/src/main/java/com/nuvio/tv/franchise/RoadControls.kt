@@ -259,7 +259,11 @@ internal fun partOf(s: RoadItem.Stop): String? {
     if (!s.tv) return null
     val first = s.seasons.firstOrNull() ?: return stringResource(R.string.road_all_seasons)
     val from = s.episodeFrom
+    val specials = stringResource(R.string.episodes_specials)
     return when {
+        first == 0 && from != null -> specials + ", " + (s.episodeTo?.let { episodesText(from, it) } ?: stringResource(R.string.road_from_episode, from))
+        s.seasons == listOf(0) -> specials
+        0 in s.seasons -> s.seasons.filter { it > 0 }.let { l -> if (l.size == 1) stringResource(R.string.road_season_n, l[0]) else stringResource(R.string.road_seasons_n, l.ranges()) } + " + " + specials
         from != null && s.episodeTo == null -> stringResource(R.string.road_season_part, first, stringResource(R.string.road_from_episode, from))
         from != null -> stringResource(R.string.road_season_part, first, episodesText(from, s.episodeTo!!))
         s.seasons.size == 1 -> stringResource(R.string.road_season_n, first)

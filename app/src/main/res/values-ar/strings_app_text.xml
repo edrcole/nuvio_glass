@@ -1695,4 +1695,6 @@
     <string name="app_text_cat_all_music">كل الموسيقى</string>
     <string name="app_text_cat_all_lifestyle">كل نمط الحياة</string>
     <string name="app_text_cat_all_general">كل القنوات العامة</string>
+    <string name="app_text_1adb44fdeaec">تشغيل الصوت الأصلي دائمًا</string>
+    <string name="app_text_d9f01469dd08">عند الإيقاف: تبدأ مقاطع OneTube بالدبلجة بلغتك إن وُجدت</string>
 </resources>

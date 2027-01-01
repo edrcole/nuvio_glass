@@ -1,22 +1,18 @@
-﻿# Nuvio One TV 1.2.0-beta.9.1 — Hotfix
+﻿# Nuvio One TV 1.2.0-beta.9.2 — Hotfix
 
-A quick fix for making Nuvio One your Home screen on Google TV, and for the app closing by itself at startup.
+To use the phone features below, update Nuvio One M to 1.1.0-beta12.2 too.
+
+## New
+- **New — Play on TV from your phone:** open a movie or show on your phone and tap Play on TV. You can choose the source on the phone, and pick the season and episode for a show. Turn it on first on the TV: Settings > Remote > Phone and watch remotes.
+- **New — More Discord options:** choose what the first line says, how much episode detail is shown, which two buttons appear, your status, and more. You can also take a one-hour break, show where you are on a road map, and use the same choices on your phone.
+- **New — Hide a title from Discord:** hold OK on a poster and choose Hide from Discord.
+- **New — Original audio in OneTube:** videos now play in their original language instead of an AI dub. You can turn this off in the OneTube settings.
+- **New — Specials in the Road Map builder:** Specials can now be chosen in a show's list of seasons.
+- Road maps can now be shared with up to 1,000 titles.
 
 ## Fixes
-- **Google TV:** the Home button switch turned itself off right away, so Nuvio One couldn't be your Home screen. Android blocks that switch for apps installed from a downloaded file. Your phone can now set it up for you, with no computer needed.
-- The app could close by itself while starting.
-
-**How to set it up:**
-1. On the TV, open Settings > System > Developer options and turn on **USB debugging**. If there is **Wireless debugging**, turn that on too.
-2. In Nuvio One, go to Settings > Launcher and turn on **Use Nuvio One as my Home screen**. If it's already on, open **Home button**.
-3. Scan the QR code with your phone and follow the page. Choose **Allow** if the TV asks.
-
-You can also do step 3 from the Nuvio One phone app, version 1.1.0-beta12.1 or newer: open the TV remote, then its options, and tap **Make Nuvio One the TV's Home**.
-
-You can turn debugging off again afterwards.
-
-**Alternative, without a phone:** choose **Do it without a phone** and turn on Display over other apps. With this way, you see the Nuvio One logo for a second before Home comes back.
-
-## Improvements
-- Debug reports now show how far a phone or watch got when connecting to the TV, to help find connection problems. They don't include codes, Wi-Fi names or full addresses.
-- Removed an old button helper switch from the TV's Accessibility settings. It no longer did anything and could make the app crash.
+- The phone remote's Continue Watching now includes the next episode of shows you're in the middle of.
+- The phone remote can connect through Tailscale when it runs on both the phone and the TV.
+- The highlight no longer jumps away after splitting up a season in the Road Map builder.
+- The keyboard no longer opens by itself over Edit League List in Sports.
+- Fixed a case where the app could close by itself when the TV was slow to respond.

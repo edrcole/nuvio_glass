@@ -4160,4 +4160,5 @@ Utilizas esta función bajo tu entera responsabilidad. P2P se puede desactivar e
     <string name="music_liked_filter_all">Todas las canciones</string>
     <string name="music_liked_filter_downloaded">Descargadas</string>
     <string name="music_liked_filter_none">Ninguna canción coincide con este filtro.</string>
+    <string name="stream_choose_on_phone">Elige una fuente en el teléfono o pulsa OK para elegirla aquí</string>
 </resources>

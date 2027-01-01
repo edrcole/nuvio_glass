@@ -1786,6 +1786,7 @@ private fun LeaguesPicker(
 ) {
     val first = remember { FocusRequester() }
     val field = remember { FocusRequester() }
+    var ready by remember { mutableStateOf(false) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     var open by remember { mutableStateOf(emptySet<Sport>()) }
@@ -1804,7 +1805,7 @@ private fun LeaguesPicker(
         LiveText(uiText("Remove leagues you never want to see. They stay gone until you add them back. Leagues you follow always show. OK turns a league on or off or opens a sport; Right on a sport: Turn all on / off."), color = SportsLook.Dim, size = 12.sp, maxLines = 3)
         Spacer(Modifier.height(8.dp))
         LiveTextField(
-            value = query, onValueChange = { query = it }, hint = uiText("Search leagues"), focusRequester = field,
+            value = query, onValueChange = { query = it }, hint = uiText("Search leagues"), focusRequester = field, ready = ready,
             onDone = { keyboard?.hide(); runCatching { first.requestFocus() } }
         )
         Spacer(Modifier.height(8.dp))
@@ -1855,7 +1856,7 @@ private fun LeaguesPicker(
             }
         }
     }
-    LaunchedEffect(Unit) { requestSportsFocus(first) }
+    LaunchedEffect(Unit) { requestSportsFocus(first); ready = true }
 }
 
 /**
@@ -3252,6 +3253,8 @@ internal fun ChannelPickerDialog(
     var focusResultsFor by remember { mutableStateOf<String?>(null) }
     val field = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
+    // With channels suggested it starts on the first of those, without the keyboard.
+    var ready by remember { mutableStateOf(initial.isNotBlank() || suggested.isEmpty()) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     SportsDialog(onDismiss = onDismiss, width = 640.dp) {
         LiveText(uiText(title), size = 18.sp, weight = FontWeight.Bold, maxLines = 2)
@@ -3259,7 +3262,7 @@ internal fun ChannelPickerDialog(
         Spacer(Modifier.height(10.dp))
         // ✓ on the keyboard: down to the channels found (no need to press Back first).
         LiveTextField(
-            value = q, onValueChange = { q = it; focusResultsFor = null }, hint = uiText("Type part of the channel's name"), focusRequester = field,
+            value = q, onValueChange = { q = it; focusResultsFor = null }, hint = uiText("Type part of the channel's name"), focusRequester = field, ready = ready,
             onDone = {
                 keyboard?.hide()
                 if (list.isNotEmpty()) runCatching { firstResult.requestFocus() }
@@ -3286,6 +3289,7 @@ internal fun ChannelPickerDialog(
     LaunchedEffect(Unit) {
         delay(80)
         runCatching { if (q.isBlank() && hasSuggestions.value) firstResult.requestFocus() else field.requestFocus() }
+        ready = true
     }
 }
 

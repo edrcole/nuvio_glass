@@ -31,7 +31,8 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 class DiscordTest {
     private val heat = DiscordItem(DiscordItem.Kind.TITLE, "Heat", "1995 · Crime, Drama", null, 1_000, 9_000)
-    private fun card(item: DiscordItem, c: DiscordChoices = DiscordChoices(), picture: String? = "mp:x") = DiscordCard.activity(item, c, picture, "nuvio_one", "Paused", "Live")
+    private val words = DiscordWords("Paused", "Live", "Get Nuvio One", "View on IMDb", "Watch on YouTube", "Join my watch party")
+    private fun card(item: DiscordItem, c: DiscordChoices = DiscordChoices(), picture: String? = "mp:x") = DiscordCard.activity(item, c, picture, "nuvio_one", words)
 
     @Test fun `a movie as it was agreed on`() {
         val a = card(heat)
@@ -47,7 +48,7 @@ class DiscordTest {
     }
 
     @Test fun `each choice is kept to`() {
-        val a = card(heat, DiscordChoices(time = false, button = false), picture = null)
+        val a = card(heat, DiscordChoices(time = false, button1 = "none", button2 = "none"), picture = null)
         assertFalse(a.has("timestamps"))
         assertFalse(a.has("buttons"))
         assertEquals("nuvio_one", a.getJSONObject("assets").getString("large_image"))
@@ -60,6 +61,41 @@ class DiscordTest {
         val c = DiscordChoices(movies = false, logo = "EMERALD", hidePaused = true)
         assertEquals(c, DiscordChoices.from(c.toJson()))
         assertEquals(DiscordChoices(), DiscordChoices.from(null))
+        assertEquals("none", DiscordChoices.from("""{"button":false}""").button1)
+        assertEquals("get", DiscordChoices.from("""{"button":true}""").button1)
+    }
+
+    @Test fun `episode details, first line and buttons`() {
+        val item = DiscordItem(DiscordItem.Kind.TITLE, "Frasier", "1993", null, episode = "S2 E3", name = "The Matchmaker", id = "tt0106004", about = "https://www.imdb.com/title/tt0106004/", road = "Comedy road map · 2 of 9")
+        assertEquals("S2 E3 · The Matchmaker", card(item).getString("state"))
+        assertEquals("Comedy road map · 2 of 9", card(item).getJSONObject("assets").getString("large_text"))
+        assertEquals("S2 E3", card(item, DiscordChoices(episode = "number")).getString("state"))
+        assertFalse(card(item, DiscordChoices(episode = "none")).has("state"))
+        assertFalse(card(item, DiscordChoices(road = false)).getJSONObject("assets").has("large_text"))
+        assertEquals("Nuvio One", card(item, DiscordChoices(line = "app")).getString("name"))
+        assertEquals(0, card(item, DiscordChoices(type = "play")).getInt("type"))
+        fun of(c: DiscordChoices, party: String? = null) = DiscordCard.buttons(item, c, party, words).map { it.first }
+        assertEquals(listOf("Get Nuvio One", "View on IMDb"), of(DiscordChoices()))
+        assertEquals(listOf("Get Nuvio One"), of(DiscordChoices(button2 = "get")))
+        assertEquals(emptyList<String>(), of(DiscordChoices(button1 = "party", button2 = "none")))
+        assertEquals(listOf("Join my watch party"), of(DiscordChoices(button1 = "party", button2 = "none"), "https://nuvio.tv/party/ABC234"))
+    }
+
+    @Test fun `hidden titles, a break, and the newest choices win`() {
+        val c = DiscordChoices().hiding("tt0106004:2:3", "Frasier", true)
+        assertTrue(c.hides("tt0106004:5:1", "x") && c.hides("tmdb:3452", "frasier"))
+        assertFalse(c.hides("tt0113277", "Heat") || c.hiding("tmdb:3452", "Frasier", false).hides("tt0106004", "Frasier"))
+        assertFalse(DiscordChoices(until = 5_000).shows(DiscordItem.Kind.MUSIC, 4_999))
+        assertTrue(DiscordChoices(until = 5_000).shows(DiscordItem.Kind.MUSIC, 5_000))
+        assertEquals(c, DiscordChoices.from(c.toJson()))
+        val old = DiscordChoices(line = "app", changed = 10)
+        val new = DiscordChoices(changed = 20)
+        val saved = DiscordSync.join("", mapOf(1 to old, 2 to DiscordChoices()))
+        assertEquals(setOf(1), DiscordSync.decode(saved).keys)
+        assertEquals(saved, DiscordSync.join(saved, mapOf(1 to new.copy(same = false))))
+        assertEquals(mapOf(1 to old), DiscordSync.newer(saved, mapOf(1 to DiscordChoices())))
+        assertTrue(DiscordSync.newer(saved, mapOf(1 to new)).isEmpty())
+        assertEquals(new, DiscordSync.newer(DiscordSync.join(saved, mapOf(1 to new)), mapOf(1 to old))[1])
     }
 
     @Test fun `with nothing playing it says browsing, unless that is turned off`() {

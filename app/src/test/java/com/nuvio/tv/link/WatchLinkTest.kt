@@ -255,6 +255,9 @@ class WatchLinkTest {
 
     @Test fun `only the home network gets in`() {
         fun home(a: String) = LinkServer.isHome(java.net.InetAddress.getByName(a))
+        fun tailnet(a: String) = LinkServer.inTailnet(java.net.InetAddress.getByName(a))
+        check(tailnet("100.64.0.1") && tailnet("100.127.255.254"))
+        check(!tailnet("100.63.0.1") && !tailnet("100.128.0.1") && !tailnet("192.168.1.2") && !home("100.64.0.1"))
         assertTrue(home("192.168.1.4") && home("10.0.0.2") && home("fe80::1") && home("fd00::1") && home("127.0.0.1"))
         assertFalse(home("8.8.8.8") || home("2001:4860:4860::8888"))
     }

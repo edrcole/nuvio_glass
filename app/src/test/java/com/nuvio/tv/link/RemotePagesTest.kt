@@ -6,6 +6,7 @@ import com.nuvio.one.link.Playing
 import com.nuvio.one.link.Shelf
 import com.nuvio.one.link.State
 import com.nuvio.one.link.Wire
+import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.youtube.OneTubeLibrary
 import com.nuvio.tv.youtube.YtPlaylistRow
 import org.junit.Assert.assertEquals
@@ -21,6 +22,15 @@ class RemotePagesTest {
         assertEquals(OneTubeLibrary.WATCH_LATER, RemotePages.laterRow(listOf(YtPlaylistRow(OneTubeLibrary.WATCH_LATER, "x", false)))?.id)
         assertNull(RemotePages.laterRow(listOf(YtPlaylistRow("PL1", "Watch later", false))))
         assertNull(RemotePages.laterRow(null))
+    }
+
+    @Test fun `continue watching has the next episode of a show whose last one was finished`() {
+        fun at(id: String, video: String, time: Long) = WatchProgress(
+            contentId = id, contentType = "series", name = id, poster = null, backdrop = null, logo = null, videoId = video,
+            season = 1, episode = 1, episodeTitle = null, position = 0, duration = 0, lastWatched = time
+        )
+        val all = RemotePages.withNext(listOf(at("a", "a2", 20), at("b", "b1", 10)), listOf(at("c", "c4", 30), at("a", "a3", 40)))
+        assertEquals(listOf("c4", "a2", "b1"), all.map { it.videoId })
     }
 
     @Test fun `lyrics and comments arrive as they were sent, and nothing extra goes with other rows`() {

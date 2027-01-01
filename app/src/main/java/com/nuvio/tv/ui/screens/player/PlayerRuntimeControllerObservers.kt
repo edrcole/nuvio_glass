@@ -515,7 +515,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
                 mpvView?.applyAnimeShaders(mpvAnimeUpscalerEnabledSetting, mpvAnimeLineSharpenEnabledSetting)
             }
 
-            val resolvedAudioLanguages = resolvePreferredAudioLanguages(
+            val resolvedAudioLanguages = if (playsOriginalYouTubeAudio()) emptyList() else resolvePreferredAudioLanguages(
                 preferredAudioLanguage = settings.preferredAudioLanguage,
                 secondaryPreferredAudioLanguage = settings.secondaryPreferredAudioLanguage,
                 deviceLanguages = resolveDeviceAudioLanguages(),

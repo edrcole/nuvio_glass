@@ -4147,4 +4147,5 @@
     <string name="music_liked_filter_all">All songs</string>
     <string name="music_liked_filter_downloaded">Downloaded</string>
     <string name="music_liked_filter_none">No liked songs match this filter.</string>
+    <string name="stream_choose_on_phone">Choose a source on your phone, or press OK to choose here</string>
 </resources>

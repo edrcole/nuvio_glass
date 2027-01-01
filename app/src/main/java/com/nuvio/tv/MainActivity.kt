@@ -1425,6 +1425,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                     contentName = name,
                                     returnToDetailOnBack = contentType.equals("series", ignoreCase = true),
                                     returnToHomeOnBack = true,
+                                    manualSelection = intent.getBooleanExtra("manualSelection", false),
                                     startFromBeginning = intent.getBooleanExtra("startFromBeginning", false)
                                 )
                             )
