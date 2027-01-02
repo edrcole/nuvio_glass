@@ -81,9 +81,9 @@ internal class DiscordLine(
     }
 
     /** Null takes the card away. */
-    fun show(activity: JSONObject?) {
+    fun show(activity: JSONObject?, status: String = "online") {
         if (ready && !over) say(
-            SHOW, JSONObject().put("since", 0).put("afk", false).put("status", "online")
+            SHOW, JSONObject().put("since", 0).put("afk", false).put("status", status)
                 .put("activities", JSONArray().apply { if (activity != null) put(activity) })
         )
     }

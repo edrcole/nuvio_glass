@@ -4144,4 +4144,5 @@
     <string name="music_liked_filter_all">Todas as músicas</string>
     <string name="music_liked_filter_downloaded">Baixadas</string>
     <string name="music_liked_filter_none">Nenhuma música curtida corresponde a este filtro.</string>
+    <string name="stream_choose_on_phone">Escolha uma fonte no celular ou pressione OK para escolher aqui</string>
 </resources>

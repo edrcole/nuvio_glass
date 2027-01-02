@@ -108,6 +108,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -6190,6 +6191,11 @@ internal fun LiveTextField(
     focusRequester: FocusRequester? = null,
     password: Boolean = false,
     numeric: Boolean = false,
+    /**
+     * False while a window that starts somewhere else is opening. Android highlights a window's first
+     * element for a moment, and on a text field that opens the keyboard, which then stays.
+     */
+    ready: Boolean = true,
     onDone: () -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -6220,6 +6226,7 @@ internal fun LiveTextField(
                 .fillMaxWidth()
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .then(if (ready) Modifier else Modifier.focusProperties { canFocus = false })
         )
     }
 }

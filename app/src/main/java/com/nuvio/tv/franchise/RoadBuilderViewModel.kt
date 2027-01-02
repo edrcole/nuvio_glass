@@ -96,7 +96,12 @@ class RoadBuilderViewModel @Inject constructor(
     }
 
     fun focusOn(code: String) { want = code }
-    fun focusDone(code: String) { if (want == code) want = null }
+    fun focusDone(code: String) {
+        if (want != code) return
+        want = null
+        // It couldn't get there, so the right side follows to where it did go.
+        focused?.takeIf { at -> at != code && screen == RoadScreen.Builder && listOf("i:", "t:", ORDER).any(at::startsWith) }?.let(::onRow)
+    }
 
     private fun go(to: RoadScreen, focus: String) {
         trail += screen to focused
@@ -367,6 +372,7 @@ class RoadBuilderViewModel @Inject constructor(
     var seasonsFailed by mutableStateOf(false)
         private set
     private var seasonsOf: Int? = null
+    private var seasonsShow: String? = null
     private var seasonsJob: Job? = null
 
     fun startEmpty() {
@@ -517,15 +523,23 @@ class RoadBuilderViewModel @Inject constructor(
     /** The highlight reached this line of the list. */
     fun onRow(code: String) {
         if (held != null || inSide || code == row) return
+        // When the right side closes, the highlight can touch another line on its way to the one it belongs on.
+        if (want != null && want != code) return
         row = code
-        val s = item as? RoadItem.Stop
-        if (s?.uid != seasonsOf) {
-            seasonsJob?.cancel()
-            seasonsOf = s?.uid
-            seasons = null
-            seasonsFailed = false
-            if (s != null && s.tv) seasonsJob = viewModelScope.launch { delay(150); loadSeasons(s) }
-        }
+        followSeasons(item as? RoadItem.Stop, 150)
+    }
+
+    private fun followSeasons(s: RoadItem.Stop?, wait: Long) {
+        if (s?.uid == seasonsOf) return
+        seasonsJob?.cancel()
+        seasonsOf = s?.uid
+        // Another part of the same show has the same seasons, so its choices stay where they are.
+        val show = s?.takeIf { it.tv }?.let { it.tmdb?.toString() ?: it.imdb }
+        if (show != null && show == seasonsShow && seasons != null) return
+        seasonsShow = show
+        seasons = null
+        seasonsFailed = false
+        if (s != null && s.tv) seasonsJob = viewModelScope.launch { delay(wait); loadSeasons(s) }
     }
 
     private suspend fun loadSeasons(s: RoadItem.Stop) {
@@ -550,14 +564,7 @@ class RoadBuilderViewModel @Inject constructor(
         // The highlight decides the line; until it is there the right side is already about it.
         row = code
         want = code
-        (item as? RoadItem.Stop)?.let { s ->
-            if (s.uid != seasonsOf) {
-                seasonsOf = s.uid
-                seasons = null
-                seasonsJob?.cancel()
-                if (s.tv) seasonsJob = viewModelScope.launch { loadSeasons(s) }
-            }
-        }
+        (item as? RoadItem.Stop)?.let { followSeasons(it, 0) }
     }
 
     fun openAdd() {
@@ -820,7 +827,7 @@ class RoadBuilderViewModel @Inject constructor(
     fun toggleSeason(n: Int) {
         val s = item as? RoadItem.Stop ?: return
         val all = seasons ?: return
-        val now = s.seasons.ifEmpty { all.map { it.number } }
+        val now = RoadEdit.chosen(s, all)
         val next = if (n in now) now - n else now + n
         if (next.isEmpty()) return say(R.string.road_one_season)
         put(RoadEdit.withSeasons(s, next, all))
@@ -835,6 +842,8 @@ class RoadBuilderViewModel @Inject constructor(
 
     /** The last episode of the first part. */
     var cut by mutableStateOf(1)
+        private set
+    fun cutAt(episode: Int) { if (want == null || want == "sp:$episode") cut = episode }
     fun openSplit() {
         val s = item as? RoadItem.Stop ?: return
         val season = RoadEdit.oneSeason(s, seasons ?: return) ?: return

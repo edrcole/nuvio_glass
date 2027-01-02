@@ -1695,4 +1695,6 @@
     <string name="app_text_cat_all_music">Toda a música</string>
     <string name="app_text_cat_all_lifestyle">Todo estilo de vida</string>
     <string name="app_text_cat_all_general">Tudo geral</string>
+    <string name="app_text_1adb44fdeaec">Sempre reproduzir o áudio original</string>
+    <string name="app_text_d9f01469dd08">Desativado: os vídeos do OneTube começam com uma dublagem no seu idioma quando houver</string>
 </resources>

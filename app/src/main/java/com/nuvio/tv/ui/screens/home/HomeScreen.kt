@@ -596,6 +596,7 @@ fun HomeScreen(
         val rateKey = curioRatingKey(item.apiType, item.id)
         HomePosterOptionsDialog(
             title = item.name,
+            id = item.id,
             isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
             isLibraryPending = statusKey in uiState.posterLibraryPending,
             showManageLists = uiState.librarySourceMode != LibrarySourceMode.LOCAL,
@@ -1063,6 +1064,7 @@ private fun ModernHomeRoute(
 @Composable
 private fun HomePosterOptionsDialog(
     title: String,
+    id: String? = null,
     isInLibrary: Boolean,
     isLibraryPending: Boolean,
     showManageLists: Boolean,
@@ -1089,7 +1091,7 @@ private fun HomePosterOptionsDialog(
         onDismiss = onDismiss,
         title = title,
         subtitle = stringResource(R.string.home_poster_dialog_subtitle),
-        scrollContent = com.nuvio.tv.launcher.LauncherRowActions.current != null
+        scrollContent = true
     ) {
         if (showRate) {
             MenuRateButton(currentRating = currentRating, onRate = onRate)
@@ -1148,6 +1150,7 @@ private fun HomePosterOptionsDialog(
                 }
             )
         }
+        id?.let { com.nuvio.tv.ui.components.posteroptions.DiscordHideButton(it, title, onDismiss) }
 
         com.nuvio.tv.launcher.LauncherRowButtons(onDismiss)
     }

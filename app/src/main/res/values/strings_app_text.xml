@@ -1695,4 +1695,6 @@
     <string name="app_text_cat_all_music">All music</string>
     <string name="app_text_cat_all_lifestyle">All lifestyle</string>
     <string name="app_text_cat_all_general">All general</string>
+    <string name="app_text_1adb44fdeaec">Always play the original audio</string>
+    <string name="app_text_d9f01469dd08">Off: OneTube videos start with a dub in your language when there is one</string>
 </resources>

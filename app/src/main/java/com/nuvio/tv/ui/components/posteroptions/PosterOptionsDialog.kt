@@ -99,6 +99,8 @@ fun PosterOptionsDialog(
     showRate: Boolean = false,
     onRate: (com.nuvio.tv.core.curio.CurioReaction) -> Unit = {},
     currentRating: com.nuvio.tv.core.curio.CurioReaction? = null,
+    /** The title's id, to offer hiding it from Discord. */
+    id: String? = null,
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -109,7 +111,8 @@ fun PosterOptionsDialog(
     NuvioDialog(
         onDismiss = onDismiss,
         title = title,
-        subtitle = stringResource(R.string.home_poster_dialog_subtitle)
+        subtitle = stringResource(R.string.home_poster_dialog_subtitle),
+        scrollContent = true
     ) {
         if (showRate) {
             MenuRateButton(currentRating = currentRating, onRate = onRate)
@@ -168,6 +171,7 @@ fun PosterOptionsDialog(
                 }
             )
         }
+        id?.let { DiscordHideButton(it, title, onDismiss) }
     }
 }
 
@@ -295,6 +299,7 @@ fun PosterOptionsHost(
         } else null
         PosterOptionsDialog(
             title = target.name,
+            id = target.id,
             isInLibrary = state.isInLibrary,
             isLibraryPending = state.isLibraryPending,
             showManageLists = state.librarySourceMode != LibrarySourceMode.LOCAL,

@@ -84,7 +84,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -485,6 +488,49 @@ fun StreamScreen(
         null
     }
 
+    // Somebody chooses the source on the phone: this list stays covered, and what they pick starts here.
+    val asked by com.nuvio.tv.link.PhonePick.now.collectAsStateWithLifecycle()
+    val phonePick = asked?.takeIf { !downloadMode && it.videoId == uiState.videoId }
+    val stillLooking = uiState.isLoading || uiState.sourceChips.any { it.status == SourceChipStatus.LOADING }
+    LaunchedEffect(phonePick, uiState.filteredStreams, uiState.allStreams.size, stillLooking) {
+        val pick = phonePick ?: return@LaunchedEffect
+        coroutineDelay(200)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pick.list(viewModel.shownStreams(), stillLooking) }
+    }
+    LaunchedEffect(phonePick) {
+        val pick = phonePick ?: return@LaunchedEffect
+        for (choice in pick.choices) {
+            val best = choice is com.nuvio.tv.link.PhonePick.Choice.Best
+            val stream = when (choice) {
+                is com.nuvio.tv.link.PhonePick.Choice.Play -> choice.stream
+                com.nuvio.tv.link.PhonePick.Choice.Best -> viewModel.choosePlayBest()
+                com.nuvio.tv.link.PhonePick.Choice.Stop -> {
+                    pick.leave()
+                    onBackPress()
+                    return@LaunchedEffect
+                }
+            }
+            val playbackInfo = stream?.let { if (best) viewModel.resolvePlayBestForPlayback(it) else viewModel.resolveStreamForPlayback(it) }
+            if (playbackInfo == null) {
+                pick.failed()
+                continue
+            }
+            viewModel.persistBingeGroupForStream(stream)
+            pendingRestoreOnResume = true
+            // Its own scope: this one stops when the choosing is over.
+            scope.coroutineLaunch {
+                routePlayback(playbackInfo)
+                viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
+            }
+            pick.chosen()
+            return@LaunchedEffect
+        }
+    }
+    DisposableEffect(phonePick) {
+        phonePick?.opened()
+        onDispose { phonePick?.leave() }
+    }
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -531,6 +577,26 @@ fun StreamScreen(
                 },
                 progress = uiState.directAutoPlayProgress,
                 modifier = Modifier.fillMaxSize()
+            )
+        } else if (phonePick != null) {
+            val cover = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { cover.requestFocus() } }
+            LoadingOverlay(
+                visible = true,
+                backdropUrl = uiState.backdrop ?: uiState.poster,
+                logoUrl = uiState.logo,
+                title = uiState.title,
+                message = stringResource(R.string.stream_choose_on_phone),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(cover)
+                    .onKeyEvent { e ->
+                        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                        // On the way up, so the list under it doesn't get the same press.
+                        if (ok && e.type == KeyEventType.KeyUp) phonePick.leave()
+                        ok
+                    }
+                    .focusable()
             )
         } else {
             // Starts a stream: the same path the list's cards and Play best use.

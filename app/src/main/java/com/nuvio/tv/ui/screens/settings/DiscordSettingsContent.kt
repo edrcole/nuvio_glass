@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 
 @HiltViewModel
 class DiscordSettingsViewModel @Inject internal constructor(internal val discord: DiscordPresence) : ViewModel()
@@ -74,6 +76,7 @@ internal fun DiscordRows(
             item(key = "discord_all") {
                 SettingsToggleRow(stringResource(R.string.discord_show), stringResource(R.string.discord_show_help), c.all, { onChoose { it.copy(all = !it.all) } }, Modifier.testTag("discord_all"))
             }
+            item(key = "discord_break") { BreakRow(c, onChoose) }
             fun switch(key: String, title: Int, help: Int?, on: Boolean, change: (DiscordChoices) -> DiscordChoices) = item(key = "discord_$key") {
                 SettingsToggleRow(stringResource(title), help?.let { stringResource(it) }, on, { onChoose(change) }, Modifier.testTag("discord_$key"), enabled = c.all)
             }
@@ -81,14 +84,88 @@ internal fun DiscordRows(
             switch("live", R.string.iptv_settings_live_tv, null, c.live) { it.copy(live = !it.live) }
             switch("tube", R.string.discord_onetube, null, c.tube) { it.copy(tube = !it.tube) }
             switch("music", R.string.music_nav_label, null, c.music) { it.copy(music = !it.music) }
+            item(key = "discord_hidden") { HiddenRow(c, onChoose) }
             switch("browsing", R.string.discord_browsing_title, R.string.discord_browsing_help, c.browsing) { it.copy(browsing = !it.browsing) }
+            item(key = "discord_line") {
+                ChoiceRow(
+                    "line", R.string.discord_line, null, c.all, c.line, listOf(DiscordChoices.TITLE to (R.string.discord_line_title to null), DiscordChoices.APP to (R.string.discord_line_app to R.string.discord_line_app_help))
+                ) { v -> onChoose { it.copy(line = v) } }
+            }
+            item(key = "discord_episode") {
+                ChoiceRow(
+                    "episode", R.string.discord_episode, null, c.all, c.episode,
+                    listOf(DiscordChoices.FULL to (R.string.discord_episode_full to null), DiscordChoices.NUMBER to (R.string.discord_episode_number to R.string.discord_episode_number_help), DiscordChoices.NONE to (R.string.discord_episode_none to null))
+                ) { v -> onChoose { it.copy(episode = v) } }
+            }
             switch("picture", R.string.discord_picture, R.string.discord_picture_help, c.picture) { it.copy(picture = !it.picture) }
             item(key = "discord_logo") { LogoRow(c, onChoose) }
             switch("time", R.string.discord_time, null, c.time) { it.copy(time = !it.time) }
+            switch("road", R.string.discord_road_title, R.string.discord_road_help, c.road) { it.copy(road = !it.road) }
             switch("paused", R.string.discord_hide_paused, null, c.hidePaused) { it.copy(hidePaused = !it.hidePaused) }
-            switch("button", R.string.discord_button, R.string.discord_button_help, c.button) { it.copy(button = !it.button) }
+            val buttons = listOf(
+                DiscordChoices.GET to (R.string.discord_button_get to null), DiscordChoices.ABOUT to (R.string.discord_button_about to R.string.discord_button_about_help),
+                DiscordChoices.PARTY to (R.string.discord_button_party to R.string.discord_button_party_help), DiscordChoices.NONE to (R.string.discord_button_none to null)
+            )
+            item(key = "discord_button1") { ChoiceRow("button1", R.string.discord_button1, R.string.discord_button_help, c.all, c.button1, buttons) { v -> onChoose { it.copy(button1 = v) } } }
+            item(key = "discord_button2") { ChoiceRow("button2", R.string.discord_button2, null, c.all, c.button2, buttons) { v -> onChoose { it.copy(button2 = v) } } }
+            item(key = "discord_type") {
+                ChoiceRow(
+                    "type", R.string.discord_type, null, c.all, c.type,
+                    listOf(DiscordChoices.AUTO to (R.string.discord_type_auto to R.string.discord_type_auto_help), DiscordChoices.PLAY to (R.string.discord_type_play to R.string.discord_type_play_help))
+                ) { v -> onChoose { it.copy(type = v) } }
+            }
+            item(key = "discord_status") {
+                ChoiceRow(
+                    "status", R.string.discord_status, null, c.all, c.status,
+                    listOf("online" to (R.string.discord_status_online to null), "idle" to (R.string.discord_status_idle to null), "dnd" to (R.string.discord_status_dnd to null))
+                ) { v -> onChoose { it.copy(status = v) } }
+            }
+            item(key = "discord_same") {
+                SettingsToggleRow(stringResource(R.string.discord_same), stringResource(R.string.discord_same_help), c.same, { onChoose { it.copy(same = !it.same) } }, Modifier.testTag("discord_same"))
+            }
         }
     }
+}
+
+/** Nothing is shown for an hour. */
+@Composable
+private fun BreakRow(c: DiscordChoices, onChoose: ((DiscordChoices) -> DiscordChoices) -> Unit) {
+    var now by remember(c.until) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(c.until) { val left = c.until - now; if (left > 0) { delay(left + 200); now = c.until + 1 } }
+    val resting = c.until > now
+    val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(c.until))
+    SettingsToggleRow(
+        stringResource(R.string.discord_break), if (resting) stringResource(R.string.discord_break_until, time) else stringResource(R.string.discord_break_help), resting,
+        { onChoose { it.copy(until = if (resting) 0L else System.currentTimeMillis() + 3_600_000L) } }, Modifier.testTag("discord_break"), enabled = c.all
+    )
+}
+
+/** A setting with a list of answers: each with its name and a line of help. */
+@Composable
+private fun ChoiceRow(key: String, title: Int, help: Int?, enabled: Boolean, now: String, answers: List<Pair<String, Pair<Int, Int?>>>, onPick: (String) -> Unit) {
+    val options = answers.map { (v, t) -> SettingsPickerOption(v, stringResource(t.first), t.second?.let { stringResource(it) }) }
+    var open by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        stringResource(title), help?.let { stringResource(it) }, (options.firstOrNull { it.value == now } ?: options.first()).title,
+        onClick = { open = true }, modifier = Modifier.testTag("discord_$key"), enabled = enabled
+    )
+    if (open) SettingsSingleChoiceDialog(
+        title = stringResource(title), options = options, selectedValue = now, onOptionSelected = { onPick(it); open = false }, onDismiss = { open = false }
+    )
+}
+
+@Composable
+private fun HiddenRow(c: DiscordChoices, onChoose: ((DiscordChoices) -> DiscordChoices) -> Unit) {
+    val again = stringResource(R.string.discord_hidden_remove)
+    var open by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        stringResource(R.string.discord_hidden), stringResource(R.string.discord_hidden_how), if (c.hidden.isEmpty()) stringResource(R.string.discord_hidden_none) else c.hidden.size.toString(),
+        onClick = { open = c.hidden.isNotEmpty() }, modifier = Modifier.testTag("discord_hidden")
+    )
+    if (open) SettingsSingleChoiceDialog(
+        title = stringResource(R.string.discord_hidden), subtitle = stringResource(R.string.discord_hidden_help), options = c.hidden.map { (id, name) -> SettingsPickerOption(id, name, again) },
+        selectedValue = "", onOptionSelected = { id -> onChoose { it.copy(hidden = it.hidden - id) }; open = false }, onDismiss = { open = false }
+    )
 }
 
 @Composable

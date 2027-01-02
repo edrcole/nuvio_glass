@@ -4144,4 +4144,5 @@
     <string name="music_liked_filter_all">Tous les titres</string>
     <string name="music_liked_filter_downloaded">Téléchargés</string>
     <string name="music_liked_filter_none">Aucun titre aimé ne correspond à ce filtre.</string>
+    <string name="stream_choose_on_phone">Choisissez une source sur le téléphone ou appuyez sur OK pour choisir ici</string>
 </resources>

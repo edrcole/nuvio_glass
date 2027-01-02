@@ -52,6 +52,7 @@ object YouTubeSettings {
     private const val KEY_CODEC = "codec_preference"
     private const val KEY_COMPATIBILITY = "compatibility_mode"
     private const val KEY_AUTO_SUBTITLES = "auto_subtitles"
+    private const val KEY_ORIGINAL_AUDIO = "original_audio"
     private const val KEY_VIDEO_PREVIEWS = "video_previews"
     /** OneTube's own seek-bar thumbnail switch, separate from the global player's. */
     private const val KEY_SEEK_PREVIEW = "onetube_seek_preview"
@@ -140,6 +141,10 @@ object YouTubeSettings {
     /** Reload a tab's feed after an hour away; off keeps the loaded rows until a manual refresh. */
     fun autoRefreshTabs(context: Context) = prefs(context).getBoolean(KEY_AUTO_REFRESH, true)
     fun setAutoRefreshTabs(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO_REFRESH, on).apply()
+
+    /** Videos start in the language they were made in, not with a dub in the viewer's language. */
+    fun originalAudio(context: Context) = prefs(context).getBoolean(KEY_ORIGINAL_AUDIO, true)
+    fun setOriginalAudio(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_ORIGINAL_AUDIO, on).apply()
 
     fun autoSubtitles(context: Context) = prefs(context).getBoolean(KEY_AUTO_SUBTITLES, true)
     fun setAutoSubtitles(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_AUTO_SUBTITLES, on).apply()

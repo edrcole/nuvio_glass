@@ -772,15 +772,15 @@ class FranchiseRepository @Inject constructor(
 
     private val seasonLists = ConcurrentHashMap<String, List<SeasonInfo>>()
 
-    /** The show's seasons that have episodes, without its specials. Null when they can't be looked up now. */
+    /** The show's seasons that have episodes; its specials are season 0, at the end. Null when they can't be looked up now. */
     suspend fun seasons(stop: RoadItem.Stop): List<SeasonInfo>? {
         val key = stop.tmdb?.toString() ?: stop.imdb ?: return null
         seasonLists[key]?.let { return it }
         val id = stop.tmdb ?: attempt { tmdb.imdbToTmdb(stop.imdb!!, "series") } ?: return null
         return attempt { tmdbApi.getTvDetails(id, tmdb.apiKey()).body()?.seasons }?.mapNotNull { s ->
-            val n = s.seasonNumber?.takeIf { it > 0 } ?: return@mapNotNull null
+            val n = s.seasonNumber?.takeIf { it >= 0 } ?: return@mapNotNull null
             SeasonInfo(n, s.episodeCount?.takeIf { it > 0 } ?: return@mapNotNull null, RoadEdit.yearOf(s.airDate), RoadEdit.dayOf(s.airDate))
-        }?.sortedBy { it.number }?.takeIf { it.isNotEmpty() }?.also { seasonLists[key] = it }
+        }?.sortedBy { if (it.number == 0) Int.MAX_VALUE else it.number }?.takeIf { it.isNotEmpty() }?.also { seasonLists[key] = it }
     }
 
     companion object {

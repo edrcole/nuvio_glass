@@ -1695,4 +1695,6 @@
     <string name="app_text_cat_all_music">Alles aus Musik</string>
     <string name="app_text_cat_all_lifestyle">Alles aus Lifestyle</string>
     <string name="app_text_cat_all_general">Alles Allgemeine</string>
+    <string name="app_text_1adb44fdeaec">Immer den Originalton abspielen</string>
+    <string name="app_text_d9f01469dd08">Aus: OneTube-Videos starten mit einer Synchronfassung in deiner Sprache, wenn es eine gibt</string>
 </resources>

@@ -1965,6 +1965,9 @@ class StreamScreenViewModel @Inject constructor(
     /** How many links the current view lists (the count header shows it). */
     fun shownStreamCount(): Int = streamFilterFullList.size
 
+    /** Everything the current view lists, also what isn't on screen yet. */
+    fun shownStreams(): List<Stream> = streamFilterFullList
+
     private fun scheduleListOrder(all: List<Stream>) {
         synchronized(listOrderLock) {
             listOrderJob?.cancel()

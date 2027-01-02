@@ -335,7 +335,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 }
             }
             cachedDecoderPriority = playerSettings.decoderPriority
-            val preferredAudioLanguages = resolvePreferredAudioLanguages(
+            val preferredAudioLanguages = if (playsOriginalYouTubeAudio()) emptyList() else resolvePreferredAudioLanguages(
                 preferredAudioLanguage = playerSettings.preferredAudioLanguage,
                 secondaryPreferredAudioLanguage = playerSettings.secondaryPreferredAudioLanguage,
                 deviceLanguages = resolveDeviceAudioLanguages(),
@@ -1156,6 +1156,10 @@ internal fun PlayerRuntimeController.initializePlayer(
                     )
                 }
 
+                if (playsOriginalYouTubeAudio()) {
+                    // The manifest marks the original sound track as the main one.
+                    setParameters(buildUponParameters().setPreferredAudioRoleFlags(C.ROLE_FLAG_MAIN))
+                }
                 if (preferredAudioLanguages.isNotEmpty()) {
                     setParameters(buildUponParameters().setPreferredAudioLanguages(*preferredAudioLanguages.toTypedArray()))
                 }
@@ -2769,6 +2773,10 @@ internal suspend fun PlayerRuntimeController.resolveAutoInternalPlayerEngine(): 
     // Anime normally plays in mpv, but Anime4K only runs in ExoPlayer.
     return if (animeShadersAvailable()) InternalPlayerEngine.EXOPLAYER else InternalPlayerEngine.MVP_PLAYER
 }
+
+/** A OneTube video in the language it was made in: a preferred language would pick a dub over it. */
+internal fun PlayerRuntimeController.playsOriginalYouTubeAudio(): Boolean =
+    contentType == "youtube" && com.nuvio.tv.youtube.YouTubeSettings.originalAudio(context)
 
 internal fun resolvePreferredAudioLanguages(
     preferredAudioLanguage: String,

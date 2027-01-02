@@ -57,8 +57,9 @@ internal class LinkServer(
         thread("watch-link") {
             while (!s.isClosed) {
                 val c = runCatching { s.accept() }.getOrNull() ?: continue
-                if (lines.size >= MAX_LINES || !isHome(c.inetAddress)) {
-                    LinkLog.note(if (isHome(c.inetAddress)) "turned away, too many connections" else "turned away, not on the home network", c.inetAddress)
+                val near = isHome(c.inetAddress) || throughTailnet(c)
+                if (lines.size >= MAX_LINES || !near) {
+                    LinkLog.note(if (near) "turned away, too many connections" else "turned away, not on the home network", c.inetAddress)
                     runCatching { c.close() }
                     continue
                 }
@@ -267,6 +268,14 @@ internal class LinkServer(
         internal fun isOurs(host: String?): Boolean = host.orEmpty().substringBefore(':').split('.').let { p ->
             p.size == 4 && p.all { n -> n.length in 1..3 && n.all(Char::isDigit) && n.toInt() < 256 }
         }
+
+        /** A private VPN's own addresses, 100.64.0.0 to 100.127.255.255. */
+        internal fun inTailnet(a: InetAddress): Boolean =
+            a.address.let { it.size == 4 && it[0].toInt() == 100 && it[1].toInt() and 0xc0 == 64 }
+
+        /** Providers use the same addresses, so it has to have come in through a VPN on this TV. */
+        private fun throughTailnet(c: Socket): Boolean = inTailnet(c.inetAddress) && inTailnet(c.localAddress) &&
+            runCatching { java.net.NetworkInterface.getByInetAddress(c.localAddress)?.name?.startsWith("tun") }.getOrNull() == true
 
         internal fun isHome(a: InetAddress): Boolean =
             a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress ||

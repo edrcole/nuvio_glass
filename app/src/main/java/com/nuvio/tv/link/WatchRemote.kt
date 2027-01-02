@@ -21,7 +21,6 @@ import com.nuvio.one.link.*
 import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.repository.LibraryRepository
-import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.livetv.data.LiveTvChannelStore
 import com.nuvio.tv.livetv.data.LiveTvPreferences
 import com.nuvio.tv.livetv.data.LiveTvRepository
@@ -86,7 +85,6 @@ class WatchRemote @Inject internal constructor(
     private val channels: Lazy<LiveTvChannelStore>,
     private val listings: Lazy<LiveTvRepository>,
     private val livePrefs: Lazy<LiveTvPreferences>,
-    private val progress: Lazy<WatchProgressRepository>,
     private val library: Lazy<LibraryRepository>,
     private val pages: RemotePages,
     private val curio: Lazy<com.nuvio.tv.core.curio.contract.CurioPicksSource>,
@@ -94,7 +92,9 @@ class WatchRemote @Inject internal constructor(
     private val locks: Lazy<com.nuvio.tv.data.local.ProfileLockStateDataStore>,
     private val profileSync: Lazy<com.nuvio.tv.core.sync.ProfileSyncService>,
     private val avatars: Lazy<com.nuvio.tv.data.remote.supabase.AvatarRepository>,
-    private val sports: Lazy<com.nuvio.tv.livetv.sports.SportsRepository>
+    private val sports: Lazy<com.nuvio.tv.livetv.sports.SportsRepository>,
+    private val metas: Lazy<com.nuvio.tv.domain.repository.MetaRepository>,
+    private val playerSettings: Lazy<com.nuvio.tv.data.local.PlayerSettingsDataStore>
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { WatchRemoteStore(context) }
@@ -162,6 +162,7 @@ class WatchRemote @Inject internal constructor(
         val m = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return
         when (m.optString("t")) {
             "webBye" -> forget(from.remote.id)
+            "webPlay" -> scope.launch { playSent(from, m) }
             "webSetupCode" -> m.optString("code").takeIf { it.length == 6 && it.all(Char::isDigit) }?.let { setupCodes.trySend(it) }
             "webSetupStop" -> scope.launch { homeSetup?.cancel() }
             // The TV asks on its own screen before anything changes.
@@ -176,6 +177,47 @@ class WatchRemote @Inject internal constructor(
                 }
             }
         }
+    }
+
+    private var sending: Job? = null
+    /**
+     * Plays what somebody picked on the phone's own pages. The phone is told "on", "pick" (this TV shows its list of
+     * sources), "choose" (its list of sources goes to the phone, as [PhonePick] says), "who" (nobody has been chosen on this TV yet) or "no". A kids profile's rules are asked when it opens.
+     */
+    private suspend fun playSent(from: LinkedRemote, m: org.json.JSONObject) {
+        fun say(step: String) = from.send(org.json.JSONObject().put("t", "webPlay").put("step", step).toString())
+        val sent = SentTitle.read(m) ?: return say("no")
+        val host = activity.get()?.takeIf { visible } as? WatchHost ?: return say("no")
+        if (!inside) return say("who")
+        sending?.cancel()
+        sending = scope.launch {
+            val session = if (m.optBoolean("choose")) chooser(from, sent.video) else null
+            val picks = runCatching { !com.nuvio.tv.core.player.StreamAutoPlayPolicy.isEffectivelyEnabled(playerSettings.get().playerSettings.first()) }.getOrDefault(false)
+            say(if (session != null) "choose" else if (picks) "pick" else "on")
+            val meta = withTimeoutOrNull(2_500) {
+                runCatching { metas.get().getMetaFromAllAddons(sent.type, sent.id).first { it !is com.nuvio.tv.core.network.NetworkResult.Loading } }.getOrNull()
+            }
+            val intent = sent.intent((meta as? com.nuvio.tv.core.network.NetworkResult.Success)?.data)
+            if (session != null) return@launch choose(host, session, intent)
+            quiet()
+            if (inside) host.openTitleFromWatch(intent)
+        }
+    }
+
+    private fun chooser(from: LinkedRemote, video: String): PhonePick.Session {
+        val id = from.remote.id
+        // Looked up each time: it may have connected again since.
+        return PhonePick.begin(id, video) { page -> link.remotes.firstOrNull { it.remote.id == id }?.send(page) }
+    }
+
+    /** Opens it with the sources for the remote to choose from. */
+    private suspend fun choose(host: WatchHost, session: PhonePick.Session, intent: Intent) {
+        if (!inside) return session.leave()
+        if (PhonePick.now.value !== session) return
+        quiet()
+        host.openTitleFromWatch(intent.putExtra("manualSelection", true))
+        delay(15_000)
+        if (!session.opened) session.leave()
     }
 
     /** Set once the watch from [expect] has connected. */
@@ -302,9 +344,10 @@ class WatchRemote @Inject internal constructor(
             runCatching {
                 when (m) {
                     is Open -> {
-                        if (from.remote.kind == "web" || from.remote.kind == "phone") from.send(org.json.JSONObject().put("t", "webTv").put("fire", com.nuvio.tv.launcher.HomeButton.kind(context) == com.nuvio.tv.launcher.TvKind.FIRE_TV).toString())
+                        if (from.remote.kind == "web" || from.remote.kind == "phone") from.send(org.json.JSONObject().put("t", "webTv").put("play", true).put("choose", true).put("fire", com.nuvio.tv.launcher.HomeButton.kind(context) == com.nuvio.tv.launcher.TvKind.FIRE_TV).toString())
                         from.send(state())
                         from.send(picks())
+                        PhonePick.of(from.remote.id)?.repeat()
                         if (showsPages(from)) {
                             from.send(can(from))
                             activity.get()?.takeIf { visible && inside }?.let(RemoteTyping::field)?.takeIf { it.on }?.let(from::send)
@@ -570,9 +613,24 @@ class WatchRemote @Inject internal constructor(
 
     private suspend fun browse(from: LinkedRemote, m: Browse) {
         if (!inside) return
+        (targets[m.id] as? Target.Title)?.let { return episodes(from, m, it) }
         pages.page(
             targets, m.id, m.tab.take(80), open = { openChannels() }, tube = { (activity.get() as? WatchHost)?.oneTubeForRemote() }, tell = { from.send(it) }
         )
+    }
+
+    /** The seasons and episodes of a show. */
+    private suspend fun episodes(from: LinkedRemote, m: Browse, show: Target.Title) {
+        val id = show.intent.getStringExtra("contentId") ?: return
+        val type = show.intent.getStringExtra("contentType") ?: return
+        val meta = metas.get().getCachedMeta(type, id) ?: run {
+            from.send(Page(m.id, m.tab, loading = true))
+            val found = withTimeoutOrNull(15_000) {
+                runCatching { metas.get().getMetaFromAllAddons(type, id).first { it !is com.nuvio.tv.core.network.NetworkResult.Loading } }.getOrNull()
+            }
+            (found as? com.nuvio.tv.core.network.NetworkResult.Success)?.data
+        }
+        from.send(if (meta == null) Page(m.id) else pages.episodes(targets, m.id, show, meta, m.tab.toIntOrNull()))
     }
 
     private fun seek(ms: Long) {
@@ -589,10 +647,15 @@ class WatchRemote @Inject internal constructor(
     private suspend fun act(from: LinkedRemote, m: Do) {
         if (!inside) return
         if (m.id.isEmpty()) return actOnPlaying(from, m.act)
+        if (PhonePick.of(from.remote.id)?.let { session -> session.answer(m).also { if (it && m.act == "stop" && !session.opened) session.leave() } } == true) return
         if (m.act == "play") return play(m.id)
         val host = activity.get() as? WatchHost ?: return
         when (val t = targets[m.id]) {
             is Target.Title -> when (m.act) {
+                "choose" -> t.intent.getStringExtra("videoId")?.let { video ->
+                    sending?.cancel()
+                    sending = scope.launch { choose(host, chooser(from, video), Intent(t.intent)) }
+                }
                 "start" -> host.openTitleFromWatch(Intent(t.intent).putExtra("startFromBeginning", true))
                 "open" -> host.openTitleFromWatch(Intent(t.intent).apply { removeExtra("videoId") })
                 else -> pages.rate(t.rated, m.act)
@@ -935,7 +998,7 @@ class WatchRemote @Inject internal constructor(
 
     private suspend fun picks(): Picks {
         if (!inside) return Picks()
-        val resume = withTimeoutOrNull(3_000) { progress.get().continueWatching.first() }.orEmpty().take(8).map(::itemOf)
+        val resume = pages.resuming().take(8).map(::itemOf)
         val open = openChannels().associateBy { it.key }
         val user = livePrefs.get().userState.first()
         return Picks(resume, itemsOf((user.favorites + user.recent).distinct().mapNotNull(open::get).take(12)))
@@ -969,7 +1032,7 @@ class WatchRemote @Inject internal constructor(
         val named = open.filter { it.name.contains(q, true) }.sortedBy { !it.name.startsWith(q, true) }.take(5)
         val onNow = listings.get().searchListings(q, open.map { it.key }, now, now + 1).keys
         val showing = open.filter { it.key in onNow && it !in named }.take(4)
-        val resume = withTimeoutOrNull(3_000) { progress.get().continueWatching.first() }.orEmpty().filter { it.name.contains(q, true) }.take(4)
+        val resume = pages.resuming().filter { it.name.contains(q, true) }.take(4)
         val saved = withTimeoutOrNull(3_000) { library.get().libraryItems.first() }.orEmpty()
             .filter { e -> e.name.contains(q, true) && resume.none { it.contentId == e.id } }.distinctBy { it.id }.take(5)
         return (resume.map(::itemOf) + saved.map { e ->

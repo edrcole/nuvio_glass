@@ -74,6 +74,8 @@ internal fun FixMatchDialog(
     var searching by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
+    // It opens searching, so the keyboard stays away until the first results are in.
+    var ready by remember { mutableStateOf(initialQuery.isBlank()) }
     val firstResult = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
@@ -87,6 +89,7 @@ internal fun FixMatchDialog(
         searched = true
         listState.scrollToItem(0)
         if (found.isNotEmpty()) { delay(60); runCatching { firstResult.requestFocus() } }
+        ready = true
     }
 
     LiveDialog(onDismiss = onDismiss, width = 960.dp) {
@@ -100,11 +103,12 @@ internal fun FixMatchDialog(
                     value = query, onValueChange = { query = it },
                     hint = uiText("Name, IMDb ID (tt…) or TMDB link"),
                     focusRequester = fieldFocus,
+                    ready = ready,
                     onDone = { searchTick++ }
                 )
             }
             Box(Modifier.width(110.dp)) {
-                LiveTextField(value = yearText, onValueChange = { v -> yearText = v.filter { it.isDigit() }.take(4) }, hint = uiText("Year"), numeric = true, onDone = { searchTick++ })
+                LiveTextField(value = yearText, onValueChange = { v -> yearText = v.filter { it.isDigit() }.take(4) }, hint = uiText("Year"), numeric = true, ready = ready, onDone = { searchTick++ })
             }
         }
         Spacer(Modifier.height(10.dp))

@@ -64,6 +64,7 @@ internal fun YouTubeSettingsContent(
     var hiddenTabs by remember { mutableStateOf(YouTubeSettings.hiddenTabs(context)) }
     var autoplay by remember { mutableStateOf(YouTubeSettings.autoplayNext(context)) }
     var autoplayRowOrder by remember { mutableStateOf(YouTubeSettings.autoplayRowOrder(context)) }
+    var originalAudio by remember { mutableStateOf(YouTubeSettings.originalAudio(context)) }
     var autoSubtitles by remember { mutableStateOf(YouTubeSettings.autoSubtitles(context)) }
     var videoPreviews by remember { mutableStateOf(YouTubeSettings.videoPreviews(context)) }
     var homeStage by remember { mutableStateOf(YouTubeSettings.homeStage(context)) }
@@ -222,6 +223,15 @@ internal fun YouTubeSettingsContent(
                 onToggle = {
                     autoRefreshTabs = !autoRefreshTabs
                     YouTubeSettings.setAutoRefreshTabs(context, autoRefreshTabs)
+                }
+            )
+            SettingsToggleRow(
+                title = uiText("Always play the original audio"),
+                subtitle = uiText("Off: OneTube videos start with a dub in your language when there is one"),
+                checked = originalAudio,
+                onToggle = {
+                    originalAudio = !originalAudio
+                    YouTubeSettings.setOriginalAudio(context, originalAudio)
                 }
             )
             SettingsToggleRow(
