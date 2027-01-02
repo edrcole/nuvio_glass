@@ -69,17 +69,48 @@ class LiveTvDecoderFallbackTest {
         assertFalse(policy.retryAfterBackgroundStop("c", "video/hevc"))
     }
 
-    @Test fun `a choppy software decoder gives the hardware one more chance per channel`() {
+    @Test fun `a choppy software decoder gives the hardware another chance now and then`() {
         val policy = LiveTvDecoderFallback()
+        val minute = 60_000L
         assertTrue(policy.fallBack("c", "video/avc", false))
-        assertTrue(policy.retryBecauseChoppy("c"))
+        assertTrue(policy.retryBecauseChoppy("c", 0))
         assertFalse(policy.usesSoftware("c", "video/avc"))
+        // Failing right away goes back to software without more tries.
+        assertFalse(policy.restartHardware("c", "video/avc", 1_000, 2_000))
         assertTrue(policy.fallBack("c", "video/avc", false))
-        assertFalse(policy.retryBecauseChoppy("c"))
+        assertFalse(policy.retryBecauseChoppy("c", minute))
         assertTrue(policy.usesSoftware("c", "video/avc"))
+        assertTrue(policy.retryBecauseChoppy("c", 2 * minute))
+        assertFalse(policy.retryBecauseChoppy("c", 6 * minute))
+        assertTrue(policy.retryBecauseChoppy("c", 7 * minute))
+        assertFalse(policy.retryBecauseChoppy("c", 16 * minute))
+        assertTrue(policy.retryBecauseChoppy("c", 17 * minute))
         policy.reset()
-        assertTrue(policy.retryBecauseChoppy("c"))
-        assertFalse(policy.retryBecauseChoppy(null))
+        assertTrue(policy.retryBecauseChoppy("c", 17 * minute))
+        assertFalse(policy.retryBecauseChoppy(null, 17 * minute))
+    }
+
+    @Test fun `hardware that played well is started again rather than replaced`() {
+        val policy = LiveTvDecoderFallback()
+        repeat(20) { assertTrue(policy.restartHardware("c", "video/avc", 50_000, it * 60_000L)) }
+        assertFalse(policy.usesSoftware("c", "video/avc"))
+    }
+
+    @Test fun `hardware that fails right away three times goes to software`() {
+        val policy = LiveTvDecoderFallback()
+        assertTrue(policy.restartHardware("c", "video/avc", 0, 0))
+        assertTrue(policy.restartHardware("c", "video/avc", 500, 1_000))
+        assertFalse(policy.restartHardware("c", "video/avc", 500, 2_000))
+        assertTrue(policy.fallBack("c", "video/avc", false))
+        // Already on software: nothing left to restart. Another channel starts fresh.
+        assertFalse(policy.restartHardware("c", "video/avc", 60_000, 90_000))
+        assertTrue(policy.restartHardware("d", "video/avc", 0, 90_000))
+    }
+
+    @Test fun `hardware that keeps stopping every few seconds goes to software`() {
+        val policy = LiveTvDecoderFallback()
+        repeat(5) { assertTrue(policy.restartHardware("c", "video/avc", 12_000, it * 15_000L)) }
+        assertFalse(policy.restartHardware("c", "video/avc", 12_000, 75_000))
     }
 
     @Test fun `only video that keeps losing many frames counts as choppy`() {
